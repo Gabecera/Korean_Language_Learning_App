@@ -1,5 +1,6 @@
 import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+import { Link } from 'expo-router';
+import { Platform, Pressable, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AnimatedIcon } from '@/components/animated-icon';
@@ -38,6 +39,12 @@ export default function HomeScreen() {
             Welcome to&nbsp;Expo
           </ThemedText>
         </ThemedView>
+
+        <Link href="/review" asChild>
+          <Pressable style={styles.startButton}>
+            <Text style={styles.startText}>Start review</Text>
+          </Pressable>
+        </Link>
 
         <ThemedText type="code" style={styles.code}>
           get started
@@ -87,6 +94,18 @@ const styles = StyleSheet.create({
   },
   code: {
     textTransform: 'uppercase',
+  },
+  startButton: {
+    alignSelf: 'stretch',
+    backgroundColor: '#1C1C1E',
+    borderRadius: 14,
+    paddingVertical: 16,
+    alignItems: 'center',
+  },
+  startText: {
+    color: '#FFFFFF',
+    fontSize: 17,
+    fontWeight: '600',
   },
   stepContainer: {
     gap: Spacing.three,
