@@ -1,0 +1,206 @@
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
+import { useTheme } from '../constants/colors';
+import { findWord, getGroups } from '../lib/groups';
+import { addUserGroup, addUserWord } from '../lib/user-words';
+import { examplesFor, searchWord, type Sense } from '../lib/krdict';
+
+const NEW = '__new__';
+
+export default function AddWordsScreen() {
+  const c = useTheme();
+  const params = useLocalSearchParams<{ group?: string }>();
+  const [groups, setGroups] = useState(() => getGroups());
+  const [groupId, setGroupId] = useState(params.group ?? groups[groups.length - 1]?.id ?? NEW);
+  const [newGroupName, setNewGroupName] = useState('');
+
+  const [query, setQuery] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [senses, setSenses] = useState<Sense[]>([]);
+  const [picked, setPicked] = useState<Sense | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const [examples, setExamples] = useState<string[]>([]);
+
+  const [word, setWord] = useState('');
+  const [meaning, setMeaning] = useState('');
+  const [sentenceKo, setSentenceKo] = useState('');
+  const [sentenceEn, setSentenceEn] = useState('');
+  const [level, setLevel] = useState<string | undefined>();
+  const [added, setAdded] = useState<string[]>([]);
+
+  const input = { borderWidth: 1.5, borderColor: c.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: c.ink } as const;
+  const label = { fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.textSecondary } as const;
+
+  async function choose(s: Sense) {
+    setPicked(s);
+    const pron = s.pron && s.pron.replace(/\s/g, '') !== query.trim().replace(/\s/g, '') ? `  [${s.pron}]` : '';
+    setMeaning(`${s.en || s.enDef}${pron}`);
+    setLevel(s.level || undefined);
+    try {
+      const ex = await examplesFor(s);
+      setExamples(ex);
+      setSentenceKo(ex[0] ?? '');
+    } catch {
+      setExamples([]);
+    }
+  }
+
+  async function lookUp() {
+    const q = query.trim();
+    if (!q) return;
+    setProblem(null); setSenses([]); setPicked(null); setExamples([]); setShowAll(false);
+    setWord(q); setMeaning(''); setSentenceKo(''); setSentenceEn(''); setLevel(undefined);
+    const already = findWord(q);
+    if (already) { setProblem(`${q} is already in ${already}.`); return; }
+    setBusy(true);
+    try {
+      const found = await searchWord(q);
+      if (!found.length) setProblem('Not in 한국어기초사전. You can still fill it in yourself below.');
+      setSenses(found);
+      if (found[0]) await choose(found[0]);
+    } catch (e) {
+      setProblem(`${(e as Error).message} You can still fill it in yourself below.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function add() {
+    if (!word.trim() || !meaning.trim() || !sentenceKo.trim()) {
+      setProblem('A word, a meaning and an example sentence are needed.');
+      return;
+    }
+    let targetId = groupId;
+    if (groupId === NEW) {
+      if (!newGroupName.trim()) { setProblem('Give the new group a name first.'); return; }
+      targetId = addUserGroup(newGroupName).id;
+      setNewGroupName('');
+    }
+    addUserWord(targetId, { word, meaning, sentenceKo, sentenceEn, level });
+    const fresh = getGroups();
+    setGroups(fresh);
+    setGroupId(targetId);
+    setAdded((a) => [`${word} → ${fresh.find((g) => g.id === targetId)?.name}`, ...a]);
+    // Clear for the next word
+    setQuery(''); setWord(''); setMeaning(''); setSentenceKo(''); setSentenceEn('');
+    setSenses([]); setPicked(null); setExamples([]); setProblem(null); setLevel(undefined);
+  }
+
+  const visibleSenses = showAll ? senses : senses.slice(0, 3);
+
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: c.background }}
+      contentInsetAdjustmentBehavior="automatic"
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}
+    >
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>Add words</Text>
+        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel="Close">
+          <SymbolView name="xmark.circle" size={26} tintColor={c.ink} />
+        </Pressable>
+      </View>
+
+      {/* Group */}
+      <Text style={label}>ADD TO GROUP</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        {[...groups.map((g) => ({ id: g.id, name: g.name })), { id: NEW, name: '+ New group' }].map((g) => {
+          const on = g.id === groupId;
+          return (
+            <Pressable key={g.id} onPress={() => setGroupId(g.id)}
+              style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent' }}>
+              <Text style={{ fontSize: 14, fontWeight: '500', color: on ? c.onInk : c.ink }}>{g.name}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      {groupId === NEW && (
+        <TextInput value={newGroupName} onChangeText={setNewGroupName} placeholder="New group name, e.g. 여행 표현"
+          placeholderTextColor={c.textSecondary} style={input} />
+      )}
+
+      {/* Word + lookup */}
+      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+        <TextInput value={query} onChangeText={setQuery} onSubmitEditing={lookUp} returnKeyType="search"
+          placeholder="한국어 단어" placeholderTextColor={c.textSecondary} autoCorrect={false} autoCapitalize="none"
+          style={[input, { flex: 1, borderColor: c.ink, fontSize: 18 }]} />
+        <Pressable onPress={lookUp} disabled={busy}
+          style={{ backgroundColor: c.ink, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14 }}>
+          {busy ? <ActivityIndicator color={c.onInk} /> : <Text style={{ color: c.onInk, fontWeight: '600', fontSize: 15 }}>Look up</Text>}
+        </Pressable>
+      </View>
+
+      {problem && <Text selectable style={{ fontSize: 14, color: c.error }}>{problem}</Text>}
+
+      {/* Meanings */}
+      {senses.length > 0 && (
+        <View style={{ gap: 8 }}>
+          <Text style={label}>CHOOSE A MEANING · 한국어기초사전</Text>
+          {visibleSenses.map((s) => {
+            const on = s === picked;
+            return (
+              <Pressable key={`${s.code}-${s.order}`} onPress={() => choose(s)}
+                style={{ flexDirection: 'row', gap: 10, padding: 12, borderRadius: 14, borderCurve: 'continuous', borderWidth: on ? 1.5 : 1, borderColor: on ? c.ink : c.border, backgroundColor: on ? c.surface : 'transparent' }}>
+                <SymbolView name={on ? 'largecircle.fill.circle' : 'circle'} size={20} tintColor={on ? c.ink : c.textSecondary} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{s.en || s.enDef}</Text>
+                  <Text style={{ fontSize: 13, color: c.textSecondary }}>{s.ko}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+          {senses.length > 3 && (
+            <Pressable onPress={() => setShowAll((v) => !v)} style={{ paddingVertical: 4 }}>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>
+                {showAll ? 'Show fewer meanings' : `Show ${senses.length - 3} more meanings`}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+
+      {/* Card details (all editable) */}
+      {(word || problem) && (
+        <View style={{ gap: 10 }}>
+          <Text style={label}>CARD · TAP TO EDIT</Text>
+          <TextInput value={meaning} onChangeText={setMeaning} placeholder="Meaning in English"
+            placeholderTextColor={c.textSecondary} style={input} />
+          <TextInput value={sentenceKo} onChangeText={setSentenceKo} placeholder="Example sentence (해요체)" multiline
+            placeholderTextColor={c.textSecondary} style={[input, { minHeight: 60 }]} />
+          {examples.length > 1 && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {examples.slice(0, 6).map((ex) => (
+                <Pressable key={ex} onPress={() => setSentenceKo(ex)}
+                  style={{ maxWidth: 260, padding: 10, borderRadius: 12, backgroundColor: c.surface, borderWidth: 1.5, borderColor: ex === sentenceKo ? c.ink : c.surface }}>
+                  <Text numberOfLines={2} style={{ fontSize: 13, color: c.ink }}>{ex}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
+          <TextInput value={sentenceEn} onChangeText={setSentenceEn} placeholder="English translation (optional)"
+            placeholderTextColor={c.textSecondary} style={input} />
+          <Text style={{ fontSize: 12, color: c.textSecondary }}>
+            New words use the phone's voice for now. Your 6 recorded voices come once the app has a backend.
+          </Text>
+          <Pressable onPress={add} style={{ backgroundColor: c.ink, borderRadius: 14, paddingVertical: 16, alignItems: 'center' }}>
+            <Text style={{ color: c.onInk, fontSize: 17, fontWeight: '600' }}>Add to group</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {added.length > 0 && (
+        <View style={{ gap: 4 }}>
+          <Text style={label}>ADDED</Text>
+          {added.map((a) => (
+            <Text key={a} style={{ fontSize: 14, color: c.success }}>✓ {a}</Text>
+          ))}
+        </View>
+      )}
+    </ScrollView>
+  );
+}

@@ -1,0 +1,77 @@
+// Looks words up in 한국어기초사전 (Korean Learners' Dictionary).
+// The key comes from EXPO_PUBLIC_KRDICT_API_KEY in .env.local. "EXPO_PUBLIC_" means it is
+// bundled into the app: fine for this free, rate-limited key while you test, but move the
+// lookup to a backend before sharing the app with others.
+const KEY = process.env.EXPO_PUBLIC_KRDICT_API_KEY ?? '';
+
+export type Sense = { code: string; word: string; order: string; en: string; enDef: string; ko: string; pron: string; level: string };
+
+const decode = (s: string) =>
+  s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&amp;/g, '&')
+    .trim();
+const blocks = (xml: string, tag: string) => [...xml.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'g'))].map((m) => m[1]);
+const field = (xml: string, tag: string) => { const b = blocks(xml, tag)[0]; return b === undefined ? '' : decode(b); };
+
+async function call(kind: 'search' | 'view', params: Record<string, string>) {
+  if (!KEY) throw new Error('No dictionary key. Add EXPO_PUBLIC_KRDICT_API_KEY to .env.local and restart Expo.');
+  const qs = new URLSearchParams({ key: KEY, translated: 'y', trans_lang: '1', ...params });
+  const res = await fetch(`https://krdict.korean.go.kr/api/${kind}?${qs}`);
+  const xml = await res.text();
+  if (!xml.includes('<item>')) {
+    const msg = field(xml, 'message');
+    if (msg || !res.ok) throw new Error(`Dictionary error: ${msg || res.status}`);
+  }
+  return xml;
+}
+
+// Does the sentence actually use the word? (allows for verb endings, e.g. 촉구하다 → 촉구했어요)
+export function containsWord(text: string, word: string): boolean {
+  const t = text.replace(/\s/g, '');
+  const w = word.replace(/\s/g, '');
+  if (!w || t.includes(w)) return true;
+  if (w.endsWith('다') && w.length >= 2) {
+    const stem = w.slice(0, -1);
+    if (t.includes(stem)) return true;
+    if (stem.length >= 2 && t.includes(stem.slice(0, -1))) return true;
+  }
+  return false;
+}
+
+// Every meaning of a word, most common first
+export async function searchWord(word: string): Promise<Sense[]> {
+  const xml = await call('search', { q: word.trim(), part: 'word', advanced: 'y', method: 'exact', num: '10' });
+  return blocks(xml, 'item').flatMap((item) =>
+    blocks(item, 'sense').map((s) => ({
+      code: field(item, 'target_code'),
+      word: field(item, 'word'),
+      order: field(s, 'sense_order'),
+      en: field(s, 'trans_word'),
+      enDef: field(s, 'trans_dfn'),
+      ko: field(s, 'definition'),
+      pron: field(item, 'pronunciation'),
+      level: field(item, 'word_grade'),
+    })),
+  );
+}
+
+// Example sentences for one meaning, 해요체 ones first
+export async function examplesFor(sense: Sense): Promise<string[]> {
+  const xml = await call('view', { method: 'target_code', q: sense.code });
+  const infos = blocks(xml, 'sense_info');
+  const info =
+    infos.find((s) => sense.order && field(s, 'sense_order') === sense.order) ??
+    infos.find((s) => sense.en && field(s, 'trans_word') === sense.en) ??
+    infos[0] ?? '';
+  const ex = blocks(info, 'example_info').map((e) => ({ type: field(e, 'type'), text: field(e, 'example').replace(/^[가나]\s*:\s*/, '') }));
+  // Only sentences that really contain the word (one line of a dialogue sometimes doesn't)
+  const sentences = ex
+    .filter((e) => e.type === '문장' || e.type === '대화')
+    .map((e) => e.text)
+    .filter((t) => containsWord(t, sense.word));
+  const haeyo = sentences.filter((t) => /요[.?!]?$/.test(t));
+  return [...haeyo, ...sentences.filter((t) => !haeyo.includes(t))];
+}

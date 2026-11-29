@@ -112,3 +112,49 @@ export function resetWords(wordIds: string[]) {
     db.runSync(`DELETE FROM heard WHERE word_id IN (${marks})`, wordIds);
   });
 }
+
+// ---------- Problem reports and hidden voices ----------
+db.execSync(`
+  CREATE TABLE IF NOT EXISTS reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    word_id TEXT,
+    word TEXT,
+    kind TEXT NOT NULL,        -- audio | sentence | meaning | suggestion
+    detail TEXT,
+    voice_id TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS hidden_voices (
+    word_id TEXT NOT NULL,
+    voice_id TEXT NOT NULL,
+    PRIMARY KEY (word_id, voice_id)
+  );
+`);
+
+export type Report = { id: number; word_id: string | null; word: string | null; kind: string; detail: string | null; voice_id: string | null; created_at: number };
+
+export function addReport(r: { wordId?: string; word?: string; kind: string; detail?: string; voiceId?: string | null }) {
+  db.runSync('INSERT INTO reports (word_id, word, kind, detail, voice_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', [
+    r.wordId ?? null, r.word ?? null, r.kind, r.detail ?? null, r.voiceId ?? null, Date.now(),
+  ]);
+}
+export function listReports(): Report[] {
+  return db.getAllSync<Report>('SELECT * FROM reports ORDER BY id DESC');
+}
+export function clearReports() {
+  db.runSync('DELETE FROM reports');
+}
+
+// "Audio sounds wrong" takes that voice out of the rotation for that word
+export function hideVoice(wordId: string, voiceId: string) {
+  db.runSync('INSERT OR IGNORE INTO hidden_voices (word_id, voice_id) VALUES (?, ?)', [wordId, voiceId]);
+}
+export function hiddenVoices(wordId: string): Set<string> {
+  return new Set(db.getAllSync<{ voice_id: string }>('SELECT voice_id FROM hidden_voices WHERE word_id = ?', [wordId]).map((r) => r.voice_id));
+}
+export function hiddenVoiceCount(): number {
+  return db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM hidden_voices')?.n ?? 0;
+}
+export function restoreHiddenVoices() {
+  db.runSync('DELETE FROM hidden_voices');
+}

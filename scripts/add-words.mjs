@@ -72,6 +72,16 @@ async function api(kind, params) {
 }
 
 const isHaeyo = (s) => /요[.?!]?$/.test(s.trim());
+// Does the sentence actually use the word? (allows for verb endings, e.g. 촉구하다 → 촉구했어요)
+function containsWord(text, word) {
+  const t = text.replace(/\s/g, ''), w = word.replace(/\s/g, '');
+  if (!w || t.includes(w)) return true;
+  if (w.endsWith('다') && w.length >= 2) {
+    const stem = w.slice(0, -1);
+    if (t.includes(stem) || (stem.length >= 2 && t.includes(stem.slice(0, -1)))) return true;
+  }
+  return false;
+}
 const added = [], needsYou = [], check = [];
 
 for (const line of lines) {
@@ -118,7 +128,9 @@ for (const line of lines) {
       infos.find((s) => pick.order && field(s, 'sense_order') === pick.order) ??
       infos.find((s) => pick.en && field(s, 'trans_word') === pick.en) ??
       infos[0] ?? '';
-    const examples = blocks(senseBlock, 'example_info').map((e) => ({ type: field(e, 'type'), text: field(e, 'example') }));
+    const examples = blocks(senseBlock, 'example_info')
+      .map((e) => ({ type: field(e, 'type'), text: field(e, 'example') }))
+      .filter((e) => containsWord(e.text, word));
     const sentences = examples.filter((e) => e.type === '문장').map((e) => e.text);
     const dialog = examples.filter((e) => e.type === '대화').map((e) => e.text.replace(/^[가나]\s*:\s*/, ''));
     let sentenceKo = sentences.find(isHaeyo) ?? dialog.find(isHaeyo) ?? sentences[0] ?? dialog[0] ?? examples[0]?.text ?? '';
@@ -154,7 +166,14 @@ console.log(`\nAdded ${added.length} to ${group.name}:`);
 added.forEach((a) => console.log(`  ✓ ${a}`));
 if (check.length) { console.log('\nWorth a quick check:'); check.forEach((c) => console.log(`  • ${c}`)); }
 if (needsYou.length) { console.log('\nNeeds you (left in words-to-add.txt):'); needsYou.forEach((n) => console.log(`  ✗ ${n}`)); }
-if (added.length) console.log('\nEnglish translations of the example sentences are blank for now; the app just hides them.');
+
+if (added.length) {
+  console.log('\nTranslating example sentences…');
+  await new Promise((resolve) => {
+    const p = spawn(process.execPath, [path.join(root, 'scripts/translate-sentences.mjs')], { stdio: 'inherit' });
+    p.on('close', resolve);
+  });
+}
 
 if (added.length && !flag('--no-audio')) {
   console.log('\nMaking voice recordings…');

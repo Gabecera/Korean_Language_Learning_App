@@ -1,4 +1,4 @@
-import { groups } from '../data/words';
+import { getGroups } from './groups';
 import { db, loadSavedCards } from './db';
 import { buildSession, startOfToday } from './scheduler';
 
@@ -14,6 +14,7 @@ function dayStart(t: number) {
 export function homeStats() {
   const saved = loadSavedCards();
   const now = Date.now();
+  const groups = getGroups();
 
   // Today's session across every group (same limits as the review screen)
   const session = buildSession(groups.flatMap((g) => g.words));

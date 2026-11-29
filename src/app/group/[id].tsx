@@ -1,0 +1,91 @@
+import { useCallback, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Alert, FlatList, Pressable, Text, View } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
+import { useTheme } from '../../constants/colors';
+import { audio } from '../../data/audio-manifest';
+import { getGroups, originalWord } from '../../lib/groups';
+import { deleteUserGroup, isUserGroup } from '../../lib/user-words';
+
+export default function GroupScreen() {
+  const c = useTheme();
+  const insets = useSafeAreaInsets();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const [groups, setGroups] = useState(() => getGroups());
+  useFocusEffect(useCallback(() => { setGroups(getGroups()); }, []));
+  const group = groups.find((g) => g.id === id);
+
+  if (!group) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: c.background }}>
+        <Text style={{ color: c.ink, fontSize: 17 }}>This group no longer exists.</Text>
+        <Pressable onPress={() => router.back()}><Text style={{ color: c.ink, fontWeight: '600' }}>Back</Text></Pressable>
+      </View>
+    );
+  }
+
+  // Recorded voices only match if the word and sentence haven't been edited
+  const voiceLabel = (w: (typeof group.words)[number]) => {
+    const o = originalWord(w.id);
+    const recorded = (audio[w.id]?.length ?? 0) > 0;
+    if (!recorded) return 'Phone voice';
+    if (o && (o.word !== w.word || o.sentenceKo !== w.sentenceKo)) return 'Edited · some parts use phone voice';
+    return `${audio[w.id].length} voices`;
+  };
+
+  return (
+    <FlatList
+      style={{ flex: 1, backgroundColor: c.background }}
+      contentInsetAdjustmentBehavior="never"
+      contentContainerStyle={{ padding: 20, paddingTop: insets.top + 12, gap: 8, paddingBottom: 48 }}
+      data={group.words}
+      keyExtractor={(w) => w.id}
+      ListHeaderComponent={
+        <View style={{ gap: 14, marginBottom: 8 }}>
+          <Pressable onPress={() => router.back()} hitSlop={10} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <SymbolView name="chevron.left" size={16} tintColor={c.ink} />
+            <Text style={{ color: c.ink, fontSize: 16 }}>Home</Text>
+          </Pressable>
+          <View style={{ gap: 2 }}>
+            <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>{group.name}</Text>
+            <Text style={{ fontSize: 14, color: c.textSecondary }}>{group.words.length} words · tap a word to edit or delete it</Text>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Pressable onPress={() => router.push({ pathname: '/review', params: { group: group.id } })}
+              style={{ flex: 1, backgroundColor: c.ink, borderRadius: 14, paddingVertical: 14, alignItems: 'center' }}>
+              <Text style={{ color: c.onInk, fontSize: 16, fontWeight: '600' }}>Study this group</Text>
+            </Pressable>
+            <Pressable onPress={() => router.push({ pathname: '/add-words', params: { group: group.id } })}
+              style={{ flex: 1, borderWidth: 1.5, borderColor: c.ink, borderRadius: 14, paddingVertical: 14, alignItems: 'center' }}>
+              <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }}>Add words</Text>
+            </Pressable>
+          </View>
+        </View>
+      }
+      renderItem={({ item: w }) => (
+        <Pressable onPress={() => router.push({ pathname: '/edit-word', params: { id: w.id } })}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 14, borderCurve: 'continuous', backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 })}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{w.word}</Text>
+            <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={1}>{w.meaning}</Text>
+            <Text style={{ fontSize: 11, color: c.textSecondary }}>{voiceLabel(w)}</Text>
+          </View>
+          <SymbolView name="pencil" size={16} tintColor={c.textSecondary} />
+        </Pressable>
+      )}
+      ListEmptyComponent={<Text style={{ color: c.textSecondary, fontSize: 15 }}>No words yet. Tap Add words.</Text>}
+      ListFooterComponent={
+        isUserGroup(group.id) ? (
+          <Pressable style={{ alignItems: 'center', paddingVertical: 20 }} onPress={() =>
+            Alert.alert('Delete group?', `Delete ${group.name}, its ${group.words.length} words and their progress? This can't be undone.`, [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Delete', style: 'destructive', onPress: () => { deleteUserGroup(group.id); router.back(); } },
+            ])}>
+            <Text style={{ color: c.error, fontWeight: '600' }}>Delete this group</Text>
+          </Pressable>
+        ) : null
+      }
+    />
+  );
+}

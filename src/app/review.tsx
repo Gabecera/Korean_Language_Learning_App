@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { askDetails } from '../lib/report-prompt';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Keyboard, Linking, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
-import { groups, type Group, type Word } from '../data/words';
+import type { Group, Word } from '../data/words';
+import { getGroups, originalWord } from '../lib/groups';
 import { audio } from '../data/audio-manifest';
 import { pickVariant, type AudioVariant } from '../lib/voice-picker';
-import { heardVoices, lastHeardGender, recordHeard, resetWords } from '../lib/db';
+import { addReport, heardVoices, hiddenVoices, hideVoice, lastHeardGender, recordHeard, resetWords } from '../lib/db';
 import { applyRating, buildSession, cardFor, formatInterval, newWordStatus, nextDueIn, previewIntervals, type Choice } from '../lib/scheduler';
-import { RELEARN_WINDOW_MS } from '../lib/settings';
+import { RELEARN_WINDOW_MS, SUPPORT_EMAIL } from '../lib/settings';
 import { cachedSource, prefetchAll } from '../lib/audio-cache';
 import { useTheme } from '../constants/colors';
 import { SrsButton } from '../components/SrsButton';
@@ -30,10 +32,12 @@ function lettersOff(a: string, b: string): number {
 
 export default function ReviewScreen() {
   const c = useTheme();
+  const insets = useSafeAreaInsets();
   // /review?group=<id> studies one group; ?group=all (the default) studies every group.
   // Practice mode (&mode=practice): go through every word, ratings aren't saved.
   const { mode, group: groupId, extraNew } = useLocalSearchParams<{ mode?: string; group?: string; extraNew?: string }>();
   const practice = mode === 'practice';
+  const [groups] = useState(() => getGroups());
   const group: Group =
     groupId && groupId !== 'all'
       ? groups.find((g) => g.id === groupId) ?? groups[0]
@@ -52,7 +56,13 @@ export default function ReviewScreen() {
   const [keyboardUp, setKeyboardUp] = useState(false);
 
   const card = queue[0];
-  const variants = card ? audio[card.id] ?? [] : [];
+  // Recorded voices for this card, minus any you reported as "Audio sounds wrong"
+  const variants = useMemo(() => {
+    if (!card) return [];
+    const hidden = hiddenVoices(card.id);
+    return (audio[card.id] ?? []).filter((v) => !hidden.has(v.id));
+  }, [card?.id, turn]);
+  const [showTranslation, setShowTranslation] = useState(false);
 
   // Each card gets its own two fresh players (word + sentence), loaded as soon as it appears.
   // Old players are released, so audio from a previous card can never overlap.
@@ -118,7 +128,9 @@ export default function ReviewScreen() {
     if (!card) return;
     stopAll();
     const ps = players.current;
-    if (ps) {
+    const orig = originalWord(card.id);
+    const edited = !!orig && (kind === 'word' ? orig.word !== card.word : orig.sentenceKo !== card.sentenceKo);
+    if (ps && !edited) {
       const p = ps[kind];
       whenLoaded(p, () => { start(p, isSlow); });
     } else {
@@ -140,6 +152,24 @@ export default function ReviewScreen() {
     if (old) { release(old.word); release(old.sentence); }
     play('word');
   }, [turn]);
+
+  // Back from editing a word: show the new text; drop the card if it was deleted
+  const queueRef = useRef(queue);
+  queueRef.current = queue;
+  useFocusEffect(
+    useCallback(() => {
+      const latest = new Map(getGroups().flatMap((g) => g.words.map((w) => [w.id, w] as const)));
+      const before = queueRef.current;
+      const next = before.map((w) => latest.get(w.id)).filter((w): w is Word => !!w);
+      setQueue(next);
+      if (before[0] && next[0]?.id !== before[0].id) {
+        // The current card was deleted: move on to the next one
+        setSide('audio');
+        setGuess('');
+        setTurn((t) => t + 1);
+      }
+    }, []),
+  );
 
   // Copy every recording in today's session to the phone in the background (in card order)
   useEffect(() => {
@@ -184,7 +214,33 @@ export default function ReviewScreen() {
     setQueue(nextQueue);
     setSide('audio');
     setGuess('');
+    setShowTranslation(false);
     setTurn((t) => t + 1);
+  }
+
+  // Report a problem with this card (saved on the phone; optionally emailed)
+  function report() {
+    if (!card) return;
+    const save = (kind: string, detail: string) => {
+      addReport({ wordId: card.id, word: card.word, kind, detail, voiceId: variant?.id ?? null });
+      if (kind === 'audio' && variant) hideVoice(card.id, variant.id);
+      const msg = kind === 'audio' && variant
+        ? `${variant.label} won't be used for ${card.word} anymore. You can bring it back in Settings.`
+        : 'Saved. You can see it in Settings → Problem reports.';
+      const email = () => Linking.openURL(
+        `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Report: ${card.word}`)}&body=${encodeURIComponent(
+          `Problem: ${detail}\nWord: ${card.word}\nMeaning: ${card.meaning}\nSentence: ${card.sentenceKo}\nVoice: ${variant?.label ?? 'phone voice'}`,
+        )}`,
+      );
+      Alert.alert('Thanks for reporting', msg, SUPPORT_EMAIL ? [{ text: 'OK' }, { text: 'Email it', onPress: email }] : undefined);
+    };
+    Alert.alert('Report a problem', `What's wrong with ${card.word}?`, [
+      { text: variant ? `Audio sounds wrong (${variant.label})` : 'Audio sounds wrong', onPress: () => save('audio', 'Audio sounds wrong') },
+      { text: 'Example sentence is wrong', onPress: () => save('sentence', card.sentenceKo) },
+      { text: 'Meaning is wrong', onPress: () => save('meaning', card.meaning) },
+      { text: 'Something else', onPress: () => askDetails((text) => save('other', text)) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
   }
 
   // ---------- Finished ----------
@@ -193,7 +249,7 @@ export default function ReviewScreen() {
     const fresh = newWordStatus(words);
     const blockedByLimit = !practice && fresh.waiting > 0 && fresh.limitReached;
     return (
-      <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]}>
+      <View style={[styles.screen, { backgroundColor: c.background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.center}>
           <Text style={[styles.word, { color: c.ink }]}>{total > 0 ? '수고했어요!' : '다 했어요!'}</Text>
@@ -240,14 +296,14 @@ export default function ReviewScreen() {
             <Text style={{ color: c.error, fontWeight: '600' }}>Reset this group's progress</Text>
           </Pressable>
         </View>
-      </SafeAreaView>
+      </View>
     );
   }
 
   const voiceNumber = variant ? variants.findIndex((v) => v.id === variant.id) + 1 : 0;
 
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]}>
+    <View style={[styles.screen, { backgroundColor: c.background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Nav bar */}
@@ -255,6 +311,12 @@ export default function ReviewScreen() {
         <Pressable onPress={() => router.back()} hitSlop={12}>
           <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>✕ Close</Text>
         </Pressable>
+        {/* Only on the written side, so the audio side never gives the word away */}
+        {side === 'written' && (
+          <Pressable onPress={() => router.push({ pathname: '/edit-word', params: { id: card.id } })} hitSlop={12}>
+            <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>✎ Edit</Text>
+          </Pressable>
+        )}
       </View>
 
       {/* Deck header: group name + progress */}
@@ -326,6 +388,9 @@ export default function ReviewScreen() {
             <Text style={{ color: c.textSecondary, fontSize: 13 }}>
               {variant ? `${variant.label} · voice ${voiceNumber} of ${variants.length}` : 'Phone voice (recordings not made yet)'}
             </Text>
+            <Pressable onPress={report} hitSlop={8}>
+              <Text style={{ color: c.textSecondary, fontSize: 13, textDecorationLine: 'underline' }}>⚑ Report a problem</Text>
+            </Pressable>
             <Text style={{ color: c.ink, fontSize: 17, textAlign: 'center' }}>{card.meaning}</Text>
 
             {result && (
@@ -345,7 +410,16 @@ export default function ReviewScreen() {
                 </Pressable>
               </View>
               <Text style={{ color: c.ink, fontSize: 17 }}>{card.sentenceKo}</Text>
-              <Text style={{ color: c.textSecondary, fontSize: 15 }}>{card.sentenceEn}</Text>
+              {showTranslation && (
+                <Text selectable style={{ color: c.textSecondary, fontSize: 15 }}>
+                  {card.sentenceEn || 'No translation yet. Add one with ✎ Edit.'}
+                </Text>
+              )}
+              <Pressable onPress={() => setShowTranslation((v) => !v)} hitSlop={8}>
+                <Text style={{ color: c.ink, fontWeight: '600', fontSize: 13 }}>
+                  {showTranslation ? 'Hide translation' : 'Show translation (English)'}
+                </Text>
+              </Pressable>
             </View>
           </View>
 
@@ -357,13 +431,13 @@ export default function ReviewScreen() {
           </View>
         </View>
       )}
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, paddingHorizontal: 24 },
-  nav: { flexDirection: 'row', paddingVertical: 10 },
+  nav: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10 },
   header: { alignItems: 'center', gap: 10, paddingBottom: 8 },
   groupLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 1 },
   pill: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 },

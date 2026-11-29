@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -7,6 +8,7 @@ import { homeStats } from '../../lib/stats';
 
 export default function HomeScreen() {
   const c = useTheme();
+  const insets = useSafeAreaInsets();
   const [s, setS] = useState(() => homeStats());
 
   // Refresh the numbers every time you come back to Home (e.g. after a review)
@@ -18,8 +20,8 @@ export default function HomeScreen() {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: c.background }}
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={{ padding: 20, gap: 16 }}
+      contentInsetAdjustmentBehavior="never"
+      contentContainerStyle={{ padding: 20, paddingTop: insets.top + 12, gap: 16 }}
     >
       {/* Header: greeting, streak, settings, profile */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -33,7 +35,7 @@ export default function HomeScreen() {
           </View>
         </View>
         <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
-          <Pressable onPress={soon} hitSlop={8} accessibilityLabel="Settings">
+          <Pressable onPress={() => router.push('/settings')} hitSlop={8} accessibilityLabel="Settings">
             <SymbolView name="gearshape" size={22} tintColor={c.ink} />
           </Pressable>
           <Pressable
@@ -68,7 +70,7 @@ export default function HomeScreen() {
       {/* My groups */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
         <Text style={{ fontSize: 20, fontWeight: '700', color: c.ink }}>My groups</Text>
-        <Pressable onPress={soon} hitSlop={8} accessibilityLabel="Add a group">
+        <Pressable onPress={() => router.push('/add-words')} hitSlop={8} accessibilityLabel="Add words">
           <SymbolView name="plus.circle" size={22} tintColor={c.ink} />
         </Pressable>
       </View>
@@ -76,7 +78,7 @@ export default function HomeScreen() {
         {s.perGroup.map((g) => (
           <Pressable
             key={g.id}
-            onPress={() => router.push({ pathname: '/review', params: { group: g.id } })}
+            onPress={() => router.push({ pathname: '/group/[id]', params: { id: g.id } })}
             style={({ pressed }) => ({ backgroundColor: c.surface, borderRadius: 14, borderCurve: 'continuous', padding: 16, gap: 8, opacity: pressed ? 0.7 : 1 })}
           >
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -99,6 +101,12 @@ export default function HomeScreen() {
           </Pressable>
         ))}
       </View>
+
+      <Pressable onPress={() => router.push('/add-words')}
+        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, borderRadius: 14, borderWidth: 1.5, borderColor: c.ink, borderStyle: 'dashed' }}>
+        <SymbolView name="plus" size={14} tintColor={c.ink} />
+        <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>Add words</Text>
+      </Pressable>
 
       {/* Practice */}
       <Text style={{ fontSize: 20, fontWeight: '700', color: c.ink, marginTop: 4 }}>Practice</Text>

@@ -14,6 +14,10 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="review" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="add-words" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="group/[id]" />
+        <Stack.Screen name="edit-word" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
       </Stack>
     </ThemeProvider>
   );
