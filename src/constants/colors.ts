@@ -9,6 +9,7 @@ export const palette = {
     border: '#D1D1D6',
     surface: '#F2F2F7',      // cards
     onInk: '#FFFFFF',        // text on primary buttons
+    onInkMuted: '#AEAEB2',   // secondary text on dark cards
     success: '#1E8E4E',
     error: '#C93434',
   },
@@ -19,6 +20,7 @@ export const palette = {
     border: '#3A3A3C',
     surface: '#242426',
     onInk: '#121214',
+    onInkMuted: '#636366',
     success: '#3DD07A',
     error: '#FF6B6B',
   },

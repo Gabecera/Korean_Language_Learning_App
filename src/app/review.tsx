@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
-import { group, type Word } from '../data/words';
+import { groups, type Group, type Word } from '../data/words';
 import { audio } from '../data/audio-manifest';
 import { pickVariant, type AudioVariant } from '../lib/voice-picker';
 import { heardVoices, lastHeardGender, recordHeard, resetWords } from '../lib/db';
@@ -30,10 +30,15 @@ function lettersOff(a: string, b: string): number {
 
 export default function ReviewScreen() {
   const c = useTheme();
-  const words = group.words;
-  // Practice mode (/review?mode=practice): go through every word, ratings aren't saved
-  const { mode } = useLocalSearchParams<{ mode?: string }>();
+  // /review?group=<id> studies one group; ?group=all (the default) studies every group.
+  // Practice mode (&mode=practice): go through every word, ratings aren't saved.
+  const { mode, group: groupId } = useLocalSearchParams<{ mode?: string; group?: string }>();
   const practice = mode === 'practice';
+  const group: Group =
+    groupId && groupId !== 'all'
+      ? groups.find((g) => g.id === groupId) ?? groups[0]
+      : { id: 'all', name: 'All groups', words: groups.flatMap((g) => g.words) };
+  const words = group.words;
 
   // Today's cards: due reviews + new words, within the daily limits
   const [queue, setQueue] = useState<Word[]>(() => (practice ? words : buildSession(words)));
@@ -208,7 +213,7 @@ export default function ReviewScreen() {
             <Text style={[styles.primaryText, { color: c.onInk }]}>Back to home</Text>
           </Pressable>
           <Pressable style={[styles.primary, { borderWidth: 1.5, borderColor: c.ink }]}
-            onPress={() => router.replace({ pathname: '/review', params: { mode: 'practice' } })}>
+            onPress={() => router.replace({ pathname: '/review', params: { mode: 'practice', group: group.id } })}>
             <Text style={[styles.primaryText, { color: c.ink }]}>Practice all {words.length} anyway</Text>
           </Pressable>
           <Pressable style={styles.textButton} onPress={() =>
@@ -216,7 +221,7 @@ export default function ReviewScreen() {
               { text: 'Cancel', style: 'cancel' },
               { text: 'Reset', style: 'destructive', onPress: () => {
                 resetWords(words.map((w) => w.id));
-                router.replace('/review');
+                router.replace({ pathname: '/review', params: { group: group.id } });
               } },
             ])}>
             <Text style={{ color: c.error, fontWeight: '600' }}>Reset this group's progress</Text>

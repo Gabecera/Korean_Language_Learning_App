@@ -1,7 +1,7 @@
-import AppTabs from '@/components/app-tabs';
+import { Slot } from 'expo-router';
 
-// The bottom tabs (Home, Explore for now). Study screens like /review live
-// outside this group, so the tab bar is hidden while you study.
+// No tab bar yet: it comes back when the Groups, Practice and Progress tabs exist
+// (components/app-tabs.tsx has the tab setup ready).
 export default function TabsLayout() {
-  return <AppTabs />;
+  return <Slot />;
 }
