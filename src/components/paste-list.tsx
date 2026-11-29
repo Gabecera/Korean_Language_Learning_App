@@ -1,0 +1,305 @@
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { useTheme } from '../constants/colors';
+import { findWord } from '../lib/groups';
+import { addUserWord } from '../lib/user-words';
+import { examplesFor, searchWord, type Sense } from '../lib/krdict';
+
+type Status = 'loading' | 'ready' | 'exists' | 'missing' | 'error';
+type Row = {
+  key: string;
+  word: string;
+  hint: string;
+  status: Status;
+  note?: string;
+  senses: Sense[];
+  sense: Sense | null;
+  examples: string[];
+  meaning: string;
+  sentenceKo: string;
+  level?: string;
+  on: boolean;
+  open: boolean;
+};
+
+const MAX_WORDS = 50;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// The dictionary sometimes returns nothing when it gets requests too quickly, so try twice
+async function searchWithRetry(word: string): Promise<Sense[]> {
+  try {
+    const first = await searchWord(word);
+    if (first.length) return first;
+  } catch {}
+  await wait(1200);
+  return searchWord(word);
+}
+
+// 드시다 isn't its own entry: the dictionary lists it under 들다 (+시). Guess the base verb.
+function baseVerbs(word: string): string[] {
+  if (!word.endsWith('시다') || word.length < 3) return [];
+  const stem = word.slice(0, -2);
+  const last = stem.charCodeAt(stem.length - 1);
+  const out = [`${stem}다`];
+  // Add a final ㄹ if the syllable has none (드 → 들), since ㄹ drops before 시
+  if (last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 === 0) {
+    out.unshift(`${stem.slice(0, -1)}${String.fromCharCode(last + 8)}다`);
+  }
+  return out;
+}
+
+// Examples for the chosen meaning; if it has none, borrow ones from the word's other meanings
+async function examplesWithFallback(sense: Sense, senses: Sense[], word: string): Promise<{ examples: string[]; borrowed: boolean }> {
+  const own = await examplesFor(sense, word).catch(() => [] as string[]);
+  if (own.length) return { examples: own, borrowed: false };
+  for (const other of senses.filter((x) => x !== sense).slice(0, 3)) {
+    await wait(300);
+    const ex = await examplesFor(other, word).catch(() => [] as string[]);
+    if (ex.length) return { examples: ex, borrowed: true };
+  }
+  return { examples: [], borrowed: false };
+}
+
+// "진지, meal (honorific)" → { word: '진지', hint: 'meal (honorific)' }
+function parse(text: string) {
+  const seen = new Set<string>();
+  const out: { word: string; hint: string }[] = [];
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const [w, ...rest] = line.split(/[,，\t]/);
+    const word = w.trim();
+    if (!word || seen.has(word)) continue;
+    seen.add(word);
+    out.push({ word, hint: rest.join(',').trim() });
+  }
+  return out.slice(0, MAX_WORDS);
+}
+
+// Pick the dictionary meaning that best matches the hint (or the first one)
+const SAME: Record<string, string[]> = { house: ['home'], home: ['house'], meet: ['see'], see: ['meet'] };
+
+function bestSense(all: Sense[], hint: string, query: string): Sense | null {
+  // Drop prefixes/suffixes like -댁 unless the user typed one
+  const senses = query.startsWith('-') || query.endsWith('-') ? all : all.filter((s) => !s.word.startsWith('-') && !s.word.endsWith('-'));
+  if (!senses.length) return all[0] ?? null;
+  const polite = /honorific|humble|polite/i.test(hint);
+  const tokens = hint.toLowerCase().replace(/[()]/g, ' ').split(/[\s;/]+/)
+    .filter((t) => t.length > 2 && !['the', 'and', 'honorific', 'humble'].includes(t));
+  if (!tokens.length) return senses[0];
+  let best = senses[0];
+  let bestScore = 0;
+  for (const s of senses) {
+    const text = `${s.en} ${s.enDef}`.toLowerCase();
+    let score = tokens.filter((t) => text.includes(t) || (SAME[t] ?? []).some((x) => text.includes(x))).length;
+    if (polite && /높이|높임|낮추/.test(s.ko)) score += 0.5;
+    if (score > bestScore) { best = s; bestScore = score; }
+  }
+  return best;
+}
+
+function meaningFor(s: Sense, word: string) {
+  const pron = s.pron && s.pron.replace(/\s/g, '') !== word.replace(/\s/g, '') ? `  [${s.pron}]` : '';
+  return `${s.en || s.enDef}${pron}`;
+}
+
+type Props = {
+  // Returns the group id to add to, or null (and shows why) if no group is ready
+  resolveGroup: () => string | null;
+  onAdded: (words: string[], groupId: string) => void;
+};
+
+export function PasteList({ resolveGroup, onAdded }: Props) {
+  const c = useTheme();
+  const [text, setText] = useState('');
+  const [rows, setRows] = useState<Row[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const input = { borderWidth: 1.5, borderColor: c.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, color: c.ink } as const;
+  const label = { fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.textSecondary } as const;
+  const lines = parse(text);
+
+  const update = (key: string, patch: Partial<Row>) =>
+    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+
+  async function lookUpOne(r: Row) {
+    const where = findWord(r.word);
+    if (where) {
+      update(r.key, { status: 'exists', note: `Already in ${where}`, on: false });
+      return;
+    }
+    update(r.key, { status: 'loading', note: undefined });
+    try {
+      let senses = await searchWithRetry(r.word);
+      let foundAs: string | undefined;
+      const tried = [r.word];
+      const errors: string[] = [];
+      for (const base of senses.length ? [] : baseVerbs(r.word)) {
+        await wait(250);
+        tried.push(base);
+        const more = await searchWord(base).catch((e) => { errors.push(`${base}: ${(e as Error).message}`); return [] as Sense[]; });
+        if (more.length) { senses = more; foundAs = base; break; }
+      }
+      const visible = senses.filter((s) => !s.word.startsWith('-') && !s.word.endsWith('-'));
+      if (visible.length) senses = visible;
+      const sense = bestSense(senses, r.hint, r.word);
+      if (!sense) {
+        const why = errors.length ? ` (${errors.join('; ')})` : '';
+        update(r.key, { status: 'missing', note: `Looked up ${tried.join(', ')} in 한국어기초사전: nothing found${why}. Tap Try again, or fill in the meaning and sentence yourself.`, meaning: r.hint, on: false });
+        return;
+      }
+      const { examples, borrowed } = await examplesWithFallback(sense, senses, r.word);
+      const asNote = foundAs ? `Found under ${foundAs} (${r.word} is its polite form).` : undefined;
+      update(r.key, {
+        status: 'ready', senses, sense, examples,
+        meaning: meaningFor(sense, r.word),
+        sentenceKo: examples[0] ?? '',
+        level: sense.level || undefined,
+        note: [asNote, !examples.length
+          ? `The dictionary has no example using ${r.word}. Type a sentence.`
+          : borrowed ? 'This meaning has no example, so these are from another meaning. Check it fits.' : undefined]
+          .filter(Boolean).join(' ') || undefined,
+        on: examples.length > 0,
+      });
+    } catch (e) {
+      update(r.key, { status: 'error', note: (e as Error).message, on: false });
+    }
+  }
+
+  async function lookUpAll() {
+    if (!lines.length) return;
+    setProblem(null);
+    const fresh: Row[] = lines.map((l, i) => ({
+      key: `${l.word}-${i}`, word: l.word, hint: l.hint, status: 'loading', senses: [], sense: null,
+      examples: [], meaning: '', sentenceKo: '', on: false, open: false,
+    }));
+    setRows(fresh);
+    setBusy(true);
+    // One at a time with a short pause: the dictionary drops requests that come too fast
+    for (const r of fresh) {
+      await lookUpOne(r);
+      await wait(250);
+    }
+    setBusy(false);
+  }
+
+  async function chooseSense(r: Row, s: Sense) {
+    update(r.key, { sense: s, meaning: meaningFor(s, r.word), level: s.level || undefined, open: false, examples: [], sentenceKo: '' });
+    const { examples, borrowed } = await examplesWithFallback(s, r.senses, r.word);
+    update(r.key, {
+      examples, sentenceKo: examples[0] ?? '',
+      note: !examples.length ? 'The dictionary has no example for this meaning. Type a sentence.'
+        : borrowed ? 'This meaning has no example, so these are from another meaning. Check it fits.' : undefined,
+    });
+  }
+
+  const chosen = rows.filter((r) => r.on);
+
+  function addAll() {
+    const incomplete = chosen.filter((r) => !r.meaning.trim() || !r.sentenceKo.trim());
+    if (incomplete.length) {
+      setProblem(`Add a meaning and a sentence for ${incomplete.map((r) => r.word).join(', ')}, or untick them.`);
+      return;
+    }
+    if (!chosen.length) return;
+    const groupId = resolveGroup();
+    if (!groupId) return;
+    for (const r of chosen) {
+      addUserWord(groupId, { word: r.word, meaning: r.meaning.trim(), sentenceKo: r.sentenceKo.trim(), sentenceEn: '', level: r.level });
+    }
+    onAdded(chosen.map((r) => r.word), groupId);
+    setRows((rs) => rs.filter((r) => !r.on));
+    setText('');
+    setProblem(null);
+  }
+
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={label}>PASTE YOUR LIST</Text>
+      <TextInput
+        value={text}
+        onChangeText={setText}
+        multiline
+        autoCorrect={false}
+        autoCapitalize="none"
+        placeholder={'One word per line. A meaning after a comma picks the right sense:\n드시다, to eat\n진지, meal\n성함'}
+        placeholderTextColor={c.textSecondary}
+        style={[input, { minHeight: 140, textAlignVertical: 'top', fontSize: 16 }]}
+      />
+      <Pressable onPress={lookUpAll} disabled={busy || !lines.length}
+        style={{ backgroundColor: lines.length ? c.ink : c.border, borderRadius: 14, paddingVertical: 14, alignItems: 'center' }}>
+        {busy ? <ActivityIndicator color={c.onInk} /> : (
+          <Text style={{ color: c.onInk, fontSize: 16, fontWeight: '600' }}>
+            {lines.length ? `Look up ${lines.length} word${lines.length === 1 ? '' : 's'}` : 'Look up'}
+          </Text>
+        )}
+      </Pressable>
+
+      {rows.map((r) => (
+        <View key={r.key} style={{ gap: 8, padding: 12, borderRadius: 14, borderCurve: 'continuous', backgroundColor: c.surface, opacity: r.status === 'exists' ? 0.6 : 1 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Pressable onPress={() => update(r.key, { on: !r.on })} disabled={r.status === 'loading' || r.status === 'exists'} hitSlop={8}>
+              <SymbolView name={r.on ? 'checkmark.circle.fill' : 'circle'} size={22} tintColor={r.on ? c.ink : c.textSecondary} />
+            </Pressable>
+            <Text style={{ flex: 1, fontSize: 18, fontWeight: '700', color: c.ink }}>{r.word}</Text>
+            {r.status === 'loading' && <ActivityIndicator />}
+          </View>
+          {r.note && <Text style={{ fontSize: 13, color: r.status === 'exists' ? c.textSecondary : c.error }}>{r.note}</Text>}
+          {(r.status === 'missing' || r.status === 'error') && !busy && (
+            <Pressable onPress={() => lookUpOne(r)} hitSlop={6}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>Try again</Text>
+            </Pressable>
+          )}
+          {r.status !== 'loading' && r.status !== 'exists' && (
+            <>
+              <TextInput value={r.meaning} onChangeText={(v) => update(r.key, { meaning: v })} placeholder="Meaning in English"
+                placeholderTextColor={c.textSecondary} style={[input, { backgroundColor: c.background }]} />
+              <TextInput value={r.sentenceKo} onChangeText={(v) => update(r.key, { sentenceKo: v, on: r.on || !!v.trim() })} multiline
+                placeholder="Example sentence (해요체)" placeholderTextColor={c.textSecondary} style={[input, { backgroundColor: c.background }]} />
+              <View style={{ flexDirection: 'row', gap: 16 }}>
+                {r.senses.length > 1 && (
+                  <Pressable onPress={() => update(r.key, { open: !r.open })} hitSlop={6}>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{r.open ? 'Hide meanings' : `Other meanings (${r.senses.length - 1})`}</Text>
+                  </Pressable>
+                )}
+                {r.examples.length > 1 && (
+                  <Pressable hitSlop={6} onPress={() => {
+                    const i = r.examples.indexOf(r.sentenceKo);
+                    update(r.key, { sentenceKo: r.examples[(i + 1) % r.examples.length] });
+                  }}>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>Next example</Text>
+                  </Pressable>
+                )}
+              </View>
+              {r.open && r.senses.map((s) => (
+                <Pressable key={`${s.code}-${s.order}`} onPress={() => chooseSense(r, s)}
+                  style={{ flexDirection: 'row', gap: 8, alignItems: 'center', paddingVertical: 4 }}>
+                  <SymbolView name={s === r.sense ? 'largecircle.fill.circle' : 'circle'} size={16} tintColor={s === r.sense ? c.ink : c.textSecondary} />
+                  <Text style={{ flex: 1, fontSize: 14, color: c.ink }}>{s.en || s.enDef} <Text style={{ color: c.textSecondary }}>· {s.ko}</Text></Text>
+                </Pressable>
+              ))}
+            </>
+          )}
+        </View>
+      ))}
+
+      {problem && <Text selectable style={{ fontSize: 14, color: c.error }}>{problem}</Text>}
+
+      {rows.length > 0 && !busy && (
+        <>
+          <Text style={{ fontSize: 12, color: c.textSecondary }}>
+            New words use the phone's voice for now. Tap ✎ Edit on a card later to add an English translation.
+          </Text>
+          <Pressable onPress={addAll} disabled={!chosen.length}
+            style={{ backgroundColor: chosen.length ? c.ink : c.border, borderRadius: 14, paddingVertical: 16, alignItems: 'center' }}>
+            <Text style={{ color: c.onInk, fontSize: 17, fontWeight: '600' }}>
+              {chosen.length ? `Add ${chosen.length} word${chosen.length === 1 ? '' : 's'} to group` : 'Tick the words to add'}
+            </Text>
+          </Pressable>
+        </>
+      )}
+    </View>
+  );
+}

@@ -43,8 +43,9 @@ export function containsWord(text: string, word: string): boolean {
 
 // Every meaning of a word, most common first
 export async function searchWord(word: string): Promise<Sense[]> {
-  const xml = await call('search', { q: word.trim(), part: 'word', advanced: 'y', method: 'exact', num: '10' });
-  return blocks(xml, 'item').flatMap((item) =>
+  const q = word.trim();
+  const xml = await call('search', { q, part: 'word', advanced: 'y', method: 'exact', num: '10' });
+  const all: Sense[] = blocks(xml, 'item').flatMap((item) =>
     blocks(item, 'sense').map((s) => ({
       code: field(item, 'target_code'),
       word: field(item, 'word'),
@@ -56,10 +57,15 @@ export async function searchWord(word: string): Promise<Sense[]> {
       level: field(item, 'word_grade'),
     })),
   );
+  // Prefixes/suffixes (e.g. -댁) come back too; leave them out unless one was typed
+  const affix = (w: string) => w.startsWith('-') || w.endsWith('-');
+  const words = all.filter((s) => !affix(s.word));
+  return affix(q) || !words.length ? all : words;
 }
 
 // Example sentences for one meaning, 해요체 ones first
-export async function examplesFor(sense: Sense): Promise<string[]> {
+// matchWord: the word the sentence must contain (defaults to the dictionary headword)
+export async function examplesFor(sense: Sense, matchWord = sense.word): Promise<string[]> {
   const xml = await call('view', { method: 'target_code', q: sense.code });
   const infos = blocks(xml, 'sense_info');
   const info =
@@ -71,7 +77,7 @@ export async function examplesFor(sense: Sense): Promise<string[]> {
   const sentences = ex
     .filter((e) => e.type === '문장' || e.type === '대화')
     .map((e) => e.text)
-    .filter((t) => containsWord(t, sense.word));
+    .filter((t) => containsWord(t, matchWord.replace(/^-|-$/g, '')));
   const haeyo = sentences.filter((t) => /요[.?!]?$/.test(t));
   return [...haeyo, ...sentences.filter((t) => !haeyo.includes(t))];
 }

@@ -6,6 +6,7 @@ import { useTheme } from '../constants/colors';
 import { findWord, getGroups } from '../lib/groups';
 import { addUserGroup, addUserWord } from '../lib/user-words';
 import { examplesFor, searchWord, type Sense } from '../lib/krdict';
+import { PasteList } from '../components/paste-list';
 
 const NEW = '__new__';
 
@@ -30,6 +31,7 @@ export default function AddWordsScreen() {
   const [sentenceEn, setSentenceEn] = useState('');
   const [level, setLevel] = useState<string | undefined>();
   const [added, setAdded] = useState<string[]>([]);
+  const [mode, setMode] = useState<'one' | 'list'>('one');
 
   const input = { borderWidth: 1.5, borderColor: c.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: c.ink } as const;
   const label = { fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.textSecondary } as const;
@@ -89,6 +91,24 @@ export default function AddWordsScreen() {
     setSenses([]); setPicked(null); setExamples([]); setProblem(null); setLevel(undefined);
   }
 
+  // For list mode: the group to add to (creates the new group if needed)
+  function resolveGroup(): string | null {
+    if (groupId !== NEW) return groupId;
+    if (!newGroupName.trim()) { setProblem('Give the new group a name first.'); return null; }
+    setProblem(null);
+    const id = addUserGroup(newGroupName).id;
+    setNewGroupName('');
+    return id;
+  }
+
+  function listAdded(words: string[], targetId: string) {
+    const fresh = getGroups();
+    setGroups(fresh);
+    setGroupId(targetId);
+    const name = fresh.find((g) => g.id === targetId)?.name;
+    setAdded((a) => [...words.map((w) => `${w} → ${name}`), ...a]);
+  }
+
   const visibleSenses = showAll ? senses : senses.slice(0, 3);
 
   return (
@@ -123,6 +143,25 @@ export default function AddWordsScreen() {
         <TextInput value={newGroupName} onChangeText={setNewGroupName} placeholder="New group name, e.g. 여행 표현"
           placeholderTextColor={c.textSecondary} style={input} />
       )}
+
+      {/* One word at a time, or paste a whole list */}
+      <View style={{ flexDirection: 'row', padding: 3, borderRadius: 12, backgroundColor: c.surface }}>
+        {([['one', 'One word'], ['list', 'Paste a list']] as const).map(([m, name]) => (
+          <Pressable key={m} onPress={() => { setMode(m); setProblem(null); }}
+            style={{ flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: 'center', backgroundColor: mode === m ? c.background : 'transparent' }}>
+            <Text style={{ fontSize: 14, fontWeight: '600', color: mode === m ? c.ink : c.textSecondary }}>{name}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {mode === 'list' && (
+        <>
+          {problem && <Text selectable style={{ fontSize: 14, color: c.error }}>{problem}</Text>}
+          <PasteList resolveGroup={resolveGroup} onAdded={listAdded} />
+        </>
+      )}
+
+      {mode === 'one' && (<>
 
       {/* Word + lookup */}
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
@@ -192,6 +231,8 @@ export default function AddWordsScreen() {
           </Pressable>
         </View>
       )}
+
+      </>)}
 
       {added.length > 0 && (
         <View style={{ gap: 4 }}>
