@@ -5,6 +5,10 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const run = promisify(execFile);
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -60,11 +64,24 @@ async function synth(text, voice, key) {
   }
 }
 
+// Trim silence at the start (so taps play instantly) and keep a short tail.
+// Needs ffmpeg (brew install ffmpeg); without it the files are kept as Google sends them.
+const TRIM = 'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,areverse,' +
+  'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,areverse,apad=pad_dur=0.2';
+const hasFfmpeg = await run('ffmpeg', ['-version']).then(() => true, () => false);
+async function trimSilence(file) {
+  if (!hasFfmpeg) return;
+  const tmp = file.replace(/\.mp3$/, '.tmp.mp3');
+  await run('ffmpeg', ['-v', 'error', '-y', '-i', file, '-af', TRIM, '-ac', '1', '-c:a', 'libmp3lame', '-b:a', '48k', tmp]);
+  await fs.rename(tmp, file);
+}
+
 const exists = (p) => fs.access(p).then(() => true, () => false);
 const fileFor = (wordId, voice, kind) =>
   path.join(root, 'assets', 'audio', wordId, `${voice.name.toLowerCase()}-${kind}.mp3`);
 
 const key = await loadKey();
+if (!hasFfmpeg) console.log('Note: ffmpeg not found, so silence won\'t be trimmed. Install it with: brew install ffmpeg');
 const { groups } = JSON.parse(await fs.readFile(path.join(root, 'src/data/words.json'), 'utf8'));
 const words = groups.flatMap((g) => g.words);
 
@@ -95,6 +112,7 @@ async function worker() {
       const mp3 = await synth(text, voice.name, key);
       await fs.mkdir(path.dirname(out), { recursive: true });
       await fs.writeFile(out, mp3);
+      await trimSilence(out);
       made++; chars += text.length;
       console.log(`✓ ${w.word}  ${voice.label} (${voice.name})  ${kind}`);
     } catch (e) {

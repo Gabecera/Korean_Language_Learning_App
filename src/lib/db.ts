@@ -1,0 +1,96 @@
+import * as SQLite from 'expo-sqlite';
+import type { Gender } from './voice-picker';
+
+// One small database on the phone that keeps your progress between app launches.
+export const db = SQLite.openDatabaseSync('flashcards.db');
+
+db.execSync(`
+  PRAGMA journal_mode = WAL;
+  CREATE TABLE IF NOT EXISTS cards (
+    word_id TEXT PRIMARY KEY NOT NULL,
+    fsrs TEXT NOT NULL,          -- the scheduler's memory of this card (JSON)
+    due INTEGER NOT NULL         -- when it should come back (ms since 1970)
+  );
+  CREATE TABLE IF NOT EXISTS review_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    word_id TEXT NOT NULL,
+    rating INTEGER NOT NULL,     -- 1 Repeat, 2 Hard, 3 Okay, 4 Easy
+    was_new INTEGER NOT NULL,
+    voice_id TEXT,
+    reviewed_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS heard (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    word_id TEXT NOT NULL,
+    voice_id TEXT NOT NULL,
+    gender TEXT NOT NULL,
+    heard_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_cards_due ON cards(due);
+  CREATE INDEX IF NOT EXISTS idx_log_time ON review_log(reviewed_at);
+  CREATE INDEX IF NOT EXISTS idx_heard_word ON heard(word_id);
+`);
+
+type SavedCard = { fsrs: string; due: number };
+
+export function loadSavedCards(): Map<string, SavedCard> {
+  const rows = db.getAllSync<{ word_id: string; fsrs: string; due: number }>('SELECT word_id, fsrs, due FROM cards');
+  return new Map(rows.map((r) => [r.word_id, { fsrs: r.fsrs, due: r.due }]));
+}
+
+export function loadSavedCard(wordId: string): SavedCard | null {
+  return db.getFirstSync<SavedCard>('SELECT fsrs, due FROM cards WHERE word_id = ?', [wordId]);
+}
+
+export function saveCard(wordId: string, fsrs: string, due: number) {
+  db.runSync(
+    'INSERT INTO cards (word_id, fsrs, due) VALUES (?, ?, ?) ON CONFLICT(word_id) DO UPDATE SET fsrs = excluded.fsrs, due = excluded.due',
+    [wordId, fsrs, due],
+  );
+}
+
+export function logReview(wordId: string, rating: number, wasNew: boolean, voiceId: string | null) {
+  db.runSync(
+    'INSERT INTO review_log (word_id, rating, was_new, voice_id, reviewed_at) VALUES (?, ?, ?, ?, ?)',
+    [wordId, rating, wasNew ? 1 : 0, voiceId, Date.now()],
+  );
+}
+
+// How many new words and reviews you've already done since the start of today
+export function countToday(startOfDay: number) {
+  const row = db.getFirstSync<{ newCount: number; reviewCount: number }>(
+    `SELECT
+       COUNT(DISTINCT CASE WHEN was_new = 1 THEN word_id END) AS newCount,
+       COUNT(DISTINCT CASE WHEN was_new = 0 THEN word_id END) AS reviewCount
+     FROM review_log WHERE reviewed_at >= ?`,
+    [startOfDay],
+  );
+  return { newCount: row?.newCount ?? 0, reviewCount: row?.reviewCount ?? 0 };
+}
+
+// Voices heard for a word, oldest first
+export function heardVoices(wordId: string): string[] {
+  return db
+    .getAllSync<{ voice_id: string }>('SELECT voice_id FROM heard WHERE word_id = ? ORDER BY id', [wordId])
+    .map((r) => r.voice_id);
+}
+
+export function lastHeardGender(): Gender | undefined {
+  const row = db.getFirstSync<{ gender: Gender }>('SELECT gender FROM heard ORDER BY id DESC LIMIT 1');
+  return row?.gender;
+}
+
+export function recordHeard(wordId: string, voiceId: string, gender: Gender) {
+  db.runSync('INSERT INTO heard (word_id, voice_id, gender, heard_at) VALUES (?, ?, ?, ?)', [wordId, voiceId, gender, Date.now()]);
+}
+
+// Forget all progress for these words (used by "Reset progress")
+export function resetWords(wordIds: string[]) {
+  if (wordIds.length === 0) return;
+  const marks = wordIds.map(() => '?').join(', ');
+  db.withTransactionSync(() => {
+    db.runSync(`DELETE FROM cards WHERE word_id IN (${marks})`, wordIds);
+    db.runSync(`DELETE FROM review_log WHERE word_id IN (${marks})`, wordIds);
+    db.runSync(`DELETE FROM heard WHERE word_id IN (${marks})`, wordIds);
+  });
+}

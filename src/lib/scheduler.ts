@@ -1,0 +1,84 @@
+import { createEmptyCard, fsrs, generatorParameters, Rating, type Card, type Grade } from 'ts-fsrs';
+import type { Word } from '../data/words';
+import { countToday, loadSavedCard, loadSavedCards, logReview, saveCard } from './db';
+import { NEW_PER_DAY, REVIEWS_PER_DAY } from './settings';
+
+// FSRS: the same scheduling method Anki uses
+const scheduler = fsrs(generatorParameters({ enable_fuzz: true }));
+
+export type Choice = 'repeat' | 'hard' | 'okay' | 'easy';
+const GRADE: Record<Choice, Grade> = {
+  repeat: Rating.Again,
+  hard: Rating.Hard,
+  okay: Rating.Good,
+  easy: Rating.Easy,
+};
+
+function revive(json: string): Card {
+  const c = JSON.parse(json);
+  return { ...c, due: new Date(c.due), last_review: c.last_review ? new Date(c.last_review) : undefined };
+}
+
+export function startOfToday(): number {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+// The scheduler's state for a word (a fresh card if you've never seen it)
+export function cardFor(wordId: string): { card: Card; isNew: boolean } {
+  const saved = loadSavedCard(wordId);
+  return saved ? { card: revive(saved.fsrs), isNew: false } : { card: createEmptyCard(new Date()), isNew: true };
+}
+
+export function formatInterval(ms: number): string {
+  const m = Math.round(Math.max(0, ms) / 60000);
+  if (m < 1) return '<1m';
+  if (m < 60) return `${m}m`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h}h`;
+  const d = Math.round(h / 24);
+  if (d < 30) return `${d}d`;
+  const mo = Math.round(d / 30);
+  if (mo < 12) return `${mo}mo`;
+  return `${(d / 365).toFixed(1)}y`;
+}
+
+// What each button would do right now, e.g. { repeat: '1m', hard: '6m', okay: '10m', easy: '4d' }
+export function previewIntervals(card: Card): Record<Choice, string> {
+  const now = new Date();
+  const preview = scheduler.repeat(card, now);
+  const out = {} as Record<Choice, string>;
+  for (const choice of Object.keys(GRADE) as Choice[]) {
+    out[choice] = formatInterval(preview[GRADE[choice]].card.due.getTime() - now.getTime());
+  }
+  return out;
+}
+
+// Save your rating and return the card's next state
+export function applyRating(wordId: string, card: Card, isNew: boolean, choice: Choice, voiceId: string | null): Card {
+  const { card: next } = scheduler.next(card, new Date(), GRADE[choice]);
+  saveCard(wordId, JSON.stringify(next), next.due.getTime());
+  logReview(wordId, GRADE[choice], isNew, voiceId);
+  return next;
+}
+
+// Today's cards for a group: due reviews first, then new words, within the daily limits
+export function buildSession(words: Word[]): Word[] {
+  const now = Date.now();
+  const saved = loadSavedCards();
+  const { newCount, reviewCount } = countToday(startOfToday());
+  const due = words
+    .filter((w) => saved.has(w.id) && saved.get(w.id)!.due <= now)
+    .sort((a, b) => saved.get(a.id)!.due - saved.get(b.id)!.due)
+    .slice(0, Math.max(0, REVIEWS_PER_DAY - reviewCount));
+  const fresh = words.filter((w) => !saved.has(w.id)).slice(0, Math.max(0, NEW_PER_DAY - newCount));
+  return [...due, ...fresh];
+}
+
+// When the next card in this group comes due (null if none are saved yet)
+export function nextDueIn(words: Word[]): number | null {
+  const saved = loadSavedCards();
+  const dues = words.map((w) => saved.get(w.id)?.due).filter((d): d is number => d !== undefined);
+  return dues.length ? Math.min(...dues) - Date.now() : null;
+}

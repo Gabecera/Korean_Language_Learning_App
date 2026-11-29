@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router, Stack } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import * as Speech from 'expo-speech';
-import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import { group, type Word } from '../data/words';
 import { audio } from '../data/audio-manifest';
-import { pickVariant, type AudioVariant, type Gender } from '../lib/voice-picker';
+import { pickVariant, type AudioVariant } from '../lib/voice-picker';
+import { heardVoices, lastHeardGender, recordHeard, resetWords } from '../lib/db';
+import { applyRating, buildSession, cardFor, formatInterval, nextDueIn, previewIntervals, type Choice } from '../lib/scheduler';
+import { RELEARN_WINDOW_MS } from '../lib/settings';
+import { cachedSource, prefetchAll } from '../lib/audio-cache';
 import { useTheme } from '../constants/colors';
 import { SrsButton } from '../components/SrsButton';
 
 type Side = 'audio' | 'written';
-type Rating = 'repeat' | 'hard' | 'okay' | 'easy';
 type Kind = 'word' | 'sentence';
 
 // How many letters (syllables) apart the guess is from the answer
@@ -28,9 +31,13 @@ function lettersOff(a: string, b: string): number {
 export default function ReviewScreen() {
   const c = useTheme();
   const words = group.words;
-  const total = words.length;
+  // Practice mode (/review?mode=practice): go through every word, ratings aren't saved
+  const { mode } = useLocalSearchParams<{ mode?: string }>();
+  const practice = mode === 'practice';
 
-  const [queue, setQueue] = useState<Word[]>(words);
+  // Today's cards: due reviews + new words, within the daily limits
+  const [queue, setQueue] = useState<Word[]>(() => (practice ? words : buildSession(words)));
+  const [total] = useState(() => queue.length);
   const [turn, setTurn] = useState(0); // goes up every time a new card is shown
   const [side, setSide] = useState<Side>('audio');
   const [guess, setGuess] = useState('');
@@ -42,10 +49,14 @@ export default function ReviewScreen() {
   const card = queue[0];
   const variants = card ? audio[card.id] ?? [] : [];
 
-  const player = useAudioPlayer(null);
-  const loadedKey = useRef<string | null>(null);
-  const heard = useRef<Record<string, string[]>>({}); // per word: voices heard, newest last
-  const lastGender = useRef<Gender | undefined>(undefined);
+  // Each card gets its own two fresh players (word + sentence), loaded as soon as it appears.
+  // Old players are released, so audio from a previous card can never overlap.
+  const players = useRef<{ word: AudioPlayer; sentence: AudioPlayer } | null>(null);
+  const waiting = useRef<{ remove: () => void } | null>(null);
+
+  // The scheduler's saved state for this card, and what each button would do
+  const sched = useMemo(() => (card ? cardFor(card.id) : null), [card?.id, turn]);
+  const intervals = useMemo(() => (sched ? previewIntervals(sched.card) : null), [sched]);
 
   // Play even when the iPhone's silent switch is on
   useEffect(() => {
@@ -60,36 +71,85 @@ export default function ReviewScreen() {
     return () => { show.remove(); hide.remove(); };
   }, []);
 
-  // Play the word or sentence: a recorded voice if there is one, else the phone's voice
-  function play(kind: Kind, v: AudioVariant | null = variant, isSlow = slow) {
-    if (!card) return;
+  function release(p: AudioPlayer) {
+    try { p.pause(); } catch {}
+    try { (p as unknown as { release?: () => void }).release?.(); } catch {}
+  }
+
+  // Stop anything that is playing or about to play
+  function stopAll() {
     Speech.stop();
-    if (v) {
-      const key = `${v.id}-${kind}`;
-      if (loadedKey.current !== key) {
-        player.replace(v[kind]);
-        loadedKey.current = key;
-      } else {
-        player.seekTo(0);
+    waiting.current?.remove();
+    waiting.current = null;
+    players.current?.word.pause();
+    players.current?.sentence.pause();
+  }
+
+  // Run fn once the player's file has loaded (right away if it already has)
+  function whenLoaded(p: AudioPlayer, fn: () => void) {
+    if (p.isLoaded) {
+      fn();
+      return;
+    }
+    const sub = p.addListener('playbackStatusUpdate', (status) => {
+      if (status.isLoaded) {
+        sub.remove();
+        if (waiting.current === sub) waiting.current = null;
+        fn();
       }
-      player.setPlaybackRate(isSlow ? 0.75 : 1);
-      player.play();
+    });
+    waiting.current = sub;
+  }
+
+  // Play from the very beginning (wait for the rewind before pressing play)
+  async function start(p: AudioPlayer, isSlow: boolean) {
+    p.setPlaybackRate(isSlow ? 0.75 : 1);
+    await p.seekTo(0);
+    p.play();
+  }
+
+  // Play the word or sentence: a recorded voice if there is one, else the phone's voice
+  function play(kind: Kind, isSlow = slow) {
+    if (!card) return;
+    stopAll();
+    const ps = players.current;
+    if (ps) {
+      const p = ps[kind];
+      whenLoaded(p, () => { start(p, isSlow); });
     } else {
       Speech.speak(kind === 'word' ? card.word : card.sentenceKo, { language: 'ko-KR', rate: isSlow ? 0.75 : 1 });
     }
   }
 
-  // New card: pick a different speaker than last time, then play the word
+  // New card: pick a different speaker than last time, load both recordings, play the word
   useEffect(() => {
     if (!card) return;
-    const v = pickVariant(variants, heard.current[card.id] ?? [], lastGender.current);
-    if (v) {
-      heard.current[card.id] = [...(heard.current[card.id] ?? []), v.id];
-      lastGender.current = v.gender;
-    }
+    const v = pickVariant(variants, heardVoices(card.id), lastHeardGender());
+    if (v) recordHeard(card.id, v.id, v.gender);
     setVariant(v);
-    play('word', v);
+    stopAll();
+    const old = players.current;
+    players.current = v
+      ? { word: createAudioPlayer(cachedSource(v.word)), sentence: createAudioPlayer(cachedSource(v.sentence)) }
+      : null;
+    if (old) { release(old.word); release(old.sentence); }
+    play('word');
   }, [turn]);
+
+  // Copy every recording in today's session to the phone in the background (in card order)
+  useEffect(() => {
+    prefetchAll(queue.flatMap((w) => (audio[w.id] ?? []).flatMap((v) => [v.word, v.sentence])));
+  }, []);
+
+  // Leaving the screen: stop and free the players
+  useEffect(() => () => {
+    stopAll();
+    if (players.current) {
+      release(players.current.word);
+      release(players.current.sentence);
+      players.current = null;
+    }
+  }, []);
 
   const result = useMemo(() => {
     if (!card || !guess.trim()) return null;
@@ -102,23 +162,21 @@ export default function ReviewScreen() {
     setSide('written');
   }
 
-  function rate(r: Rating) {
-    // v0.1 rules (real spaced repetition comes later):
-    // Repeat → see it again in 2 cards · Hard → end of today's queue · Okay/Easy → done for now
+  function rate(choice: Choice) {
+    if (!card || !sched) return;
     const [current, ...rest] = queue;
-    let next = rest;
-    if (r === 'repeat') next = [...rest.slice(0, 2), current, ...rest.slice(2)];
-    if (r === 'hard') next = [...rest, current];
-    if (r === 'okay' || r === 'easy') setDoneCount((n) => n + 1);
-    setQueue(next);
-    setSide('audio');
-    setGuess('');
-    setTurn((t) => t + 1);
-  }
-
-  function startAgain() {
-    setQueue(words);
-    setDoneCount(0);
+    let nextQueue = rest;
+    // In practice mode nothing is saved: Repeat brings the card back, the rest finish it
+    const comesBackSoon = practice
+      ? choice === 'repeat'
+      : applyRating(card.id, sched.card, sched.isNew, choice, variant?.id ?? null).due.getTime() - Date.now() <= RELEARN_WINDOW_MS;
+    if (comesBackSoon) {
+      // Due again soon (e.g. Repeat): bring it back after a couple of other cards
+      nextQueue = [...rest.slice(0, 2), current, ...rest.slice(2)];
+    } else {
+      setDoneCount((n) => n + 1);
+    }
+    setQueue(nextQueue);
     setSide('audio');
     setGuess('');
     setTurn((t) => t + 1);
@@ -126,19 +184,44 @@ export default function ReviewScreen() {
 
   // ---------- Finished ----------
   if (!card) {
+    const nextIn = nextDueIn(words);
     return (
       <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.center}>
-          <Text style={[styles.word, { color: c.ink }]}>수고했어요!</Text>
-          <Text style={[styles.hint, { color: c.textSecondary }]}>You reviewed all {total} words.</Text>
+          <Text style={[styles.word, { color: c.ink }]}>{total > 0 ? '수고했어요!' : '다 했어요!'}</Text>
+          <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
+            {practice
+              ? `Practice done: all ${total} words in ${group.name}. Nothing was saved.`
+              : total > 0
+                ? `You finished today's ${total} cards in ${group.name}.`
+                : `Nothing is due in ${group.name} right now.`}
+          </Text>
+          {nextIn !== null && (
+            <Text style={[styles.hint, { color: c.textSecondary }]}>
+              Next review {nextIn <= 0 ? 'is ready now' : `in ${formatInterval(nextIn)}`}
+            </Text>
+          )}
         </View>
-        <Pressable style={[styles.primary, { backgroundColor: c.ink }]} onPress={startAgain}>
-          <Text style={[styles.primaryText, { color: c.onInk }]}>Start again</Text>
-        </Pressable>
-        <Pressable style={styles.textButton} onPress={() => router.back()}>
-          <Text style={{ color: c.ink, fontWeight: '600' }}>Back to home</Text>
-        </Pressable>
+        <View style={{ gap: 10 }}>
+          <Pressable style={[styles.primary, { backgroundColor: c.ink }]} onPress={() => router.back()}>
+            <Text style={[styles.primaryText, { color: c.onInk }]}>Back to home</Text>
+          </Pressable>
+          <Pressable style={[styles.primary, { borderWidth: 1.5, borderColor: c.ink }]}
+            onPress={() => router.replace({ pathname: '/review', params: { mode: 'practice' } })}>
+            <Text style={[styles.primaryText, { color: c.ink }]}>Practice all {words.length} anyway</Text>
+          </Pressable>
+          <Pressable style={styles.textButton} onPress={() =>
+            Alert.alert('Reset progress?', `Forget all ratings for ${group.name}? Every word will be new again.`, [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Reset', style: 'destructive', onPress: () => {
+                resetWords(words.map((w) => w.id));
+                router.replace('/review');
+              } },
+            ])}>
+            <Text style={{ color: c.error, fontWeight: '600' }}>Reset this group's progress</Text>
+          </Pressable>
+        </View>
       </SafeAreaView>
     );
   }
@@ -168,6 +251,9 @@ export default function ReviewScreen() {
           </View>
           <Text style={{ color: c.textSecondary, fontSize: 13 }}>{doneCount} / {total}</Text>
         </View>
+        {practice && (
+          <Text style={{ color: c.textSecondary, fontSize: 12 }}>Practice mode · ratings aren't saved</Text>
+        )}
       </View>
 
       {side === 'audio' ? (
@@ -182,7 +268,7 @@ export default function ReviewScreen() {
             {!keyboardUp && (
               <View style={styles.row}>
                 {[false, true].map((isSlow) => (
-                  <Pressable key={String(isSlow)} onPress={() => { setSlow(isSlow); play('word', variant, isSlow); }}
+                  <Pressable key={String(isSlow)} onPress={() => { setSlow(isSlow); play('word', isSlow); }}
                     style={[styles.chip, { borderColor: slow === isSlow ? c.ink : c.border, backgroundColor: slow === isSlow ? c.ink : 'transparent' }]}>
                     <Text style={{ color: slow === isSlow ? c.onInk : c.ink, fontWeight: '600', fontSize: 13 }}>
                       {isSlow ? '0.75×' : '1×'}
@@ -246,10 +332,10 @@ export default function ReviewScreen() {
           </View>
 
           <View style={styles.row}>
-            <SrsButton label="Repeat" interval="<1m" onPress={() => rate('repeat')} theme={c} />
-            <SrsButton label="Hard" interval="later" onPress={() => rate('hard')} theme={c} />
-            <SrsButton label="Okay" interval="done" onPress={() => rate('okay')} theme={c} />
-            <SrsButton label="Easy" interval="done" onPress={() => rate('easy')} theme={c} />
+            <SrsButton label="Repeat" interval={intervals?.repeat ?? ''} onPress={() => rate('repeat')} theme={c} />
+            <SrsButton label="Hard" interval={intervals?.hard ?? ''} onPress={() => rate('hard')} theme={c} />
+            <SrsButton label="Okay" interval={intervals?.okay ?? ''} onPress={() => rate('okay')} theme={c} />
+            <SrsButton label="Easy" interval={intervals?.easy ?? ''} onPress={() => rate('easy')} theme={c} />
           </View>
         </View>
       )}
