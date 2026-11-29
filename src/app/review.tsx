@@ -8,7 +8,7 @@ import { groups, type Group, type Word } from '../data/words';
 import { audio } from '../data/audio-manifest';
 import { pickVariant, type AudioVariant } from '../lib/voice-picker';
 import { heardVoices, lastHeardGender, recordHeard, resetWords } from '../lib/db';
-import { applyRating, buildSession, cardFor, formatInterval, nextDueIn, previewIntervals, type Choice } from '../lib/scheduler';
+import { applyRating, buildSession, cardFor, formatInterval, newWordStatus, nextDueIn, previewIntervals, type Choice } from '../lib/scheduler';
 import { RELEARN_WINDOW_MS } from '../lib/settings';
 import { cachedSource, prefetchAll } from '../lib/audio-cache';
 import { useTheme } from '../constants/colors';
@@ -32,7 +32,7 @@ export default function ReviewScreen() {
   const c = useTheme();
   // /review?group=<id> studies one group; ?group=all (the default) studies every group.
   // Practice mode (&mode=practice): go through every word, ratings aren't saved.
-  const { mode, group: groupId } = useLocalSearchParams<{ mode?: string; group?: string }>();
+  const { mode, group: groupId, extraNew } = useLocalSearchParams<{ mode?: string; group?: string; extraNew?: string }>();
   const practice = mode === 'practice';
   const group: Group =
     groupId && groupId !== 'all'
@@ -41,7 +41,7 @@ export default function ReviewScreen() {
   const words = group.words;
 
   // Today's cards: due reviews + new words, within the daily limits
-  const [queue, setQueue] = useState<Word[]>(() => (practice ? words : buildSession(words)));
+  const [queue, setQueue] = useState<Word[]>(() => (practice ? words : buildSession(words, Number(extraNew ?? 0))));
   const [total] = useState(() => queue.length);
   const [turn, setTurn] = useState(0); // goes up every time a new card is shown
   const [side, setSide] = useState<Side>('audio');
@@ -174,7 +174,7 @@ export default function ReviewScreen() {
     // In practice mode nothing is saved: Repeat brings the card back, the rest finish it
     const comesBackSoon = practice
       ? choice === 'repeat'
-      : applyRating(card.id, sched.card, sched.isNew, choice, variant?.id ?? null).due.getTime() - Date.now() <= RELEARN_WINDOW_MS;
+      : applyRating(card.id, sched.card, sched.isNew, choice, variant?.id ?? null, guess.trim() ? lettersOff(guess, card.word) : null).due.getTime() - Date.now() <= RELEARN_WINDOW_MS;
     if (comesBackSoon) {
       // Due again soon (e.g. Repeat): bring it back after a couple of other cards
       nextQueue = [...rest.slice(0, 2), current, ...rest.slice(2)];
@@ -190,6 +190,8 @@ export default function ReviewScreen() {
   // ---------- Finished ----------
   if (!card) {
     const nextIn = nextDueIn(words);
+    const fresh = newWordStatus(words);
+    const blockedByLimit = !practice && fresh.waiting > 0 && fresh.limitReached;
     return (
       <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]}>
         <Stack.Screen options={{ headerShown: false }} />
@@ -202,6 +204,11 @@ export default function ReviewScreen() {
                 ? `You finished today's ${total} cards in ${group.name}.`
                 : `Nothing is due in ${group.name} right now.`}
           </Text>
+          {blockedByLimit && (
+            <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
+              You've learned {fresh.learnedToday} new words today (your limit is {fresh.limit}). {fresh.waiting} new word{fresh.waiting > 1 ? 's' : ''} in this group will unlock tomorrow.
+            </Text>
+          )}
           {nextIn !== null && (
             <Text style={[styles.hint, { color: c.textSecondary }]}>
               Next review {nextIn <= 0 ? 'is ready now' : `in ${formatInterval(nextIn)}`}
@@ -212,6 +219,12 @@ export default function ReviewScreen() {
           <Pressable style={[styles.primary, { backgroundColor: c.ink }]} onPress={() => router.back()}>
             <Text style={[styles.primaryText, { color: c.onInk }]}>Back to home</Text>
           </Pressable>
+          {blockedByLimit && (
+            <Pressable style={[styles.primary, { borderWidth: 1.5, borderColor: c.ink }]}
+              onPress={() => router.replace({ pathname: '/review', params: { group: group.id, extraNew: String(Math.min(5, fresh.waiting) + Math.max(0, fresh.learnedToday - fresh.limit)) } })}>
+              <Text style={[styles.primaryText, { color: c.ink }]}>Learn {Math.min(5, fresh.waiting)} more new words today</Text>
+            </Pressable>
+          )}
           <Pressable style={[styles.primary, { borderWidth: 1.5, borderColor: c.ink }]}
             onPress={() => router.replace({ pathname: '/review', params: { mode: 'practice', group: group.id } })}>
             <Text style={[styles.primaryText, { color: c.ink }]}>Practice all {words.length} anyway</Text>

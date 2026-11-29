@@ -1,0 +1,3 @@
+# Words to add: one per line. A meaning after a comma is optional and
+# helps pick the right sense, e.g.  배, pear
+# Lines starting with # are ignored. Run:  node scripts/add-words.mjs

@@ -56,15 +56,22 @@ export function previewIntervals(card: Card): Record<Choice, string> {
 }
 
 // Save your rating and return the card's next state
-export function applyRating(wordId: string, card: Card, isNew: boolean, choice: Choice, voiceId: string | null): Card {
+export function applyRating(
+  wordId: string,
+  card: Card,
+  isNew: boolean,
+  choice: Choice,
+  voiceId: string | null,
+  guessOff: number | null,
+): Card {
   const { card: next } = scheduler.next(card, new Date(), GRADE[choice]);
   saveCard(wordId, JSON.stringify(next), next.due.getTime());
-  logReview(wordId, GRADE[choice], isNew, voiceId);
+  logReview(wordId, GRADE[choice], isNew, voiceId, guessOff);
   return next;
 }
 
 // Today's cards for a group: due reviews first, then new words, within the daily limits
-export function buildSession(words: Word[]): Word[] {
+export function buildSession(words: Word[], extraNew = 0): Word[] {
   const now = Date.now();
   const saved = loadSavedCards();
   const { newCount, reviewCount } = countToday(startOfToday());
@@ -72,7 +79,7 @@ export function buildSession(words: Word[]): Word[] {
     .filter((w) => saved.has(w.id) && saved.get(w.id)!.due <= now)
     .sort((a, b) => saved.get(a.id)!.due - saved.get(b.id)!.due)
     .slice(0, Math.max(0, REVIEWS_PER_DAY - reviewCount));
-  const fresh = words.filter((w) => !saved.has(w.id)).slice(0, Math.max(0, NEW_PER_DAY - newCount));
+  const fresh = words.filter((w) => !saved.has(w.id)).slice(0, Math.max(0, NEW_PER_DAY + extraNew - newCount));
   return [...due, ...fresh];
 }
 
@@ -81,4 +88,12 @@ export function nextDueIn(words: Word[]): number | null {
   const saved = loadSavedCards();
   const dues = words.map((w) => saved.get(w.id)?.due).filter((d): d is number => d !== undefined);
   return dues.length ? Math.min(...dues) - Date.now() : null;
+}
+
+// Why a group has no new cards today: unseen words waiting vs. today's new-word limit
+export function newWordStatus(words: Word[]) {
+  const saved = loadSavedCards();
+  const waiting = words.filter((w) => !saved.has(w.id)).length;
+  const { newCount } = countToday(startOfToday());
+  return { waiting, learnedToday: newCount, limit: NEW_PER_DAY, limitReached: newCount >= NEW_PER_DAY };
 }

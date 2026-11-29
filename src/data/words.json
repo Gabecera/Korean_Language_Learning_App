@@ -157,6 +157,84 @@
           "sentenceEn": "If you go to Seoul, be sure to go there at least once."
         }
       ]
+    },
+    {
+      "id": "gmx164gl7",
+      "name": "TOPIK II 연결 표현",
+      "words": [
+        {
+          "id": "w22037",
+          "word": "오히려",
+          "meaning": "rather; preferably; in lieu of",
+          "sentenceKo": "기한 내에 보고서를 못 마칠 줄 알았는데 오히려 기한보다 빨리 끝냈군요.",
+          "sentenceEn": "",
+          "level": "중급",
+          "dictAudioUrl": "https://krdicmedia.korean.go.kr/front/search/searchResultView.do?file_no=40085"
+        },
+        {
+          "id": "w76893",
+          "word": "이에",
+          "meaning": "hereupon; hence; thereupon",
+          "sentenceKo": "박 선수가 반칙을 하자 이에 심판이 바로 경고 카드를 꺼냈다.",
+          "sentenceEn": "",
+          "level": "고급",
+          "dictAudioUrl": "https://krdicmedia.korean.go.kr/front/search/searchResultView.do?file_no=38832"
+        },
+        {
+          "id": "w52139",
+          "word": "또한",
+          "meaning": "also; as well",
+          "sentenceKo": "부모가 행복하면 자녀들 또한 행복해진다.",
+          "sentenceEn": "",
+          "level": "중급",
+          "dictAudioUrl": "https://krdicmedia.korean.go.kr/front/search/searchResultView.do?file_no=14943"
+        },
+        {
+          "id": "w15075",
+          "word": "따라서",
+          "meaning": "therefore; so; hence",
+          "sentenceKo": "강자들은 자신의 돈이나 권력을 이용하여 언론에 쉽게 접근할 수 있고, 따라서 자신들에게 유리한 정보를 언론이 싣도록 유도할 수 있다.",
+          "sentenceEn": "",
+          "level": "중급",
+          "dictAudioUrl": "https://krdicmedia.korean.go.kr/front/search/searchResultView.do?file_no=319269"
+        },
+        {
+          "id": "w15844",
+          "word": "반면",
+          "meaning": "opposite; contrast; other side  [반ː면]",
+          "sentenceKo": "우리나라는 천연자원이 적은 반면에 인적 자원이 우수하다.",
+          "sentenceEn": "",
+          "level": "중급",
+          "dictAudioUrl": "https://krdicmedia.korean.go.kr/front/search/searchResultView.do?file_no=304099"
+        },
+        {
+          "id": "w62261",
+          "word": "게다가",
+          "meaning": "additionally",
+          "sentenceKo": "날씨가 춥고 게다가 비까지 내려서 감기에 걸렸다.",
+          "sentenceEn": "",
+          "level": "중급",
+          "dictAudioUrl": "https://krdicmedia.korean.go.kr/front/search/searchResultView.do?file_no=328272"
+        },
+        {
+          "id": "w74119b",
+          "word": "한편",
+          "meaning": "on the other hand; meanwhile",
+          "sentenceKo": "서울은 맑았어요. 한편 부산에는 비가 많이 내렸어요.",
+          "sentenceEn": "It was clear in Seoul. Meanwhile, it rained a lot in Busan.",
+          "level": "고급",
+          "dictAudioUrl": "https://krdicmedia.korean.go.kr/front/search/searchResultView.do?file_no=338871"
+        },
+        {
+          "id": "w36276",
+          "word": "그러므로",
+          "meaning": "therefore; so; hence",
+          "sentenceKo": "오늘은 비가 온다. 그러므로 오늘 소풍은 내일로 연기되었다.",
+          "sentenceEn": "",
+          "level": "초급",
+          "dictAudioUrl": "https://krdicmedia.korean.go.kr/front/search/searchResultView.do?file_no=22564"
+        }
+      ]
     }
   ]
 }

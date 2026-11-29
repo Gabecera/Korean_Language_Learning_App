@@ -31,6 +31,10 @@ db.execSync(`
   CREATE INDEX IF NOT EXISTS idx_heard_word ON heard(word_id);
 `);
 
+// Added later: how many letters your guess was off (null = no guess typed)
+const logColumns = db.getAllSync<{ name: string }>('PRAGMA table_info(review_log)').map((c) => c.name);
+if (!logColumns.includes('guess_off')) db.execSync('ALTER TABLE review_log ADD COLUMN guess_off INTEGER');
+
 type SavedCard = { fsrs: string; due: number };
 
 export function loadSavedCards(): Map<string, SavedCard> {
@@ -49,10 +53,24 @@ export function saveCard(wordId: string, fsrs: string, due: number) {
   );
 }
 
-export function logReview(wordId: string, rating: number, wasNew: boolean, voiceId: string | null) {
+export function logReview(wordId: string, rating: number, wasNew: boolean, voiceId: string | null, guessOff: number | null) {
   db.runSync(
-    'INSERT INTO review_log (word_id, rating, was_new, voice_id, reviewed_at) VALUES (?, ?, ?, ?, ?)',
-    [wordId, rating, wasNew ? 1 : 0, voiceId, Date.now()],
+    'INSERT INTO review_log (word_id, rating, was_new, voice_id, guess_off, reviewed_at) VALUES (?, ?, ?, ?, ?, ?)',
+    [wordId, rating, wasNew ? 1 : 0, voiceId, guessOff, Date.now()],
+  );
+}
+
+// How each speaker is going for you: reviews, how often you typed it exactly right,
+// and how often you pressed Repeat (only reviews with a recorded voice count)
+export function voiceStats() {
+  return db.getAllSync<{ voice: string; reviews: number; guessed: number; exact: number; repeats: number }>(
+    `SELECT substr(voice_id, instr(voice_id, '-') + 1) AS voice,
+            COUNT(*) AS reviews,
+            SUM(CASE WHEN guess_off IS NOT NULL THEN 1 ELSE 0 END) AS guessed,
+            SUM(CASE WHEN guess_off = 0 THEN 1 ELSE 0 END) AS exact,
+            SUM(CASE WHEN rating = 1 THEN 1 ELSE 0 END) AS repeats
+     FROM review_log WHERE voice_id IS NOT NULL
+     GROUP BY voice ORDER BY voice`,
   );
 }
 
