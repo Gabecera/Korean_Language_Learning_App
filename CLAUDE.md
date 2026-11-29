@@ -17,7 +17,7 @@ An audio-first spaced-repetition flashcard app for intermediate Korean learners.
 - expo-audio for playback; expo-speech as the "phone voice" fallback; expo-asset to prefetch audio.
 - expo-sqlite (sync API) for progress and user data; ts-fsrs for scheduling.
 - expo-symbols (SF Symbols) for icons.
-- No backend yet (see To do).
+- Backend: Supabase project `korean-flashcards` (free plan, Americas) is being added. Data API on, new tables get API access and RLS automatically, anonymous sign-ins on, CAPTCHA off. Plan in "Backend plan" below.
 
 ## Map
 - `src/app/_layout.tsx`: root Stack (headers hidden). Screens: `(tabs)`, `review` (fullScreenModal), `add-words`, `edit-word` and `settings` (modals), `group/[id]`.
@@ -34,6 +34,7 @@ An audio-first spaced-repetition flashcard app for intermediate Korean learners.
 - `src/lib/voice-picker.ts`, `src/lib/audio-cache.ts`: voice rotation, audio prefetch.
 - `src/lib/krdict.ts`: 한국어기초사전 API (search/view, regex XML parsing). `containsWord` keeps only examples that use the word; affixes like -댁 are filtered out. Paste-list mode also falls back to the base verb for -시다 forms (드시다 → 들다).
 - `src/lib/report-prompt.ts`: iOS text prompt for "Something else" reports.
+- IDs: built-in words are `w` + krdict target_code (e.g. `w74119b`); app-added words are `u` + base36; app-added groups are `ug` + base36. Keep these stable (progress in `cards` and `review_log` is keyed by word id).
 - `src/data/words.json`: built-in words; `src/data/words.ts` holds the `Word` / `Group` types. `src/data/audio-manifest.ts` is generated; don't edit it by hand.
 
 ## Scripts (run on the Mac; they call Google and krdict)
@@ -43,11 +44,18 @@ An audio-first spaced-repetition flashcard app for intermediate Korean learners.
 - After new audio: `npx expo start --clear` so Metro picks up the assets.
 
 ## Keys and security (important)
-- Keys live only in `.env.local` (gitignored by `.env*.local`): `GOOGLE_TTS_API_KEY` (also used for Translation), `KRDICT_API_KEY`, `EXPO_PUBLIC_KRDICT_API_KEY`.
+- Keys live only in `.env.local` (gitignored by `.env*.local`): `GOOGLE_TTS_API_KEY` (also used for Translation), `KRDICT_API_KEY`, `EXPO_PUBLIC_KRDICT_API_KEY`, `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+- Supabase: only the URL and the publishable key (`sb_publishable_…`) go in the app; RLS is what protects the data, so every table needs owner-only policies (`user_id = auth.uid()`). The secret key (`sb_secret_…`) and the database password never go in the app, the repo or chat; server code (Edge Functions) gets secrets via `supabase secrets set`.
+- Gabe pastes keys into `.env.local` himself. When a new key is needed, tell him the variable name and where to find it; don't ask him to paste it in chat.
 - Never print, log, commit or hard-code a key. Never put the Google key in app code. `EXPO_PUBLIC_` keys are bundled into the app; the krdict one is OK for testing only and must move behind a backend before the app is shared.
 - The Google key is restricted to Text-to-Speech + Cloud Translation in the Google Cloud project "My First Project" (not "Korean Audio Flashcard APP").
 - `SUPPORT_EMAIL` in `src/lib/settings.ts` must be a support address, not a personal one.
 - Don't run `npm audit fix --force`.
+
+## How Gabe tests and saves work
+- He runs `npx expo start` and opens the app in Expo Go on his iPhone. After code changes: press `r` in the Expo terminal; after new assets or `.env.local` changes: `npx expo start --clear`.
+- Run `npx tsc --noEmit` before saying a change is done, and tell him what to tap on the phone to check it.
+- Commit in small steps with clear messages once he's tested a change, and push to GitHub. Never commit `.env.local`.
 
 ## Known gotchas
 - Words added in the app use the phone voice and have no English translation until a backend exists. Edited built-in words switch the changed parts to the phone voice.
@@ -55,8 +63,14 @@ An audio-first spaced-repetition flashcard app for intermediate Korean learners.
 - Audio: create a fresh player per card, add the listener before loading, `await seekTo(0)` before `play()`, release on unmount. Earlier bugs: silent voices, double playback, late autoplay.
 - `npx tsc --noEmit` has known, harmless errors: `components/app-tabs.web.tsx` (template leftovers: `/explore` route, Pressable ref) and `group/[id].tsx` (ListFooterComponent returning null). Anything else is new.
 
+## Backend plan (Supabase)
+1. Store user groups and words in Supabase (owner `user_id`, `audio_status` waiting/ready), with RLS. Anonymous sign-in on first launch. SQLite stays as the offline copy; one-time upload of words already added in the app.
+2. Edge Function makes the 6 Chirp voices + English translation for new words (Google key as a Supabase secret), stores audio in Supabase Storage, sets `audio_status` = ready.
+3. App downloads and caches that audio, and uses it in the voice rotation like the built-in files.
+4. Real login (linking the anonymous account so words aren't lost), then turn on CAPTCHA and move the krdict lookup behind an Edge Function before the app is shared.
+- Study progress (cards, review_log) stays on the phone for now; syncing it is later.
+
 ## To do (ideas, not yet requested)
-- Backend (likely Supabase) to make real voices + translations for app-added words, hold the API keys, and add login.
 - Tab bar / Progress tab with voice stats; editable limits in Settings.
 - Writing practice (word chips, 해요체/한다체 toggle; timer undecided).
 - Mastery test: YouGlish video, with audio-only fallback.
