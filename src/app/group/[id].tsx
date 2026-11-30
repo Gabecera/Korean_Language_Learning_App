@@ -85,7 +85,7 @@ export default function GroupScreen() {
             ])}>
             <Text style={{ color: c.error, fontWeight: '600' }}>Delete this group</Text>
           </Pressable>
-        ) : null
+        ) : undefined
       }
     />
   );

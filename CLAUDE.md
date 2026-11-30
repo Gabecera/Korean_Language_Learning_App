@@ -65,7 +65,7 @@ An audio-first spaced-repetition flashcard app for intermediate Korean learners.
 - Words added in the app use the phone voice until their Supabase recordings are downloaded (a few minutes after adding/editing; sync re-checks 90 s and 3 min after uploading a word, and on launch/foreground). Shown English = `sentence_en` (typed) or else `sentence_en_auto`. Edited built-in words still switch the changed parts to the phone voice (word_edits audio not done yet).
 - Screens with hidden headers pad the top with `useSafeAreaInsets()` (the `contentInsetAdjustmentBehavior` approach didn't clear the Dynamic Island).
 - Audio: create a fresh player per card, add the listener before loading, `await seekTo(0)` before `play()`, release on unmount. Earlier bugs: silent voices, double playback, late autoplay.
-- `npx tsc --noEmit` has known, harmless errors: `components/app-tabs.web.tsx` (template leftovers: `/explore` route, Pressable ref) and `group/[id].tsx` (ListFooterComponent returning null). Anything else is new.
+- `npx tsc --noEmit` should report 0 errors; any error is new and needs fixing. (List props like `ListFooterComponent` take `undefined`, not `null`. On RN 0.88 a ScrollView ref is typed `ScrollViewInstance`.) The app is iOS-only; the few `.web.ts(x)` files left from the Expo template only matter in a browser. `components/app-tabs.tsx` is kept for the future tab bar.
 
 ## Backend plan (Supabase)
 Supabase tables: `user_groups`, `user_words`, `word_edits`. All have `user_id` and owner-only RLS (`for all to authenticated`). A trigger keeps `audio_status` at `waiting` for app requests (on insert and when word/sentence_ko changes), so only server code with the secret key can set `ready`. Schema changes go in the dashboard SQL Editor.
