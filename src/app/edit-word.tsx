@@ -1,5 +1,5 @@
 import { askDetails } from '../lib/report-prompt';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -9,7 +9,7 @@ import { getGroups, originalWord } from '../lib/groups';
 import { deleteWord, saveWordEdit } from '../lib/user-words';
 import { addReport } from '../lib/db';
 import { SUPPORT_EMAIL } from '../lib/settings';
-import { examplesFor, searchWord, type Sense } from '../lib/krdict';
+import { examplesFor, searchWord, sentencesWith, type Sense } from '../lib/krdict';
 
 export default function EditWordScreen() {
   const c = useTheme();
@@ -32,7 +32,11 @@ export default function EditWordScreen() {
   const [picked, setPicked] = useState<Sense | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [examples, setExamples] = useState<string[]>([]);
+  // Dictionary sentences from any entry that use the word (also works for phrases and idioms)
+  const [usedIn, setUsedIn] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const lookupId = useRef(0); // ignores answers to older lookups after you keep typing
+  const lookedUp = useRef<string | null>(null);
   const [lookupNote, setLookupNote] = useState<string | null>(null);
 
   async function loadExamples(s: Sense) {
@@ -42,24 +46,36 @@ export default function EditWordScreen() {
 
   async function lookUp(q = word) {
     if (!q.trim()) return;
-    setBusy(true); setLookupNote(null); setSenses([]); setPicked(null); setExamples([]); setShowAll(false);
+    const id = ++lookupId.current;
+    lookedUp.current = q.trim();
+    setBusy(true); setLookupNote(null); setSenses([]); setPicked(null); setExamples([]); setUsedIn([]); setShowAll(false);
     try {
-      const found = await searchWord(q);
+      const [found, sentences] = await Promise.all([searchWord(q), sentencesWith(q).catch(() => [])]);
+      if (id !== lookupId.current) return;
       setSenses(found);
-      if (!found.length) setLookupNote('Not in 한국어기초사전, so no suggestions.');
+      setUsedIn(sentences);
+      if (!found.length) {
+        setLookupNote(sentences.length
+          ? 'Not a word in 한국어기초사전, but these dictionary sentences use it.'
+          : 'Not in 한국어기초사전, so no suggestions.');
+      }
       // Start with the meaning that matches what the card already says, else the first
       const current = meaning.toLowerCase();
       const match = found.find((s) => s.en && current.includes(s.en.toLowerCase().split(/[;,]/)[0].trim())) ?? found[0];
       if (match) await loadExamples(match);
     } catch (e) {
-      setLookupNote((e as Error).message);
+      if (id === lookupId.current) setLookupNote((e as Error).message);
     } finally {
-      setBusy(false);
+      if (id === lookupId.current) setBusy(false);
     }
   }
 
-  // Look the word up as soon as the screen opens
-  useEffect(() => { if (found) lookUp(found.w.word); }, []);
+  // Look the word up when the screen opens, and again when you pause typing a new word
+  useEffect(() => {
+    if (!found || !word.trim() || word.trim() === lookedUp.current) return;
+    const t = setTimeout(() => lookUp(word), lookedUp.current === null ? 0 : 700);
+    return () => clearTimeout(t);
+  }, [word]);
 
   function applyMeaning(s: Sense) {
     const pron = s.pron && s.pron.replace(/\s/g, '') !== word.trim().replace(/\s/g, '') ? `  [${s.pron}]` : '';
@@ -115,6 +131,22 @@ export default function EditWordScreen() {
     ]);
   }
 
+  // A suggested sentence: tap to use it, long-press to report it
+  const sentenceChip = (ex: string, drop: (update: (list: string[]) => string[]) => void) => (
+    <Pressable key={ex} onPress={() => setSentenceKo(ex)}
+      onLongPress={() => Alert.alert('Report this suggestion?', ex, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Report', style: 'destructive', onPress: () => {
+          addReport({ wordId: found!.w.id, word: word.trim(), kind: 'suggestion', detail: ex });
+          drop((list) => list.filter((x) => x !== ex));
+        } },
+      ])}
+      style={{ padding: 10, borderRadius: 12, backgroundColor: c.background, borderWidth: 1.5, borderColor: ex === sentenceKo.trim() ? c.ink : c.border }}>
+      <Text style={{ fontSize: 14, color: c.ink }}>{ex}</Text>
+    </Pressable>
+  );
+  const otherSentences = usedIn.filter((ex) => !examples.includes(ex));
+
   const changesAudio = recorded && original && (word.trim() !== original.word || sentenceKo.trim() !== original.sentenceKo);
 
   return (
@@ -150,27 +182,9 @@ export default function EditWordScreen() {
           </Pressable>
         </View>
         {lookupNote && <Text style={{ fontSize: 13, color: c.textSecondary }}>{lookupNote}</Text>}
-        {examples.length > 0 && (
+        {senses.length > 0 && (
           <>
-            <Text style={{ fontSize: 12, color: c.textSecondary }}>Tap an example to use it, long-press to report it{picked?.en ? ` (meaning: ${picked.en})` : ''}:</Text>
-            {examples.slice(0, 6).map((ex) => (
-              <Pressable key={ex} onPress={() => setSentenceKo(ex)}
-                onLongPress={() => Alert.alert('Report this suggestion?', ex, [
-                  { text: 'Cancel', style: 'cancel' },
-                  { text: 'Report', style: 'destructive', onPress: () => {
-                    addReport({ wordId: found!.w.id, word: word.trim(), kind: 'suggestion', detail: ex });
-                    setExamples((list) => list.filter((x) => x !== ex));
-                  } },
-                ])}
-                style={{ padding: 10, borderRadius: 12, backgroundColor: c.background, borderWidth: 1.5, borderColor: ex === sentenceKo.trim() ? c.ink : c.border }}>
-                <Text style={{ fontSize: 14, color: c.ink }}>{ex}</Text>
-              </Pressable>
-            ))}
-          </>
-        )}
-        {senses.length > 1 && (
-          <>
-            <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 4 }}>Other meanings (tap to use it and see its examples):</Text>
+            <Text style={{ fontSize: 12, color: c.textSecondary }}>Meanings (tap one to use it and see its examples):</Text>
             {(showAll ? senses : senses.slice(0, 3)).map((s) => (
               <Pressable key={`${s.code}-${s.order}`} onPress={() => applyMeaning(s)}
                 style={{ paddingVertical: 6, flexDirection: 'row', gap: 8, alignItems: 'center' }}>
@@ -183,6 +197,18 @@ export default function EditWordScreen() {
                 <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{showAll ? 'Show fewer' : `Show ${senses.length - 3} more meanings`}</Text>
               </Pressable>
             )}
+          </>
+        )}
+        {examples.length > 0 && (
+          <>
+            <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 4 }}>Examples{picked?.en ? ` for “${picked.en}”` : ''} (tap to use, long-press to report):</Text>
+            {examples.slice(0, 6).map((ex) => sentenceChip(ex, setExamples))}
+          </>
+        )}
+        {otherSentences.length > 0 && (
+          <>
+            <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 4 }}>Dictionary sentences that use “{word.trim()}” (any meaning):</Text>
+            {otherSentences.slice(0, 6).map((ex) => sentenceChip(ex, setUsedIn))}
           </>
         )}
       </View>

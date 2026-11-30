@@ -63,6 +63,30 @@ export async function searchWord(word: string): Promise<Sense[]> {
   return affix(q) || !words.length ? all : words;
 }
 
+// Dictionary example sentences (from any entry) that contain the word or phrase.
+// Works for phrases and idioms that aren't headwords, e.g. 전자레인지에 돌리다 or 양다리(를 걸치다).
+// For -다 words, also tries the stem so other endings match (돌리다 → 돌 finds 돌려 봐).
+export async function sentencesWith(text: string): Promise<string[]> {
+  const q = text.trim().replace(/^-|-$/g, '');
+  if (!q) return [];
+  const tries = [q];
+  if (q.endsWith('다') && q.length >= 2) tries.push(q.slice(0, -1));
+  if (q.endsWith('다') && q.length >= 4) tries.push(q.slice(0, -2));
+  for (const t of tries) {
+    const xml = await call('search', { q: t, part: 'exam', num: '20', sort: 'dict' });
+    const found = blocks(xml, 'example')
+      .map((e) => decode(e).replace(/^[가나]\s*:\s*/, ''))
+      // Whole sentences only: skip short fragments like "양다리 사이."
+      .filter((s) => /[.?!]$/.test(s) && s.split(/\s+/).length >= 3);
+    if (found.length) {
+      const unique = [...new Set(found)];
+      const haeyo = unique.filter((s) => /요[.?!]?$/.test(s));
+      return [...haeyo, ...unique.filter((s) => !haeyo.includes(s))];
+    }
+  }
+  return [];
+}
+
 // Example sentences for one meaning, 해요체 ones first
 // matchWord: the word the sentence must contain (defaults to the dictionary headword)
 export async function examplesFor(sense: Sense, matchWord = sense.word): Promise<string[]> {
