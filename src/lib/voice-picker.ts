@@ -4,8 +4,9 @@ export type AudioVariant = {
   id: string;       // e.g. "banjjak-zephyr"
   label: string;    // e.g. "Female 2"
   gender: Gender;
-  word: number;     // require(...) of the word recording
-  sentence: number; // require(...) of the sentence recording
+  // require(...) of a built-in recording, or the file:// address of one downloaded from Supabase
+  word: number | string;
+  sentence: number | string;
 };
 
 // Picks which voice says the word this time:

@@ -7,7 +7,7 @@ import * as Speech from 'expo-speech';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import type { Group, Word } from '../data/words';
 import { getGroups, originalWord } from '../lib/groups';
-import { audio } from '../data/audio-manifest';
+import { variantsFor } from '../lib/server-audio';
 import { pickVariant, type AudioVariant } from '../lib/voice-picker';
 import { addReport, heardVoices, hiddenVoices, hideVoice, lastHeardGender, recordHeard, resetWords } from '../lib/db';
 import { applyRating, buildSession, cardFor, formatInterval, newWordStatus, nextDueIn, previewIntervals, type Choice } from '../lib/scheduler';
@@ -60,7 +60,7 @@ export default function ReviewScreen() {
   const variants = useMemo(() => {
     if (!card) return [];
     const hidden = hiddenVoices(card.id);
-    return (audio[card.id] ?? []).filter((v) => !hidden.has(v.id));
+    return variantsFor(card.id).filter((v) => !hidden.has(v.id));
   }, [card?.id, turn]);
   const [showTranslation, setShowTranslation] = useState(false);
 
@@ -173,7 +173,11 @@ export default function ReviewScreen() {
 
   // Copy every recording in today's session to the phone in the background (in card order)
   useEffect(() => {
-    prefetchAll(queue.flatMap((w) => (audio[w.id] ?? []).flatMap((v) => [v.word, v.sentence])));
+    prefetchAll(
+      queue
+        .flatMap((w) => variantsFor(w.id).flatMap((v) => [v.word, v.sentence]))
+        .filter((m): m is number => typeof m === 'number'), // downloaded ones are already local
+    );
   }, []);
 
   // Leaving the screen: stop and free the players

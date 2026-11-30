@@ -1,4 +1,5 @@
 import { db, resetWords } from './db';
+import { forgetAudio } from './server-audio';
 import { queueChange } from './sync';
 import type { Group, Word } from '../data/words';
 
@@ -20,8 +21,16 @@ db.execSync(`
     created_at INTEGER NOT NULL
   );
 `);
+// Automatic English translation from Supabase (step 2). Kept apart from sentence_en, which is
+// only what you typed, so it's never uploaded as yours.
+if (!db.getAllSync<{ name: string }>('PRAGMA table_info(user_words)').some((c) => c.name === 'sentence_en_auto')) {
+  db.execSync('ALTER TABLE user_words ADD COLUMN sentence_en_auto TEXT');
+}
 
-type Row = { id: string; group_id: string; word: string; meaning: string; sentence_ko: string; sentence_en: string };
+type Row = {
+  id: string; group_id: string; word: string; meaning: string;
+  sentence_ko: string; sentence_en: string; sentence_en_auto: string | null;
+};
 
 export function listUserGroups(): { id: string; name: string }[] {
   return db.getAllSync('SELECT id, name FROM user_groups ORDER BY created_at');
@@ -29,8 +38,12 @@ export function listUserGroups(): { id: string; name: string }[] {
 
 export function listUserWords(): (Word & { groupId: string })[] {
   return db
-    .getAllSync<Row>('SELECT id, group_id, word, meaning, sentence_ko, sentence_en FROM user_words ORDER BY created_at')
-    .map((r) => ({ id: r.id, groupId: r.group_id, word: r.word, meaning: r.meaning, sentenceKo: r.sentence_ko, sentenceEn: r.sentence_en }));
+    .getAllSync<Row>('SELECT id, group_id, word, meaning, sentence_ko, sentence_en, sentence_en_auto FROM user_words ORDER BY created_at')
+    .map((r) => ({
+      id: r.id, groupId: r.group_id, word: r.word, meaning: r.meaning, sentenceKo: r.sentence_ko,
+      // Your own translation if you typed one, else the automatic one
+      sentenceEn: r.sentence_en || r.sentence_en_auto || '',
+    }));
 }
 
 // Timestamp plus a few random characters, so words added in the same millisecond
@@ -87,8 +100,18 @@ export function isUserGroup(id: string): boolean {
 
 export function saveWordEdit(id: string, e: WordEdit) {
   const v = [e.word.trim(), e.meaning.trim(), e.sentenceKo.trim(), e.sentenceEn.trim()];
-  if (isUserWord(id)) {
-    db.runSync('UPDATE user_words SET word = ?, meaning = ?, sentence_ko = ?, sentence_en = ? WHERE id = ?', [...v, id]);
+  const old = db.getFirstSync<Row>('SELECT * FROM user_words WHERE id = ?', [id]);
+  if (old) {
+    const sentenceChanged = v[2] !== old.sentence_ko;
+    // The edit screen shows the automatic translation; saving it unchanged doesn't make it yours
+    if (!old.sentence_en && old.sentence_en_auto && v[3] === old.sentence_en_auto.trim()) v[3] = '';
+    db.runSync(
+      `UPDATE user_words SET word = ?, meaning = ?, sentence_ko = ?, sentence_en = ?,
+         sentence_en_auto = CASE WHEN ? THEN NULL ELSE sentence_en_auto END WHERE id = ?`,
+      [...v, sentenceChanged ? 1 : 0, id],
+    );
+    // New text: the recordings no longer match (phone voice until Supabase makes new ones)
+    if (sentenceChanged || v[0] !== old.word) forgetAudio(id);
     queueChange('word', id, 'upsert');
   } else {
     db.runSync(
@@ -105,6 +128,7 @@ export function saveWordEdit(id: string, e: WordEdit) {
 export function deleteWord(id: string) {
   if (isUserWord(id)) {
     db.runSync('DELETE FROM user_words WHERE id = ?', [id]);
+    forgetAudio(id);
     queueChange('word', id, 'delete');
   } else {
     db.runSync('INSERT INTO word_overrides (word_id, deleted) VALUES (?, 1) ON CONFLICT(word_id) DO UPDATE SET deleted = 1', [id]);
@@ -118,7 +142,10 @@ export function deleteUserGroup(id: string) {
   const ids = db.getAllSync<{ id: string }>('SELECT id FROM user_words WHERE group_id = ?', [id]).map((r) => r.id);
   db.runSync('DELETE FROM user_words WHERE group_id = ?', [id]);
   db.runSync('DELETE FROM user_groups WHERE id = ?', [id]);
-  for (const wordId of ids) queueChange('word', wordId, 'delete');
+  for (const wordId of ids) {
+    forgetAudio(wordId);
+    queueChange('word', wordId, 'delete');
+  }
   queueChange('group', id, 'delete');
   resetWords(ids);
 }

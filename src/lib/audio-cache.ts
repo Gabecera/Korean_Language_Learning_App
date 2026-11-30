@@ -5,8 +5,10 @@ import { Asset } from 'expo-asset';
 const local = new Map<number, string>();
 const inflight = new Map<number, Promise<string | null>>();
 
-// The fastest source for a recording: the local copy if ready, else the original
-export function cachedSource(mod: number): number | { uri: string } {
+// The fastest source for a recording: the local copy if ready, else the original.
+// Downloaded recordings (file:// strings) are already on the phone.
+export function cachedSource(mod: number | string): number | { uri: string } {
+  if (typeof mod === 'string') return { uri: mod };
   const uri = local.get(mod);
   return uri ? { uri } : mod;
 }

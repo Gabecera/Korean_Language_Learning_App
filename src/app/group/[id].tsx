@@ -4,7 +4,7 @@ import { Alert, FlatList, Pressable, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../../constants/colors';
-import { audio } from '../../data/audio-manifest';
+import { variantsFor } from '../../lib/server-audio';
 import { getGroups, originalWord } from '../../lib/groups';
 import { deleteUserGroup, isUserGroup } from '../../lib/user-words';
 
@@ -28,10 +28,11 @@ export default function GroupScreen() {
   // Recorded voices only match if the word and sentence haven't been edited
   const voiceLabel = (w: (typeof group.words)[number]) => {
     const o = originalWord(w.id);
-    const recorded = (audio[w.id]?.length ?? 0) > 0;
+    const voices = variantsFor(w.id).length;
+    const recorded = voices > 0;
     if (!recorded) return 'Phone voice';
     if (o && (o.word !== w.word || o.sentenceKo !== w.sentenceKo)) return 'Edited · some parts use phone voice';
-    return `${audio[w.id].length} voices`;
+    return `${voices} voices`;
   };
 
   return (

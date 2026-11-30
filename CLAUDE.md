@@ -9,7 +9,7 @@ An audio-first spaced-repetition flashcard app for intermediate Korean learners.
 - Korean content is in 해요체. No romanization anywhere.
 - Rating buttons: Repeat / Hard / Okay / Easy (mapped to FSRS Again / Hard / Good / Easy).
 - Each time a word comes up it uses a different voice. Alternate male and female, and avoid the last 2 voices used.
-- Voices (Google Chirp 3 HD, Gabe's picks), shown as Female 1–3 and Male 1–3: Achernar, Zephyr, Pulcherrima, Charon, Orus, Puck. The list is defined in `scripts/generate-audio.mjs`; the app gets voices (label, gender) from the generated manifest.
+- Voices (Google Chirp 3 HD, Gabe's picks), shown as Female 1–3 and Male 1–3: Achernar, Zephyr, Pulcherrima, Charon, Orus, Puck. The list is in three places that must match: `scripts/generate-audio.mjs`, `src/lib/voices.ts` and `supabase/functions/make-audio/index.ts`.
 - Light and dark mode on every screen. The design reference is Gabe's Figma wireframes (iPhone 15 Pro).
 
 ## Stack
@@ -17,7 +17,7 @@ An audio-first spaced-repetition flashcard app for intermediate Korean learners.
 - expo-audio for playback; expo-speech as the "phone voice" fallback; expo-asset to prefetch audio.
 - expo-sqlite (sync API) for progress and user data; ts-fsrs for scheduling.
 - expo-symbols (SF Symbols) for icons.
-- Backend: Supabase project `korean-flashcards` (free plan, Americas) holds a backup of user groups/words (step 1 done). Data API on, new tables get API access and RLS automatically, anonymous sign-ins on, CAPTCHA off. Plan in "Backend plan" below.
+- Backend: Supabase project `korean-flashcards` (free plan, Americas) holds a backup of user groups/words and makes voices + translations for app-added words (steps 1–3 done). Data API on, new tables get API access and RLS automatically, anonymous sign-ins on, CAPTCHA off. Plan in "Backend plan" below.
 
 ## Map
 - `src/app/_layout.tsx`: root Stack (headers hidden). Screens: `(tabs)`, `review` (fullScreenModal), `add-words`, `edit-word` and `settings` (modals), `group/[id]`.
@@ -31,12 +31,14 @@ An audio-first spaced-repetition flashcard app for intermediate Korean learners.
 - `src/lib/user-words.ts`: user_groups, user_words, word_overrides (edits/deletes of built-in words).
 - `src/lib/groups.ts`: `getGroups()` merges `src/data/words.json` + overrides + user words. Always read words through this.
 - `src/lib/scheduler.ts`: FSRS, `buildSession`, daily limits from `src/lib/settings.ts` (15 new / 40 reviews a day, relearn window 20 min).
-- `src/lib/voice-picker.ts`, `src/lib/audio-cache.ts`: voice rotation, audio prefetch.
+- `src/lib/voice-picker.ts`, `src/lib/audio-cache.ts`: voice rotation, audio prefetch. `AudioVariant.word/sentence` is a `require()` number (built-in) or a `file://` string (downloaded).
+- `src/lib/server-audio.ts`: step 3. `variantsFor(wordId)` = built-in recordings if any, else downloaded ones; always get a word's voices through this, not `audio[...]`. `pullAudio()` (run by sync.ts after every push) downloads the 12 MP3s of `ready` words via signed URLs into `Paths.document/word-audio/<id>/<version>/` (expo-file-system) and records them in SQLite `server_audio` only when all 12 arrived and the local text still matches. Also copies `sentence_en_auto` into local `user_words`. `forgetAudio()` runs when a user word's word/sentence changes or it's deleted.
 - `src/lib/krdict.ts`: 한국어기초사전 API (search/view, regex XML parsing). `containsWord` keeps only examples that use the word; affixes like -댁 are filtered out. Paste-list mode also falls back to the base verb for -시다 forms (드시다 → 들다).
 - `src/lib/report-prompt.ts`: iOS text prompt for "Something else" reports.
 - `src/lib/supabase.ts`: Supabase client (session saved with `expo-sqlite/localStorage`). It's `null` when the env vars are missing, and then the app runs without sync.
 - `src/lib/sync.ts`: backs up user groups, user words and word_overrides to Supabase (`user_groups`, `user_words`, `word_edits`). It's an outbox: `user-words.ts` writes SQLite, then calls `queueChange()`, which adds a line to `sync_queue`. `pushQueue()` sends the queue when online and keeps failed lines for the next try (next change, app foreground, launch). Signs in anonymously on first launch. The one-time upload of existing words runs whenever the signed-in user differs from localStorage `sync.uploadedFor`. The app reads words from SQLite only; nothing is downloaded from Supabase yet.
 - IDs: built-in words are `w` + krdict target_code (e.g. `w74119b`); app-added words are `u` + base36 timestamp + 4 random chars; app-added groups are `ug` + the same. Keep these stable (progress in `cards` and `review_log` is keyed by word id).
+- `supabase/`: server side. `functions/make-audio/index.ts` is the Edge Function (Deno, not part of the app; `tsconfig.json` and ESLint skip `supabase/`). `sql/` has every SQL script run in the dashboard, in order (01 tables, 02 audio jobs, 03 cron). `config.jsonc` was made by `supabase init`.
 - `src/data/words.json`: built-in words; `src/data/words.ts` holds the `Word` / `Group` types. `src/data/audio-manifest.ts` is generated; don't edit it by hand.
 
 ## Scripts (run on the Mac; they call Google and krdict)
@@ -60,7 +62,7 @@ An audio-first spaced-repetition flashcard app for intermediate Korean learners.
 - Commit in small steps with clear messages once he's tested a change, and push to GitHub. Never commit `.env.local`.
 
 ## Known gotchas
-- Words added in the app use the phone voice and have no English translation until a backend exists. Edited built-in words switch the changed parts to the phone voice.
+- Words added in the app use the phone voice until their Supabase recordings are downloaded (a few minutes after adding/editing; sync re-checks 90 s and 3 min after uploading a word, and on launch/foreground). Shown English = `sentence_en` (typed) or else `sentence_en_auto`. Edited built-in words still switch the changed parts to the phone voice (word_edits audio not done yet).
 - Screens with hidden headers pad the top with `useSafeAreaInsets()` (the `contentInsetAdjustmentBehavior` approach didn't clear the Dynamic Island).
 - Audio: create a fresh player per card, add the listener before loading, `await seekTo(0)` before `play()`, release on unmount. Earlier bugs: silent voices, double playback, late autoplay.
 - `npx tsc --noEmit` has known, harmless errors: `components/app-tabs.web.tsx` (template leftovers: `/explore` route, Pressable ref) and `group/[id].tsx` (ListFooterComponent returning null). Anything else is new.
@@ -68,8 +70,11 @@ An audio-first spaced-repetition flashcard app for intermediate Korean learners.
 ## Backend plan (Supabase)
 Supabase tables: `user_groups`, `user_words`, `word_edits`. All have `user_id` and owner-only RLS (`for all to authenticated`). A trigger keeps `audio_status` at `waiting` for app requests (on insert and when word/sentence_ko changes), so only server code with the secret key can set `ready`. Schema changes go in the dashboard SQL Editor.
 1. ✅ Store user groups and words in Supabase (owner `user_id`, `audio_status` waiting/ready), with RLS. Anonymous sign-in on first launch. SQLite stays as the offline copy; one-time upload of words already added in the app.
-2. Edge Function makes the 6 Chirp voices + English translation for new words (Google key as a Supabase secret), stores audio in Supabase Storage, sets `audio_status` = ready.
-3. App downloads and caches that audio, and uses it in the voice rotation like the built-in files.
+2. ✅ Edge Function makes the 6 Chirp voices + English translation for new words (Google key as a Supabase secret), stores audio in Supabase Storage, sets `audio_status` = ready.
+   - How it runs: pg_cron job `make-audio` calls the function every minute when a word is `waiting` (Vault secrets `project_url` and `secret_key`; `secret_key` must be an `sb_secret_` key, not the publishable one). The function claims up to 8 words (`claim_audio_jobs`), makes 12 MP3s per word into the private bucket `word-audio` at `<user_id>/<word_id>/<voice>-word|sentence.mp3`, fills `sentence_en_auto` when `sentence_en` is empty, then sets `ready` + `audio_ready_at`. Limits: 200 words/day, 3 tries per word, errors in `audio_error`. No silence trimming (no ffmpeg on the server).
+   - Deploy after changing it: `npx supabase@latest functions deploy make-audio --no-verify-jwt --use-api` (the CLI asks for confirmation; JWT check is off because the function checks the secret key itself). Google key is the Edge Function secret `GOOGLE_API_KEY`.
+   - Debug: `npx supabase@latest logs --remote --service functions --since 15m`, and read-only SQL with `npx supabase@latest db query --remote --read-only "<sql>"` (cron.job_run_details, net._http_response, user_words). A null response in net._http_response is normal (the job only waits 5 s). Never select from vault.decrypted_secrets or net.http_request_queue (they contain the key).
+3. ✅ App downloads and caches that audio, and uses it in the voice rotation like the built-in files.
 4. Real login (linking the anonymous account so words aren't lost), then turn on CAPTCHA and move the krdict lookup behind an Edge Function before the app is shared.
 - Study progress (cards, review_log) stays on the phone for now; syncing it is later.
 

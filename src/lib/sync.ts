@@ -1,6 +1,7 @@
 import { AppState } from 'react-native';
 
 import { db } from './db';
+import { pullAudio } from './server-audio';
 import { supabase } from './supabase';
 
 // Backs up the words you add or edit to Supabase.
@@ -160,6 +161,22 @@ async function pushOnce() {
     localStorage.setItem('sync.uploadedFor', userId);
   }
 
+  await pushLines(client, userId);
+
+  // Download recordings and translations Supabase has finished (step 3)
+  try {
+    await pullAudio(client, userId);
+  } catch (e) {
+    log('Downloading recordings failed, will retry', e instanceof Error ? e.message : e);
+  }
+}
+
+// Supabase needs a minute or two to make recordings, so look again a bit after uploading words
+function checkBackLater() {
+  for (const ms of [90_000, 180_000]) setTimeout(() => void pushQueue(), ms);
+}
+
+async function pushLines(client: NonNullable<typeof supabase>, userId: string) {
   const lines = db.getAllSync<Line>('SELECT kind, row_id, op, queued_at FROM sync_queue');
   if (!lines.length) return;
   const pick = (kind: SyncKind, op: Op) => lines.filter((l) => l.kind === kind && l.op === op);
@@ -192,6 +209,7 @@ async function pushOnce() {
       }
       log(`${op === 'upsert' ? 'Saved' : 'Deleted'} ${batch.length} in ${table}`);
       done(batch);
+      if (kind === 'word' && op === 'upsert') checkBackLater();
     }
   }
 }
