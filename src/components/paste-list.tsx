@@ -4,6 +4,7 @@ import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../constants/colors';
 import { findWord } from '../lib/groups';
 import { addUserWord } from '../lib/user-words';
+import type { Word } from '../data/words';
 import { examplesFor, searchWord, type Sense } from '../lib/krdict';
 
 type Status = 'loading' | 'ready' | 'exists' | 'missing' | 'error';
@@ -107,7 +108,7 @@ function meaningFor(s: Sense, word: string) {
 type Props = {
   // Returns the group id to add to, or null (and shows why) if no group is ready
   resolveGroup: () => string | null;
-  onAdded: (words: string[], groupId: string) => void;
+  onAdded: (words: Word[], groupId: string) => void;
 };
 
 export function PasteList({ resolveGroup, onAdded }: Props) {
@@ -206,10 +207,10 @@ export function PasteList({ resolveGroup, onAdded }: Props) {
     if (!chosen.length) return;
     const groupId = resolveGroup();
     if (!groupId) return;
-    for (const r of chosen) {
-      addUserWord(groupId, { word: r.word, meaning: r.meaning.trim(), sentenceKo: r.sentenceKo.trim(), sentenceEn: '', level: r.level });
-    }
-    onAdded(chosen.map((r) => r.word), groupId);
+    const words = chosen.map((r) =>
+      addUserWord(groupId, { word: r.word, meaning: r.meaning.trim(), sentenceKo: r.sentenceKo.trim(), sentenceEn: '', level: r.level }),
+    );
+    onAdded(words, groupId);
     setRows((rs) => rs.filter((r) => !r.on));
     setText('');
     setProblem(null);

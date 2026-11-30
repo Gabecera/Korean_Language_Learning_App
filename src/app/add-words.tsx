@@ -4,7 +4,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../constants/colors';
 import { findWord, getGroups } from '../lib/groups';
-import { addUserGroup, addUserWord } from '../lib/user-words';
+import { addUserGroup, addUserWord, deleteUserGroup, deleteWord } from '../lib/user-words';
+import type { Word } from '../data/words';
 import { examplesFor, searchWord, type Sense } from '../lib/krdict';
 import { PasteList } from '../components/paste-list';
 
@@ -32,7 +33,10 @@ export default function AddWordsScreen() {
   const [sentenceKo, setSentenceKo] = useState('');
   const [sentenceEn, setSentenceEn] = useState('');
   const [level, setLevel] = useState<string | undefined>();
-  const [added, setAdded] = useState<string[]>([]);
+  // Words added on this screen (newest first), so they can be undone
+  const [added, setAdded] = useState<{ id: string; word: string; groupId: string }[]>([]);
+  // Groups created on this screen: undoing their last word removes the group too
+  const [createdGroups, setCreatedGroups] = useState<{ id: string; name: string }[]>([]);
   const [mode, setMode] = useState<'one' | 'list'>('one');
 
   const input = { borderWidth: 1.5, borderColor: c.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: c.ink } as const;
@@ -80,14 +84,12 @@ export default function AddWordsScreen() {
     let targetId = groupId;
     if (groupId === NEW) {
       if (!newGroupName.trim()) { setProblem('Give the new group a name first.'); return; }
-      targetId = addUserGroup(newGroupName).id;
-      setNewGroupName('');
+      targetId = createGroup();
     }
-    addUserWord(targetId, { word, meaning, sentenceKo, sentenceEn, level });
-    const fresh = getGroups();
-    setGroups(fresh);
+    const w = addUserWord(targetId, { word, meaning, sentenceKo, sentenceEn, level });
+    setGroups(getGroups());
     setGroupId(targetId);
-    setAdded((a) => [`${word} → ${fresh.find((g) => g.id === targetId)?.name}`, ...a]);
+    setAdded((a) => [{ id: w.id, word: w.word, groupId: targetId }, ...a]);
     // Clear for the next word
     setQuery(''); setWord(''); setMeaning(''); setSentenceKo(''); setSentenceEn('');
     setSenses([]); setPicked(null); setExamples([]); setProblem(null); setLevel(undefined);
@@ -98,17 +100,37 @@ export default function AddWordsScreen() {
     if (groupId !== NEW) return groupId;
     if (!newGroupName.trim()) { setProblem('Give the new group a name first.'); return null; }
     setProblem(null);
-    const id = addUserGroup(newGroupName).id;
-    setNewGroupName('');
-    return id;
+    return createGroup();
   }
 
-  function listAdded(words: string[], targetId: string) {
-    const fresh = getGroups();
-    setGroups(fresh);
+  function createGroup(): string {
+    const g = addUserGroup(newGroupName);
+    setCreatedGroups((gs) => [...gs, { id: g.id, name: g.name }]);
+    setNewGroupName('');
+    return g.id;
+  }
+
+  function listAdded(words: Word[], targetId: string) {
+    setGroups(getGroups());
     setGroupId(targetId);
-    const name = fresh.find((g) => g.id === targetId)?.name;
-    setAdded((a) => [...words.map((w) => `${w} → ${name}`), ...a]);
+    setAdded((a) => [...words.map((w) => ({ id: w.id, word: w.word, groupId: targetId })).reverse(), ...a]);
+  }
+
+  // Removes a word you just added (and its group, if this screen made the group and it's now empty)
+  function undo(item: { id: string; groupId: string }) {
+    deleteWord(item.id);
+    setAdded((a) => a.filter((x) => x.id !== item.id));
+    const made = createdGroups.find((g) => g.id === item.groupId);
+    const left = getGroups().find((g) => g.id === item.groupId)?.words.length ?? 0;
+    if (made && left === 0) {
+      deleteUserGroup(made.id);
+      setCreatedGroups((gs) => gs.filter((g) => g.id !== made.id));
+      if (groupId === made.id) {
+        setGroupId(NEW);
+        setNewGroupName(made.name);
+      }
+    }
+    setGroups(getGroups());
   }
 
   const visibleSenses = showAll ? senses : senses.slice(0, 3);
@@ -240,7 +262,15 @@ export default function AddWordsScreen() {
         <View style={{ gap: 4 }}>
           <Text style={label}>ADDED</Text>
           {added.map((a) => (
-            <Text key={a} style={{ fontSize: 14, color: c.success }}>✓ {a}</Text>
+            <View key={a.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={{ flex: 1, fontSize: 14, color: c.success }}>
+                ✓ {a.word} → {groups.find((g) => g.id === a.groupId)?.name}
+              </Text>
+              <Pressable onPress={() => undo(a)} hitSlop={8} accessibilityLabel={`Undo adding ${a.word}`}
+                style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, borderWidth: 1.5, borderColor: c.border }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>Undo</Text>
+              </Pressable>
+            </View>
           ))}
         </View>
       )}
