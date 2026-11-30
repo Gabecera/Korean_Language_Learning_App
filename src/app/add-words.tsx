@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../constants/colors';
@@ -133,6 +133,19 @@ export default function AddWordsScreen() {
     setGroups(getGroups());
   }
 
+  // Group chips: "+ New group" first, then the selected group, so you can see where words will go
+  const chips = groups.map((g) => ({ id: g.id, name: g.name }));
+  const groupChips = [
+    { id: NEW, name: '+ New group' },
+    ...chips.filter((g) => g.id === groupId),
+    ...chips.filter((g) => g.id !== groupId),
+  ];
+  const chipRow = useRef<ScrollViewInstance>(null);
+  // ...and scroll the row back to the start when the choice changes
+  useEffect(() => {
+    chipRow.current?.scrollTo({ x: 0, animated: true });
+  }, [groupId]);
+
   const visibleSenses = showAll ? senses : senses.slice(0, 3);
 
   return (
@@ -152,8 +165,8 @@ export default function AddWordsScreen() {
 
       {/* Group */}
       <Text style={label}>ADD TO GROUP</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-        {[{ id: NEW, name: '+ New group' }, ...groups.map((g) => ({ id: g.id, name: g.name }))].map((g) => {
+      <ScrollView ref={chipRow} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        {groupChips.map((g) => {
           const on = g.id === groupId;
           return (
             <Pressable key={g.id} onPress={() => setGroupId(g.id)}
