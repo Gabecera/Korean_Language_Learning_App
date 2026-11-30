@@ -14,7 +14,9 @@ export default function AddWordsScreen() {
   const c = useTheme();
   const params = useLocalSearchParams<{ group?: string }>();
   const [groups, setGroups] = useState(() => getGroups());
-  const [groupId, setGroupId] = useState(params.group ?? groups[groups.length - 1]?.id ?? NEW);
+  // New words go into a new group unless you tap an existing one
+  // (or opened this screen from a group's page)
+  const [groupId, setGroupId] = useState(params.group ?? NEW);
   const [newGroupName, setNewGroupName] = useState('');
 
   const [query, setQuery] = useState('');
@@ -129,7 +131,7 @@ export default function AddWordsScreen() {
       {/* Group */}
       <Text style={label}>ADD TO GROUP</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-        {[...groups.map((g) => ({ id: g.id, name: g.name })), { id: NEW, name: '+ New group' }].map((g) => {
+        {[{ id: NEW, name: '+ New group' }, ...groups.map((g) => ({ id: g.id, name: g.name }))].map((g) => {
           const on = g.id === groupId;
           return (
             <Pressable key={g.id} onPress={() => setGroupId(g.id)}
