@@ -1,0 +1,231 @@
+import { AppState } from 'react-native';
+
+import { db } from './db';
+import { supabase } from './supabase';
+
+// Backs up the words you add or edit to Supabase.
+// The phone's database stays the main copy: every change is saved there first and also
+// noted in sync_queue (an "outbox"). pushQueue() sends the outbox to Supabase and removes
+// what was accepted. Offline or on errors the lines just wait for the next try
+// (next change, app back in the foreground, or next launch).
+
+export type SyncKind = 'group' | 'word' | 'edit';
+type Op = 'upsert' | 'delete';
+type Line = { kind: SyncKind; row_id: string; op: Op; queued_at: number };
+
+db.execSync(`
+  CREATE TABLE IF NOT EXISTS sync_queue (
+    kind TEXT NOT NULL,
+    row_id TEXT NOT NULL,
+    op TEXT NOT NULL,
+    queued_at INTEGER NOT NULL,
+    PRIMARY KEY (kind, row_id)
+  );
+`);
+
+// Always increasing, so a change made while a push is running gets a new stamp
+let lastStamp = 0;
+function stamp() {
+  lastStamp = Math.max(Date.now(), lastStamp + 1);
+  return lastStamp;
+}
+
+// Notes a change. The latest change to a row replaces any earlier one still waiting.
+export function queueChange(kind: SyncKind, id: string, op: Op) {
+  db.runSync(
+    `INSERT INTO sync_queue (kind, row_id, op, queued_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(kind, row_id) DO UPDATE SET op = excluded.op, queued_at = excluded.queued_at`,
+    [kind, id, op, stamp()],
+  );
+  pushSoon();
+}
+
+// Waits a moment so a pasted list goes up in one request
+let timer: ReturnType<typeof setTimeout> | undefined;
+function pushSoon() {
+  clearTimeout(timer);
+  timer = setTimeout(() => void pushQueue(), 500);
+}
+
+// Call once when the app starts
+let started = false;
+export function startSync() {
+  if (!supabase || started) return;
+  started = true;
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') void pushQueue();
+  });
+  void pushQueue();
+}
+
+let pushing = false;
+let again = false;
+export async function pushQueue() {
+  if (!supabase) return;
+  if (pushing) {
+    again = true; // a change came in during the push: go round once more
+    return;
+  }
+  pushing = true;
+  try {
+    do {
+      again = false;
+      await pushOnce();
+    } while (again);
+  } catch (e) {
+    log('Sync failed, will retry later', e);
+  } finally {
+    pushing = false;
+  }
+}
+
+// ---------- Login ----------
+
+// Signs in anonymously the first time; after that the saved login is reused.
+// Shared promise so two pushes at once can't create two accounts.
+let signingIn: Promise<string | null> | null = null;
+async function ensureUserId(): Promise<string | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.auth.getSession();
+  if (error) {
+    log('Could not read the login', error.message);
+    return null; // don't make a new account just because a refresh failed
+  }
+  if (data.session) return data.session.user.id;
+  signingIn ??= supabase.auth.signInAnonymously().then(({ data: d, error: e }) => {
+    signingIn = null;
+    if (e) log('Anonymous sign-in failed', e.message);
+    else log('Signed in anonymously');
+    return d.user?.id ?? null;
+  });
+  return signingIn;
+}
+
+// ---------- Pushing ----------
+
+const TABLES = {
+  group: {
+    table: 'user_groups',
+    key: 'id',
+    read: (ids: string[]) =>
+      db
+        .getAllSync<{ id: string; name: string; created_at: number }>(
+          `SELECT id, name, created_at FROM user_groups WHERE id IN (${marks(ids)})`,
+          ids,
+        )
+        .map((r) => ({ key: r.id, row: { id: r.id, name: r.name, created_at: iso(r.created_at) } })),
+  },
+  word: {
+    table: 'user_words',
+    key: 'id',
+    read: (ids: string[]) =>
+      db
+        .getAllSync<{
+          id: string; group_id: string; word: string; meaning: string;
+          sentence_ko: string; sentence_en: string; level: string | null; created_at: number;
+        }>(
+          `SELECT id, group_id, word, meaning, sentence_ko, sentence_en, level, created_at
+           FROM user_words WHERE id IN (${marks(ids)})`,
+          ids,
+        )
+        .map((r) => ({ key: r.id, row: { ...r, created_at: iso(r.created_at) } })),
+  },
+  edit: {
+    table: 'word_edits',
+    key: 'word_id',
+    read: (ids: string[]) =>
+      db
+        .getAllSync<{
+          word_id: string; word: string | null; meaning: string | null;
+          sentence_ko: string | null; sentence_en: string | null; deleted: number;
+        }>(
+          `SELECT word_id, word, meaning, sentence_ko, sentence_en, deleted
+           FROM word_overrides WHERE word_id IN (${marks(ids)})`,
+          ids,
+        )
+        .map((r) => ({ key: r.word_id, row: { ...r, deleted: !!r.deleted } })),
+  },
+} as const;
+
+async function pushOnce() {
+  const client = supabase;
+  if (!client) return;
+  const userId = await ensureUserId();
+  if (!userId) return;
+
+  // One-time upload: the first time we're signed in as this account,
+  // queue everything already on the phone (upserts, so repeats are harmless).
+  if (localStorage.getItem('sync.uploadedFor') !== userId) {
+    queueEverything();
+    localStorage.setItem('sync.uploadedFor', userId);
+  }
+
+  const lines = db.getAllSync<Line>('SELECT kind, row_id, op, queued_at FROM sync_queue');
+  if (!lines.length) return;
+  const pick = (kind: SyncKind, op: Op) => lines.filter((l) => l.kind === kind && l.op === op);
+
+  // Groups before words; deleted words before their group
+  const steps: [SyncKind, Op][] = [
+    ['group', 'upsert'],
+    ['word', 'upsert'],
+    ['edit', 'upsert'],
+    ['word', 'delete'],
+    ['group', 'delete'],
+  ];
+  for (const [kind, op] of steps) {
+    const { table, key, read } = TABLES[kind];
+    for (const batch of chunks(pick(kind, op), 200)) {
+      const ids = batch.map((l) => l.row_id);
+      let error;
+      if (op === 'upsert') {
+        const rows = read(ids).map((r) => ({ ...r.row, user_id: userId }));
+        // Rows deleted on the phone since they were queued are simply skipped
+        if (rows.length) {
+          ({ error } = await client.from(table).upsert(rows, { onConflict: `user_id,${key}` }));
+        }
+      } else {
+        ({ error } = await client.from(table).delete().eq('user_id', userId).in(key, ids));
+      }
+      if (error) {
+        log(`Sync ${op} ${table} failed, will retry`, error.message);
+        continue; // the lines stay queued
+      }
+      log(`${op === 'upsert' ? 'Saved' : 'Deleted'} ${batch.length} in ${table}`);
+      done(batch);
+    }
+  }
+}
+
+// Removes sent lines, unless the row changed again while we were sending
+function done(batch: Line[]) {
+  db.withTransactionSync(() => {
+    for (const l of batch) {
+      db.runSync('DELETE FROM sync_queue WHERE kind = ? AND row_id = ? AND queued_at = ?', [l.kind, l.row_id, l.queued_at]);
+    }
+  });
+}
+
+function queueEverything() {
+  const t = stamp();
+  db.withTransactionSync(() => {
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'group', id, 'upsert', ? FROM user_groups`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'word', id, 'upsert', ? FROM user_words`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'edit', word_id, 'upsert', ? FROM word_overrides`, [t]);
+  });
+}
+
+// ---------- Helpers ----------
+
+const marks = (ids: string[]) => ids.map(() => '?').join(', ');
+const iso = (ms: number) => new Date(ms).toISOString();
+
+function chunks<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+// Network errors are normal offline, so these are plain logs, not warnings
+function log(message: string, detail?: unknown) {
+  if (__DEV__) console.log(`[sync] ${message}`, detail ?? '');
+}

@@ -17,7 +17,7 @@ An audio-first spaced-repetition flashcard app for intermediate Korean learners.
 - expo-audio for playback; expo-speech as the "phone voice" fallback; expo-asset to prefetch audio.
 - expo-sqlite (sync API) for progress and user data; ts-fsrs for scheduling.
 - expo-symbols (SF Symbols) for icons.
-- Backend: Supabase project `korean-flashcards` (free plan, Americas) is being added. Data API on, new tables get API access and RLS automatically, anonymous sign-ins on, CAPTCHA off. Plan in "Backend plan" below.
+- Backend: Supabase project `korean-flashcards` (free plan, Americas) holds a backup of user groups/words (step 1 done). Data API on, new tables get API access and RLS automatically, anonymous sign-ins on, CAPTCHA off. Plan in "Backend plan" below.
 
 ## Map
 - `src/app/_layout.tsx`: root Stack (headers hidden). Screens: `(tabs)`, `review` (fullScreenModal), `add-words`, `edit-word` and `settings` (modals), `group/[id]`.
@@ -34,7 +34,9 @@ An audio-first spaced-repetition flashcard app for intermediate Korean learners.
 - `src/lib/voice-picker.ts`, `src/lib/audio-cache.ts`: voice rotation, audio prefetch.
 - `src/lib/krdict.ts`: 한국어기초사전 API (search/view, regex XML parsing). `containsWord` keeps only examples that use the word; affixes like -댁 are filtered out. Paste-list mode also falls back to the base verb for -시다 forms (드시다 → 들다).
 - `src/lib/report-prompt.ts`: iOS text prompt for "Something else" reports.
-- IDs: built-in words are `w` + krdict target_code (e.g. `w74119b`); app-added words are `u` + base36; app-added groups are `ug` + base36. Keep these stable (progress in `cards` and `review_log` is keyed by word id).
+- `src/lib/supabase.ts`: Supabase client (session saved with `expo-sqlite/localStorage`). It's `null` when the env vars are missing, and then the app runs without sync.
+- `src/lib/sync.ts`: backs up user groups, user words and word_overrides to Supabase (`user_groups`, `user_words`, `word_edits`). It's an outbox: `user-words.ts` writes SQLite, then calls `queueChange()`, which adds a line to `sync_queue`. `pushQueue()` sends the queue when online and keeps failed lines for the next try (next change, app foreground, launch). Signs in anonymously on first launch. The one-time upload of existing words runs whenever the signed-in user differs from localStorage `sync.uploadedFor`. The app reads words from SQLite only; nothing is downloaded from Supabase yet.
+- IDs: built-in words are `w` + krdict target_code (e.g. `w74119b`); app-added words are `u` + base36 timestamp + 4 random chars; app-added groups are `ug` + the same. Keep these stable (progress in `cards` and `review_log` is keyed by word id).
 - `src/data/words.json`: built-in words; `src/data/words.ts` holds the `Word` / `Group` types. `src/data/audio-manifest.ts` is generated; don't edit it by hand.
 
 ## Scripts (run on the Mac; they call Google and krdict)
@@ -64,7 +66,8 @@ An audio-first spaced-repetition flashcard app for intermediate Korean learners.
 - `npx tsc --noEmit` has known, harmless errors: `components/app-tabs.web.tsx` (template leftovers: `/explore` route, Pressable ref) and `group/[id].tsx` (ListFooterComponent returning null). Anything else is new.
 
 ## Backend plan (Supabase)
-1. Store user groups and words in Supabase (owner `user_id`, `audio_status` waiting/ready), with RLS. Anonymous sign-in on first launch. SQLite stays as the offline copy; one-time upload of words already added in the app.
+Supabase tables: `user_groups`, `user_words`, `word_edits`. All have `user_id` and owner-only RLS (`for all to authenticated`). A trigger keeps `audio_status` at `waiting` for app requests (on insert and when word/sentence_ko changes), so only server code with the secret key can set `ready`. Schema changes go in the dashboard SQL Editor.
+1. ✅ Store user groups and words in Supabase (owner `user_id`, `audio_status` waiting/ready), with RLS. Anonymous sign-in on first launch. SQLite stays as the offline copy; one-time upload of words already added in the app.
 2. Edge Function makes the 6 Chirp voices + English translation for new words (Google key as a Supabase secret), stores audio in Supabase Storage, sets `audio_status` = ready.
 3. App downloads and caches that audio, and uses it in the voice rotation like the built-in files.
 4. Real login (linking the anonymous account so words aren't lost), then turn on CAPTCHA and move the krdict lookup behind an Edge Function before the app is shared.
