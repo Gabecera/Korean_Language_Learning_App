@@ -44,24 +44,34 @@ export default function GroupScreen() {
       keyExtractor={(w) => w.id}
       ListHeaderComponent={
         <View style={{ gap: 14, marginBottom: 8 }}>
-          <Pressable onPress={() => router.back()} hitSlop={10} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <SymbolView name="chevron.left" size={16} tintColor={c.ink} />
-            <Text style={{ color: c.ink, fontSize: 16 }}>Home</Text>
-          </Pressable>
+          {/* Top bar: back on the left, the smaller "Add words" action on the right */}
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Pressable onPress={() => router.back()} hitSlop={10} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <SymbolView name="chevron.left" size={16} tintColor={c.ink} />
+              <Text style={{ color: c.ink, fontSize: 16 }}>Home</Text>
+            </Pressable>
+            <Pressable onPress={() => router.push({ pathname: '/add-words', params: { group: group.id } })} hitSlop={10}
+              accessibilityLabel="Add words to this group"
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}>
+              <SymbolView name="plus" size={15} tintColor={c.ink} />
+              <Text style={{ color: c.ink, fontSize: 16, fontWeight: '500' }}>Add words</Text>
+            </Pressable>
+          </View>
           <View style={{ gap: 2 }}>
             <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>{group.name}</Text>
             <Text style={{ fontSize: 14, color: c.textSecondary }}>{group.words.length} words · tap a word to edit or delete it</Text>
           </View>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Pressable onPress={() => router.push({ pathname: '/review', params: { group: group.id } })}
-              style={{ flex: 1, backgroundColor: c.ink, borderRadius: 14, paddingVertical: 14, alignItems: 'center' }}>
-              <Text style={{ color: c.onInk, fontSize: 16, fontWeight: '600' }}>Study this group</Text>
-            </Pressable>
-            <Pressable onPress={() => router.push({ pathname: '/add-words', params: { group: group.id } })}
-              style={{ flex: 1, borderWidth: 1.5, borderColor: c.ink, borderRadius: 14, paddingVertical: 14, alignItems: 'center' }}>
-              <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }}>Add words</Text>
-            </Pressable>
-          </View>
+          {/* The main action: big and filled */}
+          <Pressable onPress={() => router.push({ pathname: '/review', params: { group: group.id } })}
+            disabled={group.words.length === 0}
+            style={({ pressed }) => ({
+              flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10,
+              backgroundColor: c.ink, borderRadius: 16, borderCurve: 'continuous', paddingVertical: 18,
+              opacity: group.words.length === 0 ? 0.4 : pressed ? 0.8 : 1,
+            })}>
+            <SymbolView name="play.fill" size={18} tintColor={c.onInk} />
+            <Text style={{ color: c.onInk, fontSize: 18, fontWeight: '700' }}>Study this group</Text>
+          </Pressable>
         </View>
       }
       renderItem={({ item: w }) => (
