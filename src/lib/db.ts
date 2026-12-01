@@ -74,16 +74,28 @@ export function voiceStats() {
   );
 }
 
-// How many new words and reviews you've already done since the start of today
+// How many new words and reviews you've already done since the start of today.
+// A new word shown again later the same day (learning steps, Repeat) is logged with
+// was_new = 0, but it's still today's new word, not a review: it doesn't count as one.
 export function countToday(startOfDay: number) {
   const row = db.getFirstSync<{ newCount: number; reviewCount: number }>(
     `SELECT
        COUNT(DISTINCT CASE WHEN was_new = 1 THEN word_id END) AS newCount,
-       COUNT(DISTINCT CASE WHEN was_new = 0 THEN word_id END) AS reviewCount
+       COUNT(DISTINCT CASE WHEN was_new = 0 AND word_id NOT IN (
+         SELECT word_id FROM review_log WHERE was_new = 1 AND reviewed_at >= ?
+       ) THEN word_id END) AS reviewCount
      FROM review_log WHERE reviewed_at >= ?`,
-    [startOfDay],
+    [startOfDay, startOfDay],
   );
   return { newCount: row?.newCount ?? 0, reviewCount: row?.reviewCount ?? 0 };
+}
+
+// Words you saw for the first time today (their later showings today aren't reviews)
+export function newToday(startOfDay: number): Set<string> {
+  return new Set(
+    db.getAllSync<{ word_id: string }>('SELECT DISTINCT word_id FROM review_log WHERE was_new = 1 AND reviewed_at >= ?', [startOfDay])
+      .map((r) => r.word_id),
+  );
 }
 
 // Voices heard for a word, oldest first

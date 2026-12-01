@@ -1,6 +1,6 @@
 import { createEmptyCard, fsrs, generatorParameters, Rating, type Card, type Grade } from 'ts-fsrs';
 import type { Word } from '../data/words';
-import { countToday, loadSavedCard, loadSavedCards, logReview, saveCard } from './db';
+import { countToday, loadSavedCard, loadSavedCards, logReview, newToday, saveCard } from './db';
 import { getNewPerDay, getReviewsPerDay } from './settings';
 
 // FSRS: the same scheduling method Anki uses
@@ -77,16 +77,20 @@ function reviewRoom(reviewCount: number): number {
 }
 
 // Today's cards for a group: due reviews first, then new words, within the daily limits
+// Today's new words that are due again (still learning) always come back: they don't use up the review limit.
 export function buildSession(words: Word[], extraNew = 0): Word[] {
   const now = Date.now();
+  const today = startOfToday();
   const saved = loadSavedCards();
-  const { newCount, reviewCount } = countToday(startOfToday());
+  const { newCount, reviewCount } = countToday(today);
+  const startedToday = newToday(today);
   const due = words
     .filter((w) => saved.has(w.id) && saved.get(w.id)!.due <= now)
-    .sort((a, b) => saved.get(a.id)!.due - saved.get(b.id)!.due)
-    .slice(0, reviewRoom(reviewCount));
+    .sort((a, b) => saved.get(a.id)!.due - saved.get(b.id)!.due);
+  const learning = due.filter((w) => startedToday.has(w.id));
+  const reviews = due.filter((w) => !startedToday.has(w.id)).slice(0, reviewRoom(reviewCount));
   const fresh = words.filter((w) => !saved.has(w.id)).slice(0, Math.max(0, getNewPerDay() + extraNew - newCount));
-  return [...due, ...fresh];
+  return [...learning, ...reviews, ...fresh];
 }
 
 // When the next card in this group comes due (null if none are saved yet)
