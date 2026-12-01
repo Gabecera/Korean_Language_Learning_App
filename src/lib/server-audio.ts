@@ -3,25 +3,42 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { audio } from '../data/audio-manifest';
 import { db } from './db';
+import { getNewPerDay } from './settings';
 import type { AudioVariant } from './voice-picker';
 import { VOICES } from './voices';
 
-// Recordings Supabase made for words added in the app (step 2), downloaded to the phone so
-// they play instantly and offline. Files live in
-//   <app documents>/word-audio/<word id>/<version>/<voice>-word.mp3 and -sentence.mp3
-// A word only counts as recorded (a row in server_audio) once all 12 files are downloaded.
+// Recordings Supabase made for words added in the app (step 2).
+//
+// ready_audio:  which version of a word's 12 recordings Supabase has finished
+// server_audio: which version is downloaded on this phone (only once all 12 files arrived)
+// Files live in <app documents>/word-audio/<word id>/<version>/<voice>-word.mp3 and -sentence.mp3.
 // The version is when Supabase finished them, so new recordings never mix with old ones.
+//
+// To save space, the phone only keeps what you'll need soon (see the rule below):
+// recordings are downloaded for words due within AHEAD_DAYS (plus the next new words) and
+// deleted once a word isn't due for KEEP_DAYS. They're downloaded again when it comes up.
 
 db.execSync(`
   CREATE TABLE IF NOT EXISTS server_audio (
     word_id TEXT PRIMARY KEY NOT NULL,
     version TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS ready_audio (
+    word_id TEXT PRIMARY KEY NOT NULL,
+    version TEXT NOT NULL
+  );
 `);
+// Before this rule, everything was downloaded: those words are all ready on Supabase too
+db.execSync('INSERT OR IGNORE INTO ready_audio (word_id, version) SELECT word_id, version FROM server_audio');
+
+const AHEAD_DAYS = 3;
+const KEEP_DAYS = 14;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const BUCKET = 'word-audio';
 const KINDS = ['word', 'sentence'] as const;
 const fileName = (voice: string, kind: string) => `${voice.toLowerCase()}-${kind}.mp3`;
+const audioRoot = () => new Directory(Paths.document, 'word-audio');
 const wordFolder = (wordId: string) => new Directory(Paths.document, 'word-audio', wordId);
 const versionFolder = (wordId: string, version: string) => new Directory(Paths.document, 'word-audio', wordId, version);
 
@@ -41,8 +58,8 @@ export function variantsFor(wordId: string): AudioVariant[] {
   }));
 }
 
-// The word or sentence changed, or the word was deleted: stop using its recordings
-export function forgetAudio(wordId: string) {
+// Deletes the phone's copy (Supabase still has them, so they can be downloaded again)
+function removeLocal(wordId: string) {
   db.runSync('DELETE FROM server_audio WHERE word_id = ?', [wordId]);
   try {
     const dir = wordFolder(wordId);
@@ -50,9 +67,85 @@ export function forgetAudio(wordId: string) {
   } catch {}
 }
 
+// The word or sentence changed, or the word was deleted: these recordings are no use any more
+export function forgetAudio(wordId: string) {
+  db.runSync('DELETE FROM ready_audio WHERE word_id = ?', [wordId]);
+  removeLocal(wordId);
+}
+
+// ---------- Which recordings the phone should have ----------
+
+// Words being studied right now (the review screen), never deleted mid-session
+const inUse = new Set<string>();
+export function holdAudio(wordIds: string[]): () => void {
+  for (const id of wordIds) inUse.add(id);
+  return () => { for (const id of wordIds) inUse.delete(id); };
+}
+
+const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
+
+// Learned words due within the next `days` days that have recordings on Supabase
+function dueWithin(days: number): string[] {
+  return ids(db.getAllSync<{ id: string }>(
+    `SELECT c.word_id AS id FROM cards c JOIN ready_audio r ON r.word_id = c.word_id WHERE c.due <= ?`,
+    [Date.now() + days * DAY_MS],
+  ));
+}
+
+// The new words the next few days will introduce (words you added, not studied yet, oldest first)
+function nextNewWords(): string[] {
+  return ids(db.getAllSync<{ id: string }>(
+    `SELECT w.id FROM user_words w JOIN ready_audio r ON r.word_id = w.id
+     WHERE w.id NOT IN (SELECT word_id FROM cards) ORDER BY w.created_at LIMIT ?`,
+    [getNewPerDay() * AHEAD_DAYS],
+  ));
+}
+
+// Any word you added that Supabase hasn't finished voices for yet?
+export function wordsWaitingForVoices(): boolean {
+  return !!db.getFirstSync(
+    'SELECT 1 FROM user_words w WHERE NOT EXISTS (SELECT 1 FROM ready_audio r WHERE r.word_id = w.id) LIMIT 1',
+  );
+}
+
+// What to download now: due in the next few days, plus the next new words
+export function audioToDownload(): string[] {
+  return [...new Set([...dueWithin(AHEAD_DAYS), ...nextNewWords()])];
+}
+
+// Deletes the phone's copy of words that aren't due for KEEP_DAYS (and aren't up next or in use)
+export function trimAudio() {
+  const keep = new Set([...dueWithin(KEEP_DAYS), ...nextNewWords(), ...inUse]);
+  for (const { word_id } of db.getAllSync<{ word_id: string }>('SELECT word_id FROM server_audio')) {
+    if (!keep.has(word_id)) removeLocal(word_id);
+  }
+}
+
+// For Settings: how many words have recordings on this phone, and how much space they take
+export function audioStorage(): { words: number; bytes: number } {
+  const words = db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM server_audio')?.n ?? 0;
+  const sizeOf = (dir: Directory): number => {
+    let total = 0;
+    for (const entry of dir.list()) {
+      if (entry instanceof Directory) total += sizeOf(entry);
+      else total += entry.info().size ?? 0;
+    }
+    return total;
+  };
+  let bytes = 0;
+  try {
+    const root = audioRoot();
+    if (root.exists) bytes = sizeOf(root);
+  } catch {}
+  return { words, bytes };
+}
+
+// ---------- Checking Supabase ----------
+
 type ReadyRow = { id: string; word: string; sentence_ko: string; audio_ready_at: string; sentence_en_auto: string | null };
 
-// Downloads recordings (and automatic translations) for words Supabase has finished.
+// Notes which words Supabase has finished (and saves their automatic translations).
+// It doesn't download anything: ensureAudio() does that, for the words needed soon.
 // Called by sync.ts after each upload, at launch and when the app comes back.
 //
 // Supabase returns at most 1000 rows per request (Project Settings → Data API → Max rows),
@@ -65,7 +158,7 @@ const bookmarkKey = (userId: string) => `audio.checkedUntil.${userId}`;
 export async function pullAudio(client: SupabaseClient, userId: string, full = false) {
   let from = full ? '1970-01-01T00:00:00Z' : (localStorage.getItem(bookmarkKey(userId)) ?? '1970-01-01T00:00:00Z');
   for (;;) {
-    // gte, not gt: two words can finish at the same moment; ones already on the phone are skipped below
+    // gte, not gt: two words can finish at the same moment; already-noted ones are skipped below
     const { data, error } = await client
       .from('user_words')
       .select('id, word, sentence_ko, audio_ready_at, sentence_en_auto')
@@ -79,8 +172,7 @@ export async function pullAudio(client: SupabaseClient, userId: string, full = f
     const rows = (data ?? []) as ReadyRow[];
 
     for (const r of rows) {
-      await takeReadyWord(client, userId, r);
-      // Done up to here: a failed download above throws, so the bookmark stays before it
+      noteReadyWord(r);
       localStorage.setItem(bookmarkKey(userId), r.audio_ready_at);
     }
 
@@ -91,8 +183,8 @@ export async function pullAudio(client: SupabaseClient, userId: string, full = f
   }
 }
 
-// One finished word: save its translation and download its recordings if they're new
-async function takeReadyWord(client: SupabaseClient, userId: string, r: ReadyRow) {
+// One finished word: save its translation and note which recordings are ready
+function noteReadyWord(r: ReadyRow) {
   const local = db.getFirstSync<{ word: string; sentence_ko: string; sentence_en_auto: string | null }>(
     'SELECT word, sentence_ko, sentence_en_auto FROM user_words WHERE id = ?',
     [r.id],
@@ -103,15 +195,43 @@ async function takeReadyWord(client: SupabaseClient, userId: string, r: ReadyRow
   if (r.sentence_en_auto && r.sentence_en_auto !== local.sentence_en_auto) {
     db.runSync('UPDATE user_words SET sentence_en_auto = ? WHERE id = ?', [r.sentence_en_auto, r.id]);
   }
-
   const version = String(Date.parse(r.audio_ready_at));
+  db.runSync(
+    `INSERT INTO ready_audio (word_id, version) VALUES (?, ?)
+     ON CONFLICT(word_id) DO UPDATE SET version = excluded.version`,
+    [r.id, version],
+  );
+  // An older version on the phone is out of date
   const have = db.getFirstSync<{ version: string }>('SELECT version FROM server_audio WHERE word_id = ?', [r.id]);
-  if (have?.version === version) return;
-  await download(client, userId, r, version);
+  if (have && have.version !== version) removeLocal(r.id);
 }
 
-async function download(client: SupabaseClient, userId: string, r: ReadyRow, version: string) {
-  const wordId = r.id;
+// ---------- Downloading ----------
+
+// Downloads the recordings these words need (if Supabase has them and the phone doesn't).
+// One word failing doesn't stop the others; the first error is thrown at the end.
+export async function ensureAudio(client: SupabaseClient, userId: string, wordIds: string[]) {
+  let firstError: unknown = null;
+  for (const wordId of wordIds) {
+    const ready = db.getFirstSync<{ version: string }>('SELECT version FROM ready_audio WHERE word_id = ?', [wordId]);
+    if (!ready) continue;
+    const have = db.getFirstSync<{ version: string }>('SELECT version FROM server_audio WHERE word_id = ?', [wordId]);
+    if (have?.version === ready.version) continue;
+    const text = db.getFirstSync<{ word: string; sentence_ko: string }>('SELECT word, sentence_ko FROM user_words WHERE id = ?', [wordId]);
+    if (!text) continue;
+    try {
+      await download(client, userId, wordId, ready.version, text);
+    } catch (e) {
+      firstError ??= e;
+    }
+  }
+  if (firstError) throw firstError;
+}
+
+async function download(
+  client: SupabaseClient, userId: string, wordId: string, version: string,
+  text: { word: string; sentence_ko: string },
+) {
   const names = VOICES.flatMap((v) => KINDS.map((k) => fileName(v.name, k)));
   // Short-lived private links; only works for files in your own folder
   const { data, error } = await client.storage
@@ -136,7 +256,7 @@ async function download(client: SupabaseClient, userId: string, r: ReadyRow, ver
 
   // Edited or deleted while downloading? Then these files are for the old text: drop them
   const now = db.getFirstSync<{ word: string; sentence_ko: string }>('SELECT word, sentence_ko FROM user_words WHERE id = ?', [wordId]);
-  if (!now || now.word !== r.word || now.sentence_ko !== r.sentence_ko) {
+  if (!now || now.word !== text.word || now.sentence_ko !== text.sentence_ko) {
     try { dir.delete(); } catch {}
     return;
   }

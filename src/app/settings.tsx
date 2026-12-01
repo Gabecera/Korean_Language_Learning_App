@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../constants/colors';
 import { clearReports, hiddenVoiceCount, listReports, restoreHiddenVoices } from '../lib/db';
+import { audioStorage } from '../lib/server-audio';
 import {
   DEFAULT_REVIEW_LIMIT, NEW_PER_DAY_MAX, NEW_PER_DAY_STEP, REVIEW_LIMIT_MAX, REVIEW_LIMIT_STEP,
   getNewPerDay, getReviewsPerDay, setNewPerDay, setReviewsPerDay,
@@ -20,6 +21,7 @@ export default function SettingsScreen() {
   const c = useTheme();
   const [reports, setReports] = useState(() => listReports());
   const [hidden, setHidden] = useState(() => hiddenVoiceCount());
+  const [storage] = useState(() => audioStorage());
   const [newPerDay, setNew] = useState(() => getNewPerDay());
   const [reviewLimit, setReviewLimit] = useState(() => getReviewsPerDay());
   // What's typed in the "Reviews a day" box (saved when you tap Done or leave the box)
@@ -114,6 +116,16 @@ export default function SettingsScreen() {
           {reviewLimit === null
             ? 'No limit: every card that’s due is shown, so reviews never pile up. Recommended.'
             : 'Due cards over the limit wait until tomorrow, and they pile up if this happens often.'}
+        </Text>
+      </View>
+
+      <Text style={label}>RECORDINGS ON THIS PHONE</Text>
+      <View style={card}>
+        <Text style={{ fontSize: 16, color: c.ink, fontVariant: ['tabular-nums'] }}>
+          {storage.words} word{storage.words === 1 ? '' : 's'} · {(storage.bytes / 1024 / 1024).toFixed(1)} MB
+        </Text>
+        <Text style={{ fontSize: 13, color: c.textSecondary }}>
+          Voices for words you added are downloaded when they’re due in the next 3 days, and removed when a word isn’t due for 14 days or more. Built-in words’ voices are part of the app.
         </Text>
       </View>
 

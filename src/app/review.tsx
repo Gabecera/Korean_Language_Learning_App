@@ -7,7 +7,8 @@ import * as Speech from 'expo-speech';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import type { Group, Word } from '../data/words';
 import { getGroups, originalWord } from '../lib/groups';
-import { variantsFor } from '../lib/server-audio';
+import { holdAudio, variantsFor } from '../lib/server-audio';
+import { fetchAudioFor } from '../lib/sync';
 import { pickVariant, type AudioVariant } from '../lib/voice-picker';
 import { addReport, heardVoices, hiddenVoices, hideVoice, lastHeardGender, recordHeard, resetWords } from '../lib/db';
 import { applyRating, buildSession, cardFor, formatInterval, newWordStatus, nextDueIn, previewIntervals, type Choice } from '../lib/scheduler';
@@ -179,6 +180,15 @@ export default function ReviewScreen() {
         .filter((m): m is number => typeof m === 'number'), // downloaded ones are already local
     );
   }, []);
+
+  // Words you added: download any recordings this session still needs (they're kept while
+  // you're on this screen). Until a word's arrive, it uses the phone voice.
+  const [sessionIds] = useState(() => queue.map((w) => w.id)); // this session's words, fixed at the start
+  useEffect(() => {
+    const release = holdAudio(sessionIds);
+    void fetchAudioFor(sessionIds);
+    return release;
+  }, [sessionIds]);
 
   // Leaving the screen: stop and free the players
   useEffect(() => () => {

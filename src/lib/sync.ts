@@ -1,7 +1,7 @@
 import { AppState } from 'react-native';
 
 import { db } from './db';
-import { pullAudio } from './server-audio';
+import { audioToDownload, ensureAudio, pullAudio, trimAudio, wordsWaitingForVoices } from './server-audio';
 import { supabase } from './supabase';
 
 // Backs up the words you add or edit to Supabase.
@@ -58,6 +58,8 @@ export function startSync() {
     if (state === 'active') void pushQueue();
   });
   void pushQueue();
+  // Words still waiting for voices from last time? Keep an eye out for them
+  if (wordsWaitingForVoices()) checkBackLater();
 }
 
 let pushing = false;
@@ -170,13 +172,47 @@ async function pushOnce() {
     await pullAudio(client, userId, !fullCheckDone);
     fullCheckDone = true;
   } catch (e) {
+    log('Checking for recordings failed, will retry', e instanceof Error ? e.message : e);
+  }
+
+  // Keep only what's needed soon: download words due in the next few days, delete far-off ones
+  try {
+    await ensureAudio(client, userId, audioToDownload());
+  } catch (e) {
     log('Downloading recordings failed, will retry', e instanceof Error ? e.message : e);
+  }
+  trimAudio();
+}
+
+// The review screen asks for its words' recordings as a session starts (works in Practice too)
+export async function fetchAudioFor(wordIds: string[]) {
+  if (!supabase) return;
+  try {
+    const userId = await ensureUserId();
+    if (userId) await ensureAudio(supabase, userId, wordIds);
+  } catch (e) {
+    log('Downloading recordings for this session failed', e instanceof Error ? e.message : e);
   }
 }
 
-// Supabase needs a minute or two to make recordings, so look again a bit after uploading words
+// Supabase needs a minute or so to make recordings. While any of your words are still waiting
+// for voices, check every 20 seconds, for up to 5 minutes (so a word that failed on Supabase
+// can't keep it checking forever). Timers pause while the app is in the background.
+const CHECK_EVERY_MS = 20_000;
+const CHECK_FOR_MS = 5 * 60_000;
+let checkTimer: ReturnType<typeof setTimeout> | undefined;
+let checkUntil = 0;
 function checkBackLater() {
-  for (const ms of [90_000, 180_000]) setTimeout(() => void pushQueue(), ms);
+  checkUntil = Date.now() + CHECK_FOR_MS;
+  if (checkTimer) return; // already checking; the 5 minutes now count from here
+  const tick = () => {
+    checkTimer = undefined;
+    if (Date.now() > checkUntil || !wordsWaitingForVoices()) return;
+    void pushQueue().finally(() => {
+      checkTimer = setTimeout(tick, CHECK_EVERY_MS);
+    });
+  };
+  checkTimer = setTimeout(tick, CHECK_EVERY_MS);
 }
 
 async function pushLines(client: NonNullable<typeof supabase>, userId: string) {
