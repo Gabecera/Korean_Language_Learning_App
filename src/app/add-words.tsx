@@ -133,13 +133,14 @@ export default function AddWordsScreen() {
     setGroups(getGroups());
   }
 
-  // Group chips: "+ New group" first, then the selected group, so you can see where words will go
+  // Group chips: the selected group first, so you can see where words will go.
+  // "+ New group" isn't a chip: it's the button above the row.
   const chips = groups.map((g) => ({ id: g.id, name: g.name }));
   const groupChips = [
-    { id: NEW, name: '+ New group' },
     ...chips.filter((g) => g.id === groupId),
     ...chips.filter((g) => g.id !== groupId),
   ];
+  const newOn = groupId === NEW;
   const chipRow = useRef<ScrollViewInstance>(null);
   // ...and scroll the row back to the start when the choice changes
   useEffect(() => {
@@ -164,7 +165,20 @@ export default function AddWordsScreen() {
       </View>
 
       {/* Group */}
-      <Text style={label}>ADD TO GROUP</Text>
+      {/* "ADD TO GROUP" on the left, the "+ New group" action on the right (filled when chosen) */}
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Text style={label}>ADD TO GROUP</Text>
+        <Pressable onPress={() => setGroupId(NEW)} hitSlop={10} accessibilityLabel="Add to a new group"
+          accessibilityState={{ selected: newOn }}
+          style={({ pressed }) => ({
+            flexDirection: 'row', alignItems: 'center', gap: 4,
+            paddingHorizontal: newOn ? 12 : 0, paddingVertical: newOn ? 6 : 0, borderRadius: 999,
+            backgroundColor: newOn ? c.ink : 'transparent', opacity: pressed ? 0.6 : 1,
+          })}>
+          <SymbolView name="plus" size={14} tintColor={newOn ? c.onInk : c.ink} />
+          <Text style={{ color: newOn ? c.onInk : c.ink, fontSize: 15, fontWeight: '500' }}>New group</Text>
+        </Pressable>
+      </View>
       <ScrollView ref={chipRow} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {groupChips.map((g) => {
           const on = g.id === groupId;
