@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { nav } from '../lib/nav';
 import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../constants/colors';
 import { findWord, getGroups } from '../lib/groups';
-import { addUserGroup, addUserWord, deleteUserGroup, deleteWord } from '../lib/user-words';
+import {
+  addUnit, addUserGroup, addUserWord, deleteUserGroup, deleteWord, isUserGroup, latestUnitId, listUnits,
+} from '../lib/user-words';
 import type { Word } from '../data/words';
 import { examplesFor, searchWord, type Sense } from '../lib/krdict';
 import { PasteList } from '../components/paste-list';
@@ -20,6 +22,12 @@ export default function AddWordsScreen() {
   // New words go into a new group unless you tap an existing one
   // (or opened this screen from a group's page)
   const [groupId, setGroupId] = useState(params.group ?? NEW);
+  // The unit inside that group (null = "No unit"); starts at the group's newest unit
+  const [unitId, setUnitId] = useState<string | null>(() => (params.group ? latestUnitId(params.group) : null));
+  function chooseGroup(id: string) {
+    setGroupId(id);
+    setUnitId(id === NEW ? null : latestUnitId(id));
+  }
   const [newGroupName, setNewGroupName] = useState('');
 
   const [query, setQuery] = useState('');
@@ -91,7 +99,7 @@ export default function AddWordsScreen() {
       if (!newGroupName.trim()) { setProblem('Give the new group a name first.'); return; }
       targetId = createGroup();
     }
-    const w = addUserWord(targetId, { word, meaning, sentenceKo, sentenceEn, level });
+    const w = addUserWord(targetId, { word, meaning, sentenceKo, sentenceEn, level }, targetId === groupId ? unitId : null);
     setGroups(getGroups());
     setGroupId(targetId);
     setAdded((a) => [{ id: w.id, word: w.word, groupId: targetId }, ...a]);
@@ -101,12 +109,21 @@ export default function AddWordsScreen() {
     setSenses([]); setPicked(null); setExamples([]); setProblem(null); setLevel(undefined);
   }
 
-  // For list mode: the group to add to (creates the new group if needed)
-  function resolveGroup(): string | null {
-    if (groupId !== NEW) return groupId;
+  // For list mode: the group and unit to add to (creates the new group if needed)
+  function resolveTarget(): { groupId: string; unitId: string | null } | null {
+    if (groupId !== NEW) return { groupId, unitId };
     if (!newGroupName.trim()) { setProblem('Give the new group a name first.'); return null; }
     setProblem(null);
-    return createGroup();
+    return { groupId: createGroup(), unitId: null };
+  }
+
+  // Units of the chosen group (only groups made in the app have units)
+  const unitsHere = groupId !== NEW && isUserGroup(groupId) ? listUnits(groupId) : null;
+  function newUnitHere() {
+    Alert.prompt('New unit', 'For example “Unit 3” or “3과”.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Add', onPress: (name?: string) => { if (name?.trim()) setUnitId(addUnit(groupId, name).id); } },
+    ], 'plain-text', `Unit ${(unitsHere?.length ?? 0) + 1}`);
   }
 
   function createGroup(): string {
@@ -177,7 +194,7 @@ export default function AddWordsScreen() {
       {/* "ADD TO GROUP" on the left, the "+ New group" action on the right (filled when chosen) */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={label}>ADD TO GROUP</Text>
-        <Pressable onPress={() => setGroupId(NEW)} hitSlop={10} accessibilityLabel="Add to a new group"
+        <Pressable onPress={() => chooseGroup(NEW)} hitSlop={10} accessibilityLabel="Add to a new group"
           accessibilityState={{ selected: newOn }}
           style={({ pressed }) => ({
             flexDirection: 'row', alignItems: 'center', gap: 4,
@@ -192,7 +209,7 @@ export default function AddWordsScreen() {
         {groupChips.map((g) => {
           const on = g.id === groupId;
           return (
-            <Pressable key={g.id} onPress={() => setGroupId(g.id)}
+            <Pressable key={g.id} onPress={() => chooseGroup(g.id)}
               style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent' }}>
               <Text style={{ fontSize: 14, fontWeight: '500', color: on ? c.onInk : c.ink }}>{g.name}</Text>
             </Pressable>
@@ -202,6 +219,31 @@ export default function AddWordsScreen() {
       {groupId === NEW && (
         <TextInput value={newGroupName} onChangeText={setNewGroupName} placeholder="New group name, e.g. 여행 표현"
           placeholderTextColor={c.textSecondary} style={input} />
+      )}
+
+      {/* Unit inside the chosen group (groups made in the app only) */}
+      {unitsHere && (
+        <>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={label}>UNIT</Text>
+            <Pressable onPress={newUnitHere} hitSlop={10} accessibilityLabel="New unit"
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}>
+              <SymbolView name="plus" size={14} tintColor={c.ink} />
+              <Text style={{ color: c.ink, fontSize: 15, fontWeight: '500' }}>New unit</Text>
+            </Pressable>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {[...unitsHere.map((u) => ({ id: u.id as string | null, name: u.name })), { id: null, name: 'No unit' }].map((u) => {
+              const on = u.id === unitId;
+              return (
+                <Pressable key={u.id ?? 'none'} onPress={() => setUnitId(u.id)}
+                  style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent' }}>
+                  <Text style={{ fontSize: 14, fontWeight: '500', color: on ? c.onInk : c.ink }}>{u.name}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </>
       )}
 
       {/* One word at a time, or paste a whole list */}
@@ -217,7 +259,7 @@ export default function AddWordsScreen() {
       {mode === 'list' && (
         <>
           {problem && <Text selectable style={{ fontSize: 14, color: c.error }}>{problem}</Text>}
-          <PasteList resolveGroup={resolveGroup} onAdded={listAdded} />
+          <PasteList resolveTarget={resolveTarget} onAdded={listAdded} />
         </>
       )}
 

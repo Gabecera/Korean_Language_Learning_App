@@ -8,6 +8,7 @@ import * as Speech from 'expo-speech';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import type { Group, Word } from '../data/words';
 import { getGroups, originalWord } from '../lib/groups';
+import { listUnits } from '../lib/user-words';
 import { holdAudio, variantsFor } from '../lib/server-audio';
 import { fetchAudioFor } from '../lib/sync';
 import { pickVariant, type AudioVariant } from '../lib/voice-picker';
@@ -37,13 +38,26 @@ export default function ReviewScreen() {
   const insets = useSafeAreaInsets();
   // /review?group=<id> studies one group; ?group=all (the default) studies every group.
   // Practice mode (&mode=practice): go through every word, ratings aren't saved.
-  const { mode, group: groupId, extraNew } = useLocalSearchParams<{ mode?: string; group?: string; extraNew?: string }>();
+  // &unit=<id> narrows a group to one unit (&unit=none: its words with no unit)
+  const { mode, group: groupId, unit: unitId, extraNew } =
+    useLocalSearchParams<{ mode?: string; group?: string; unit?: string; extraNew?: string }>();
   const practice = mode === 'practice';
   const [groups] = useState(() => getGroups());
-  const group: Group =
+  const wholeGroup: Group =
     groupId && groupId !== 'all'
       ? groups.find((g) => g.id === groupId) ?? groups[0]
       : { id: 'all', name: 'All groups', words: groups.flatMap((g) => g.words) };
+  const [unitName] = useState(() =>
+    !unitId ? null : unitId === 'none' ? 'No unit' : (listUnits(wholeGroup.id).find((u) => u.id === unitId)?.name ?? 'Unit'),
+  );
+  const group: Group = unitId
+    ? {
+        id: wholeGroup.id,
+        name: `${unitName} · ${wholeGroup.name}`,
+        words: wholeGroup.words.filter((w) => (unitId === 'none' ? !w.unitId : w.unitId === unitId)),
+      }
+    : wholeGroup;
+  const unitParam = unitId ? { unit: unitId } : {}; // keeps the unit when the done screen restarts
   const words = group.words;
 
   // Today's cards: due reviews + new words, within the daily limits
@@ -292,12 +306,12 @@ export default function ReviewScreen() {
           </Pressable>
           {blockedByLimit && (
             <Pressable style={[styles.primary, { borderWidth: 1.5, borderColor: c.ink }]}
-              onPress={() => nav.replace({ pathname: '/review', params: { group: group.id, extraNew: String(Math.min(5, fresh.waiting) + Math.max(0, fresh.learnedToday - fresh.limit)) } })}>
+              onPress={() => nav.replace({ pathname: '/review', params: { group: group.id, ...unitParam, extraNew: String(Math.min(5, fresh.waiting) + Math.max(0, fresh.learnedToday - fresh.limit)) } })}>
               <Text style={[styles.primaryText, { color: c.ink }]}>Learn {Math.min(5, fresh.waiting)} more new words today</Text>
             </Pressable>
           )}
           <Pressable style={[styles.primary, { borderWidth: 1.5, borderColor: c.ink }]}
-            onPress={() => nav.replace({ pathname: '/review', params: { mode: 'practice', group: group.id } })}>
+            onPress={() => nav.replace({ pathname: '/review', params: { mode: 'practice', group: group.id, ...unitParam } })}>
             <Text style={[styles.primaryText, { color: c.ink }]}>Practice all {words.length} anyway</Text>
           </Pressable>
           <Pressable style={styles.textButton} onPress={() =>
@@ -305,7 +319,7 @@ export default function ReviewScreen() {
               { text: 'Cancel', style: 'cancel' },
               { text: 'Reset', style: 'destructive', onPress: () => {
                 resetWords(words.map((w) => w.id));
-                nav.replace({ pathname: '/review', params: { group: group.id } });
+                nav.replace({ pathname: '/review', params: { group: group.id, ...unitParam } });
               } },
             ])}>
             <Text style={{ color: c.error, fontWeight: '600' }}>Reset this group's progress</Text>

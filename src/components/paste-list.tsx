@@ -62,18 +62,28 @@ async function examplesWithFallback(sense: Sense, senses: Sense[], word: string)
   return { examples: [], borrowed: false };
 }
 
-// "진지, meal (honorific)" → { word: '진지', hint: 'meal (honorific)' }
+// One line → Korean word + your English meaning. All of these work:
+//   진지, meal (honorific)    진지 - meal    진지: meal    진지 = meal    진지<tab>meal    진지 meal
+function splitLine(line: string): { word: string; hint: string } {
+  // A separator: comma (also full-width), tab, or a dash, colon or equals sign with spaces around it
+  const sep = line.match(/^(.+?)\s*(?:[,，、\t]|\s[-–—:=]\s|[:=])\s*(.*)$/);
+  if (sep) return { word: sep[1].trim(), hint: sep[2].trim() };
+  // No separator: Korean first, then the first Latin letter starts the English ("양다리 two-timing")
+  const loose = line.match(/^([^A-Za-z]+?)\s+([A-Za-z(].*)$/);
+  if (loose) return { word: loose[1].trim(), hint: loose[2].trim() };
+  return { word: line.trim(), hint: '' };
+}
+
 function parse(text: string) {
   const seen = new Set<string>();
   const out: { word: string; hint: string }[] = [];
   for (const raw of text.split('\n')) {
     const line = raw.trim();
     if (!line || line.startsWith('#')) continue;
-    const [w, ...rest] = line.split(/[,，\t]/);
-    const word = w.trim();
+    const { word, hint } = splitLine(line);
     if (!word || seen.has(word)) continue;
     seen.add(word);
-    out.push({ word, hint: rest.join(',').trim() });
+    out.push({ word, hint });
   }
   return out.slice(0, MAX_WORDS);
 }
@@ -106,12 +116,12 @@ function meaningFor(s: Sense, word: string) {
 }
 
 type Props = {
-  // Returns the group id to add to, or null (and shows why) if no group is ready
-  resolveGroup: () => string | null;
+  // Returns the group (and unit) to add to, or null (and shows why) if no group is ready
+  resolveTarget: () => { groupId: string; unitId: string | null } | null;
   onAdded: (words: Word[], groupId: string) => void;
 };
 
-export function PasteList({ resolveGroup, onAdded }: Props) {
+export function PasteList({ resolveTarget, onAdded }: Props) {
   const c = useTheme();
   const [text, setText] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
@@ -155,7 +165,8 @@ export function PasteList({ resolveGroup, onAdded }: Props) {
       const asNote = foundAs ? `Found under ${foundAs} (${r.word} is its polite form).` : undefined;
       update(r.key, {
         status: 'ready', senses, sense, examples,
-        meaning: meaningFor(sense, r.word),
+        // Your English if you typed one; otherwise the dictionary's
+        meaning: r.hint.trim() || meaningFor(sense, r.word),
         sentenceKo: examples[0] ?? '',
         level: sense.level || undefined,
         note: [asNote, !examples.length
@@ -165,7 +176,7 @@ export function PasteList({ resolveGroup, onAdded }: Props) {
         on: examples.length > 0,
       });
     } catch (e) {
-      update(r.key, { status: 'error', note: (e as Error).message, on: false });
+      update(r.key, { status: 'error', note: (e as Error).message, meaning: r.hint, on: false });
     }
   }
 
@@ -174,7 +185,7 @@ export function PasteList({ resolveGroup, onAdded }: Props) {
     setProblem(null);
     const fresh: Row[] = lines.map((l, i) => ({
       key: `${l.word}-${i}`, word: l.word, hint: l.hint, status: 'loading', senses: [], sense: null,
-      examples: [], meaning: '', sentenceKo: '', on: false, open: false,
+      examples: [], meaning: l.hint, sentenceKo: '', on: false, open: false,
     }));
     setRows(fresh);
     setBusy(true);
@@ -205,12 +216,16 @@ export function PasteList({ resolveGroup, onAdded }: Props) {
       return;
     }
     if (!chosen.length) return;
-    const groupId = resolveGroup();
-    if (!groupId) return;
+    const target = resolveTarget();
+    if (!target) return;
     const words = chosen.map((r) =>
-      addUserWord(groupId, { word: r.word, meaning: r.meaning.trim(), sentenceKo: r.sentenceKo.trim(), sentenceEn: '', level: r.level }),
+      addUserWord(
+        target.groupId,
+        { word: r.word, meaning: r.meaning.trim(), sentenceKo: r.sentenceKo.trim(), sentenceEn: '', level: r.level },
+        target.unitId,
+      ),
     );
-    onAdded(words, groupId);
+    onAdded(words, target.groupId);
     setRows((rs) => rs.filter((r) => !r.on));
     setText('');
     setProblem(null);
@@ -225,7 +240,7 @@ export function PasteList({ resolveGroup, onAdded }: Props) {
         multiline
         autoCorrect={false}
         autoCapitalize="none"
-        placeholder={'One word per line. A meaning after a comma picks the right sense:\n드시다, to eat\n진지, meal\n성함'}
+        placeholder={'One word per line, with your English after it (it\u2019s kept as the meaning):\n드시다, to eat\n진지 - meal\n성함'}
         placeholderTextColor={c.textSecondary}
         style={[input, { minHeight: 140, textAlignVertical: 'top', fontSize: 16 }]}
       />

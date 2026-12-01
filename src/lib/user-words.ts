@@ -23,13 +23,28 @@ db.execSync(`
 `);
 // Automatic English translation from Supabase (step 2). Kept apart from sentence_en, which is
 // only what you typed, so it's never uploaded as yours.
-if (!db.getAllSync<{ name: string }>('PRAGMA table_info(user_words)').some((c) => c.name === 'sentence_en_auto')) {
-  db.execSync('ALTER TABLE user_words ADD COLUMN sentence_en_auto TEXT');
-}
+const wordColumns = db.getAllSync<{ name: string }>('PRAGMA table_info(user_words)').map((c) => c.name);
+if (!wordColumns.includes('sentence_en_auto')) db.execSync('ALTER TABLE user_words ADD COLUMN sentence_en_auto TEXT');
+// Which unit of its group the word is in (null = "No unit")
+if (!wordColumns.includes('unit_id')) db.execSync('ALTER TABLE user_words ADD COLUMN unit_id TEXT');
+
+// Units: a group split the way the textbook is (Group → Unit → words). Only groups made in the app.
+db.execSync(`
+  CREATE TABLE IF NOT EXISTS units (
+    id TEXT PRIMARY KEY NOT NULL,
+    group_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    quiz_date INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_units_group ON units(group_id);
+`);
 
 type Row = {
   id: string; group_id: string; word: string; meaning: string;
-  sentence_ko: string; sentence_en: string; sentence_en_auto: string | null;
+  sentence_ko: string; sentence_en: string; sentence_en_auto: string | null; unit_id: string | null;
 };
 
 export function listUserGroups(): { id: string; name: string }[] {
@@ -38,9 +53,9 @@ export function listUserGroups(): { id: string; name: string }[] {
 
 export function listUserWords(): (Word & { groupId: string })[] {
   return db
-    .getAllSync<Row>('SELECT id, group_id, word, meaning, sentence_ko, sentence_en, sentence_en_auto FROM user_words ORDER BY created_at')
+    .getAllSync<Row>('SELECT id, group_id, word, meaning, sentence_ko, sentence_en, sentence_en_auto, unit_id FROM user_words ORDER BY created_at')
     .map((r) => ({
-      id: r.id, groupId: r.group_id, word: r.word, meaning: r.meaning, sentenceKo: r.sentence_ko,
+      id: r.id, groupId: r.group_id, unitId: r.unit_id, word: r.word, meaning: r.meaning, sentenceKo: r.sentence_ko,
       // Your own translation if you typed one, else the automatic one
       sentenceEn: r.sentence_en || r.sentence_en_auto || '',
     }));
@@ -59,14 +74,92 @@ export function addUserGroup(name: string): Group {
   return { id, name: name.trim(), words: [] };
 }
 
-export function addUserWord(groupId: string, w: Omit<Word, 'id'> & { level?: string }): Word {
+export function addUserWord(groupId: string, w: Omit<Word, 'id'> & { level?: string }, unitId: string | null = null): Word {
   const id = newId('u');
   db.runSync(
-    'INSERT INTO user_words (id, group_id, word, meaning, sentence_ko, sentence_en, level, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    [id, groupId, w.word.trim(), w.meaning.trim(), w.sentenceKo.trim(), w.sentenceEn.trim(), w.level ?? null, Date.now()],
+    'INSERT INTO user_words (id, group_id, unit_id, word, meaning, sentence_ko, sentence_en, level, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, groupId, unitId, w.word.trim(), w.meaning.trim(), w.sentenceKo.trim(), w.sentenceEn.trim(), w.level ?? null, Date.now()],
   );
   queueChange('word', id, 'upsert');
-  return { id, word: w.word, meaning: w.meaning, sentenceKo: w.sentenceKo, sentenceEn: w.sentenceEn };
+  return { id, unitId, word: w.word, meaning: w.meaning, sentenceKo: w.sentenceKo, sentenceEn: w.sentenceEn };
+}
+
+// ---------- Units ----------
+
+export type Unit = { id: string; groupId: string; name: string; position: number; quizDate: number | null };
+type UnitRow = { id: string; group_id: string; name: string; position: number; quiz_date: number | null };
+const toUnit = (r: UnitRow): Unit => ({ id: r.id, groupId: r.group_id, name: r.name, position: r.position, quizDate: r.quiz_date });
+
+// The unit made most recently in a group (Add words starts there), or null
+export function latestUnitId(groupId: string): string | null {
+  return db.getFirstSync<{ id: string }>('SELECT id FROM units WHERE group_id = ? ORDER BY created_at DESC LIMIT 1', [groupId])?.id ?? null;
+}
+
+// A group's units in order
+export function listUnits(groupId: string): Unit[] {
+  return db
+    .getAllSync<UnitRow>('SELECT id, group_id, name, position, quiz_date FROM units WHERE group_id = ? ORDER BY position, created_at', [groupId])
+    .map(toUnit);
+}
+
+export function addUnit(groupId: string, name: string): Unit {
+  const id = newId('un');
+  const last = db.getFirstSync<{ p: number | null }>('SELECT MAX(position) AS p FROM units WHERE group_id = ?', [groupId])?.p;
+  const position = (last ?? -1) + 1;
+  const now = Date.now();
+  db.runSync(
+    'INSERT INTO units (id, group_id, name, position, quiz_date, created_at, updated_at) VALUES (?, ?, ?, ?, NULL, ?, ?)',
+    [id, groupId, name.trim(), position, now, now],
+  );
+  queueChange('unit', id, 'upsert');
+  return { id, groupId, name: name.trim(), position, quizDate: null };
+}
+
+function updateUnit(id: string, set: string, values: (string | number | null)[]) {
+  db.runSync(`UPDATE units SET ${set}, updated_at = ? WHERE id = ?`, [...values, Date.now(), id]);
+  queueChange('unit', id, 'upsert');
+}
+
+export function renameUnit(id: string, name: string) {
+  if (name.trim()) updateUnit(id, 'name = ?', [name.trim()]);
+}
+
+export function setQuizDate(id: string, date: number | null) {
+  updateUnit(id, 'quiz_date = ?', [date]);
+}
+
+// Swaps places with the unit above or below it, then numbers the group's units 0, 1, 2…
+export function moveUnit(id: string, direction: 'up' | 'down') {
+  const unit = db.getFirstSync<{ group_id: string }>('SELECT group_id FROM units WHERE id = ?', [id]);
+  if (!unit) return;
+  const order = listUnits(unit.group_id);
+  const i = order.findIndex((u) => u.id === id);
+  const j = direction === 'up' ? i - 1 : i + 1;
+  if (i < 0 || j < 0 || j >= order.length) return;
+  [order[i], order[j]] = [order[j], order[i]];
+  db.withTransactionSync(() => {
+    order.forEach((u, position) => {
+      if (u.position !== position) updateUnit(u.id, 'position = ?', [position]);
+    });
+  });
+}
+
+// Deletes a unit; its words move to "No unit" (words are never deleted here)
+export function deleteUnit(id: string) {
+  const wordIds = db.getAllSync<{ id: string }>('SELECT id FROM user_words WHERE unit_id = ?', [id]).map((r) => r.id);
+  moveWordsToUnit(wordIds, null);
+  db.runSync('DELETE FROM units WHERE id = ?', [id]);
+  queueChange('unit', id, 'delete');
+}
+
+// Moves words to a unit, or to "No unit" with null. Their voices stay: only the unit changes.
+export function moveWordsToUnit(wordIds: string[], unitId: string | null) {
+  db.withTransactionSync(() => {
+    for (const wordId of wordIds) {
+      db.runSync('UPDATE user_words SET unit_id = ? WHERE id = ?', [unitId, wordId]);
+      queueChange('word', wordId, 'upsert');
+    }
+  });
 }
 
 // ---------- Editing and deleting ----------
@@ -140,12 +233,15 @@ export function deleteWord(id: string) {
 // Removes a group you created in the app, its words, and their progress
 export function deleteUserGroup(id: string) {
   const ids = db.getAllSync<{ id: string }>('SELECT id FROM user_words WHERE group_id = ?', [id]).map((r) => r.id);
+  const unitIds = db.getAllSync<{ id: string }>('SELECT id FROM units WHERE group_id = ?', [id]).map((r) => r.id);
   db.runSync('DELETE FROM user_words WHERE group_id = ?', [id]);
+  db.runSync('DELETE FROM units WHERE group_id = ?', [id]);
   db.runSync('DELETE FROM user_groups WHERE id = ?', [id]);
   for (const wordId of ids) {
     forgetAudio(wordId);
     queueChange('word', wordId, 'delete');
   }
+  for (const unitId of unitIds) queueChange('unit', unitId, 'delete');
   queueChange('group', id, 'delete');
   resetWords(ids);
 }

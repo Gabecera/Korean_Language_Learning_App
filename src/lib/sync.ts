@@ -10,7 +10,7 @@ import { supabase } from './supabase';
 // what was accepted. Offline or on errors the lines just wait for the next try
 // (next change, app back in the foreground, or next launch).
 
-export type SyncKind = 'group' | 'word' | 'edit';
+export type SyncKind = 'group' | 'unit' | 'word' | 'edit';
 type Op = 'upsert' | 'delete';
 type Line = { kind: SyncKind; row_id: string; op: Op; queued_at: number };
 
@@ -119,16 +119,30 @@ const TABLES = {
         )
         .map((r) => ({ key: r.id, row: { id: r.id, name: r.name, created_at: iso(r.created_at) } })),
   },
+  unit: {
+    table: 'user_units',
+    key: 'id',
+    read: (ids: string[]) =>
+      db
+        .getAllSync<{ id: string; group_id: string; name: string; position: number; quiz_date: number | null; created_at: number }>(
+          `SELECT id, group_id, name, position, quiz_date, created_at FROM units WHERE id IN (${marks(ids)})`,
+          ids,
+        )
+        .map((r) => ({
+          key: r.id,
+          row: { ...r, quiz_date: r.quiz_date === null ? null : iso(r.quiz_date), created_at: iso(r.created_at) },
+        })),
+  },
   word: {
     table: 'user_words',
     key: 'id',
     read: (ids: string[]) =>
       db
         .getAllSync<{
-          id: string; group_id: string; word: string; meaning: string;
+          id: string; group_id: string; unit_id: string | null; word: string; meaning: string;
           sentence_ko: string; sentence_en: string; level: string | null; created_at: number;
         }>(
-          `SELECT id, group_id, word, meaning, sentence_ko, sentence_en, level, created_at
+          `SELECT id, group_id, unit_id, word, meaning, sentence_ko, sentence_en, level, created_at
            FROM user_words WHERE id IN (${marks(ids)})`,
           ids,
         )
@@ -220,12 +234,14 @@ async function pushLines(client: NonNullable<typeof supabase>, userId: string) {
   if (!lines.length) return;
   const pick = (kind: SyncKind, op: Op) => lines.filter((l) => l.kind === kind && l.op === op);
 
-  // Groups before words; deleted words before their group
+  // Groups, then units, then words; deletions the other way round
   const steps: [SyncKind, Op][] = [
     ['group', 'upsert'],
+    ['unit', 'upsert'],
     ['word', 'upsert'],
     ['edit', 'upsert'],
     ['word', 'delete'],
+    ['unit', 'delete'],
     ['group', 'delete'],
   ];
   for (const [kind, op] of steps) {
@@ -266,6 +282,7 @@ function queueEverything() {
   const t = stamp();
   db.withTransactionSync(() => {
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'group', id, 'upsert', ? FROM user_groups`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'unit', id, 'upsert', ? FROM units`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'word', id, 'upsert', ? FROM user_words`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'edit', word_id, 'upsert', ? FROM word_overrides`, [t]);
   });

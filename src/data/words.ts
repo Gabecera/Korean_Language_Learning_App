@@ -6,6 +6,7 @@ export type Word = {
   meaning: string;
   sentenceKo: string; // 해요체
   sentenceEn: string;
+  unitId?: string | null; // words added in the app: which unit of the group (null = "No unit")
 };
 
 export type Group = {

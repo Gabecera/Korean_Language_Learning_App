@@ -25,10 +25,10 @@ An audio-first spaced-repetition flashcard app for intermediate Korean learners.
 - `src/app/review.tsx`: the flashcard session. Picks a voice and makes fresh audio players for every card. Has guess box, ratings, Edit, ⚑ Report, show-translation toggle, done screen. Practice mode doesn't save ratings.
 - `src/app/add-words.tsx`: "One word" mode (dictionary lookup) and "Paste a list" mode (`components/paste-list.tsx`).
 - `src/app/edit-word.tsx`: edit/delete a word. Dictionary suggestions, report button.
-- `src/app/group/[id].tsx`: the words in a group, study, delete (user groups only).
+- `src/app/group/[id].tsx`: the words in a group, study, delete (user groups only). User groups with units show a `SectionList`: one section per unit (header: name, word count, quiz date, Study, ⋯ menu via `ActionSheetIOS`), "No unit" last; + New unit; long-press a word or Select to move words. Quiz date uses `DatePicker` from `@expo/ui/swift-ui` (works in Expo Go).
 - `src/app/settings.tsx`: daily limits (New words a day stepper; "Limit reviews" switch, off by default), hidden voices, problem reports.
 - `src/lib/db.ts`: SQLite tables cards, review_log, heard, reports, hidden_voices.
-- `src/lib/user-words.ts`: user_groups, user_words, word_overrides (edits/deletes of built-in words).
+- `src/lib/user-words.ts`: user_groups, user_words, word_overrides (edits/deletes of built-in words), and `units` (Phase 1 of `docs/plans/units-homework-finals.md`: Group → Unit → words, user groups only). `user_words.unit_id` (null = "No unit"); `addUnit`, `renameUnit`, `setQuizDate`, `moveUnit`, `deleteUnit` (words move to No unit, never deleted), `moveWordsToUnit`, `latestUnitId`. Outbox kind `unit` → Supabase `user_units`. Review takes `&unit=<id>` (or `none`) and still respects the daily limits.
 - `src/lib/groups.ts`: `getGroups()` merges `src/data/words.json` + overrides + user words. Always read words through this.
 - `src/lib/scheduler.ts`: FSRS, `buildSession`. Limits come from `getNewPerDay()` / `getReviewsPerDay()` in `src/lib/settings.ts`, saved in SQLite `app_settings` (defaults: 15 new a day, no review limit = `null`; relearn window 20 min). Don't cap reviews by default: a cap makes overdue cards pile up (semester simulation: ~650 overdue). A new word's later showings on its first day are logged with `was_new = 0` but aren't reviews: `countToday()` leaves them out and `buildSession` always includes them (`newToday()` in db.ts), so they never use up the review limit.
 - `src/lib/stats.ts`: Home numbers. `newWordBacklog()` gives the "adding faster than learning" message shown on Home and Add words. The minutes estimate = (due × 1.2 + new × 3) showings × 15 s.
@@ -61,6 +61,13 @@ An audio-first spaced-repetition flashcard app for intermediate Korean learners.
 - He runs `npx expo start` and opens the app in Expo Go on his iPhone. After code changes: press `r` in the Expo terminal; after new assets or `.env.local` changes: `npx expo start --clear`.
 - Run `npx tsc --noEmit` before saying a change is done, and tell him what to tap on the phone to check it.
 - Commit in small steps with clear messages once he's tested a change, and push to GitHub. Never commit `.env.local`.
+
+## Offline rules (non-negotiable)
+1. Audio is downloaded and kept on the phone, never streamed at review time.
+2. Fallback chain: Google voice file → iPhone Korean voice → text. A card is never silent or stuck.
+3. Adding a word offline saves it as "waiting"; dictionary lookup and voices fill in later.
+4. Show "Ready offline ✓" per unit/group (later; with the storage rule it should mean every word due in the next 3 days is downloaded).
+5. Run the Airplane mode test after every big change.
 
 ## Known gotchas
 - Words added in the app use the phone voice until their Supabase recordings are downloaded (a few minutes after adding/editing; while any added word has no voices yet, sync checks every 20 s for up to 5 min after uploading a word or at launch; also on foreground). Shown English = `sentence_en` (typed) or else `sentence_en_auto`. Edited built-in words still switch the changed parts to the phone voice (word_edits audio not done yet).
