@@ -54,31 +54,60 @@ type ReadyRow = { id: string; word: string; sentence_ko: string; audio_ready_at:
 
 // Downloads recordings (and automatic translations) for words Supabase has finished.
 // Called by sync.ts after each upload, at launch and when the app comes back.
-export async function pullAudio(client: SupabaseClient, userId: string) {
-  const { data, error } = await client
-    .from('user_words')
-    .select('id, word, sentence_ko, audio_ready_at, sentence_en_auto')
-    .eq('user_id', userId)
-    .eq('audio_status', 'ready');
-  if (error) throw new Error(`Checking for recordings: ${error.message}`);
+//
+// Supabase returns at most 1000 rows per request (Project Settings → Data API → Max rows),
+// so words are read in pages of PAGE_SIZE, oldest finished first. Normally only words finished
+// since the last check are read (a bookmark in localStorage). With full = true (first check
+// after the app starts) every finished word is read again, to catch anything that was skipped.
+const PAGE_SIZE = 200;
+const bookmarkKey = (userId: string) => `audio.checkedUntil.${userId}`;
 
-  for (const r of (data ?? []) as ReadyRow[]) {
-    const local = db.getFirstSync<{ word: string; sentence_ko: string; sentence_en_auto: string | null }>(
-      'SELECT word, sentence_ko, sentence_en_auto FROM user_words WHERE id = ?',
-      [r.id],
-    );
-    // Deleted on the phone, or edited since: wait for recordings of the new text
-    if (!local || local.word !== r.word || local.sentence_ko !== r.sentence_ko) continue;
+export async function pullAudio(client: SupabaseClient, userId: string, full = false) {
+  let from = full ? '1970-01-01T00:00:00Z' : (localStorage.getItem(bookmarkKey(userId)) ?? '1970-01-01T00:00:00Z');
+  for (;;) {
+    // gte, not gt: two words can finish at the same moment; ones already on the phone are skipped below
+    const { data, error } = await client
+      .from('user_words')
+      .select('id, word, sentence_ko, audio_ready_at, sentence_en_auto')
+      .eq('user_id', userId)
+      .eq('audio_status', 'ready')
+      .gte('audio_ready_at', from)
+      .order('audio_ready_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(0, PAGE_SIZE - 1);
+    if (error) throw new Error(`Checking for recordings: ${error.message}`);
+    const rows = (data ?? []) as ReadyRow[];
 
-    if (r.sentence_en_auto && r.sentence_en_auto !== local.sentence_en_auto) {
-      db.runSync('UPDATE user_words SET sentence_en_auto = ? WHERE id = ?', [r.sentence_en_auto, r.id]);
+    for (const r of rows) {
+      await takeReadyWord(client, userId, r);
+      // Done up to here: a failed download above throws, so the bookmark stays before it
+      localStorage.setItem(bookmarkKey(userId), r.audio_ready_at);
     }
 
-    const version = String(Date.parse(r.audio_ready_at));
-    const have = db.getFirstSync<{ version: string }>('SELECT version FROM server_audio WHERE word_id = ?', [r.id]);
-    if (have?.version === version) continue;
-    await download(client, userId, r, version);
+    const last = rows[rows.length - 1]?.audio_ready_at;
+    // Stop at the last page, or if a whole page shared one timestamp (can't move past it)
+    if (rows.length < PAGE_SIZE || !last || last === from) return;
+    from = last;
   }
+}
+
+// One finished word: save its translation and download its recordings if they're new
+async function takeReadyWord(client: SupabaseClient, userId: string, r: ReadyRow) {
+  const local = db.getFirstSync<{ word: string; sentence_ko: string; sentence_en_auto: string | null }>(
+    'SELECT word, sentence_ko, sentence_en_auto FROM user_words WHERE id = ?',
+    [r.id],
+  );
+  // Deleted on the phone, or edited since: wait for recordings of the new text
+  if (!local || local.word !== r.word || local.sentence_ko !== r.sentence_ko) return;
+
+  if (r.sentence_en_auto && r.sentence_en_auto !== local.sentence_en_auto) {
+    db.runSync('UPDATE user_words SET sentence_en_auto = ? WHERE id = ?', [r.sentence_en_auto, r.id]);
+  }
+
+  const version = String(Date.parse(r.audio_ready_at));
+  const have = db.getFirstSync<{ version: string }>('SELECT version FROM server_audio WHERE word_id = ?', [r.id]);
+  if (have?.version === version) return;
+  await download(client, userId, r, version);
 }
 
 async function download(client: SupabaseClient, userId: string, r: ReadyRow, version: string) {

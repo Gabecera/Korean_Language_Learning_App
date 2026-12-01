@@ -50,6 +50,7 @@ function pushSoon() {
 
 // Call once when the app starts
 let started = false;
+let fullCheckDone = false; // see pushOnce
 export function startSync() {
   if (!supabase || started) return;
   started = true;
@@ -163,9 +164,11 @@ async function pushOnce() {
 
   await pushLines(client, userId);
 
-  // Download recordings and translations Supabase has finished (step 3)
+  // Download recordings and translations Supabase has finished (step 3).
+  // The first check after the app starts reads every finished word; later ones only new ones.
   try {
-    await pullAudio(client, userId);
+    await pullAudio(client, userId, !fullCheckDone);
+    fullCheckDone = true;
   } catch (e) {
     log('Downloading recordings failed, will retry', e instanceof Error ? e.message : e);
   }
