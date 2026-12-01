@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
-import { router } from 'expo-router';
+import { nav } from '../lib/nav';
 import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../constants/colors';
 import { clearReports, hiddenVoiceCount, listReports, restoreHiddenVoices } from '../lib/db';
@@ -21,7 +21,12 @@ export default function SettingsScreen() {
   const c = useTheme();
   const [reports, setReports] = useState(() => listReports());
   const [hidden, setHidden] = useState(() => hiddenVoiceCount());
-  const [storage] = useState(() => audioStorage());
+  // Measured just after the screen appears, so opening Settings isn't held up
+  const [storage, setStorage] = useState<{ words: number; bytes: number } | null>(null);
+  useEffect(() => {
+    const t = setTimeout(() => setStorage(audioStorage()), 0);
+    return () => clearTimeout(t);
+  }, []);
   const [newPerDay, setNew] = useState(() => getNewPerDay());
   const [reviewLimit, setReviewLimit] = useState(() => getReviewsPerDay());
   // What's typed in the "Reviews a day" box (saved when you tap Done or leave the box)
@@ -73,7 +78,7 @@ export default function SettingsScreen() {
       contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>Settings</Text>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel="Close">
+        <Pressable onPress={() => nav.back()} hitSlop={10} accessibilityLabel="Close">
           <SymbolView name="xmark.circle" size={26} tintColor={c.ink} />
         </Pressable>
       </View>
@@ -122,7 +127,9 @@ export default function SettingsScreen() {
       <Text style={label}>RECORDINGS ON THIS PHONE</Text>
       <View style={card}>
         <Text style={{ fontSize: 16, color: c.ink, fontVariant: ['tabular-nums'] }}>
-          {storage.words} word{storage.words === 1 ? '' : 's'} · {(storage.bytes / 1024 / 1024).toFixed(1)} MB
+          {storage
+            ? `${storage.words} word${storage.words === 1 ? '' : 's'} · ${(storage.bytes / 1024 / 1024).toFixed(1)} MB`
+            : 'Measuring…'}
         </Text>
         <Text style={{ fontSize: 13, color: c.textSecondary }}>
           Voices for words you added are downloaded when they’re due in the next 3 days, and removed when a word isn’t due for 14 days or more. Built-in words’ voices are part of the app.

@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Alert, FlatList, Pressable, Text, View } from 'react-native';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { nav } from '../../lib/nav';
 import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../../constants/colors';
 import { variantsFor } from '../../lib/server-audio';
@@ -23,7 +24,7 @@ export default function GroupScreen() {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: c.background }}>
         <Text style={{ color: c.ink, fontSize: 17 }}>This group no longer exists.</Text>
-        <Pressable onPress={() => router.back()}><Text style={{ color: c.ink, fontWeight: '600' }}>Back</Text></Pressable>
+        <Pressable onPress={() => nav.back()}><Text style={{ color: c.ink, fontWeight: '600' }}>Back</Text></Pressable>
       </View>
     );
   }
@@ -47,7 +48,7 @@ export default function GroupScreen() {
         flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
         borderBottomWidth: 1, borderBottomColor: scrolled ? c.border : 'transparent',
       }}>
-        <Pressable onPress={() => router.back()} hitSlop={10} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <Pressable onPress={() => nav.back()} hitSlop={10} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
           <SymbolView name="chevron.left" size={16} tintColor={c.ink} />
           <Text style={{ color: c.ink, fontSize: 16 }}>Home</Text>
         </Pressable>
@@ -55,7 +56,7 @@ export default function GroupScreen() {
           style={{ position: 'absolute', left: 120, right: 120, bottom: 10, textAlign: 'center', fontSize: 16, fontWeight: '600', color: c.ink, opacity: pastTitle ? 1 : 0 }}>
           {group.name}
         </Text>
-        <Pressable onPress={() => router.push({ pathname: '/add-words', params: { group: group.id } })} hitSlop={10}
+        <Pressable onPress={() => nav.push({ pathname: '/add-words', params: { group: group.id } })} hitSlop={10}
           accessibilityLabel="Add words to this group"
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}>
           <SymbolView name="plus" size={15} tintColor={c.ink} />
@@ -82,7 +83,7 @@ export default function GroupScreen() {
               <Text style={{ fontSize: 14, color: c.textSecondary }}>{group.words.length} words · tap a word to edit or delete it</Text>
             </View>
             {/* The main action: big and filled */}
-            <Pressable onPress={() => router.push({ pathname: '/review', params: { group: group.id } })}
+            <Pressable onPress={() => nav.push({ pathname: '/review', params: { group: group.id } })}
               disabled={group.words.length === 0}
               style={({ pressed }) => ({
                 flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10,
@@ -95,7 +96,7 @@ export default function GroupScreen() {
           </View>
         }
         renderItem={({ item: w }) => (
-          <Pressable onPress={() => router.push({ pathname: '/edit-word', params: { id: w.id } })}
+          <Pressable onPress={() => nav.push({ pathname: '/edit-word', params: { id: w.id } })}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 14, borderCurve: 'continuous', backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 })}>
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{w.word}</Text>
@@ -111,7 +112,7 @@ export default function GroupScreen() {
             <Pressable style={{ alignItems: 'center', paddingVertical: 20 }} onPress={() =>
               Alert.alert('Delete group?', `Delete ${group.name}, its ${group.words.length} words and their progress? This can't be undone.`, [
                 { text: 'Cancel', style: 'cancel' },
-                { text: 'Delete', style: 'destructive', onPress: () => { deleteUserGroup(group.id); router.back(); } },
+                { text: 'Delete', style: 'destructive', onPress: () => { deleteUserGroup(group.id); nav.back(); } },
               ])}>
               <Text style={{ color: c.error, fontWeight: '600' }}>Delete this group</Text>
             </Pressable>

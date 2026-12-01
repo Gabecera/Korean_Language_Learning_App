@@ -1,7 +1,8 @@
 import { askDetails } from '../lib/report-prompt';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { nav } from '../lib/nav';
 import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../constants/colors';
 import { audio } from '../data/audio-manifest';
@@ -121,13 +122,13 @@ export default function EditWordScreen() {
       return;
     }
     saveWordEdit(found!.w.id, { word, meaning, sentenceKo, sentenceEn });
-    router.back();
+    nav.back();
   }
 
   function remove() {
     Alert.alert('Delete word?', `Delete ${found!.w.word} and its progress from ${found!.groupName}?`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => { deleteWord(found!.w.id); router.back(); } },
+      { text: 'Delete', style: 'destructive', onPress: () => { deleteWord(found!.w.id); nav.back(); } },
     ]);
   }
 
@@ -159,7 +160,7 @@ export default function EditWordScreen() {
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>Edit word</Text>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel="Close">
+        <Pressable onPress={() => nav.back()} hitSlop={10} accessibilityLabel="Close">
           <SymbolView name="xmark.circle" size={26} tintColor={c.ink} />
         </Pressable>
       </View>

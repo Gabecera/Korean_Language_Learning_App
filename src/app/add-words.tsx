@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { nav } from '../lib/nav';
 import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../constants/colors';
 import { findWord, getGroups } from '../lib/groups';
@@ -167,7 +168,7 @@ export default function AddWordsScreen() {
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>Add words</Text>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel="Close">
+        <Pressable onPress={() => nav.back()} hitSlop={10} accessibilityLabel="Close">
           <SymbolView name="xmark.circle" size={26} tintColor={c.ink} />
         </Pressable>
       </View>
@@ -295,7 +296,7 @@ export default function AddWordsScreen() {
 
       {/* Adding faster than learning? */}
       {backlog.message && (
-        <Pressable onPress={() => router.push('/settings')} accessibilityRole="button"
+        <Pressable onPress={() => nav.push('/settings')} accessibilityRole="button"
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
           <SymbolView name="tray.full" size={18} tintColor={c.ink} />
           <View style={{ flex: 1, gap: 4 }}>

@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
+import { nav } from '../../lib/nav';
 import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../../constants/colors';
 import { homeStats, newWordBacklog } from '../../lib/stats';
@@ -36,7 +37,7 @@ export default function HomeScreen() {
           </View>
         </View>
         <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
-          <Pressable onPress={() => router.push('/settings')} hitSlop={8} accessibilityLabel="Settings">
+          <Pressable onPress={() => nav.push('/settings')} hitSlop={8} accessibilityLabel="Settings">
             <SymbolView name="gearshape" size={22} tintColor={c.ink} />
           </Pressable>
           <Pressable
@@ -60,7 +61,7 @@ export default function HomeScreen() {
         </Text>
         <Pressable
           onPress={() =>
-            router.push({ pathname: '/review', params: today > 0 ? { group: 'all' } : { group: 'all', mode: 'practice' } })
+            nav.push({ pathname: '/review', params: today > 0 ? { group: 'all' } : { group: 'all', mode: 'practice' } })
           }
           style={({ pressed }) => ({ marginTop: 10, backgroundColor: c.onInk, borderRadius: 14, paddingVertical: 15, alignItems: 'center', opacity: pressed ? 0.8 : 1 })}
         >
@@ -70,7 +71,7 @@ export default function HomeScreen() {
 
       {/* Adding words faster than learning them? Say so, with a way to change it */}
       {backlog.message && (
-        <Pressable onPress={() => router.push('/settings')} accessibilityRole="button"
+        <Pressable onPress={() => nav.push('/settings')} accessibilityRole="button"
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
           <SymbolView name="tray.full" size={18} tintColor={c.ink} />
           <View style={{ flex: 1, gap: 4 }}>
@@ -84,7 +85,7 @@ export default function HomeScreen() {
       {/* My groups */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
         <Text style={{ fontSize: 20, fontWeight: '700', color: c.ink }}>My groups</Text>
-        <Pressable onPress={() => router.push('/add-words')} hitSlop={8} accessibilityLabel="Add words">
+        <Pressable onPress={() => nav.push('/add-words')} hitSlop={8} accessibilityLabel="Add words">
           <SymbolView name="plus.circle" size={22} tintColor={c.ink} />
         </Pressable>
       </View>
@@ -92,7 +93,7 @@ export default function HomeScreen() {
         {s.perGroup.map((g) => (
           <Pressable
             key={g.id}
-            onPress={() => router.push({ pathname: '/group/[id]', params: { id: g.id } })}
+            onPress={() => nav.push({ pathname: '/group/[id]', params: { id: g.id } })}
             style={({ pressed }) => ({ backgroundColor: c.surface, borderRadius: 14, borderCurve: 'continuous', padding: 16, gap: 8, opacity: pressed ? 0.7 : 1 })}
           >
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -116,7 +117,7 @@ export default function HomeScreen() {
         ))}
       </View>
 
-      <Pressable onPress={() => router.push('/add-words')}
+      <Pressable onPress={() => nav.push('/add-words')}
         style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, borderRadius: 14, borderWidth: 1.5, borderColor: c.ink, borderStyle: 'dashed' }}>
         <SymbolView name="plus" size={14} tintColor={c.ink} />
         <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>Add words</Text>

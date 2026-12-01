@@ -2,7 +2,8 @@ import { askDetails } from '../lib/report-prompt';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Keyboard, Linking, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { nav } from '../lib/nav';
 import * as Speech from 'expo-speech';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import type { Group, Word } from '../data/words';
@@ -286,17 +287,17 @@ export default function ReviewScreen() {
           )}
         </View>
         <View style={{ gap: 10 }}>
-          <Pressable style={[styles.primary, { backgroundColor: c.ink }]} onPress={() => router.back()}>
+          <Pressable style={[styles.primary, { backgroundColor: c.ink }]} onPress={() => nav.back()}>
             <Text style={[styles.primaryText, { color: c.onInk }]}>Back to home</Text>
           </Pressable>
           {blockedByLimit && (
             <Pressable style={[styles.primary, { borderWidth: 1.5, borderColor: c.ink }]}
-              onPress={() => router.replace({ pathname: '/review', params: { group: group.id, extraNew: String(Math.min(5, fresh.waiting) + Math.max(0, fresh.learnedToday - fresh.limit)) } })}>
+              onPress={() => nav.replace({ pathname: '/review', params: { group: group.id, extraNew: String(Math.min(5, fresh.waiting) + Math.max(0, fresh.learnedToday - fresh.limit)) } })}>
               <Text style={[styles.primaryText, { color: c.ink }]}>Learn {Math.min(5, fresh.waiting)} more new words today</Text>
             </Pressable>
           )}
           <Pressable style={[styles.primary, { borderWidth: 1.5, borderColor: c.ink }]}
-            onPress={() => router.replace({ pathname: '/review', params: { mode: 'practice', group: group.id } })}>
+            onPress={() => nav.replace({ pathname: '/review', params: { mode: 'practice', group: group.id } })}>
             <Text style={[styles.primaryText, { color: c.ink }]}>Practice all {words.length} anyway</Text>
           </Pressable>
           <Pressable style={styles.textButton} onPress={() =>
@@ -304,7 +305,7 @@ export default function ReviewScreen() {
               { text: 'Cancel', style: 'cancel' },
               { text: 'Reset', style: 'destructive', onPress: () => {
                 resetWords(words.map((w) => w.id));
-                router.replace({ pathname: '/review', params: { group: group.id } });
+                nav.replace({ pathname: '/review', params: { group: group.id } });
               } },
             ])}>
             <Text style={{ color: c.error, fontWeight: '600' }}>Reset this group's progress</Text>
@@ -322,12 +323,12 @@ export default function ReviewScreen() {
 
       {/* Nav bar */}
       <View style={styles.nav}>
-        <Pressable onPress={() => router.back()} hitSlop={12}>
+        <Pressable onPress={() => nav.back()} hitSlop={12}>
           <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>✕ Close</Text>
         </Pressable>
         {/* Only on the written side, so the audio side never gives the word away */}
         {side === 'written' && (
-          <Pressable onPress={() => router.push({ pathname: '/edit-word', params: { id: card.id } })} hitSlop={12}>
+          <Pressable onPress={() => nav.push({ pathname: '/edit-word', params: { id: card.id } })} hitSlop={12}>
             <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>✎ Edit</Text>
           </Pressable>
         )}

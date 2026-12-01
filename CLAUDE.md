@@ -64,6 +64,8 @@ An audio-first spaced-repetition flashcard app for intermediate Korean learners.
 
 ## Known gotchas
 - Words added in the app use the phone voice until their Supabase recordings are downloaded (a few minutes after adding/editing; while any added word has no voices yet, sync checks every 20 s for up to 5 min after uploading a word or at launch; also on foreground). Shown English = `sentence_en` (typed) or else `sentence_en_auto`. Edited built-in words still switch the changed parts to the phone voice (word_edits audio not done yet).
+- Change screens with `nav.push` / `nav.replace` / `nav.back` from `src/lib/nav.ts`, not `router.*` directly: it ignores a second tap within 0.5 s and pushing the screen that's already showing (the root layout reports the current path via `setCurrentPath`), so fast double taps don't open screens twice.
+- Keep slow work out of a screen's first render (e.g. Settings measures recordings storage in an effect after it appears), or opening the screen feels delayed.
 - Screens with hidden headers pad the top with `useSafeAreaInsets()` (the `contentInsetAdjustmentBehavior` approach didn't clear the Dynamic Island).
 - Audio: create a fresh player per card, add the listener before loading, `await seekTo(0)` before `play()`, release on unmount. Earlier bugs: silent voices, double playback, late autoplay.
 - `npx tsc --noEmit` should report 0 errors; any error is new and needs fixing. (List props like `ListFooterComponent` take `undefined`, not `null`. On RN 0.88 a ScrollView ref is typed `ScrollViewInstance`.) The app is iOS-only; the few `.web.ts(x)` files left from the Expo template only matter in a browser. `components/app-tabs.tsx` is kept for the future tab bar.

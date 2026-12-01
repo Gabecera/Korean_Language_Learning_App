@@ -1,9 +1,10 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { setCurrentPath } from '@/lib/nav';
 import { startSync } from '@/lib/sync';
 
 SplashScreen.preventAutoHideAsync();
@@ -14,6 +15,11 @@ export default function RootLayout() {
   useEffect(() => {
     startSync();
   }, []);
+  // Tells the double-tap guard (lib/nav.ts) which screen is showing
+  const pathname = usePathname();
+  useEffect(() => {
+    setCurrentPath(pathname);
+  }, [pathname]);
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <AnimatedSplashOverlay />

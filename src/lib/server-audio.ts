@@ -121,21 +121,15 @@ export function trimAudio() {
   }
 }
 
-// For Settings: how many words have recordings on this phone, and how much space they take
+// For Settings: how many words have recordings on this phone, and how much space they take.
+// The phone adds up the folder's size natively (one call), which is much faster than asking
+// about each of the ~12 files per word from here.
 export function audioStorage(): { words: number; bytes: number } {
   const words = db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM server_audio')?.n ?? 0;
-  const sizeOf = (dir: Directory): number => {
-    let total = 0;
-    for (const entry of dir.list()) {
-      if (entry instanceof Directory) total += sizeOf(entry);
-      else total += entry.info().size ?? 0;
-    }
-    return total;
-  };
   let bytes = 0;
   try {
     const root = audioRoot();
-    if (root.exists) bytes = sizeOf(root);
+    if (root.exists) bytes = root.info().size ?? 0;
   } catch {}
   return { words, bytes };
 }
