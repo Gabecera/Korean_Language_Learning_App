@@ -4,15 +4,16 @@ import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../../constants/colors';
-import { homeStats } from '../../lib/stats';
+import { homeStats, newWordBacklog } from '../../lib/stats';
 
 export default function HomeScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const [s, setS] = useState(() => homeStats());
+  const [backlog, setBacklog] = useState(() => newWordBacklog());
 
-  // Refresh the numbers every time you come back to Home (e.g. after a review)
-  useFocusEffect(useCallback(() => { setS(homeStats()); }, []));
+  // Refresh the numbers every time you come back to Home (e.g. after a review or Settings)
+  useFocusEffect(useCallback(() => { setS(homeStats()); setBacklog(newWordBacklog()); }, []));
 
   const today = s.due + s.fresh;
   const soon = () => Alert.alert('Coming soon', 'This part of the app isn’t built yet.');
@@ -66,6 +67,19 @@ export default function HomeScreen() {
           <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{today > 0 ? 'Start review' : 'Practice anyway'}</Text>
         </Pressable>
       </View>
+
+      {/* Adding words faster than learning them? Say so, with a way to change it */}
+      {backlog.message && (
+        <Pressable onPress={() => router.push('/settings')} accessibilityRole="button"
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
+          <SymbolView name="tray.full" size={18} tintColor={c.ink} />
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={{ fontSize: 14, color: c.ink }}>{backlog.message}</Text>
+            <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>Change new words a day</Text>
+          </View>
+          <SymbolView name="chevron.right" size={12} tintColor={c.textSecondary} />
+        </Pressable>
+      )}
 
       {/* My groups */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>

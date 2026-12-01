@@ -1,6 +1,48 @@
-// Daily limits. A Settings screen will let you change these later.
-export const NEW_PER_DAY = 15;       // new words introduced per day
-export const REVIEWS_PER_DAY = 40;   // review cards per day
+import { db } from './db';
+
+// ---------- Daily limits (changed in Settings, saved on the phone) ----------
+db.execSync(`
+  CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL
+  );
+`);
+
+function read(key: string): string | null {
+  return db.getFirstSync<{ value: string }>('SELECT value FROM app_settings WHERE key = ?', [key])?.value ?? null;
+}
+function write(key: string, value: string) {
+  db.runSync(
+    'INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    [key, value],
+  );
+}
+
+export const DEFAULT_NEW_PER_DAY = 15;
+export const NEW_PER_DAY_STEP = 5;
+export const NEW_PER_DAY_MAX = 100;
+// When you turn the review limit on, it starts here
+export const DEFAULT_REVIEW_LIMIT = 200;
+export const REVIEW_LIMIT_STEP = 25;
+export const REVIEW_LIMIT_MAX = 1000;
+
+// New words introduced per day
+export function getNewPerDay(): number {
+  const v = read('newPerDay');
+  return v !== null && Number.isFinite(Number(v)) ? Number(v) : DEFAULT_NEW_PER_DAY;
+}
+export function setNewPerDay(n: number) {
+  write('newPerDay', String(Math.max(0, Math.min(NEW_PER_DAY_MAX, Math.round(n)))));
+}
+
+// Reviews per day; null = no limit (the default, so due cards never pile up)
+export function getReviewsPerDay(): number | null {
+  const v = read('reviewsPerDay');
+  return v === null || v === 'none' ? null : Number(v);
+}
+export function setReviewsPerDay(n: number | null) {
+  write('reviewsPerDay', n === null ? 'none' : String(Math.max(1, Math.min(REVIEW_LIMIT_MAX, Math.round(n)))));
+}
 
 // A card due again within this window (a "Repeat" or a short learning step)
 // comes back later in the same session instead of waiting for another day.

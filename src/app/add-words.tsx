@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../constants/colors';
 import { findWord, getGroups } from '../lib/groups';
@@ -8,6 +8,7 @@ import { addUserGroup, addUserWord, deleteUserGroup, deleteWord } from '../lib/u
 import type { Word } from '../data/words';
 import { examplesFor, searchWord, type Sense } from '../lib/krdict';
 import { PasteList } from '../components/paste-list';
+import { newWordBacklog } from '../lib/stats';
 
 const NEW = '__new__';
 
@@ -35,6 +36,9 @@ export default function AddWordsScreen() {
   const [level, setLevel] = useState<string | undefined>();
   // Words added on this screen (newest first), so they can be undone
   const [added, setAdded] = useState<{ id: string; word: string; groupId: string }[]>([]);
+  // Adding faster than learning? Checked again after each word you add or undo
+  const [backlog, setBacklog] = useState(() => newWordBacklog());
+  useFocusEffect(useCallback(() => { setBacklog(newWordBacklog()); }, [])); // e.g. back from Settings
   // Groups created on this screen: undoing their last word removes the group too
   const [createdGroups, setCreatedGroups] = useState<{ id: string; name: string }[]>([]);
   const [mode, setMode] = useState<'one' | 'list'>('one');
@@ -90,6 +94,7 @@ export default function AddWordsScreen() {
     setGroups(getGroups());
     setGroupId(targetId);
     setAdded((a) => [{ id: w.id, word: w.word, groupId: targetId }, ...a]);
+    setBacklog(newWordBacklog());
     // Clear for the next word
     setQuery(''); setWord(''); setMeaning(''); setSentenceKo(''); setSentenceEn('');
     setSenses([]); setPicked(null); setExamples([]); setProblem(null); setLevel(undefined);
@@ -114,12 +119,14 @@ export default function AddWordsScreen() {
     setGroups(getGroups());
     setGroupId(targetId);
     setAdded((a) => [...words.map((w) => ({ id: w.id, word: w.word, groupId: targetId })).reverse(), ...a]);
+    setBacklog(newWordBacklog());
   }
 
   // Removes a word you just added (and its group, if this screen made the group and it's now empty)
   function undo(item: { id: string; groupId: string }) {
     deleteWord(item.id);
     setAdded((a) => a.filter((x) => x.id !== item.id));
+    setBacklog(newWordBacklog());
     const made = createdGroups.find((g) => g.id === item.groupId);
     const left = getGroups().find((g) => g.id === item.groupId)?.words.length ?? 0;
     if (made && left === 0) {
@@ -146,6 +153,7 @@ export default function AddWordsScreen() {
   useEffect(() => {
     chipRow.current?.scrollTo({ x: 0, animated: true });
   }, [groupId]);
+
 
   const visibleSenses = showAll ? senses : senses.slice(0, 3);
 
@@ -284,6 +292,19 @@ export default function AddWordsScreen() {
       )}
 
       </>)}
+
+      {/* Adding faster than learning? */}
+      {backlog.message && (
+        <Pressable onPress={() => router.push('/settings')} accessibilityRole="button"
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
+          <SymbolView name="tray.full" size={18} tintColor={c.ink} />
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={{ fontSize: 14, color: c.ink }}>{backlog.message}</Text>
+            <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>Change new words a day</Text>
+          </View>
+          <SymbolView name="chevron.right" size={12} tintColor={c.textSecondary} />
+        </Pressable>
+      )}
 
       {added.length > 0 && (
         <View style={{ gap: 4 }}>

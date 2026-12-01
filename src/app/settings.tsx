@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../constants/colors';
 import { clearReports, hiddenVoiceCount, listReports, restoreHiddenVoices } from '../lib/db';
-import { NEW_PER_DAY, REVIEWS_PER_DAY } from '../lib/settings';
+import {
+  DEFAULT_REVIEW_LIMIT, NEW_PER_DAY_MAX, NEW_PER_DAY_STEP, REVIEW_LIMIT_MAX, REVIEW_LIMIT_STEP,
+  getNewPerDay, getReviewsPerDay, setNewPerDay, setReviewsPerDay,
+} from '../lib/settings';
 
 const KIND: Record<string, string> = {
   audio: 'Audio sounds wrong',
@@ -17,11 +20,54 @@ export default function SettingsScreen() {
   const c = useTheme();
   const [reports, setReports] = useState(() => listReports());
   const [hidden, setHidden] = useState(() => hiddenVoiceCount());
+  const [newPerDay, setNew] = useState(() => getNewPerDay());
+  const [reviewLimit, setReviewLimit] = useState(() => getReviewsPerDay());
+  // What's typed in the "Reviews a day" box (saved when you tap Done or leave the box)
+  const [reviewText, setReviewText] = useState(() => String(getReviewsPerDay() ?? DEFAULT_REVIEW_LIMIT));
+
+  function changeNew(n: number) {
+    setNewPerDay(n);
+    setNew(getNewPerDay());
+  }
+  function changeReviewLimit(n: number | null) {
+    setReviewsPerDay(n);
+    const saved = getReviewsPerDay();
+    setReviewLimit(saved);
+    if (saved !== null) setReviewText(String(saved));
+  }
+  // Use the typed number (1–1000); anything else puts the current limit back in the box
+  function saveTypedReviews() {
+    const n = Number(reviewText.trim());
+    if (reviewText.trim() && Number.isInteger(n) && n >= 1) changeReviewLimit(n);
+    else setReviewText(String(reviewLimit ?? DEFAULT_REVIEW_LIMIT));
+  }
+
+  // − 15 + : round buttons with the number in between
+  const stepButton = (icon: 'minus' | 'plus', onPress: () => void, disabled: boolean, label: string) => (
+    <Pressable onPress={onPress} disabled={disabled} hitSlop={6} accessibilityLabel={label}
+      style={({ pressed }) => ({
+        width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: c.border,
+        alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.3 : pressed ? 0.6 : 1,
+      })}>
+      <SymbolView name={icon} size={14} tintColor={c.ink} />
+    </Pressable>
+  );
+  const stepper = (value: number, onChange: (n: number) => void, step: number, min: number, max: number, name: string) => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      {stepButton('minus', () => onChange(value - step), value <= min, `Fewer ${name}`)}
+      <Text style={{ minWidth: 36, textAlign: 'center', fontSize: 17, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'] }}>
+        {value}
+      </Text>
+      {stepButton('plus', () => onChange(value + step), value >= max, `More ${name}`)}
+    </View>
+  );
+  const row = { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 } as const;
   const label = { fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.textSecondary } as const;
   const card = { backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 6 } as const;
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: c.background }} contentInsetAdjustmentBehavior="automatic"
+      keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets
       contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>Settings</Text>
@@ -31,9 +77,44 @@ export default function SettingsScreen() {
       </View>
 
       <Text style={label}>DAILY LIMITS</Text>
-      <View style={card}>
-        <Text style={{ fontSize: 16, color: c.ink }}>{NEW_PER_DAY} new words · {REVIEWS_PER_DAY} reviews a day</Text>
-        <Text style={{ fontSize: 13, color: c.textSecondary }}>Change these in src/lib/settings.ts for now.</Text>
+      <View style={[card, { gap: 10 }]}>
+        <View style={row}>
+          <Text style={{ fontSize: 16, color: c.ink, flexShrink: 1 }}>New words a day</Text>
+          {stepper(newPerDay, changeNew, NEW_PER_DAY_STEP, 0, NEW_PER_DAY_MAX, 'new words a day')}
+        </View>
+        <Text style={{ fontSize: 13, color: c.textSecondary }}>
+          How many words you haven’t studied yet are added to each day’s review.
+        </Text>
+
+        <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+
+        <View style={row}>
+          <Text style={{ fontSize: 16, color: c.ink, flexShrink: 1 }}>Limit reviews</Text>
+          <Switch value={reviewLimit !== null} accessibilityLabel="Limit reviews per day"
+            onValueChange={(on) => changeReviewLimit(on ? DEFAULT_REVIEW_LIMIT : null)} />
+        </View>
+        {reviewLimit !== null && (
+          <View style={row}>
+            <Text style={{ fontSize: 16, color: c.ink, flexShrink: 1 }}>Reviews a day</Text>
+            {stepper(reviewLimit, changeReviewLimit, REVIEW_LIMIT_STEP, REVIEW_LIMIT_STEP, REVIEW_LIMIT_MAX, 'reviews a day')}
+          </View>
+        )}
+        {reviewLimit !== null && (
+          <View style={row}>
+            <Text style={{ fontSize: 14, color: c.textSecondary, flexShrink: 1 }}>Or type a number (1–{REVIEW_LIMIT_MAX})</Text>
+            <TextInput value={reviewText} onChangeText={(t) => setReviewText(t.replace(/[^0-9]/g, ''))}
+              onEndEditing={saveTypedReviews} onSubmitEditing={saveTypedReviews}
+              keyboardType="number-pad" returnKeyType="done" maxLength={4} selectTextOnFocus
+              accessibilityLabel="Reviews a day"
+              style={{ width: 90, textAlign: 'center', fontSize: 17, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'],
+                borderWidth: 1.5, borderColor: c.border, borderRadius: 10, paddingVertical: 8, backgroundColor: c.background }} />
+          </View>
+        )}
+        <Text style={{ fontSize: 13, color: c.textSecondary }}>
+          {reviewLimit === null
+            ? 'No limit: every card that’s due is shown, so reviews never pile up. Recommended.'
+            : 'Due cards over the limit wait until tomorrow, and they pile up if this happens often.'}
+        </Text>
       </View>
 
       <Text style={label}>HIDDEN VOICES</Text>

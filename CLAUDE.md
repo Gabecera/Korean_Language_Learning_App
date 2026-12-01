@@ -26,11 +26,12 @@ An audio-first spaced-repetition flashcard app for intermediate Korean learners.
 - `src/app/add-words.tsx`: "One word" mode (dictionary lookup) and "Paste a list" mode (`components/paste-list.tsx`).
 - `src/app/edit-word.tsx`: edit/delete a word. Dictionary suggestions, report button.
 - `src/app/group/[id].tsx`: the words in a group, study, delete (user groups only).
-- `src/app/settings.tsx`: daily limits (read-only), hidden voices, problem reports.
+- `src/app/settings.tsx`: daily limits (New words a day stepper; "Limit reviews" switch, off by default), hidden voices, problem reports.
 - `src/lib/db.ts`: SQLite tables cards, review_log, heard, reports, hidden_voices.
 - `src/lib/user-words.ts`: user_groups, user_words, word_overrides (edits/deletes of built-in words).
 - `src/lib/groups.ts`: `getGroups()` merges `src/data/words.json` + overrides + user words. Always read words through this.
-- `src/lib/scheduler.ts`: FSRS, `buildSession`, daily limits from `src/lib/settings.ts` (15 new / 40 reviews a day, relearn window 20 min).
+- `src/lib/scheduler.ts`: FSRS, `buildSession`. Limits come from `getNewPerDay()` / `getReviewsPerDay()` in `src/lib/settings.ts`, saved in SQLite `app_settings` (defaults: 15 new a day, no review limit = `null`; relearn window 20 min). Don't cap reviews by default: a cap makes overdue cards pile up (semester simulation: ~650 overdue).
+- `src/lib/stats.ts`: Home numbers. `newWordBacklog()` gives the "adding faster than learning" message shown on Home and Add words. The minutes estimate = (due × 1.2 + new × 3) showings × 15 s.
 - `src/lib/voice-picker.ts`, `src/lib/audio-cache.ts`: voice rotation, audio prefetch. `AudioVariant.word/sentence` is a `require()` number (built-in) or a `file://` string (downloaded).
 - `src/lib/server-audio.ts`: step 3. `variantsFor(wordId)` = built-in recordings if any, else downloaded ones; always get a word's voices through this, not `audio[...]`. `pullAudio()` (run by sync.ts after every push) reads finished words in pages of 200 (Supabase returns at most 1000 rows per request), only those finished since a bookmark in localStorage (`audio.checkedUntil.<user>`), with one full check per app launch; it downloads the 12 MP3s of `ready` words via signed URLs into `Paths.document/word-audio/<id>/<version>/` (expo-file-system) and records them in SQLite `server_audio` only when all 12 arrived and the local text still matches. Also copies `sentence_en_auto` into local `user_words`. `forgetAudio()` runs when a user word's word/sentence changes or it's deleted.
 - `src/lib/krdict.ts`: 한국어기초사전 API (search/view, regex XML parsing). `containsWord` keeps only examples that use the word; affixes like -댁 are filtered out. Paste-list mode also falls back to the base verb for -시다 forms (드시다 → 들다).
@@ -79,7 +80,7 @@ Supabase tables: `user_groups`, `user_words`, `word_edits`. All have `user_id` a
 - Study progress (cards, review_log) stays on the phone for now; syncing it is later.
 
 ## To do (ideas, not yet requested)
-- Tab bar / Progress tab with voice stats; editable limits in Settings.
+- Tab bar / Progress tab with voice stats.
 - Writing practice (word chips, 해요체/한다체 toggle; timer undecided).
 - Mastery test: YouGlish video, with audio-only fallback.
 - Dictionary voice in the rotation.

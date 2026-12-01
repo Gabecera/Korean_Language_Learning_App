@@ -1,9 +1,14 @@
 import { getGroups } from './groups';
 import { db, loadSavedCards } from './db';
 import { buildSession, startOfToday } from './scheduler';
+import { getNewPerDay } from './settings';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const SECONDS_PER_CARD = 20; // rough guess for the "About N min" estimate
+// For the "About N min" estimate: one showing of a card takes ~15 s. In a session a review
+// is shown ~1.2 times on average and a new word ~3 times (learning steps, Repeat).
+const SECONDS_PER_SHOWING = 15;
+const SHOWINGS_PER_REVIEW = 1.2;
+const SHOWINGS_PER_NEW = 3;
 
 function dayStart(t: number) {
   const d = new Date(t);
@@ -56,11 +61,32 @@ export function homeStats() {
   return {
     due,
     fresh,
-    minutes: Math.max(1, Math.round((session.length * SECONDS_PER_CARD) / 60)),
+    minutes: Math.max(1, Math.round(((due * SHOWINGS_PER_REVIEW + fresh * SHOWINGS_PER_NEW) * SECONDS_PER_SHOWING) / 60)),
     perGroup,
     learning: saved.size,
     mastered,
     streak,
     speakers,
   };
+}
+
+// Are words being added faster than they're learned? Shown on Home and Add words.
+export function newWordBacklog() {
+  const saved = loadSavedCards();
+  const waiting = getGroups().flatMap((g) => g.words).filter((w) => !saved.has(w.id)).length;
+  const perDay = getNewPerDay();
+  const addedThisWeek =
+    db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM user_words WHERE created_at >= ?', [Date.now() - 7 * DAY_MS])?.n ?? 0;
+  const addedPerDay = Math.round(addedThisWeek / 7);
+  const days = perDay > 0 ? Math.ceil(waiting / perDay) : Infinity;
+
+  let message: string | null = null;
+  if (waiting > 0 && perDay === 0) {
+    message = `${waiting} new words are waiting, but new words are set to 0 a day.`;
+  } else if (waiting > 0 && addedPerDay > perDay) {
+    message = `You're adding about ${addedPerDay} words a day but learning ${perDay}. ${waiting} new words are waiting (about ${days} days).`;
+  } else if (days >= 7) {
+    message = `${waiting} new words are waiting: about ${days} days at ${perDay} a day.`;
+  }
+  return { waiting, perDay, days, addedPerDay, message };
 }

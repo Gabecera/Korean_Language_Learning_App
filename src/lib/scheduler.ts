@@ -1,7 +1,7 @@
 import { createEmptyCard, fsrs, generatorParameters, Rating, type Card, type Grade } from 'ts-fsrs';
 import type { Word } from '../data/words';
 import { countToday, loadSavedCard, loadSavedCards, logReview, saveCard } from './db';
-import { NEW_PER_DAY, REVIEWS_PER_DAY } from './settings';
+import { getNewPerDay, getReviewsPerDay } from './settings';
 
 // FSRS: the same scheduling method Anki uses
 const scheduler = fsrs(generatorParameters({ enable_fuzz: true }));
@@ -70,6 +70,12 @@ export function applyRating(
   return next;
 }
 
+// How many more reviews today (no limit unless you set one in Settings)
+function reviewRoom(reviewCount: number): number {
+  const limit = getReviewsPerDay();
+  return limit === null ? Infinity : Math.max(0, limit - reviewCount);
+}
+
 // Today's cards for a group: due reviews first, then new words, within the daily limits
 export function buildSession(words: Word[], extraNew = 0): Word[] {
   const now = Date.now();
@@ -78,8 +84,8 @@ export function buildSession(words: Word[], extraNew = 0): Word[] {
   const due = words
     .filter((w) => saved.has(w.id) && saved.get(w.id)!.due <= now)
     .sort((a, b) => saved.get(a.id)!.due - saved.get(b.id)!.due)
-    .slice(0, Math.max(0, REVIEWS_PER_DAY - reviewCount));
-  const fresh = words.filter((w) => !saved.has(w.id)).slice(0, Math.max(0, NEW_PER_DAY + extraNew - newCount));
+    .slice(0, reviewRoom(reviewCount));
+  const fresh = words.filter((w) => !saved.has(w.id)).slice(0, Math.max(0, getNewPerDay() + extraNew - newCount));
   return [...due, ...fresh];
 }
 
@@ -95,5 +101,6 @@ export function newWordStatus(words: Word[]) {
   const saved = loadSavedCards();
   const waiting = words.filter((w) => !saved.has(w.id)).length;
   const { newCount } = countToday(startOfToday());
-  return { waiting, learnedToday: newCount, limit: NEW_PER_DAY, limitReached: newCount >= NEW_PER_DAY };
+  const limit = getNewPerDay();
+  return { waiting, learnedToday: newCount, limit, limitReached: newCount >= limit };
 }
