@@ -11,7 +11,7 @@ import { supabase } from './supabase';
 // what was accepted. Offline or on errors the lines just wait for the next try
 // (next change, app back in the foreground, or next launch).
 
-export type SyncKind = 'group' | 'unit' | 'word' | 'edit' | 'course' | 'exam';
+export type SyncKind = 'group' | 'unit' | 'word' | 'edit' | 'course' | 'exam' | 'tricky';
 type Op = 'upsert' | 'delete';
 type Line = { kind: SyncKind; row_id: string; op: Op; queued_at: number };
 
@@ -199,6 +199,26 @@ const TABLES = {
           },
         })),
   },
+  tricky: {
+    table: 'user_tricky_words',
+    key: 'word_id',
+    read: (ids: string[]) =>
+      db
+        .getAllSync<{
+          word_id: string; status: string; source: string; miss_count: number; first_marked_at: number;
+          last_missed_at: number; correct_days: number; last_correct_at: number | null; last_seen_at: number | null;
+        }>(`SELECT * FROM tricky_words WHERE word_id IN (${marks(ids)})`, ids)
+        .map((r) => ({
+          key: r.word_id,
+          row: {
+            ...r,
+            first_marked_at: iso(r.first_marked_at),
+            last_missed_at: iso(r.last_missed_at),
+            last_correct_at: r.last_correct_at === null ? null : iso(r.last_correct_at),
+            last_seen_at: r.last_seen_at === null ? null : iso(r.last_seen_at),
+          },
+        })),
+  },
 } as const;
 
 async function pushOnce() {
@@ -278,6 +298,8 @@ async function pushLines(client: NonNullable<typeof supabase>, userId: string) {
     ['exam', 'upsert'],
     ['word', 'upsert'],
     ['edit', 'upsert'],
+    ['tricky', 'upsert'],
+    ['tricky', 'delete'],
     ['word', 'delete'],
     ['exam', 'delete'],
     ['unit', 'delete'],
@@ -327,6 +349,7 @@ function queueEverything() {
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'exam', id, 'upsert', ? FROM exams`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'word', id, 'upsert', ? FROM user_words`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'edit', word_id, 'upsert', ? FROM word_overrides`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'tricky', word_id, 'upsert', ? FROM tricky_words`, [t]);
   });
 }
 

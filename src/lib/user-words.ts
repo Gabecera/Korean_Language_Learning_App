@@ -323,6 +323,7 @@ export function deleteWord(id: string) {
     queueChange('edit', id, 'upsert');
   }
   resetWords([id]);
+  queueChange('tricky', id, 'delete'); // resetWords removed its tricky history
 }
 
 // Removes a group you created in the app, its words, and their progress
@@ -340,6 +341,7 @@ export function deleteUserGroup(id: string) {
   for (const wordId of ids) {
     forgetAudio(wordId);
     queueChange('word', wordId, 'delete');
+    queueChange('tricky', wordId, 'delete');
   }
   for (const examId of examIds) queueChange('exam', examId, 'delete');
   for (const unitId of unitIds) queueChange('unit', unitId, 'delete');

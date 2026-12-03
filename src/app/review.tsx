@@ -17,6 +17,7 @@ import { applyRating, buildSession, cardFor, formatInterval, logAnswer, newWordS
 import { answer, getSession, markHomeworkDone, saveSession, shakyWords, startSession, trickyWords } from '../lib/homework';
 import { examSessionSettings, getCourseSettings } from '../lib/course-settings';
 import { getExam } from '../lib/exams';
+import { forgetTricky, noteAnswer } from '../lib/tricky';
 import { RELEARN_WINDOW_MS, SUPPORT_EMAIL } from '../lib/settings';
 import { cachedSource, prefetchAll } from '../lib/audio-cache';
 import { useTheme } from '../constants/colors';
@@ -272,6 +273,7 @@ export default function ReviewScreen() {
       // The pile as shown (a word deleted meanwhile is already gone from it)
       const { state, wordDone } = answer({ ...hw.state, queue: queue.map((w) => w.id) }, card.id, choice, hwSettings, now, lastAnswerAt.current);
       lastAnswerAt.current = now;
+      noteAnswer(card.id, choice, examMode ? 'exam' : 'homework', state.misses[card.id] ?? 0);
       if (wordDone && homework) markHomeworkDone(card.id);
       saveSession(hw.id, state);
       setHw({ ...hw, state });
@@ -285,6 +287,8 @@ export default function ReviewScreen() {
     }
     const [current, ...rest] = queue;
     let nextQueue = rest;
+    // Tricky word history (a Repeat on a word you'd already learned marks it tricky)
+    if (!practice) noteAnswer(card.id, choice, 'review', 0, sched.isNew || stillLearning(sched.card));
     // In practice mode nothing is saved: Repeat brings the card back, the rest finish it
     const comesBackSoon = practice
       ? choice === 'repeat'
@@ -466,6 +470,7 @@ export default function ReviewScreen() {
               { text: 'Cancel', style: 'cancel' },
               { text: 'Reset', style: 'destructive', onPress: () => {
                 resetWords(words.map((w) => w.id));
+                forgetTricky(words.map((w) => w.id));
                 nav.replace({ pathname: '/review', params: { group: group.id, ...unitParam } });
               } },
             ])}>

@@ -40,7 +40,7 @@ if (!logColumns.includes('mode')) db.execSync(`ALTER TABLE review_log ADD COLUMN
 // Added in Phase 3: which exam an 'exam' answer was for
 if (!logColumns.includes('exam_id')) db.execSync('ALTER TABLE review_log ADD COLUMN exam_id TEXT');
 
-export type LogMode = 'review' | 'homework' | 'exam';
+export type LogMode = 'review' | 'homework' | 'exam' | 'prep';
 
 // Homework sessions (Phase 2). The whole state of a session (the pile, right-in-a-row counts,
 // finished words…) is one JSON column, saved after every card so closing the app never loses it.
@@ -61,6 +61,25 @@ db.execSync(`
     finished_at INTEGER NOT NULL
   );
 `);
+
+// Tricky word history (Phase 3 part 2): one row per word you've struggled with. Never deleted,
+// only updated (except when the word or its progress is deleted). Logic in tricky.ts.
+// trickyTableIsNew: the table was just made, so tricky.ts fills it from your past answers once.
+const hadTricky = !!db.getFirstSync(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'tricky_words'`);
+db.execSync(`
+  CREATE TABLE IF NOT EXISTS tricky_words (
+    word_id TEXT PRIMARY KEY NOT NULL,
+    status TEXT NOT NULL,            -- tricky | improving | solid
+    source TEXT NOT NULL,            -- where the last miss happened: homework | review | exam | prep
+    miss_count INTEGER NOT NULL,
+    first_marked_at INTEGER NOT NULL,
+    last_missed_at INTEGER NOT NULL,
+    correct_days INTEGER NOT NULL,   -- right on this many different days in a row since the last miss
+    last_correct_at INTEGER,
+    last_seen_at INTEGER
+  );
+`);
+export const trickyTableIsNew = !hadTricky;
 
 // Words still waiting in a homework session you haven't finished (they're studied there, not in Today's review).
 // Exam review sessions (Phase 3) are saved in the same table, but don't hold words back.
@@ -166,6 +185,7 @@ export function resetWords(wordIds: string[]) {
     db.runSync(`DELETE FROM review_log WHERE word_id IN (${marks})`, wordIds);
     db.runSync(`DELETE FROM heard WHERE word_id IN (${marks})`, wordIds);
     db.runSync(`DELETE FROM homework_done WHERE word_id IN (${marks})`, wordIds);
+    db.runSync(`DELETE FROM tricky_words WHERE word_id IN (${marks})`, wordIds); // callers queue the Supabase delete
   });
 }
 
