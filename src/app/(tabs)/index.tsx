@@ -16,6 +16,7 @@ export default function HomeScreen() {
   const [backlog, setBacklog] = useState(() => newWordBacklog());
   const [hw, setHw] = useState(() => tonight());
   const [hwDone, setHwDone] = useState(() => homeworkDoneToday());
+  const [scrolled, setScrolled] = useState(false); // shows a line under the pinned top bar
 
   // Refresh the numbers every time you come back to Home (e.g. after a review or Settings)
   useFocusEffect(useCallback(() => { setS(homeStats()); setBacklog(newWordBacklog()); setHw(tonight()); setHwDone(homeworkDoneToday()); void prefetchHanja(); }, []));
@@ -31,13 +32,14 @@ export default function HomeScreen() {
   const soon = () => Alert.alert('Coming soon', 'This part of the app isn’t built yet.');
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: c.background }}
-      contentInsetAdjustmentBehavior="never"
-      contentContainerStyle={{ padding: 20, paddingTop: insets.top + 12, gap: 16 }}
-    >
-      {/* Header: greeting, streak, settings, profile */}
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+    <View style={{ flex: 1, backgroundColor: c.background }}>
+      {/* Top bar: greeting, streak, settings, profile. Stays at the top while you scroll;
+          a line appears under it once the page has moved. */}
+      <View style={{
+        flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start',
+        paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: 12, backgroundColor: c.background,
+        borderBottomWidth: 1, borderBottomColor: scrolled ? c.border : 'transparent',
+      }}>
         <View style={{ gap: 4 }}>
           <Text style={{ fontSize: 24, fontWeight: '700', color: c.ink }}>안녕하세요, 게이브</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -60,6 +62,14 @@ export default function HomeScreen() {
           </Pressable>
         </View>
       </View>
+
+      <ScrollView
+        style={{ flex: 1 }}
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={{ padding: 20, paddingTop: 4, paddingBottom: 20 + insets.bottom, gap: 16 }}
+        scrollEventThrottle={16}
+        onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.y > 2)}
+      >
 
       {/* Homework finished today: a moment of "you did it" (until midnight), with the tricky words to learn */}
       {hwDone && (
@@ -216,6 +226,7 @@ export default function HomeScreen() {
           </View>
         ))}
       </View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
