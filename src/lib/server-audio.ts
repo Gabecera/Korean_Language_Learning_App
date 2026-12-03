@@ -34,6 +34,9 @@ db.execSync('INSERT OR IGNORE INTO ready_audio (word_id, version) SELECT word_id
 
 const AHEAD_DAYS = 3;
 const KEEP_DAYS = 14;
+// Words of an exam in the next EXAM_AHEAD_DAYS days are downloaded (and kept) too, so exam review
+// works offline with the real voices even for words that aren't due.
+const EXAM_AHEAD_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const BUCKET = 'word-audio';
@@ -111,12 +114,47 @@ export function wordsWaitingForVoices(): boolean {
 
 // What to download now: due in the next few days, plus the next new words
 export function audioToDownload(): string[] {
-  return [...new Set([...dueWithin(AHEAD_DAYS), ...nextNewWords()])];
+  return [...new Set([...dueWithin(AHEAD_DAYS), ...nextNewWords(), ...examWordsSoon()])];
 }
 
-// Deletes the phone's copy of words that aren't due for KEEP_DAYS (and aren't up next or in use)
+// Words (added in the app) of exams from today to EXAM_AHEAD_DAYS days ahead.
+// Reads the exams table directly: importing exams.ts here would make an import loop
+// (exams.ts → user-words.ts → this file).
+// An exam picks units and/or books; both empty = every word in the group.
+function examWordsSoon(): string[] {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const exams = db.getAllSync<{ group_id: string; unit_ids: string; books: string }>(
+    'SELECT group_id, unit_ids, books FROM exams WHERE exam_date >= ? AND exam_date <= ?',
+    [today.getTime(), today.getTime() + EXAM_AHEAD_DAYS * 86_400_000],
+  );
+  const list = (text: string): string[] => {
+    try {
+      const v = JSON.parse(text);
+      return Array.isArray(v) ? v : [];
+    } catch {
+      return [];
+    }
+  };
+  const out = new Set<string>();
+  for (const e of exams) {
+    const unitIds = list(e.unit_ids);
+    const books = list(e.books);
+    const all = unitIds.length === 0 && books.length === 0;
+    const units = new Set(unitIds);
+    for (const u of db.getAllSync<{ id: string; book: string | null }>('SELECT id, book FROM units WHERE group_id = ?', [e.group_id])) {
+      if (u.book && books.includes(u.book)) units.add(u.id);
+    }
+    for (const w of db.getAllSync<{ id: string; unit_id: string | null }>('SELECT id, unit_id FROM user_words WHERE group_id = ?', [e.group_id])) {
+      if (all || (w.unit_id && units.has(w.unit_id))) out.add(w.id);
+    }
+  }
+  return [...out];
+}
+
+// Deletes the phone's copy of words that aren't due for KEEP_DAYS (and aren't up next, in an exam soon, or in use)
 export function trimAudio() {
-  const keep = new Set([...dueWithin(KEEP_DAYS), ...nextNewWords(), ...inUse]);
+  const keep = new Set([...dueWithin(KEEP_DAYS), ...nextNewWords(), ...examWordsSoon(), ...inUse]);
   for (const { word_id } of db.getAllSync<{ word_id: string }>('SELECT word_id FROM server_audio')) {
     if (!keep.has(word_id)) removeLocal(word_id);
   }

@@ -9,6 +9,7 @@ import { homeStats, newWordBacklog } from '../../lib/stats';
 import { GroupCard } from '../../components/group-card';
 import { prefetchHanja } from '../../lib/hanja';
 import { homeworkDoneToday, startSession, tonight, unitWords } from '../../lib/homework';
+import { EXAM_KINDS, daysUntil, examCountdown, relativeDay } from '../../lib/exams';
 
 // Home lists this many groups (the busiest first); the rest are on the All groups screen.
 // With one or two more than this, they're all shown.
@@ -21,16 +22,30 @@ export default function HomeScreen() {
   const [backlog, setBacklog] = useState(() => newWordBacklog());
   const [hw, setHw] = useState(() => tonight());
   const [hwDone, setHwDone] = useState(() => homeworkDoneToday());
+  const [exam, setExam] = useState(() => examCountdown());
   const [scrolled, setScrolled] = useState(false); // shows a line under the pinned top bar
 
   // Refresh the numbers every time you come back to Home (e.g. after a review or Settings)
-  useFocusEffect(useCallback(() => { setS(homeStats()); setBacklog(newWordBacklog()); setHw(tonight()); setHwDone(homeworkDoneToday()); void prefetchHanja(); }, []));
+  useFocusEffect(useCallback(() => { setS(homeStats()); setBacklog(newWordBacklog()); setHw(tonight()); setHwDone(homeworkDoneToday()); setExam(examCountdown()); void prefetchHanja(); }, []));
 
   // Tonight's homework: resume it, or start the unit
   function startHomework() {
     if (!hw) return;
     const session = hw.sessionId ?? startSession(hw.groupId, hw.unitId, unitWords(hw.groupId, hw.unitId).map((w) => w.id));
     nav.push({ pathname: '/review', params: { mode: 'homework', group: hw.groupId, unit: hw.unitId, session } });
+  }
+
+  // Exam countdown: resume, or open the start sheet on today's batch; shaky words start right away
+  function reviewExam() {
+    if (!exam) return;
+    const { exam: e, sessionId } = exam;
+    if (sessionId) nav.push({ pathname: '/review', params: { mode: 'exam', group: e.groupId, exam: e.id, session: sessionId } });
+    else nav.push({ pathname: '/exam-start', params: { exam: e.id, size: 'today' } });
+  }
+  function reviewShaky() {
+    if (!exam) return;
+    const session = startSession(exam.exam.groupId, exam.exam.id, exam.shaky, 'exam-shaky');
+    nav.push({ pathname: '/review', params: { mode: 'exam', group: exam.exam.groupId, exam: exam.exam.id, session } });
   }
 
   const today = s.due + s.fresh;
@@ -134,6 +149,48 @@ export default function HomeScreen() {
           </Pressable>
         </View>
       )}
+
+      {/* Exam countdown: the nearest exam in the next 3 weeks, with today's share of its words */}
+      {exam && (() => {
+        const { exam: e, progress: p } = exam;
+        const examDay = e.date !== null && daysUntil(e.date) === 0;
+        const kind = EXAM_KINDS.find((k) => k.value === e.kind)?.label ?? 'Exam';
+        const line = examDay
+          ? `Today! 화이팅 · ${p.total} words${p.left > 0 ? ` · ${p.left} not reviewed yet` : ''}`
+          : p.left === 0
+            ? `All ${p.total} words reviewed ✓`
+            : `${p.total} words · ${p.left} left · about ${p.perDay} a day`;
+        const main = exam.sessionId
+          ? `Resume review ${exam.doneCount}/${exam.sessionWords}`
+          : p.left === 0 ? 'Review again'
+          : p.perDay !== null && p.perDay < p.total ? `Review today’s ${p.perDay}`
+          : 'Start review';
+        return (
+          <View style={{ borderRadius: 20, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.ink, padding: 18, gap: 6 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <SymbolView name="calendar" size={13} tintColor={c.textSecondary} />
+              <Text style={{ fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.textSecondary }}>
+                {kind.toUpperCase()} · {e.date !== null ? relativeDay(e.date).toUpperCase() : ''}
+              </Text>
+            </View>
+            <Text style={{ fontSize: 20, fontWeight: '700', color: c.ink }} numberOfLines={2}>{e.name} · {exam.groupName}</Text>
+            <Text style={{ fontSize: 15, color: c.textSecondary, fontVariant: ['tabular-nums'] }}>{line}</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+              <Pressable onPress={reviewExam}
+                style={({ pressed }) => ({ flex: 1, backgroundColor: c.ink, borderRadius: 14, paddingVertical: 13, alignItems: 'center', opacity: pressed ? 0.8 : 1 })}>
+                <Text style={{ fontSize: 16, fontWeight: '600', color: c.onInk }}>{main}</Text>
+              </Pressable>
+              {exam.shaky.length > 0 && !exam.sessionId && (
+                <Pressable onPress={reviewShaky} accessibilityLabel={`Review ${exam.shaky.length} shaky words`}
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, borderRadius: 14, borderWidth: 1.5, borderColor: c.ink, opacity: pressed ? 0.6 : 1 })}>
+                  <SymbolView name="exclamationmark.triangle" size={13} tintColor={c.ink} />
+                  <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Shaky {exam.shaky.length}</Text>
+                </Pressable>
+              )}
+            </View>
+          </View>
+        );
+      })()}
 
       {/* Today's review: the one main action */}
       <View style={{ backgroundColor: c.ink, borderRadius: 20, borderCurve: 'continuous', padding: 20, gap: 6 }}>

@@ -91,6 +91,17 @@ A "learn tonight's unit" session. Each word goes around until you know it, like 
 
 ## Phase 3: Exam review (quizzes, midterm, final)
 
+> **Part 1 built (Dec 2026):** books on units, exams, Home countdown, exam review with weakest first and resume.
+> **Part 2 still to do:** "Tricky word history" and "Exam prep" below.
+>
+> Decisions made while building part 1:
+> - Exams **replaced** the unit `quiz_date`. Existing quiz dates became quiz exams once; "Set quiz date" on a unit now edits a quiz exam for just that unit. One place for dates keeps Home, Tonight and the group page in agreement. (`user_units.quiz_date` in Supabase is left unused.)
+> - An exam stores **books by name** as well as units (`books`, `unit_ids`; both empty = all units, including "No unit" words), so a "4A" midterm made early in the term includes 4A units added later.
+> - Exam review sessions reuse `homework_sessions` (kind `exam` / `exam-shaky`, exam id in `unit_id`).
+> - **Shaky** = Repeat or Hard at least once in an exam review (homework "tricky" is twice). Shaky words are tracked per word across every exam review in the group and stay until a later review gets the word right with no miss. Each exam row has a one-tap "Shaky n"; midterms and finals can also review **all shaky words in their units** (from quizzes and other exams). Homework tricky words join this with the Tricky word history (part 2).
+> - Home countdown shows the nearest dated exam within **21 days**. Home now lists **My courses** (groups with units or exams, showing books and next exam) before other groups, all **most recent first**.
+> - Words of exams in the next 7 days get their recordings downloaded, so exam review works offline with the real voices.
+
 ### What it is
 Review across several units before a test, weakest words first. Like pulling out the hardest cards from the whole box before an exam. It works the same for a weekly quiz, a midterm and a final; only the units and dates differ.
 

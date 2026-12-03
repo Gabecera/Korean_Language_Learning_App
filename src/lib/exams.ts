@@ -323,7 +323,53 @@ export function shakyUnderExam(e: Exam): string[] {
   return examWords(e).map((w) => w.id).filter((id) => shaky.has(id));
 }
 
-export type BatchSize = 'shaky' | 'shaky-all' | 'today' | 'small' | 'large' | 'all';
+// ---------- Home's countdown card ----------
+
+export const COUNTDOWN_DAYS = 21; // Home shows exams this many days ahead (or closer)
+
+export type Countdown = {
+  exam: Exam;
+  groupName: string;
+  progress: ExamProgress;
+  shaky: string[];        // midterm / final: every shaky word in its units; other exams: their own
+  sessionId: string | null; // an unfinished review to resume
+  doneCount: number;      // in that review
+  sessionWords: number;
+};
+
+// The nearest dated exam from today to COUNTDOWN_DAYS ahead, across your courses
+export function examCountdown(): Countdown | null {
+  const today = dayStart(Date.now());
+  const r = db.getFirstSync<Row>(
+    'SELECT * FROM exams WHERE exam_date >= ? AND exam_date <= ? ORDER BY exam_date, created_at LIMIT 1',
+    [today, today + COUNTDOWN_DAYS * 86_400_000],
+  );
+  if (!r) return null;
+  const exam = toExam(r);
+  const group = getGroups().find((g) => g.id === exam.groupId);
+  if (!group) return null;
+  const words = examWords(exam);
+  if (words.length === 0) return null;
+  const open = db.getFirstSync<{ id: string; state: string }>(
+    `SELECT id, state FROM homework_sessions WHERE unit_id = ? AND finished_at IS NULL AND kind IN ('exam', 'exam-shaky')
+     ORDER BY updated_at DESC LIMIT 1`,
+    [exam.id],
+  );
+  let session: { id: string; done: number; words: number } | null = null;
+  if (open) {
+    try {
+      const st = JSON.parse(open.state) as { words: string[]; queue: string[]; done: string[] };
+      if (st.queue.length > 0) session = { id: open.id, done: st.done.length, words: st.words.length };
+    } catch {}
+  }
+  return {
+    exam, groupName: group.name, progress: examProgress(exam, words),
+    shaky: exam.kind === 'midterm' || exam.kind === 'final' ? shakyUnderExam(exam) : shakyForExam(exam.id),
+    sessionId: session?.id ?? null, doneCount: session?.done ?? 0, sessionWords: session?.words ?? 0,
+  };
+}
+
+export type BatchSize ='shaky' | 'shaky-all' | 'today' | 'small' | 'large' | 'all';
 
 // The words for one exam review session, in the order they'll come up
 export function pickBatch(e: Exam, words: Word[], size: BatchSize): Word[] {
