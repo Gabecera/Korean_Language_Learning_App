@@ -14,8 +14,9 @@ import { fetchAudioFor } from '../lib/sync';
 import { pickVariant, type AudioVariant } from '../lib/voice-picker';
 import { addReport, heardVoices, hiddenVoices, hideVoice, lastHeardGender, recordHeard, resetWords } from '../lib/db';
 import { applyRating, buildSession, cardFor, formatInterval, logAnswer, newWordStatus, nextDueIn, previewIntervals, stillLearning, type Choice } from '../lib/scheduler';
-import { answer, getSession, markHomeworkDone, saveSession, startSession, trickyWords } from '../lib/homework';
-import { getCourseSettings } from '../lib/course-settings';
+import { answer, getSession, markHomeworkDone, saveSession, shakyWords, startSession, trickyWords } from '../lib/homework';
+import { examSessionSettings, getCourseSettings } from '../lib/course-settings';
+import { getExam } from '../lib/exams';
 import { RELEARN_WINDOW_MS, SUPPORT_EMAIL } from '../lib/settings';
 import { cachedSource, prefetchAll } from '../lib/audio-cache';
 import { useTheme } from '../constants/colors';
@@ -43,12 +44,16 @@ export default function ReviewScreen() {
   // Practice mode (&mode=practice): go through every word, ratings aren't saved.
   // &unit=<id> narrows a group to one unit (&unit=none: its words with no unit)
   // Homework (&mode=homework&session=<id>): the unit's pile from lib/homework.ts, no daily limits.
-  const { mode, group: groupId, unit: unitId, extraNew, session: sessionId } =
-    useLocalSearchParams<{ mode?: string; group?: string; unit?: string; extraNew?: string; session?: string }>();
+  // Exam review (&mode=exam&exam=<id>&session=<id>): the same pile loop, for an exam's words (lib/exams.ts).
+  const { mode, group: groupId, unit: unitId, extraNew, session: sessionId, exam: examId } =
+    useLocalSearchParams<{ mode?: string; group?: string; unit?: string; extraNew?: string; session?: string; exam?: string }>();
   const practice = mode === 'practice';
   const homework = mode === 'homework';
-  const [hw, setHw] = useState(() => (homework && sessionId ? getSession(sessionId) : null));
-  const [hwSettings] = useState(() => getCourseSettings(groupId ?? ''));
+  const examMode = mode === 'exam';
+  const pile = homework || examMode; // a saved pile of words, each done after N right in a row
+  const [hw, setHw] = useState(() => (pile && sessionId ? getSession(sessionId) : null));
+  const [hwSettings] = useState(() => (examMode ? examSessionSettings(groupId ?? '') : getCourseSettings(groupId ?? '')));
+  const [examName] = useState(() => (examMode && examId ? (getExam(examId)?.name ?? 'Exam') : null));
   const lastAnswerAt = useRef(0); // for the homework timer (time away isn't counted); set when the screen opens
   useEffect(() => { lastAnswerAt.current = Date.now(); }, []);
   const [groups] = useState(() => getGroups());
@@ -59,7 +64,9 @@ export default function ReviewScreen() {
   const [unitName] = useState(() =>
     !unitId ? null : unitId === 'none' ? 'No unit' : (listUnits(wholeGroup.id).find((u) => u.id === unitId)?.name ?? 'Unit'),
   );
-  const group: Group = unitId
+  const group: Group = examName
+    ? { id: wholeGroup.id, name: `${examName} · ${wholeGroup.name}`, words: wholeGroup.words }
+    : unitId
     ? {
         id: wholeGroup.id,
         name: `${unitName} · ${wholeGroup.name}`,
@@ -70,9 +77,9 @@ export default function ReviewScreen() {
   const words = group.words;
 
   // Today's cards: due reviews + new words, within the daily limits.
-  // Homework: the saved pile (words moved to another unit meanwhile stay in it).
+  // Homework and exam review: the saved pile (words moved to another unit meanwhile stay in it).
   const [queue, setQueue] = useState<Word[]>(() => {
-    if (homework) {
+    if (pile) {
       const byId = new Map(wholeGroup.words.map((w) => [w.id, w] as const));
       return (hw?.state.queue ?? []).map((id) => byId.get(id)).filter((w): w is Word => !!w);
     }
@@ -246,9 +253,17 @@ export default function ReviewScreen() {
     if (!card || !sched) return;
     const guessOff = guess.trim() ? lettersOff(guess, card.word) : null;
     if (hw) {
-      // Words still being learned: the answer also counts as a learning step for the long-term
-      // schedule (until the word graduates). Words you already knew keep their schedule.
-      if (sched.isNew || stillLearning(sched.card)) {
+      // Exam review: extra practice that only logs the answer, unless the course setting
+      // "Exam answers change review dates" is on.
+      // Homework: for words still being learned the answer also counts as a learning step for the
+      // long-term schedule (until the word graduates). Words you already knew keep their schedule.
+      if (examMode) {
+        if (hwSettings.examChangesSchedule) {
+          applyRating(card.id, sched.card, sched.isNew, choice, variant?.id ?? null, guessOff, 'exam', examId ?? null);
+        } else {
+          logAnswer(card.id, choice, variant?.id ?? null, guessOff, 'exam', examId ?? null);
+        }
+      } else if (sched.isNew || stillLearning(sched.card)) {
         applyRating(card.id, sched.card, sched.isNew, choice, variant?.id ?? null, guessOff, 'homework');
       } else {
         logAnswer(card.id, choice, variant?.id ?? null, guessOff, 'homework');
@@ -257,7 +272,7 @@ export default function ReviewScreen() {
       // The pile as shown (a word deleted meanwhile is already gone from it)
       const { state, wordDone } = answer({ ...hw.state, queue: queue.map((w) => w.id) }, card.id, choice, hwSettings, now, lastAnswerAt.current);
       lastAnswerAt.current = now;
-      if (wordDone) markHomeworkDone(card.id);
+      if (wordDone && homework) markHomeworkDone(card.id);
       saveSession(hw.id, state);
       setHw({ ...hw, state });
       const byId = new Map(queue.map((w) => [w.id, w] as const));
@@ -312,29 +327,45 @@ export default function ReviewScreen() {
     ]);
   }
 
-  // ---------- Homework finished ----------
-  if (!card && homework) {
+  // ---------- Homework or exam review finished ----------
+  // Homework lists "tricky" words (Repeat/Hard twice); exam review lists "shaky" ones (once).
+  if (!card && pile) {
     const byId = new Map(wholeGroup.words.map((w) => [w.id, w] as const));
-    const tricky = hw ? trickyWords(hw.state).map((id) => byId.get(id)).filter((w): w is Word => !!w) : [];
+    const tricky = hw
+      ? (examMode ? shakyWords(hw.state) : trickyWords(hw.state)).map((id) => byId.get(id)).filter((w): w is Word => !!w)
+      : [];
     const minutes = hw ? Math.max(1, Math.round(hw.state.activeMs / 60000)) : 0;
     const again = () => {
-      const id = startSession(wholeGroup.id, unitId ?? 'none', tricky.map((w) => w.id), 'tricky');
+      const ids = tricky.map((w) => w.id);
+      if (examMode && examId) {
+        const id = startSession(wholeGroup.id, examId, ids, 'exam-shaky');
+        nav.replace({ pathname: '/review', params: { mode: 'exam', group: wholeGroup.id, exam: examId, session: id } });
+        return;
+      }
+      const id = startSession(wholeGroup.id, unitId ?? 'none', ids, 'tricky');
       nav.replace({ pathname: '/review', params: { mode: 'homework', group: wholeGroup.id, unit: unitId ?? 'none', session: id } });
     };
+    const word = examMode ? 'Shaky' : 'Tricky';
+    const title = !hw
+      ? `This ${examMode ? 'review' : 'homework'} no longer exists.`
+      : hw.kind === 'tricky' ? 'Tricky words done ✓'
+      : hw.kind === 'exam-shaky' ? 'Shaky words done ✓'
+      : examMode ? `${examName} review done ✓`
+      : `${unitName ?? group.name} homework done ✓`;
     return (
       <View style={[styles.screen, { backgroundColor: c.background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: 14, paddingVertical: 24 }}>
           <Text style={[styles.word, { color: c.ink, textAlign: 'center' }]}>수고했어요!</Text>
           <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>
-            {hw ? `${hw.kind === 'tricky' ? 'Tricky words' : `${unitName ?? group.name} homework`} done ✓` : 'This homework no longer exists.'}
+            {title}
           </Text>
           {hw && (
             <View style={{ flexDirection: 'row', paddingVertical: 8 }}>
               {([
                 [hw.state.done.length, hw.state.done.length === 1 ? 'Word' : 'Words'],
                 [minutes, minutes === 1 ? 'Minute' : 'Minutes'],
-                [tricky.length, 'Tricky'],
+                [tricky.length, word],
               ] as const).map(([n, label]) => (
                 <View key={label} style={{ flex: 1, alignItems: 'center', gap: 2 }}>
                   <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{n}</Text>
@@ -345,7 +376,7 @@ export default function ReviewScreen() {
           )}
           {hw && (
             <View style={[styles.example, { backgroundColor: c.surface }]}>
-              <Text style={[styles.groupLabel, { color: c.textSecondary }]}>TRICKY WORDS ({tricky.length})</Text>
+              <Text style={[styles.groupLabel, { color: c.textSecondary }]}>{examMode ? 'STILL SHAKY' : 'TRICKY WORDS'} ({tricky.length})</Text>
               {tricky.map((w) => (
                 <Pressable key={w.id} onPress={() => nav.push({ pathname: '/hints', params: { ids: w.id } })}
                   style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
@@ -362,9 +393,13 @@ export default function ReviewScreen() {
                 </Pressable>
               )}
               <Text style={{ color: c.textSecondary, fontSize: 13 }}>
-                {tricky.length > 0
-                  ? 'You pressed Repeat or Hard on these at least twice.'
-                  : 'None this time: no word got Repeat or Hard twice.'}
+                {examMode
+                  ? tricky.length > 0
+                    ? 'You pressed Repeat or Hard on these at least once.'
+                    : 'None: every word went smoothly.'
+                  : tricky.length > 0
+                    ? 'You pressed Repeat or Hard on these at least twice.'
+                    : 'None this time: no word got Repeat or Hard twice.'}
               </Text>
             </View>
           )}
@@ -372,7 +407,7 @@ export default function ReviewScreen() {
         <View style={{ gap: 10 }}>
           {tricky.length > 0 && (
             <Pressable style={[styles.primary, { backgroundColor: c.ink }]} onPress={again}>
-              <Text style={[styles.primaryText, { color: c.onInk }]}>Go through tricky words again</Text>
+              <Text style={[styles.primaryText, { color: c.onInk }]}>{examMode ? 'Review shaky words again' : 'Go through tricky words again'}</Text>
             </Pressable>
           )}
           <Pressable style={[styles.primary, tricky.length > 0 ? { borderWidth: 1.5, borderColor: c.ink } : { backgroundColor: c.ink }]}
@@ -489,7 +524,7 @@ export default function ReviewScreen() {
         </View>
         {hw && (
           <Text style={{ color: c.textSecondary, fontSize: 12 }}>
-            {hw.kind === 'tricky' ? 'Tricky words' : 'Homework'} · a word is done after {hwSettings.correctInARow} right in a row
+            {{ unit: 'Homework', tricky: 'Tricky words', exam: 'Exam review', 'exam-shaky': 'Shaky words' }[hw.kind]} · a word is done after {hwSettings.correctInARow} right in a row
           </Text>
         )}
         {practice && (

@@ -64,16 +64,28 @@ export function applyRating(
   voiceId: string | null,
   guessOff: number | null,
   mode: LogMode = 'review',
+  examId: string | null = null,
 ): Card {
   const { card: next } = scheduler.next(card, new Date(), GRADE[choice]);
   saveCard(wordId, JSON.stringify(next), next.due.getTime());
-  logReview(wordId, GRADE[choice], isNew, voiceId, guessOff, mode);
+  logReview(wordId, GRADE[choice], isNew, voiceId, guessOff, mode, examId);
   return next;
 }
 
 // Only notes the answer (for stats); the word's schedule doesn't change
-export function logAnswer(wordId: string, choice: Choice, voiceId: string | null, guessOff: number | null, mode: LogMode) {
-  logReview(wordId, GRADE[choice], false, voiceId, guessOff, mode);
+export function logAnswer(
+  wordId: string, choice: Choice, voiceId: string | null, guessOff: number | null, mode: LogMode, examId: string | null = null,
+) {
+  logReview(wordId, GRADE[choice], false, voiceId, guessOff, mode, examId);
+}
+
+// How likely you are to remember a saved card right now (0–1, from FSRS); overdue cards score lower
+export function recallChance(fsrsJson: string, now: number): number {
+  try {
+    return scheduler.retrievability(revive(fsrsJson), new Date(now));
+  } catch {
+    return 0;
+  }
 }
 
 // Still being learned: never studied, or in its first learning steps (not yet "graduated" to

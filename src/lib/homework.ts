@@ -26,11 +26,17 @@ export type HomeworkState = {
   activeMs: number;                // time spent answering (pauses over 2 min aren't counted)
 };
 
+// 'unit' = a unit's homework, 'tricky' = its tricky words again.
+// Exam review (Phase 3) uses the same pile and table: 'exam' and 'exam-shaky' (shaky words again),
+// with the exam's id in unit_id.
+export type SessionKind = 'unit' | 'tricky' | 'exam' | 'exam-shaky';
+const KINDS: SessionKind[] = ['unit', 'tricky', 'exam', 'exam-shaky'];
+
 export type HomeworkSession = {
   id: string;
   groupId: string;
-  unitId: string; // unit id, or 'none'
-  kind: 'unit' | 'tricky';
+  unitId: string; // unit id, or 'none'; for exam sessions the exam id
+  kind: SessionKind;
   state: HomeworkState;
   finishedAt: number | null;
 };
@@ -40,7 +46,7 @@ type Row = { id: string; group_id: string; unit_id: string; kind: string; state:
 function toSession(r: Row): HomeworkSession | null {
   try {
     return {
-      id: r.id, groupId: r.group_id, unitId: r.unit_id, kind: r.kind === 'tricky' ? 'tricky' : 'unit',
+      id: r.id, groupId: r.group_id, unitId: r.unit_id, kind: KINDS.includes(r.kind as SessionKind) ? (r.kind as SessionKind) : 'unit',
       state: JSON.parse(r.state) as HomeworkState, finishedAt: r.finished_at,
     };
   } catch {
@@ -70,8 +76,8 @@ export function openSession(groupId: string, unitId: string): HomeworkSession | 
   return r ? toSession(r) : null;
 }
 
-// Starts a new session (replacing any unfinished one for the same unit)
-export function startSession(groupId: string, unitId: string, wordIds: string[], kind: 'unit' | 'tricky' = 'unit'): string {
+// Starts a new session (replacing any unfinished one for the same unit, or exam)
+export function startSession(groupId: string, unitId: string, wordIds: string[], kind: SessionKind = 'unit'): string {
   const id = `hw${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const state: HomeworkState = { words: wordIds, queue: wordIds, streak: {}, seen: [], done: [], misses: {}, activeMs: 0 };
   const now = Date.now();
@@ -139,6 +145,11 @@ export function answer(
 // Words you pressed Repeat or Hard on at least twice
 export function trickyWords(state: HomeworkState): string[] {
   return state.words.filter((id) => (state.misses[id] ?? 0) >= 2);
+}
+
+// Exam review: words you pressed Repeat or Hard on at least once
+export function shakyWords(state: HomeworkState): string[] {
+  return state.words.filter((id) => (state.misses[id] ?? 0) >= 1);
 }
 
 // Notes that a word finished homework (Home's Tonight card stops counting it)

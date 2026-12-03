@@ -34,7 +34,12 @@ export default function HomeScreen() {
   }
 
   const today = s.due + s.fresh;
-  const homeGroups = s.perGroup.length <= HOME_GROUPS + 2 ? s.perGroup.length : HOME_GROUPS;
+  // Courses (groups with units or exams) come first, in their own section; then the other groups.
+  // Both lists are most recent first. Each shows up to HOME_GROUPS (all of them if only 1–2 more).
+  const courses = s.perGroup.filter((g) => g.course);
+  const others = s.perGroup.filter((g) => !g.course);
+  const fit = (n: number) => (n <= HOME_GROUPS + 2 ? n : HOME_GROUPS);
+  const shown = fit(courses.length) + fit(others.length);
   const soon = () => Alert.alert('Coming soon', 'This part of the app isn’t built yet.');
 
   return (
@@ -162,16 +167,28 @@ export default function HomeScreen() {
         </Pressable>
       )}
 
-      {/* My groups */}
+      {/* My courses: groups with units (books) or exams */}
+      {courses.length > 0 && (
+        <>
+          <Text style={{ fontSize: 20, fontWeight: '700', color: c.ink, marginTop: 4 }}>My courses</Text>
+          <View style={{ gap: 12 }}>
+            {courses.slice(0, fit(courses.length)).map((g) => <GroupCard key={g.id} g={g} c={c} />)}
+          </View>
+        </>
+      )}
+
+      {/* My groups: everything else (hidden when every group is a course) */}
+      {(others.length > 0 || courses.length === 0) && (
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
-        <Text style={{ fontSize: 20, fontWeight: '700', color: c.ink }}>My groups</Text>
+        <Text style={{ fontSize: 20, fontWeight: '700', color: c.ink }}>{courses.length > 0 ? 'Other groups' : 'My groups'}</Text>
         <Pressable onPress={() => nav.push('/add-words')} hitSlop={8} accessibilityLabel="Add words">
           <SymbolView name="plus.circle" size={22} tintColor={c.ink} />
         </Pressable>
       </View>
+      )}
       <View style={{ gap: 10 }}>
-        {s.perGroup.slice(0, homeGroups).map((g) => <GroupCard key={g.id} g={g} c={c} />)}
-        {s.perGroup.length > homeGroups && (
+        {others.slice(0, fit(others.length)).map((g) => <GroupCard key={g.id} g={g} c={c} />)}
+        {s.perGroup.length > shown && (
           <Pressable onPress={() => nav.push('/groups')} accessibilityRole="button"
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderRadius: 14, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
             <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>See all {s.perGroup.length} groups</Text>

@@ -47,14 +47,14 @@ export default function CourseSettingsScreen() {
       <SymbolView name={icon} size={14} tintColor={c.ink} />
     </Pressable>
   );
-  const stepper = (key: keyof typeof LIMITS, name: string, unit = '') => {
+  const stepper = (key: keyof typeof LIMITS, name: string, unit = '', show?: (v: number) => string) => {
     const { min, max, step } = LIMITS[key];
     const value = s[key];
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         {stepButton('minus', () => change(key, value - step), value <= min, `Less: ${name}`)}
         <Text style={{ minWidth: 44, textAlign: 'center', fontSize: 17, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'] }}>
-          {value}{unit}
+          {show ? show(value) : `${value}${unit}`}
         </Text>
         {stepButton('plus', () => change(key, value + step), value >= max, `More: ${name}`)}
       </View>
@@ -151,6 +151,50 @@ export default function CourseSettingsScreen() {
           })}
         </View>
         <Text style={note}>What + Add exam → Final picks to start with. A new Midterm starts with the first book. You can change the units of any exam.</Text>
+      </View>
+
+      <Text style={label}>EXAM REVIEW</Text>
+      <View style={card}>
+        <View style={row}>
+          <Text style={name}>Right in a row to finish a word</Text>
+          {stepper('examCorrectInARow', 'right answers in a row in exam review', '', (v) => (v === 0 ? 'Same' : String(v)))}
+        </View>
+        <Text style={note}>
+          {s.examCorrectInARow === 0
+            ? `Same as homework (${s.correctInARow}). Repeat and Hard come back like in homework.`
+            : 'Repeat and Hard come back like in homework.'}
+        </Text>
+        {line}
+        <View style={row}>
+          <Text style={name}>Small batch</Text>
+          {stepper('examBatchSmall', 'words in the small batch')}
+        </View>
+        <View style={row}>
+          <Text style={name}>Big batch</Text>
+          {stepper('examBatchLarge', 'words in the big batch')}
+        </View>
+        <Text style={note}>The sizes offered when you start an exam review, next to “All”.</Text>
+        {line}
+        <View style={row}>
+          <Text style={name}>Weakest words first</Text>
+          <Switch value={s.examWeakestFirst} onValueChange={(v) => change('examWeakestFirst', v)} accessibilityLabel="Weakest words first" />
+        </View>
+        <Text style={note}>
+          {s.examWeakestFirst
+            ? 'Words you’re likely to have forgotten or often miss come first; words you’ve never studied come last.'
+            : 'Words come in unit order.'}
+        </Text>
+        {line}
+        <View style={row}>
+          <Text style={name}>Exam answers change review dates</Text>
+          <Switch value={s.examChangesSchedule} onValueChange={(v) => change('examChangesSchedule', v)}
+            accessibilityLabel="Exam answers change review dates" />
+        </View>
+        <Text style={note}>
+          {s.examChangesSchedule
+            ? 'Exam answers also count as reviews and move each word’s next review date.'
+            : 'Off: exam review is extra practice. Your Today’s review dates stay the same.'}
+        </Text>
       </View>
 
       <Pressable disabled={isDefault} style={{ alignItems: 'center', paddingVertical: 12, opacity: isDefault ? 0.4 : 1 }}

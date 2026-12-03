@@ -18,6 +18,12 @@ export type CourseSettings = {
   secondsPerWord: number;    // for Home's "about N min"
   tonightCard: TonightCard;  // when Home shows the Tonight card ('quiz' = only units with an exam coming up)
   finalCovers: FinalCovers;  // + Add exam → Final: every book, or only the last one
+  // Exam review (Phase 3). Repeat / Hard come back after the homework numbers above.
+  examCorrectInARow: number;     // 0 = same as homework
+  examBatchSmall: number;        // "Weakest 50"
+  examBatchLarge: number;        // "Weakest 100"
+  examWeakestFirst: boolean;     // off = units in order
+  examChangesSchedule: boolean;  // exam answers also move FSRS due dates
 };
 
 export const COURSE_DEFAULTS: CourseSettings = {
@@ -28,6 +34,11 @@ export const COURSE_DEFAULTS: CourseSettings = {
   secondsPerWord: 25,
   tonightCard: 'any',
   finalCovers: 'all',
+  examCorrectInARow: 0,
+  examBatchSmall: 50,
+  examBatchLarge: 100,
+  examWeakestFirst: true,
+  examChangesSchedule: false,
 };
 
 // Allowed ranges (the settings screen's steppers use them too)
@@ -36,6 +47,9 @@ export const LIMITS = {
   repeatAfter: { min: 1, max: 20, step: 1 },
   hardAfter: { min: 1, max: 30, step: 1 },
   secondsPerWord: { min: 5, max: 120, step: 5 },
+  examCorrectInARow: { min: 0, max: 5, step: 1 },
+  examBatchSmall: { min: 10, max: 300, step: 10 },
+  examBatchLarge: { min: 20, max: 1000, step: 10 },
 } as const;
 
 type NumberKey = keyof typeof LIMITS;
@@ -58,7 +72,7 @@ function clean<K extends keyof CourseSettings>(key: K, value: unknown): CourseSe
     const n = Math.round(Number(value));
     return (Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback) as CourseSettings[K];
   }
-  if (key === 'easyFirstFinishes') return (typeof value === 'boolean' ? value : fallback) as CourseSettings[K];
+  if (key === 'easyFirstFinishes' || key === 'examWeakestFirst' || key === 'examChangesSchedule') return (typeof value === 'boolean' ? value : fallback) as CourseSettings[K];
   if (key === 'tonightCard') return (['any', 'quiz', 'off'].includes(value as string) ? value : fallback) as CourseSettings[K];
   if (key === 'finalCovers') return (['all', 'last'].includes(value as string) ? value : fallback) as CourseSettings[K];
   return fallback;
@@ -94,4 +108,10 @@ export function setCourseSetting<K extends keyof CourseSettings>(groupId: string
 
 export function resetCourseSettings(groupId: string) {
   if (isUserGroup(groupId)) write(groupId, {});
+}
+
+// The settings an exam review session uses: the homework ones, with the exam's "right in a row"
+export function examSessionSettings(groupId: string): CourseSettings {
+  const s = getCourseSettings(groupId);
+  return { ...s, correctInARow: s.examCorrectInARow || s.correctInARow };
 }

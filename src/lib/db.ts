@@ -37,8 +37,10 @@ if (!logColumns.includes('guess_off')) db.execSync('ALTER TABLE review_log ADD C
 // Added in Phase 2: where the answer was given. Only 'review' answers count toward the daily
 // limits; 'homework' answers are logged for stats. Older rows are all reviews.
 if (!logColumns.includes('mode')) db.execSync(`ALTER TABLE review_log ADD COLUMN mode TEXT NOT NULL DEFAULT 'review'`);
+// Added in Phase 3: which exam an 'exam' answer was for
+if (!logColumns.includes('exam_id')) db.execSync('ALTER TABLE review_log ADD COLUMN exam_id TEXT');
 
-export type LogMode = 'review' | 'homework';
+export type LogMode = 'review' | 'homework' | 'exam';
 
 // Homework sessions (Phase 2). The whole state of a session (the pile, right-in-a-row counts,
 // finished words…) is one JSON column, saved after every card so closing the app never loses it.
@@ -92,10 +94,11 @@ export function saveCard(wordId: string, fsrs: string, due: number) {
 
 export function logReview(
   wordId: string, rating: number, wasNew: boolean, voiceId: string | null, guessOff: number | null, mode: LogMode = 'review',
+  examId: string | null = null,
 ) {
   db.runSync(
-    'INSERT INTO review_log (word_id, rating, was_new, voice_id, guess_off, reviewed_at, mode) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [wordId, rating, wasNew ? 1 : 0, voiceId, guessOff, Date.now(), mode],
+    'INSERT INTO review_log (word_id, rating, was_new, voice_id, guess_off, reviewed_at, mode, exam_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [wordId, rating, wasNew ? 1 : 0, voiceId, guessOff, Date.now(), mode, examId],
   );
 }
 
@@ -116,7 +119,7 @@ export function voiceStats() {
 // How many new words and reviews you've already done since the start of today.
 // A new word shown again later the same day (learning steps, Repeat) is logged with
 // was_new = 0, but it's still today's new word, not a review: it doesn't count as one.
-// Homework answers don't count at all: homework doesn't use up the daily limits.
+// Homework and exam answers don't count at all: they don't use up the daily limits.
 export function countToday(startOfDay: number) {
   const row = db.getFirstSync<{ newCount: number; reviewCount: number }>(
     `SELECT

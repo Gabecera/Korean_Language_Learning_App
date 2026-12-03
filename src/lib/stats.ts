@@ -1,5 +1,7 @@
 import { getGroups } from './groups';
 import { db, loadSavedCards } from './db';
+import { examWhen, listExams, dayStart } from './exams';
+import { isUserGroup, listUnits } from './user-words';
 import { buildSession, startOfToday } from './scheduler';
 import { getNewPerDay } from './settings';
 
@@ -15,10 +17,19 @@ function dayKey(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export type GroupSummary = { id: string; name: string; total: number; learned: number; due: number; lastActive: number };
+// A course = a group you made that has units or exams. Home shows courses first, bigger.
+export type CourseInfo = {
+  books: { name: string; words: number }[]; // "4A · 120 words"
+  units: number;
+  nextExam: string | null;                  // "Midterm Thu 12/10"
+};
 
-// Every group with its numbers, in the order Home shows them: groups with due words first,
-// then the ones you studied or added to most recently.
+export type GroupSummary = {
+  id: string; name: string; total: number; learned: number; due: number; lastActive: number;
+  course: CourseInfo | null;
+};
+
+// Every group with its numbers, most recent first: the one you studied or added words to last.
 export function groupSummaries(saved = loadSavedCards()): GroupSummary[] {
   const now = Date.now();
   // When each word was last answered, and when each of your groups last got a word
@@ -46,9 +57,26 @@ export function groupSummaries(saved = loadSavedCards()): GroupSummary[] {
         const t = lastAnswer.get(w.id);
         if (t && t > lastActive) lastActive = t;
       }
-      return { id: g.id, name: g.name, total: g.words.length, learned, due, lastActive };
+      return { id: g.id, name: g.name, total: g.words.length, learned, due, lastActive, course: courseInfo(g.id, g.words) };
     })
-    .sort((a, b) => (b.due > 0 ? 1 : 0) - (a.due > 0 ? 1 : 0) || b.lastActive - a.lastActive);
+    .sort((a, b) => b.lastActive - a.lastActive);
+}
+
+function courseInfo(groupId: string, words: { unitId?: string | null }[]): CourseInfo | null {
+  if (!isUserGroup(groupId)) return null;
+  const units = listUnits(groupId);
+  const exams = listExams(groupId);
+  if (units.length === 0 && exams.length === 0) return null;
+  const books: CourseInfo['books'] = [];
+  for (const u of units) {
+    if (!u.book) continue;
+    let b = books.find((x) => x.name === u.book);
+    if (!b) books.push((b = { name: u.book, words: 0 }));
+    b.words += words.filter((w) => w.unitId === u.id).length;
+  }
+  const today = dayStart(Date.now());
+  const next = exams.find((e) => e.date !== null && e.date >= today);
+  return { books, units: units.length, nextExam: next ? examWhen(next) : null };
 }
 
 export function homeStats() {

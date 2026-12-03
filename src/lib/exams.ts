@@ -1,7 +1,8 @@
 import type { Word } from '../data/words';
 import { getCourseSettings } from './course-settings';
-import { db } from './db';
+import { db, loadSavedCards } from './db';
 import { getGroups } from './groups';
+import { recallChance } from './scheduler';
 import { queueChange } from './sync';
 import { latestUnitId, listBooks, listUnits, parseList, type Unit } from './user-words';
 
@@ -205,4 +206,139 @@ export function setUnitQuiz(unit: Unit, date: number | null) {
   } else {
     addExam(unit.groupId, { name: `${unit.name} quiz`, kind: 'quiz', date, unitIds: [unit.id], books: [] });
   }
+}
+
+// ---------- Exam review: weakest first ----------
+
+// How much each sign of weakness counts (tune here). Each part is 0–1 before weighting.
+export const WEAKNESS = {
+  recall: 0.5,       // 1 − FSRS chance you still remember it now (overdue words score higher)
+  lapses: 0.3,       // Repeat answers ever (any mode), counted up to maxLapses
+  recent: 0.2,       // Repeat or Hard in the last recentDays days (any mode, homework included), up to maxRecent
+  maxLapses: 5,
+  maxRecent: 3,
+  recentDays: 14,
+};
+
+// Words you've studied, weakest first; then words you've never studied, in their original order
+export function weakestFirst(words: Word[]): Word[] {
+  const now = Date.now();
+  const saved = loadSavedCards();
+  const log = new Map(
+    db.getAllSync<{ word_id: string; lapses: number; recent: number }>(
+      `SELECT word_id, SUM(rating = 1) AS lapses, SUM(rating <= 2 AND reviewed_at >= ?) AS recent
+       FROM review_log GROUP BY word_id`,
+      [now - WEAKNESS.recentDays * 86_400_000],
+    ).map((r) => [r.word_id, r] as const),
+  );
+  const studied: { w: Word; score: number; i: number }[] = [];
+  const fresh: Word[] = [];
+  words.forEach((w, i) => {
+    const card = saved.get(w.id);
+    const l = log.get(w.id);
+    if (!card && !l) {
+      fresh.push(w);
+      return;
+    }
+    const recall = card ? recallChance(card.fsrs, now) : 0; // answered only outside the schedule: treat as unknown
+    const score =
+      WEAKNESS.recall * (1 - recall) +
+      WEAKNESS.lapses * Math.min(l?.lapses ?? 0, WEAKNESS.maxLapses) / WEAKNESS.maxLapses +
+      WEAKNESS.recent * Math.min(l?.recent ?? 0, WEAKNESS.maxRecent) / WEAKNESS.maxRecent;
+    studied.push({ w, score, i });
+  });
+  studied.sort((a, b) => b.score - a.score || a.i - b.i);
+  return [...studied.map((x) => x.w), ...fresh];
+}
+
+// Words finished in any review session for this exam (shaky-words sessions too)
+export function reviewedForExam(examId: string): Set<string> {
+  const out = new Set<string>();
+  for (const r of db.getAllSync<{ state: string }>(
+    `SELECT state FROM homework_sessions WHERE unit_id = ? AND kind IN ('exam', 'exam-shaky')`, [examId],
+  )) {
+    try {
+      for (const id of (JSON.parse(r.state) as { done: string[] }).done) out.add(id);
+    } catch {}
+  }
+  return out;
+}
+
+// How far along the exam's review is: words not yet reviewed ÷ days left (today included)
+export type ExamProgress = { total: number; left: number; daysLeft: number | null; perDay: number | null };
+export function examProgress(e: Exam, words: Word[] = examWords(e)): ExamProgress {
+  const reviewed = reviewedForExam(e.id);
+  const left = words.filter((w) => !reviewed.has(w.id)).length;
+  if (e.date === null || daysUntil(e.date) < 0) return { total: words.length, left, daysLeft: null, perDay: null };
+  const daysLeft = Math.max(1, daysUntil(e.date)); // exam tomorrow = today is the last day to review
+  return { total: words.length, left, daysLeft, perDay: Math.ceil(left / daysLeft) };
+}
+
+// The group's nearest exam from today on (any units)
+export function nextExamIn(groupId: string): Exam | null {
+  const today = dayStart(Date.now());
+  return listExams(groupId).find((e) => e.date !== null && e.date >= today) ?? null;
+}
+
+// Shaky words: Repeat or Hard at least once in an exam review (finished or not), until a later
+// review of that word goes smoothly (done with no Repeat/Hard). This is tracked per word across
+// every exam review in the group, so getting a word right in the midterm's review also clears it
+// from its unit quiz's list. Oldest session first.
+function shakyInGroup(groupId: string): { shaky: Set<string>; missedIn: Map<string, Set<string>> } {
+  const shaky = new Set<string>();
+  const missedIn = new Map<string, Set<string>>(); // exam id → words missed in its reviews
+  for (const r of db.getAllSync<{ unit_id: string; state: string }>(
+    `SELECT unit_id, state FROM homework_sessions WHERE group_id = ? AND kind IN ('exam', 'exam-shaky') ORDER BY started_at`, [groupId],
+  )) {
+    try {
+      const st = JSON.parse(r.state) as { words: string[]; done: string[]; misses: Record<string, number> };
+      const done = new Set(st.done);
+      for (const id of st.words) {
+        if ((st.misses[id] ?? 0) >= 1) {
+          shaky.add(id);
+          if (!missedIn.has(r.unit_id)) missedIn.set(r.unit_id, new Set());
+          missedIn.get(r.unit_id)!.add(id);
+        } else if (done.has(id)) {
+          shaky.delete(id);
+        }
+      }
+    } catch {}
+  }
+  return { shaky, missedIn };
+}
+
+// This exam's shaky words: missed in its own reviews and not right since (in any review)
+export function shakyForExam(examId: string): string[] {
+  const e = getExam(examId);
+  if (!e) return [];
+  const { shaky, missedIn } = shakyInGroup(e.groupId);
+  const exists = new Set(examWords(e).map((w) => w.id));
+  return [...(missedIn.get(examId) ?? [])].filter((id) => shaky.has(id) && exists.has(id));
+}
+
+// Every shaky word in the exam's units, from any review in the group (quizzes, an earlier midterm…).
+// Offered for midterms and finals.
+export function shakyUnderExam(e: Exam): string[] {
+  const { shaky } = shakyInGroup(e.groupId);
+  return examWords(e).map((w) => w.id).filter((id) => shaky.has(id));
+}
+
+export type BatchSize = 'shaky' | 'shaky-all' | 'today' | 'small' | 'large' | 'all';
+
+// The words for one exam review session, in the order they'll come up
+export function pickBatch(e: Exam, words: Word[], size: BatchSize): Word[] {
+  const s = getCourseSettings(e.groupId);
+  const order = (ws: Word[]) => (s.examWeakestFirst ? weakestFirst(ws) : ws);
+  if (size === 'shaky' || size === 'shaky-all') {
+    const shaky = new Set(size === 'shaky' ? shakyForExam(e.id) : shakyUnderExam(e));
+    return order(words.filter((w) => shaky.has(w.id)));
+  }
+  if (size === 'today') {
+    const reviewed = reviewedForExam(e.id);
+    const left = words.filter((w) => !reviewed.has(w.id));
+    return order(left).slice(0, examProgress(e, words).perDay ?? left.length);
+  }
+  if (size === 'small') return order(words).slice(0, s.examBatchSmall);
+  if (size === 'large') return order(words).slice(0, s.examBatchLarge);
+  return order(words);
 }

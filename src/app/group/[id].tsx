@@ -15,7 +15,7 @@ import {
 } from '../../lib/user-words';
 import { openSession, startSession } from '../../lib/homework';
 import {
-  EXAM_KINDS, coversUnit, dayStart, examWhen, examWords, listExams, relativeDay, scopeLabel, setUnitQuiz, unitQuiz, type Exam,
+  EXAM_KINDS, coversUnit, dayStart, examWhen, examWords, listExams, relativeDay, scopeLabel, setUnitQuiz, shakyForExam, shakyUnderExam, unitQuiz, type Exam,
 } from '../../lib/exams';
 
 // A section of the word list: one unit, or "No unit" (unit = null)
@@ -265,18 +265,51 @@ export default function GroupScreen() {
     const when = e.date === null
       ? 'No date'
       : `${relativeDay(e.date)} · ${new Date(e.date).toLocaleDateString(undefined, { weekday: 'short', month: 'numeric', day: 'numeric' })}`;
+    const open = openSession(group!.id, e.id);
+    const resume = !!open && open.state.queue.length > 0;
+    // Midterm / final: every shaky word in its units (from quizzes too); other exams: their own
+    const pooled = e.kind === 'midterm' || e.kind === 'final';
+    const shaky = resume ? [] : pooled ? shakyUnderExam(e) : shakyForExam(e.id);
+    const pill = (filled: boolean) => ({ pressed }: { pressed: boolean }) => ({
+      flexDirection: 'row' as const, alignItems: 'center' as const, gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999,
+      backgroundColor: filled ? c.ink : 'transparent', borderWidth: 1.5, borderColor: c.ink, opacity: pressed ? 0.7 : 1,
+    });
+    // Shaky words: straight into a review of just those
+    const studyShaky = () => {
+      const session = startSession(group!.id, e.id, shaky, 'exam-shaky');
+      nav.push({ pathname: '/review', params: { mode: 'exam', group: group!.id, exam: e.id, session } });
+    };
     return (
       <Pressable key={e.id} onPress={() => nav.push({ pathname: '/exam', params: { group: group!.id, id: e.id } })}
         accessibilityLabel={`${e.name}, ${when}. Tap to edit.`}
-        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 14, borderRadius: 14, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
         <SymbolView name={e.kind === 'quiz' ? 'checklist' : e.kind === 'other' ? 'doc.text' : 'graduationcap'} size={20} tintColor={c.ink} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }} numberOfLines={1}>{e.name}</Text>
-          <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={2}>
-            {when} · {scopeLabel(e, units)} · {n} word{n === 1 ? '' : 's'}
-          </Text>
+        <View style={{ flex: 1, gap: 8 }}>
+          <View style={{ gap: 2 }}>
+            <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }} numberOfLines={1}>{e.name}</Text>
+            <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={2}>
+              {when} · {scopeLabel(e, units)} · {n} word{n === 1 ? '' : 's'}
+            </Text>
+          </View>
+          {n > 0 && (
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              <Pressable onPress={() => nav.push({ pathname: '/exam-start', params: { exam: e.id } })}
+                accessibilityLabel={`${resume ? 'Resume' : 'Start'} review for ${e.name}`} style={pill(true)}>
+                <SymbolView name={resume ? 'arrow.clockwise' : 'play.fill'} size={11} tintColor={c.onInk} />
+                <Text style={{ fontSize: 14, fontWeight: '600', color: c.onInk }}>
+                  {resume ? `Resume ${open!.state.done.length}/${open!.state.words.length}` : 'Review'}
+                </Text>
+              </Pressable>
+              {shaky.length > 0 && (
+                <Pressable onPress={studyShaky} accessibilityLabel={`Review ${shaky.length} shaky words for ${e.name}`} style={pill(false)}>
+                  <SymbolView name="exclamationmark.triangle" size={12} tintColor={c.ink} />
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Shaky {shaky.length}</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
         </View>
-        <SymbolView name="chevron.right" size={12} tintColor={c.textSecondary} />
+        <SymbolView name="chevron.right" size={12} tintColor={c.textSecondary} style={{ marginTop: 4 }} />
       </Pressable>
     );
   };
