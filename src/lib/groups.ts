@@ -1,4 +1,5 @@
 import { groups as builtIn, type Group, type Word } from '../data/words';
+import { dataVersion } from './data-version';
 import { listOverrides, listUserGroups, listUserWords } from './user-words';
 
 const originals = new Map(builtIn.flatMap((g) => g.words.map((w) => [w.id, w])));
@@ -9,11 +10,28 @@ export function originalWord(id: string): Word | null {
 }
 
 // All groups: the built-in ones from words.json (with your edits and deletions applied)
-// plus the groups and words you added in the app
+// plus the groups and words you added in the app.
+// The result is kept until a word or group changes (data-version.ts), so screens can call this
+// often. Don't change the returned arrays: make a copy first (filter/map/slice do).
+let cached: { version: number; groups: Group[] } | null = null;
 export function getGroups(): Group[] {
+  if (cached?.version === dataVersion()) return cached.groups;
+  const groups = buildGroups();
+  cached = { version: dataVersion(), groups };
+  return groups;
+}
+
+function buildGroups(): Group[] {
   const extra = listUserWords();
   const overrides = listOverrides();
   const strip = ({ groupId, ...w }: (typeof extra)[number]) => w;
+  // Each group's added words, sorted out in one pass (not one search per group)
+  const byGroup = new Map<string, Word[]>();
+  for (const w of extra) {
+    const list = byGroup.get(w.groupId);
+    if (list) list.push(strip(w));
+    else byGroup.set(w.groupId, [strip(w)]);
+  }
   const applyEdits = (w: Word): Word | null => {
     const o = overrides.get(w.id);
     if (!o) return w;
@@ -30,11 +48,11 @@ export function getGroups(): Group[] {
     ...g,
     words: [
       ...g.words.map(applyEdits).filter((w): w is Word => w !== null),
-      ...extra.filter((w) => w.groupId === g.id).map(strip),
+      ...(byGroup.get(g.id) ?? []),
     ],
   }));
   for (const ug of listUserGroups()) {
-    merged.push({ id: ug.id, name: ug.name, words: extra.filter((w) => w.groupId === ug.id).map(strip) });
+    merged.push({ id: ug.id, name: ug.name, words: byGroup.get(ug.id) ?? [] });
   }
   return merged;
 }

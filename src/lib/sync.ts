@@ -1,5 +1,6 @@
 import { AppState } from 'react-native';
 
+import { dataChanged } from './data-version';
 import { db } from './db';
 import { audioToDownload, ensureAudio, pullAudio, trimAudio, wordsWaitingForVoices } from './server-audio';
 import { supabase } from './supabase';
@@ -33,6 +34,7 @@ function stamp() {
 
 // Notes a change. The latest change to a row replaces any earlier one still waiting.
 export function queueChange(kind: SyncKind, id: string, op: Op) {
+  dataChanged(); // words or groups changed: getGroups() reads them again
   db.runSync(
     `INSERT INTO sync_queue (kind, row_id, op, queued_at) VALUES (?, ?, ?, ?)
      ON CONFLICT(kind, row_id) DO UPDATE SET op = excluded.op, queued_at = excluded.queued_at`,

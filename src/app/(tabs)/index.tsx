@@ -6,8 +6,13 @@ import { nav } from '../../lib/nav';
 import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../../constants/colors';
 import { homeStats, newWordBacklog } from '../../lib/stats';
+import { GroupCard } from '../../components/group-card';
 import { prefetchHanja } from '../../lib/hanja';
 import { homeworkDoneToday, quizWhen, startSession, tonight, unitWords } from '../../lib/homework';
+
+// Home lists this many groups (the busiest first); the rest are on the All groups screen.
+// With one or two more than this, they're all shown.
+const HOME_GROUPS = 5;
 
 export default function HomeScreen() {
   const c = useTheme();
@@ -29,6 +34,7 @@ export default function HomeScreen() {
   }
 
   const today = s.due + s.fresh;
+  const homeGroups = s.perGroup.length <= HOME_GROUPS + 2 ? s.perGroup.length : HOME_GROUPS;
   const soon = () => Alert.alert('Coming soon', 'This part of the app isn’t built yet.');
 
   return (
@@ -164,31 +170,14 @@ export default function HomeScreen() {
         </Pressable>
       </View>
       <View style={{ gap: 10 }}>
-        {s.perGroup.map((g) => (
-          <Pressable
-            key={g.id}
-            onPress={() => nav.push({ pathname: '/group/[id]', params: { id: g.id } })}
-            style={({ pressed }) => ({ backgroundColor: c.surface, borderRadius: 14, borderCurve: 'continuous', padding: 16, gap: 8, opacity: pressed ? 0.7 : 1 })}
-          >
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <Text style={{ fontSize: 16, fontWeight: '500', color: c.ink, flexShrink: 1 }}>{g.name}</Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                {g.due > 0 && (
-                  <View style={{ backgroundColor: c.ink, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
-                    <Text style={{ fontSize: 12, fontWeight: '600', color: c.onInk, fontVariant: ['tabular-nums'] }}>{g.due} due</Text>
-                  </View>
-                )}
-                <Text style={{ fontSize: 13, color: c.textSecondary, fontVariant: ['tabular-nums'] }}>
-                  {g.learned} / {g.total}
-                </Text>
-                <SymbolView name="chevron.right" size={12} tintColor={c.textSecondary} />
-              </View>
-            </View>
-            <View style={{ height: 5, borderRadius: 3, backgroundColor: c.border, overflow: 'hidden' }}>
-              <View style={{ height: 5, width: `${(g.learned / Math.max(1, g.total)) * 100}%`, backgroundColor: c.ink }} />
-            </View>
+        {s.perGroup.slice(0, homeGroups).map((g) => <GroupCard key={g.id} g={g} c={c} />)}
+        {s.perGroup.length > homeGroups && (
+          <Pressable onPress={() => nav.push('/groups')} accessibilityRole="button"
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderRadius: 14, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
+            <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>See all {s.perGroup.length} groups</Text>
+            <SymbolView name="chevron.right" size={12} tintColor={c.textSecondary} />
           </Pressable>
-        ))}
+        )}
       </View>
 
       <Pressable onPress={() => nav.push('/add-words')}

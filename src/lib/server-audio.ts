@@ -2,6 +2,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { audio } from '../data/audio-manifest';
+import { dataChanged } from './data-version';
 import { db } from './db';
 import { getNewPerDay } from './settings';
 import type { AudioVariant } from './voice-picker';
@@ -188,6 +189,7 @@ function noteReadyWord(r: ReadyRow) {
 
   if (r.sentence_en_auto && r.sentence_en_auto !== local.sentence_en_auto) {
     db.runSync('UPDATE user_words SET sentence_en_auto = ? WHERE id = ?', [r.sentence_en_auto, r.id]);
+    dataChanged();
   }
   const version = String(Date.parse(r.audio_ready_at));
   db.runSync(

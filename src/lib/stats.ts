@@ -10,10 +10,45 @@ const SECONDS_PER_SHOWING = 15;
 const SHOWINGS_PER_REVIEW = 1.2;
 const SHOWINGS_PER_NEW = 3;
 
-function dayStart(t: number) {
-  const d = new Date(t);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
+// "2026-12-03" for a date in the phone's time zone (same format as SQLite's date())
+function dayKey(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export type GroupSummary = { id: string; name: string; total: number; learned: number; due: number; lastActive: number };
+
+// Every group with its numbers, in the order Home shows them: groups with due words first,
+// then the ones you studied or added to most recently.
+export function groupSummaries(saved = loadSavedCards()): GroupSummary[] {
+  const now = Date.now();
+  // When each word was last answered, and when each of your groups last got a word
+  const lastAnswer = new Map(
+    db.getAllSync<{ id: string; t: number }>('SELECT word_id AS id, MAX(reviewed_at) AS t FROM review_log GROUP BY word_id')
+      .map((r) => [r.id, r.t] as const),
+  );
+  const lastAdded = new Map(
+    db.getAllSync<{ id: string; t: number }>(
+      `SELECT g.id, MAX(MAX(COALESCE(w.created_at, 0)), g.created_at) AS t
+       FROM user_groups g LEFT JOIN user_words w ON w.group_id = g.id GROUP BY g.id`,
+    ).map((r) => [r.id, r.t] as const),
+  );
+  return getGroups()
+    .map((g) => {
+      let learned = 0;
+      let due = 0;
+      let lastActive = lastAdded.get(g.id) ?? 0;
+      for (const w of g.words) {
+        const card = saved.get(w.id);
+        if (card) {
+          learned++;
+          if (card.due <= now) due++;
+        }
+        const t = lastAnswer.get(w.id);
+        if (t && t > lastActive) lastActive = t;
+      }
+      return { id: g.id, name: g.name, total: g.words.length, learned, due, lastActive };
+    })
+    .sort((a, b) => (b.due > 0 ? 1 : 0) - (a.due > 0 ? 1 : 0) || b.lastActive - a.lastActive);
 }
 
 export function homeStats() {
@@ -26,13 +61,7 @@ export function homeStats() {
   const due = session.filter((w) => saved.has(w.id)).length;
   const fresh = session.length - due;
 
-  const perGroup = groups.map((g) => ({
-    id: g.id,
-    name: g.name,
-    total: g.words.length,
-    learned: g.words.filter((w) => saved.has(w.id)).length,
-    due: g.words.filter((w) => saved.has(w.id) && saved.get(w.id)!.due <= now).length,
-  }));
+  const perGroup = groupSummaries(saved);
 
   // "Mastered" = next review is 3+ weeks after the last one
   let mastered = 0;
@@ -41,14 +70,19 @@ export function homeStats() {
     if (c.last_review && Date.parse(c.due) - Date.parse(c.last_review) >= 21 * DAY_MS) mastered++;
   }
 
-  // Streak = days in a row with at least one review, ending today (or yesterday)
+  // Streak = days in a row with at least one review, ending today (or yesterday).
+  // SQLite lists the days (phone's time zone) for the last 400 days, so this stays fast
+  // however many answers you've given.
   const days = new Set(
-    db.getAllSync<{ t: number }>('SELECT reviewed_at AS t FROM review_log').map((r) => dayStart(r.t)),
+    db.getAllSync<{ day: string }>(
+      `SELECT DISTINCT date(reviewed_at / 1000, 'unixepoch', 'localtime') AS day FROM review_log WHERE reviewed_at >= ?`,
+      [now - 400 * DAY_MS],
+    ).map((r) => r.day),
   );
   let streak = 0;
   const d = new Date(startOfToday());
-  if (!days.has(d.getTime())) d.setDate(d.getDate() - 1);
-  while (days.has(d.getTime())) {
+  if (!days.has(dayKey(d))) d.setDate(d.getDate() - 1);
+  while (days.has(dayKey(d))) {
     streak++;
     d.setDate(d.getDate() - 1);
   }

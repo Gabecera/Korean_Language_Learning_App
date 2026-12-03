@@ -11,9 +11,11 @@ import {
 import type { Word } from '../data/words';
 import { examplesFor, searchWord, type Sense } from '../lib/krdict';
 import { PasteList } from '../components/paste-list';
-import { newWordBacklog } from '../lib/stats';
+import { groupSummaries, newWordBacklog } from '../lib/stats';
 
 const NEW = '__new__';
+// With more groups than this (+2), the rest are behind "More groups" (search)
+const CHIP_GROUPS = 5;
 
 export default function AddWordsScreen() {
   const c = useTheme();
@@ -158,13 +160,22 @@ export default function AddWordsScreen() {
     setGroups(getGroups());
   }
 
-  // Group chips: the selected group first, so you can see where words will go.
-  // "+ New group" isn't a chip: it's the button above the row.
-  const chips = groups.map((g) => ({ id: g.id, name: g.name }));
-  const groupChips = [
-    ...chips.filter((g) => g.id === groupId),
-    ...chips.filter((g) => g.id !== groupId),
-  ];
+  // Group chips: the selected group first, so you can see where words will go, then the
+  // groups you used most recently. With many groups, only a few are chips and "More groups…"
+  // opens a search. "+ New group" isn't a chip: it's the button above the row.
+  const [recent] = useState(() => {
+    const order = groupSummaries().sort((a, b) => b.lastActive - a.lastActive).map((g) => g.id);
+    return new Map(order.map((id, i) => [id, i] as const));
+  });
+  const rank = (id: string) => recent.get(id) ?? -1; // groups made on this screen count as newest
+  const chips = groups.map((g) => ({ id: g.id, name: g.name })).sort((a, b) => rank(a.id) - rank(b.id));
+  const ordered = [...chips.filter((g) => g.id === groupId), ...chips.filter((g) => g.id !== groupId)];
+  const tooMany = chips.length > CHIP_GROUPS + 2;
+  const groupChips = tooMany ? ordered.slice(0, CHIP_GROUPS) : ordered;
+  const [searching, setSearching] = useState(false);
+  const [groupQuery, setGroupQuery] = useState('');
+  const gq = groupQuery.trim().toLowerCase();
+  const found = chips.filter((g) => !gq || g.name.toLowerCase().includes(gq)).slice(0, 8);
   const newOn = groupId === NEW;
   const chipRow = useRef<ScrollViewInstance>(null);
   // ...and scroll the row back to the start when the choice changes
@@ -215,7 +226,32 @@ export default function AddWordsScreen() {
             </Pressable>
           );
         })}
+        {tooMany && (
+          <Pressable onPress={() => { setSearching((v) => !v); setGroupQuery(''); }} accessibilityLabel="Search all groups"
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: c.border, borderStyle: 'dashed' }}>
+            <SymbolView name="magnifyingglass" size={12} tintColor={c.ink} />
+            <Text style={{ fontSize: 14, fontWeight: '500', color: c.ink }}>{searching ? 'Close' : `More groups (${chips.length})`}</Text>
+          </Pressable>
+        )}
       </ScrollView>
+      {/* Search all groups: type part of a name, tap the group */}
+      {tooMany && searching && (
+        <View style={{ gap: 6, padding: 10, borderRadius: 14, backgroundColor: c.surface }}>
+          <TextInput value={groupQuery} onChangeText={setGroupQuery} placeholder="Search groups" placeholderTextColor={c.textSecondary}
+            autoFocus autoCorrect={false} clearButtonMode="while-editing" style={[input, { backgroundColor: c.background }]} />
+          {found.map((g) => (
+            <Pressable key={g.id} onPress={() => { chooseGroup(g.id); setSearching(false); setGroupQuery(''); }}
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 6, paddingVertical: 10, opacity: pressed ? 0.6 : 1 })}>
+              <Text style={{ fontSize: 16, color: c.ink, flexShrink: 1 }} numberOfLines={1}>{g.name}</Text>
+              {g.id === groupId && <SymbolView name="checkmark" size={14} tintColor={c.ink} />}
+            </Pressable>
+          ))}
+          {found.length === 0 && <Text style={{ fontSize: 14, color: c.textSecondary, padding: 6 }}>No group matches.</Text>}
+          {!gq && chips.length > found.length && (
+            <Text style={{ fontSize: 13, color: c.textSecondary, paddingHorizontal: 6 }}>Type to find the other {chips.length - found.length}.</Text>
+          )}
+        </View>
+      )}
       {groupId === NEW && (
         <TextInput value={newGroupName} onChangeText={setNewGroupName} placeholder="New group name, e.g. 여행 표현"
           placeholderTextColor={c.textSecondary} style={input} />

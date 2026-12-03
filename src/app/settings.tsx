@@ -5,6 +5,7 @@ import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../constants/colors';
 import { clearReports, hiddenVoiceCount, listReports, restoreHiddenVoices } from '../lib/db';
 import { audioStorage } from '../lib/server-audio';
+import { addTestGroups, removeTestGroups, testGroupCount } from '../lib/test-data';
 import {
   DEFAULT_REVIEW_LIMIT, NEW_PER_DAY_MAX, NEW_PER_DAY_STEP, REVIEW_LIMIT_MAX, REVIEW_LIMIT_STEP,
   getNewPerDay, getReviewsPerDay, setNewPerDay, setReviewsPerDay,
@@ -27,6 +28,7 @@ export default function SettingsScreen() {
     const t = setTimeout(() => setStorage(audioStorage()), 0);
     return () => clearTimeout(t);
   }, []);
+  const [testGroups, setTestGroups] = useState(() => (__DEV__ ? testGroupCount() : 0));
   const [newPerDay, setNew] = useState(() => getNewPerDay());
   const [reviewLimit, setReviewLimit] = useState(() => getReviewsPerDay());
   // What's typed in the "Reviews a day" box (saved when you tap Done or leave the box)
@@ -145,6 +147,26 @@ export default function SettingsScreen() {
           </Pressable>
         )}
       </View>
+
+      {/* Development builds only: fill the app with test groups to see how it copes */}
+      {__DEV__ && (
+        <>
+          <Text style={label}>TESTING (DEVELOPMENT ONLY)</Text>
+          <View style={card}>
+            <Text style={{ fontSize: 14, color: c.textSecondary }}>
+              50 groups × 40 words, on this phone only (not uploaded). {testGroups > 0 ? `${testGroups} test groups now.` : ''}
+            </Text>
+            <Pressable onPress={() => { addTestGroups(); setTestGroups(testGroupCount()); }}>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Add 50 test groups</Text>
+            </Pressable>
+            {testGroups > 0 && (
+              <Pressable onPress={() => { removeTestGroups(); setTestGroups(testGroupCount()); }}>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: c.error }}>Remove test groups</Text>
+              </Pressable>
+            )}
+          </View>
+        </>
+      )}
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={label}>PROBLEM REPORTS ({reports.length})</Text>

@@ -1,8 +1,9 @@
 import { AppState } from 'react-native';
 
 import type { Word } from '../data/words';
-import { db } from './db';
+import { db, wordsInOpenHomework } from './db';
 import { getGroups } from './groups';
+import { tonight, unitWords } from './homework';
 import { searchWord, type Sense } from './krdict';
 
 // Hanja hints for tricky words: the word's hanja from the dictionary (krdict "origin", e.g.
@@ -126,7 +127,26 @@ export async function loadHints(ws: Word[]): Promise<boolean> {
 
 // ---------- Background lookups ----------
 
-// Looks up every word that hasn't been yet (your newest words first), one at a time, so hints
+// Words likely to need a hint soon: tonight's homework (and any unfinished homework), words due
+// in the next 3 days, words you pressed Repeat/Hard on this week, and words added this week.
+// Only these are looked up in the background, so a big collection doesn't flood the dictionary;
+// any other word is looked up when you open its hint.
+const DAY_MS = 24 * 60 * 60 * 1000;
+function wantedSoon(): Set<string> {
+  const now = Date.now();
+  const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
+  const out = new Set<string>([
+    ...wordsInOpenHomework(),
+    ...ids(db.getAllSync<{ id: string }>('SELECT word_id AS id FROM cards WHERE due <= ?', [now + 3 * DAY_MS])),
+    ...ids(db.getAllSync<{ id: string }>('SELECT DISTINCT word_id AS id FROM review_log WHERE rating <= 2 AND reviewed_at >= ?', [now - 7 * DAY_MS])),
+    ...ids(db.getAllSync<{ id: string }>('SELECT id FROM user_words WHERE created_at >= ?', [now - 7 * DAY_MS])),
+  ]);
+  const next = tonight();
+  if (next) for (const w of unitWords(next.groupId, next.unitId)) out.add(w.id);
+  return out;
+}
+
+// Looks up those words if they haven't been yet (newest first), one about every second, so hints
 // work offline later. Runs at launch, when the app comes back, and when Home appears.
 // A word that fails is skipped; after 3 failures in a row it stops (most likely offline).
 // If the dictionary stops answering (down, or limiting us), wait this long before trying again
@@ -140,14 +160,16 @@ export async function prefetchHanja() {
     const added = new Map(
       db.getAllSync<{ id: string; created_at: number }>('SELECT id, created_at FROM user_words').map((r) => [r.id, r.created_at] as const),
     );
+    const wanted = wantedSoon();
     const todo = getGroups().flatMap((g) => g.words)
-      .filter((w) => savedOrigin(w) === null)
+      .filter((w) => wanted.has(w.id) && savedOrigin(w) === null)
       .sort((a, b) => (added.get(b.id) ?? 0) - (added.get(a.id) ?? 0));
     let done = 0;
     let failsInARow = 0;
     for (const w of todo) {
       while (urgent > 0) await pause(300); // the hints screen goes first
       if (savedOrigin(w) !== null) continue; // the hints screen just did it
+      if (done + failsInARow > 0) await pause(1000); // gentle on the dictionary
       try {
         await lookUp(w);
         done++;
