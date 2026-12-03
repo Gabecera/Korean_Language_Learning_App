@@ -10,7 +10,7 @@ import { supabase } from './supabase';
 // what was accepted. Offline or on errors the lines just wait for the next try
 // (next change, app back in the foreground, or next launch).
 
-export type SyncKind = 'group' | 'unit' | 'word' | 'edit';
+export type SyncKind = 'group' | 'unit' | 'word' | 'edit' | 'course';
 type Op = 'upsert' | 'delete';
 type Line = { kind: SyncKind; row_id: string; op: Op; queued_at: number };
 
@@ -163,6 +163,17 @@ const TABLES = {
         )
         .map((r) => ({ key: r.word_id, row: { ...r, deleted: !!r.deleted } })),
   },
+  course: {
+    table: 'user_course_settings',
+    key: 'group_id',
+    read: (ids: string[]) =>
+      db
+        .getAllSync<{ group_id: string; settings: string }>(
+          `SELECT group_id, settings FROM course_settings WHERE group_id IN (${marks(ids)})`,
+          ids,
+        )
+        .map((r) => ({ key: r.group_id, row: { group_id: r.group_id, settings: parseJson(r.settings) } })),
+  },
 } as const;
 
 async function pushOnce() {
@@ -234,14 +245,16 @@ async function pushLines(client: NonNullable<typeof supabase>, userId: string) {
   if (!lines.length) return;
   const pick = (kind: SyncKind, op: Op) => lines.filter((l) => l.kind === kind && l.op === op);
 
-  // Groups, then units, then words; deletions the other way round
+  // Groups (and their course settings), then units, then words; deletions the other way round
   const steps: [SyncKind, Op][] = [
     ['group', 'upsert'],
+    ['course', 'upsert'],
     ['unit', 'upsert'],
     ['word', 'upsert'],
     ['edit', 'upsert'],
     ['word', 'delete'],
     ['unit', 'delete'],
+    ['course', 'delete'],
     ['group', 'delete'],
   ];
   for (const [kind, op] of steps) {
@@ -282,6 +295,7 @@ function queueEverything() {
   const t = stamp();
   db.withTransactionSync(() => {
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'group', id, 'upsert', ? FROM user_groups`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'course', group_id, 'upsert', ? FROM course_settings`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'unit', id, 'upsert', ? FROM units`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'word', id, 'upsert', ? FROM user_words`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'edit', word_id, 'upsert', ? FROM word_overrides`, [t]);
@@ -292,6 +306,13 @@ function queueEverything() {
 
 const marks = (ids: string[]) => ids.map(() => '?').join(', ');
 const iso = (ms: number) => new Date(ms).toISOString();
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return {};
+  }
+}
 
 function chunks<T>(items: T[], size: number): T[][] {
   const out: T[][] = [];

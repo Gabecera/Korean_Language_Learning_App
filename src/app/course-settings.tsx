@@ -1,0 +1,142 @@
+import { useState } from 'react';
+import { Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
+import { nav } from '../lib/nav';
+import { useTheme } from '../constants/colors';
+import { getGroups } from '../lib/groups';
+import {
+  COURSE_DEFAULTS, LIMITS, getCourseSettings, resetCourseSettings, setCourseSetting,
+  type CourseSettings, type TonightCard,
+} from '../lib/course-settings';
+
+// Course settings for one group you made (⋯ on the group page → Course settings).
+// Phase 2: the homework rules. Every value has a default; only changed ones are saved.
+
+const TONIGHT: { value: TonightCard; label: string }[] = [
+  { value: 'any', label: 'Any unit' },
+  { value: 'quiz', label: 'Quiz date set' },
+  { value: 'off', label: 'Off' },
+];
+
+export default function CourseSettingsScreen() {
+  const c = useTheme();
+  const { group: groupId } = useLocalSearchParams<{ group: string }>();
+  const [groupName] = useState(() => getGroups().find((g) => g.id === groupId)?.name ?? 'Course');
+  const [s, setS] = useState(() => getCourseSettings(groupId));
+
+  function change<K extends keyof CourseSettings>(key: K, value: CourseSettings[K]) {
+    setCourseSetting(groupId, key, value);
+    setS(getCourseSettings(groupId));
+  }
+
+  const isDefault = (Object.keys(COURSE_DEFAULTS) as (keyof CourseSettings)[]).every((k) => s[k] === COURSE_DEFAULTS[k]);
+
+  // − 2 + : round buttons with the number in between
+  const stepButton = (icon: 'minus' | 'plus', onPress: () => void, disabled: boolean, label: string) => (
+    <Pressable onPress={onPress} disabled={disabled} hitSlop={6} accessibilityLabel={label}
+      style={({ pressed }) => ({
+        width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: c.border,
+        alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.3 : pressed ? 0.6 : 1,
+      })}>
+      <SymbolView name={icon} size={14} tintColor={c.ink} />
+    </Pressable>
+  );
+  const stepper = (key: keyof typeof LIMITS, name: string, unit = '') => {
+    const { min, max, step } = LIMITS[key];
+    const value = s[key];
+    return (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        {stepButton('minus', () => change(key, value - step), value <= min, `Less: ${name}`)}
+        <Text style={{ minWidth: 44, textAlign: 'center', fontSize: 17, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'] }}>
+          {value}{unit}
+        </Text>
+        {stepButton('plus', () => change(key, value + step), value >= max, `More: ${name}`)}
+      </View>
+    );
+  };
+
+  const row = { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 } as const;
+  const label = { fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.textSecondary } as const;
+  const card = { backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 10 } as const;
+  const name = { fontSize: 16, color: c.ink, flexShrink: 1 } as const;
+  const note = { fontSize: 13, color: c.textSecondary } as const;
+  const line = <View style={{ height: 1, backgroundColor: c.border, marginVertical: 2 }} />;
+
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: c.background }} contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>Course settings</Text>
+          <Text style={{ fontSize: 15, color: c.textSecondary }} numberOfLines={1}>{groupName}</Text>
+        </View>
+        <Pressable onPress={() => nav.back()} hitSlop={10} accessibilityLabel="Close">
+          <SymbolView name="xmark.circle" size={26} tintColor={c.ink} />
+        </Pressable>
+      </View>
+
+      <Text style={label}>HOMEWORK</Text>
+      <View style={card}>
+        <View style={row}>
+          <Text style={name}>Right in a row to finish a word</Text>
+          {stepper('correctInARow', 'right answers in a row')}
+        </View>
+        <Text style={note}>Okay and Easy count as right. Repeat or Hard starts the count again.</Text>
+        {line}
+        <View style={row}>
+          <Text style={name}>Easy the first time finishes the word</Text>
+          <Switch value={s.easyFirstFinishes} onValueChange={(v) => change('easyFirstFinishes', v)}
+            accessibilityLabel="Easy the first time finishes the word" />
+        </View>
+        {line}
+        <View style={row}>
+          <Text style={name}>Repeat comes back after</Text>
+          {stepper('repeatAfter', 'cards before Repeat comes back')}
+        </View>
+        <View style={row}>
+          <Text style={name}>Hard comes back after</Text>
+          {stepper('hardAfter', 'cards before Hard comes back')}
+        </View>
+        <Text style={note}>Number of other cards in between.</Text>
+        {line}
+        <View style={row}>
+          <Text style={name}>Time per word</Text>
+          {stepper('secondsPerWord', 'seconds per word', 's')}
+        </View>
+        <Text style={note}>Used for Home’s “about N min” estimate.</Text>
+      </View>
+
+      <Text style={label}>TONIGHT CARD ON HOME</Text>
+      <View style={card}>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {TONIGHT.map((t) => {
+            const on = s.tonightCard === t.value;
+            return (
+              <Pressable key={t.value} onPress={() => change('tonightCard', t.value)} accessibilityState={{ selected: on }}
+                style={{ flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 999, borderWidth: 1.5,
+                  borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent' }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: on ? c.onInk : c.ink }}>{t.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={note}>
+          {s.tonightCard === 'any'
+            ? 'Shows homework for a unit with words you haven’t studied yet.'
+            : s.tonightCard === 'quiz'
+              ? 'Shows homework only for units with an upcoming quiz date.'
+              : 'Never shows homework from this course on Home. The Homework buttons still work.'}
+        </Text>
+      </View>
+
+      <Pressable disabled={isDefault} style={{ alignItems: 'center', paddingVertical: 12, opacity: isDefault ? 0.4 : 1 }}
+        onPress={() => Alert.alert('Reset to defaults?', 'All of this course’s settings go back to the defaults.', [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Reset', style: 'destructive', onPress: () => { resetCourseSettings(groupId); setS(getCourseSettings(groupId)); } },
+        ])}>
+        <Text style={{ fontSize: 15, fontWeight: '600', color: c.error }}>Reset to defaults</Text>
+      </Pressable>
+    </ScrollView>
+  );
+}

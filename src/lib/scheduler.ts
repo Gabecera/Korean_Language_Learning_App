@@ -1,6 +1,6 @@
-import { createEmptyCard, fsrs, generatorParameters, Rating, type Card, type Grade } from 'ts-fsrs';
+import { createEmptyCard, fsrs, generatorParameters, Rating, State, type Card, type Grade } from 'ts-fsrs';
 import type { Word } from '../data/words';
-import { countToday, loadSavedCard, loadSavedCards, logReview, newToday, saveCard } from './db';
+import { countToday, loadSavedCard, loadSavedCards, logReview, newToday, saveCard, wordsInOpenHomework, type LogMode } from './db';
 import { getNewPerDay, getReviewsPerDay } from './settings';
 
 // FSRS: the same scheduling method Anki uses
@@ -63,11 +63,32 @@ export function applyRating(
   choice: Choice,
   voiceId: string | null,
   guessOff: number | null,
+  mode: LogMode = 'review',
 ): Card {
   const { card: next } = scheduler.next(card, new Date(), GRADE[choice]);
   saveCard(wordId, JSON.stringify(next), next.due.getTime());
-  logReview(wordId, GRADE[choice], isNew, voiceId, guessOff);
+  logReview(wordId, GRADE[choice], isNew, voiceId, guessOff, mode);
   return next;
+}
+
+// Only notes the answer (for stats); the word's schedule doesn't change
+export function logAnswer(wordId: string, choice: Choice, voiceId: string | null, guessOff: number | null, mode: LogMode) {
+  logReview(wordId, GRADE[choice], false, voiceId, guessOff, mode);
+}
+
+// Still being learned: never studied, or in its first learning steps (not yet "graduated" to
+// reviews days apart). Homework feeds these answers to the scheduler; graduated words it leaves alone.
+export function stillLearning(card: Card): boolean {
+  return card.state === State.New || card.state === State.Learning;
+}
+
+// From a saved card's JSON (as in loadSavedCards)
+function savedStillLearning(json: string): boolean {
+  try {
+    return stillLearning(revive(json));
+  } catch {
+    return false;
+  }
 }
 
 // How many more reviews today (no limit unless you set one in Settings)
@@ -76,12 +97,18 @@ function reviewRoom(reviewCount: number): number {
   return limit === null ? Infinity : Math.max(0, limit - reviewCount);
 }
 
-// Today's cards for a group: due reviews first, then new words, within the daily limits
+// Today's cards for a group: due reviews first, then new words, within the daily limits.
 // Today's new words that are due again (still learning) always come back: they don't use up the review limit.
-export function buildSession(words: Word[], extraNew = 0): Word[] {
+// Words waiting in an unfinished homework session that are still being learned are left out:
+// they're being learned there (words you already knew stay in Today's review as usual).
+export function buildSession(allWords: Word[], extraNew = 0): Word[] {
   const now = Date.now();
   const today = startOfToday();
   const saved = loadSavedCards();
+  const held = wordsInOpenHomework();
+  const words = held.size
+    ? allWords.filter((w) => !held.has(w.id) || (saved.has(w.id) && !savedStillLearning(saved.get(w.id)!.fsrs)))
+    : allWords;
   const { newCount, reviewCount } = countToday(today);
   const startedToday = newToday(today);
   const due = words

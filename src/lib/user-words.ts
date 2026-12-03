@@ -42,6 +42,16 @@ db.execSync(`
   CREATE INDEX IF NOT EXISTS idx_units_group ON units(group_id);
 `);
 
+// Course settings for a group made in the app (Phase 2: the homework numbers).
+// settings = JSON with only the values you changed; see course-settings.ts for the defaults.
+db.execSync(`
+  CREATE TABLE IF NOT EXISTS course_settings (
+    group_id TEXT PRIMARY KEY NOT NULL,
+    settings TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+`);
+
 type Row = {
   id: string; group_id: string; word: string; meaning: string;
   sentence_ko: string; sentence_en: string; sentence_en_auto: string | null; unit_id: string | null;
@@ -149,6 +159,7 @@ export function deleteUnit(id: string) {
   const wordIds = db.getAllSync<{ id: string }>('SELECT id FROM user_words WHERE unit_id = ?', [id]).map((r) => r.id);
   moveWordsToUnit(wordIds, null);
   db.runSync('DELETE FROM units WHERE id = ?', [id]);
+  db.runSync('DELETE FROM homework_sessions WHERE unit_id = ?', [id]);
   queueChange('unit', id, 'delete');
 }
 
@@ -236,12 +247,16 @@ export function deleteUserGroup(id: string) {
   const unitIds = db.getAllSync<{ id: string }>('SELECT id FROM units WHERE group_id = ?', [id]).map((r) => r.id);
   db.runSync('DELETE FROM user_words WHERE group_id = ?', [id]);
   db.runSync('DELETE FROM units WHERE group_id = ?', [id]);
+  db.runSync('DELETE FROM homework_sessions WHERE group_id = ?', [id]);
+  const hadSettings = !!db.getFirstSync('SELECT 1 FROM course_settings WHERE group_id = ?', [id]);
+  db.runSync('DELETE FROM course_settings WHERE group_id = ?', [id]);
   db.runSync('DELETE FROM user_groups WHERE id = ?', [id]);
   for (const wordId of ids) {
     forgetAudio(wordId);
     queueChange('word', wordId, 'delete');
   }
   for (const unitId of unitIds) queueChange('unit', unitId, 'delete');
+  if (hadSettings) queueChange('course', id, 'delete');
   queueChange('group', id, 'delete');
   resetWords(ids);
 }

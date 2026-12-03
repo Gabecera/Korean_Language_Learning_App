@@ -1,6 +1,6 @@
 import { askDetails } from '../lib/report-prompt';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Keyboard, Linking, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Keyboard, Linking, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { nav } from '../lib/nav';
@@ -13,10 +13,13 @@ import { holdAudio, variantsFor } from '../lib/server-audio';
 import { fetchAudioFor } from '../lib/sync';
 import { pickVariant, type AudioVariant } from '../lib/voice-picker';
 import { addReport, heardVoices, hiddenVoices, hideVoice, lastHeardGender, recordHeard, resetWords } from '../lib/db';
-import { applyRating, buildSession, cardFor, formatInterval, newWordStatus, nextDueIn, previewIntervals, type Choice } from '../lib/scheduler';
+import { applyRating, buildSession, cardFor, formatInterval, logAnswer, newWordStatus, nextDueIn, previewIntervals, stillLearning, type Choice } from '../lib/scheduler';
+import { answer, getSession, markHomeworkDone, saveSession, startSession, trickyWords } from '../lib/homework';
+import { getCourseSettings } from '../lib/course-settings';
 import { RELEARN_WINDOW_MS, SUPPORT_EMAIL } from '../lib/settings';
 import { cachedSource, prefetchAll } from '../lib/audio-cache';
 import { useTheme } from '../constants/colors';
+import { SymbolView } from 'expo-symbols';
 import { SrsButton } from '../components/SrsButton';
 
 type Side = 'audio' | 'written';
@@ -39,9 +42,15 @@ export default function ReviewScreen() {
   // /review?group=<id> studies one group; ?group=all (the default) studies every group.
   // Practice mode (&mode=practice): go through every word, ratings aren't saved.
   // &unit=<id> narrows a group to one unit (&unit=none: its words with no unit)
-  const { mode, group: groupId, unit: unitId, extraNew } =
-    useLocalSearchParams<{ mode?: string; group?: string; unit?: string; extraNew?: string }>();
+  // Homework (&mode=homework&session=<id>): the unit's pile from lib/homework.ts, no daily limits.
+  const { mode, group: groupId, unit: unitId, extraNew, session: sessionId } =
+    useLocalSearchParams<{ mode?: string; group?: string; unit?: string; extraNew?: string; session?: string }>();
   const practice = mode === 'practice';
+  const homework = mode === 'homework';
+  const [hw, setHw] = useState(() => (homework && sessionId ? getSession(sessionId) : null));
+  const [hwSettings] = useState(() => getCourseSettings(groupId ?? ''));
+  const lastAnswerAt = useRef(0); // for the homework timer (time away isn't counted); set when the screen opens
+  useEffect(() => { lastAnswerAt.current = Date.now(); }, []);
   const [groups] = useState(() => getGroups());
   const wholeGroup: Group =
     groupId && groupId !== 'all'
@@ -60,9 +69,16 @@ export default function ReviewScreen() {
   const unitParam = unitId ? { unit: unitId } : {}; // keeps the unit when the done screen restarts
   const words = group.words;
 
-  // Today's cards: due reviews + new words, within the daily limits
-  const [queue, setQueue] = useState<Word[]>(() => (practice ? words : buildSession(words, Number(extraNew ?? 0))));
-  const [total] = useState(() => queue.length);
+  // Today's cards: due reviews + new words, within the daily limits.
+  // Homework: the saved pile (words moved to another unit meanwhile stay in it).
+  const [queue, setQueue] = useState<Word[]>(() => {
+    if (homework) {
+      const byId = new Map(wholeGroup.words.map((w) => [w.id, w] as const));
+      return (hw?.state.queue ?? []).map((id) => byId.get(id)).filter((w): w is Word => !!w);
+    }
+    return practice ? words : buildSession(words, Number(extraNew ?? 0));
+  });
+  const [total] = useState(() => (hw ? hw.state.words.length : queue.length));
   const [turn, setTurn] = useState(0); // goes up every time a new card is shown
   const [side, setSide] = useState<Side>('audio');
   const [guess, setGuess] = useState('');
@@ -228,12 +244,36 @@ export default function ReviewScreen() {
 
   function rate(choice: Choice) {
     if (!card || !sched) return;
+    const guessOff = guess.trim() ? lettersOff(guess, card.word) : null;
+    if (hw) {
+      // Words still being learned: the answer also counts as a learning step for the long-term
+      // schedule (until the word graduates). Words you already knew keep their schedule.
+      if (sched.isNew || stillLearning(sched.card)) {
+        applyRating(card.id, sched.card, sched.isNew, choice, variant?.id ?? null, guessOff, 'homework');
+      } else {
+        logAnswer(card.id, choice, variant?.id ?? null, guessOff, 'homework');
+      }
+      const now = Date.now();
+      // The pile as shown (a word deleted meanwhile is already gone from it)
+      const { state, wordDone } = answer({ ...hw.state, queue: queue.map((w) => w.id) }, card.id, choice, hwSettings, now, lastAnswerAt.current);
+      lastAnswerAt.current = now;
+      if (wordDone) markHomeworkDone(card.id);
+      saveSession(hw.id, state);
+      setHw({ ...hw, state });
+      const byId = new Map(queue.map((w) => [w.id, w] as const));
+      setQueue(state.queue.map((id) => byId.get(id)).filter((w): w is Word => !!w));
+      setSide('audio');
+      setGuess('');
+      setShowTranslation(false);
+      setTurn((t) => t + 1);
+      return;
+    }
     const [current, ...rest] = queue;
     let nextQueue = rest;
     // In practice mode nothing is saved: Repeat brings the card back, the rest finish it
     const comesBackSoon = practice
       ? choice === 'repeat'
-      : applyRating(card.id, sched.card, sched.isNew, choice, variant?.id ?? null, guess.trim() ? lettersOff(guess, card.word) : null).due.getTime() - Date.now() <= RELEARN_WINDOW_MS;
+      : applyRating(card.id, sched.card, sched.isNew, choice, variant?.id ?? null, guessOff).due.getTime() - Date.now() <= RELEARN_WINDOW_MS;
     if (comesBackSoon) {
       // Due again soon (e.g. Repeat): bring it back after a couple of other cards
       nextQueue = [...rest.slice(0, 2), current, ...rest.slice(2)];
@@ -270,6 +310,78 @@ export default function ReviewScreen() {
       { text: 'Something else', onPress: () => askDetails((text) => save('other', text)) },
       { text: 'Cancel', style: 'cancel' },
     ]);
+  }
+
+  // ---------- Homework finished ----------
+  if (!card && homework) {
+    const byId = new Map(wholeGroup.words.map((w) => [w.id, w] as const));
+    const tricky = hw ? trickyWords(hw.state).map((id) => byId.get(id)).filter((w): w is Word => !!w) : [];
+    const minutes = hw ? Math.max(1, Math.round(hw.state.activeMs / 60000)) : 0;
+    const again = () => {
+      const id = startSession(wholeGroup.id, unitId ?? 'none', tricky.map((w) => w.id), 'tricky');
+      nav.replace({ pathname: '/review', params: { mode: 'homework', group: wholeGroup.id, unit: unitId ?? 'none', session: id } });
+    };
+    return (
+      <View style={[styles.screen, { backgroundColor: c.background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: 14, paddingVertical: 24 }}>
+          <Text style={[styles.word, { color: c.ink, textAlign: 'center' }]}>수고했어요!</Text>
+          <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>
+            {hw ? `${hw.kind === 'tricky' ? 'Tricky words' : `${unitName ?? group.name} homework`} done ✓` : 'This homework no longer exists.'}
+          </Text>
+          {hw && (
+            <View style={{ flexDirection: 'row', paddingVertical: 8 }}>
+              {([
+                [hw.state.done.length, hw.state.done.length === 1 ? 'Word' : 'Words'],
+                [minutes, minutes === 1 ? 'Minute' : 'Minutes'],
+                [tricky.length, 'Tricky'],
+              ] as const).map(([n, label]) => (
+                <View key={label} style={{ flex: 1, alignItems: 'center', gap: 2 }}>
+                  <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{n}</Text>
+                  <Text style={{ fontSize: 13, color: c.textSecondary }}>{label}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+          {hw && (
+            <View style={[styles.example, { backgroundColor: c.surface }]}>
+              <Text style={[styles.groupLabel, { color: c.textSecondary }]}>TRICKY WORDS ({tricky.length})</Text>
+              {tricky.map((w) => (
+                <Pressable key={w.id} onPress={() => nav.push({ pathname: '/hints', params: { ids: w.id } })}
+                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                  <Text style={{ color: c.ink, fontSize: 17, fontWeight: '600' }}>{w.word}</Text>
+                  <Text style={{ color: c.textSecondary, fontSize: 15, flexShrink: 1, textAlign: 'right' }} numberOfLines={2}>{w.meaning}</Text>
+                  <SymbolView name="lightbulb" size={15} tintColor={c.textSecondary} />
+                </Pressable>
+              ))}
+              {tricky.length > 0 && (
+                <Pressable onPress={() => nav.push({ pathname: '/hints', params: { ids: tricky.map((w) => w.id).join(',') } })}
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 4, paddingVertical: 10, borderRadius: 12, borderWidth: 1.5, borderColor: c.ink, opacity: pressed ? 0.6 : 1 })}>
+                  <SymbolView name="lightbulb" size={14} tintColor={c.ink} />
+                  <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>Learn them: hanja hints</Text>
+                </Pressable>
+              )}
+              <Text style={{ color: c.textSecondary, fontSize: 13 }}>
+                {tricky.length > 0
+                  ? 'You pressed Repeat or Hard on these at least twice.'
+                  : 'None this time: no word got Repeat or Hard twice.'}
+              </Text>
+            </View>
+          )}
+        </ScrollView>
+        <View style={{ gap: 10 }}>
+          {tricky.length > 0 && (
+            <Pressable style={[styles.primary, { backgroundColor: c.ink }]} onPress={again}>
+              <Text style={[styles.primaryText, { color: c.onInk }]}>Go through tricky words again</Text>
+            </Pressable>
+          )}
+          <Pressable style={[styles.primary, tricky.length > 0 ? { borderWidth: 1.5, borderColor: c.ink } : { backgroundColor: c.ink }]}
+            onPress={() => nav.back()}>
+            <Text style={[styles.primaryText, { color: tricky.length > 0 ? c.ink : c.onInk }]}>Close</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
   }
 
   // ---------- Finished ----------
@@ -331,6 +443,21 @@ export default function ReviewScreen() {
 
   const voiceNumber = variant ? variants.findIndex((v) => v.id === variant.id) + 1 : 0;
 
+  // Progress and button hints: homework counts finished words, Review counts cards
+  const progressDone = hw ? hw.state.done.length : doneCount;
+  let labels: Record<Choice, string> | null = intervals;
+  if (hw) {
+    const next = Math.min((hw.state.streak[card.id] ?? 0) + 1, hwSettings.correctInARow);
+    const okay = next >= hwSettings.correctInARow ? 'done' : `${next} of ${hwSettings.correctInARow}`;
+    const firstSight = !hw.state.seen.includes(card.id);
+    labels = {
+      repeat: `in ${hwSettings.repeatAfter} cards`,
+      hard: `in ${hwSettings.hardAfter} cards`,
+      okay,
+      easy: firstSight && hwSettings.easyFirstFinishes ? 'done' : okay,
+    };
+  }
+
   return (
     <View style={[styles.screen, { backgroundColor: c.background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <Stack.Screen options={{ headerShown: false }} />
@@ -356,10 +483,15 @@ export default function ReviewScreen() {
         </View>
         <View style={styles.progressRow}>
           <View style={[styles.track, { backgroundColor: c.border }]}>
-            <View style={[styles.fill, { backgroundColor: c.ink, width: `${(doneCount / total) * 100}%` }]} />
+            <View style={[styles.fill, { backgroundColor: c.ink, width: `${(progressDone / Math.max(1, total)) * 100}%` }]} />
           </View>
-          <Text style={{ color: c.textSecondary, fontSize: 13 }}>{doneCount} / {total}</Text>
+          <Text style={{ color: c.textSecondary, fontSize: 13 }}>{progressDone} / {total}{hw ? ' done' : ''}</Text>
         </View>
+        {hw && (
+          <Text style={{ color: c.textSecondary, fontSize: 12 }}>
+            {hw.kind === 'tricky' ? 'Tricky words' : 'Homework'} · a word is done after {hwSettings.correctInARow} right in a row
+          </Text>
+        )}
         {practice && (
           <Text style={{ color: c.textSecondary, fontSize: 12 }}>Practice mode · ratings aren't saved</Text>
         )}
@@ -417,9 +549,14 @@ export default function ReviewScreen() {
             <Text style={{ color: c.textSecondary, fontSize: 13 }}>
               {variant ? `${variant.label} · voice ${voiceNumber} of ${variants.length}` : 'Phone voice (recordings not made yet)'}
             </Text>
-            <Pressable onPress={report} hitSlop={8}>
-              <Text style={{ color: c.textSecondary, fontSize: 13, textDecorationLine: 'underline' }}>⚑ Report a problem</Text>
-            </Pressable>
+            <View style={{ flexDirection: 'row', gap: 20 }}>
+              <Pressable onPress={() => nav.push({ pathname: '/hints', params: { ids: card.id } })} hitSlop={8} accessibilityLabel="Hint: hanja for this word">
+                <Text style={{ color: c.ink, fontSize: 13, fontWeight: '600' }}>💡 Hint</Text>
+              </Pressable>
+              <Pressable onPress={report} hitSlop={8}>
+                <Text style={{ color: c.textSecondary, fontSize: 13, textDecorationLine: 'underline' }}>⚑ Report a problem</Text>
+              </Pressable>
+            </View>
             <Text style={{ color: c.ink, fontSize: 17, textAlign: 'center' }}>{card.meaning}</Text>
 
             {result && (
@@ -453,10 +590,10 @@ export default function ReviewScreen() {
           </View>
 
           <View style={styles.row}>
-            <SrsButton label="Repeat" interval={intervals?.repeat ?? ''} onPress={() => rate('repeat')} theme={c} />
-            <SrsButton label="Hard" interval={intervals?.hard ?? ''} onPress={() => rate('hard')} theme={c} />
-            <SrsButton label="Okay" interval={intervals?.okay ?? ''} onPress={() => rate('okay')} theme={c} />
-            <SrsButton label="Easy" interval={intervals?.easy ?? ''} onPress={() => rate('easy')} theme={c} />
+            <SrsButton label="Repeat" interval={labels?.repeat ?? ''} onPress={() => rate('repeat')} theme={c} />
+            <SrsButton label="Hard" interval={labels?.hard ?? ''} onPress={() => rate('hard')} theme={c} />
+            <SrsButton label="Okay" interval={labels?.okay ?? ''} onPress={() => rate('okay')} theme={c} />
+            <SrsButton label="Easy" interval={labels?.easy ?? ''} onPress={() => rate('easy')} theme={c} />
           </View>
         </View>
       )}

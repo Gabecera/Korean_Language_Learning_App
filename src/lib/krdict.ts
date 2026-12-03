@@ -4,7 +4,8 @@
 // lookup to a backend before sharing the app with others.
 const KEY = process.env.EXPO_PUBLIC_KRDICT_API_KEY ?? '';
 
-export type Sense = { code: string; word: string; order: string; en: string; enDef: string; ko: string; pron: string; level: string };
+// origin = 원어: hanja for Sino-Korean words (e.g. 學校), the source word for loanwords, '' for native words
+export type Sense = { code: string; word: string; order: string; en: string; enDef: string; ko: string; pron: string; level: string; origin: string };
 
 const decode = (s: string) =>
   s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
@@ -19,8 +20,19 @@ const field = (xml: string, tag: string) => { const b = blocks(xml, tag)[0]; ret
 async function call(kind: 'search' | 'view', params: Record<string, string>) {
   if (!KEY) throw new Error('No dictionary key. Add EXPO_PUBLIC_KRDICT_API_KEY to .env.local and restart Expo.');
   const qs = new URLSearchParams({ key: KEY, translated: 'y', trans_lang: '1', ...params });
-  const res = await fetch(`https://krdict.korean.go.kr/api/${kind}?${qs}`);
-  const xml = await res.text();
+  // Give up after 8 s, so a weak connection can't leave a screen waiting for a minute
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 8000);
+  let res: Response;
+  let xml: string;
+  try {
+    res = await fetch(`https://krdict.korean.go.kr/api/${kind}?${qs}`, { signal: abort.signal });
+    xml = await res.text();
+  } catch (e) {
+    throw abort.signal.aborted ? new Error('The dictionary took too long to answer.') : e;
+  } finally {
+    clearTimeout(timer);
+  }
   if (!xml.includes('<item>')) {
     const msg = field(xml, 'message');
     if (msg || !res.ok) throw new Error(`Dictionary error: ${msg || res.status}`);
@@ -55,6 +67,7 @@ export async function searchWord(word: string): Promise<Sense[]> {
       ko: field(s, 'definition'),
       pron: field(item, 'pronunciation'),
       level: field(item, 'word_grade'),
+      origin: field(item, 'origin'),
     })),
   );
   // Prefixes/suffixes (e.g. -댁) come back too; leave them out unless one was typed

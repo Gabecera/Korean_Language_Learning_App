@@ -6,15 +6,26 @@ import { nav } from '../../lib/nav';
 import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../../constants/colors';
 import { homeStats, newWordBacklog } from '../../lib/stats';
+import { prefetchHanja } from '../../lib/hanja';
+import { homeworkDoneToday, quizWhen, startSession, tonight, unitWords } from '../../lib/homework';
 
 export default function HomeScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const [s, setS] = useState(() => homeStats());
   const [backlog, setBacklog] = useState(() => newWordBacklog());
+  const [hw, setHw] = useState(() => tonight());
+  const [hwDone, setHwDone] = useState(() => homeworkDoneToday());
 
   // Refresh the numbers every time you come back to Home (e.g. after a review or Settings)
-  useFocusEffect(useCallback(() => { setS(homeStats()); setBacklog(newWordBacklog()); }, []));
+  useFocusEffect(useCallback(() => { setS(homeStats()); setBacklog(newWordBacklog()); setHw(tonight()); setHwDone(homeworkDoneToday()); void prefetchHanja(); }, []));
+
+  // Tonight's homework: resume it, or start the unit
+  function startHomework() {
+    if (!hw) return;
+    const session = hw.sessionId ?? startSession(hw.groupId, hw.unitId, unitWords(hw.groupId, hw.unitId).map((w) => w.id));
+    nav.push({ pathname: '/review', params: { mode: 'homework', group: hw.groupId, unit: hw.unitId, session } });
+  }
 
   const today = s.due + s.fresh;
   const soon = () => Alert.alert('Coming soon', 'This part of the app isn’t built yet.');
@@ -49,6 +60,59 @@ export default function HomeScreen() {
           </Pressable>
         </View>
       </View>
+
+      {/* Homework finished today: a moment of "you did it" (until midnight), with the tricky words to learn */}
+      {hwDone && (
+        <View style={{ borderRadius: 20, borderCurve: 'continuous', backgroundColor: c.surface, padding: 18, gap: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+            <SymbolView name="checkmark.seal.fill" size={44} tintColor={c.success} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ fontSize: 20, fontWeight: '700', color: c.ink }}>Homework done! 잘했어요</Text>
+              <Text style={{ fontSize: 14, color: c.textSecondary }} numberOfLines={2}>
+                {hwDone.units > 1 ? `${hwDone.units} units today` : hwDone.title}
+              </Text>
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row' }}>
+            {([
+              [hwDone.words, hwDone.words === 1 ? 'Word' : 'Words'],
+              [hwDone.minutes, 'Min'],
+              [hwDone.tricky.length, 'Tricky'],
+            ] as const).map(([n, label]) => (
+              <View key={label} style={{ flex: 1, alignItems: 'center' }}>
+                <Text style={{ fontSize: 22, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{n}</Text>
+                <Text style={{ fontSize: 12, color: c.textSecondary }}>{label}</Text>
+              </View>
+            ))}
+          </View>
+          {hwDone.tricky.length > 0 && (
+            <Pressable onPress={() => nav.push({ pathname: '/hints', params: { ids: hwDone.tricky.join(',') } })}
+              style={({ pressed }) => ({ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, borderRadius: 14, borderWidth: 1.5, borderColor: c.ink, paddingVertical: 12, opacity: pressed ? 0.6 : 1 })}>
+              <SymbolView name="lightbulb" size={14} tintColor={c.ink} />
+              <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>Learn tricky words: hanja hints</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+
+      {/* Tonight: homework for a unit (shown above Today's review when there is some) */}
+      {hw && (
+        <View style={{ borderRadius: 20, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.ink, padding: 18, gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <SymbolView name="moon.stars" size={13} tintColor={c.textSecondary} />
+            <Text style={{ fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.textSecondary }}>TONIGHT · HOMEWORK</Text>
+          </View>
+          <Text style={{ fontSize: 20, fontWeight: '700', color: c.ink }} numberOfLines={2}>{hw.title}</Text>
+          <Text style={{ fontSize: 15, color: c.textSecondary, fontVariant: ['tabular-nums'] }}>
+            {hw.sessionId ? `${hw.doneCount} done · ${hw.words} to go` : `${hw.words} words`} · about {hw.minutes} min
+            {hw.quizDate !== null ? ` · ${quizWhen(hw.quizDate)}` : ''}
+          </Text>
+          <Pressable onPress={startHomework}
+            style={({ pressed }) => ({ marginTop: 8, backgroundColor: c.ink, borderRadius: 14, paddingVertical: 13, alignItems: 'center', opacity: pressed ? 0.8 : 1 })}>
+            <Text style={{ fontSize: 16, fontWeight: '600', color: c.onInk }}>{hw.sessionId ? 'Resume homework' : 'Start homework'}</Text>
+          </Pressable>
+        </View>
+      )}
 
       {/* Today's review: the one main action */}
       <View style={{ backgroundColor: c.ink, borderRadius: 20, borderCurve: 'continuous', padding: 20, gap: 6 }}>

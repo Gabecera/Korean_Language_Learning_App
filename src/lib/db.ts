@@ -34,6 +34,42 @@ db.execSync(`
 // Added later: how many letters your guess was off (null = no guess typed)
 const logColumns = db.getAllSync<{ name: string }>('PRAGMA table_info(review_log)').map((c) => c.name);
 if (!logColumns.includes('guess_off')) db.execSync('ALTER TABLE review_log ADD COLUMN guess_off INTEGER');
+// Added in Phase 2: where the answer was given. Only 'review' answers count toward the daily
+// limits; 'homework' answers are logged for stats. Older rows are all reviews.
+if (!logColumns.includes('mode')) db.execSync(`ALTER TABLE review_log ADD COLUMN mode TEXT NOT NULL DEFAULT 'review'`);
+
+export type LogMode = 'review' | 'homework';
+
+// Homework sessions (Phase 2). The whole state of a session (the pile, right-in-a-row counts,
+// finished words…) is one JSON column, saved after every card so closing the app never loses it.
+// homework_done: words that finished homework at least once (Home's Tonight card uses it).
+db.execSync(`
+  CREATE TABLE IF NOT EXISTS homework_sessions (
+    id TEXT PRIMARY KEY NOT NULL,
+    group_id TEXT NOT NULL,
+    unit_id TEXT NOT NULL,          -- a unit id, or 'none' for words with no unit
+    kind TEXT NOT NULL,             -- 'unit' (every word) or 'tricky' (only the tricky words)
+    state TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    finished_at INTEGER
+  );
+  CREATE TABLE IF NOT EXISTS homework_done (
+    word_id TEXT PRIMARY KEY NOT NULL,
+    finished_at INTEGER NOT NULL
+  );
+`);
+
+// Words still waiting in a homework session you haven't finished (they're studied there, not in Today's review)
+export function wordsInOpenHomework(): Set<string> {
+  const out = new Set<string>();
+  for (const r of db.getAllSync<{ state: string }>('SELECT state FROM homework_sessions WHERE finished_at IS NULL')) {
+    try {
+      for (const id of (JSON.parse(r.state) as { queue: string[] }).queue) out.add(id);
+    } catch {}
+  }
+  return out;
+}
 
 type SavedCard = { fsrs: string; due: number };
 
@@ -53,10 +89,12 @@ export function saveCard(wordId: string, fsrs: string, due: number) {
   );
 }
 
-export function logReview(wordId: string, rating: number, wasNew: boolean, voiceId: string | null, guessOff: number | null) {
+export function logReview(
+  wordId: string, rating: number, wasNew: boolean, voiceId: string | null, guessOff: number | null, mode: LogMode = 'review',
+) {
   db.runSync(
-    'INSERT INTO review_log (word_id, rating, was_new, voice_id, guess_off, reviewed_at) VALUES (?, ?, ?, ?, ?, ?)',
-    [wordId, rating, wasNew ? 1 : 0, voiceId, guessOff, Date.now()],
+    'INSERT INTO review_log (word_id, rating, was_new, voice_id, guess_off, reviewed_at, mode) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [wordId, rating, wasNew ? 1 : 0, voiceId, guessOff, Date.now(), mode],
   );
 }
 
@@ -77,6 +115,7 @@ export function voiceStats() {
 // How many new words and reviews you've already done since the start of today.
 // A new word shown again later the same day (learning steps, Repeat) is logged with
 // was_new = 0, but it's still today's new word, not a review: it doesn't count as one.
+// Homework answers don't count at all: homework doesn't use up the daily limits.
 export function countToday(startOfDay: number) {
   const row = db.getFirstSync<{ newCount: number; reviewCount: number }>(
     `SELECT
@@ -84,7 +123,7 @@ export function countToday(startOfDay: number) {
        COUNT(DISTINCT CASE WHEN was_new = 0 AND word_id NOT IN (
          SELECT word_id FROM review_log WHERE was_new = 1 AND reviewed_at >= ?
        ) THEN word_id END) AS reviewCount
-     FROM review_log WHERE reviewed_at >= ?`,
+     FROM review_log WHERE reviewed_at >= ? AND mode = 'review'`,
     [startOfDay, startOfDay],
   );
   return { newCount: row?.newCount ?? 0, reviewCount: row?.reviewCount ?? 0 };
@@ -122,6 +161,7 @@ export function resetWords(wordIds: string[]) {
     db.runSync(`DELETE FROM cards WHERE word_id IN (${marks})`, wordIds);
     db.runSync(`DELETE FROM review_log WHERE word_id IN (${marks})`, wordIds);
     db.runSync(`DELETE FROM heard WHERE word_id IN (${marks})`, wordIds);
+    db.runSync(`DELETE FROM homework_done WHERE word_id IN (${marks})`, wordIds);
   });
 }
 

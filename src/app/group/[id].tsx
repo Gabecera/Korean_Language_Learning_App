@@ -13,12 +13,11 @@ import {
   addUnit, deleteUnit, deleteUserGroup, isUserGroup, listUnits, moveUnit, moveWordsToUnit, renameUnit, setQuizDate,
   type Unit,
 } from '../../lib/user-words';
+import { openSession, quizWhen, startSession } from '../../lib/homework';
 
 // A section of the word list: one unit, or "No unit" (unit = null)
 type Section = { key: string; unit: Unit | null; data: Word[] };
 
-const quizLabel = (ms: number) =>
-  `Quiz ${new Date(ms).toLocaleDateString(undefined, { weekday: 'short', month: 'numeric', day: 'numeric' })}`;
 
 export default function GroupScreen() {
   const c = useTheme();
@@ -72,6 +71,37 @@ export default function GroupScreen() {
   };
 
   // ---------- Units ----------
+
+  // Homework for a unit ('none' = words with no unit): resume unfinished homework, or start fresh
+  function homework(unitKey: string, name: string, words: Word[]) {
+    const go = (session: string) =>
+      nav.push({ pathname: '/review', params: { mode: 'homework', group: group!.id, unit: unitKey, session } });
+    const fresh = () => go(startSession(group!.id, unitKey, words.map((w) => w.id)));
+    const open = openSession(group!.id, unitKey);
+    if (!open || open.state.queue.length === 0) return fresh();
+    Alert.alert(`${name} homework`, `You’ve finished ${open.state.done.length} of ${open.state.words.length} words. Pick up where you left off?`, [
+      { text: 'Resume', onPress: () => go(open.id) },
+      { text: 'Start over', style: 'destructive', onPress: fresh },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  }
+
+  function groupMenu() {
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title: group!.name, options: ['Course settings', 'Delete group', 'Cancel'], destructiveButtonIndex: 1, cancelButtonIndex: 2 },
+      (i) => {
+        if (i === 0) nav.push({ pathname: '/course-settings', params: { group: group!.id } });
+        else if (i === 1) confirmDeleteGroup();
+      },
+    );
+  }
+
+  function confirmDeleteGroup() {
+    Alert.alert('Delete group?', `Delete ${group!.name}, its ${group!.words.length} words and their progress? This can't be undone.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => { deleteUserGroup(group!.id); nav.back(); } },
+    ]);
+  }
 
   function newUnit() {
     Alert.prompt('New unit', 'For example “Unit 3” or “3과”.', [
@@ -193,17 +223,9 @@ export default function GroupScreen() {
             <Text style={{ fontSize: 18, fontWeight: '700', color: c.ink }} numberOfLines={1}>{u ? u.name : 'No unit'}</Text>
             <Text style={{ fontSize: 13, color: c.textSecondary }}>
               {section.data.length} word{section.data.length === 1 ? '' : 's'}
-              {u?.quizDate ? ` · ${quizLabel(u.quizDate)}` : ''}
+              {u?.quizDate ? ` · ${quizWhen(u.quizDate)}` : ''}
             </Text>
           </View>
-          {section.data.length > 0 && !selecting && (
-            <Pressable onPress={() => nav.push({ pathname: '/review', params: { group: group.id, unit: u ? u.id : 'none' } })}
-              accessibilityLabel={`Study ${u ? u.name : 'words with no unit'}`}
-              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: c.ink, opacity: pressed ? 0.6 : 1 })}>
-              <SymbolView name="play.fill" size={11} tintColor={c.ink} />
-              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Study</Text>
-            </Pressable>
-          )}
           {u && !selecting && (
             <Pressable onPress={() => unitMenu(u, index)} hitSlop={10} accessibilityLabel={`${u.name} options`}>
               <SymbolView name="ellipsis.circle" size={22} tintColor={c.ink} />
@@ -218,6 +240,31 @@ export default function GroupScreen() {
             </Pressable>
           )}
         </View>
+        {/* Homework (learn the whole unit tonight) and Study (normal review, daily limits) */}
+        {section.data.length > 0 && !selecting && (() => {
+          const key = u ? u.id : 'none';
+          const name = u ? u.name : 'No unit';
+          const open = openSession(group.id, key);
+          const resume = open && open.state.queue.length > 0;
+          return (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Pressable onPress={() => homework(key, name, section.data)}
+                accessibilityLabel={`${resume ? 'Resume' : 'Start'} homework for ${name}`}
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: c.ink, opacity: pressed ? 0.7 : 1 })}>
+                <SymbolView name={resume ? 'arrow.clockwise' : 'checklist'} size={12} tintColor={c.onInk} />
+                <Text style={{ fontSize: 14, fontWeight: '600', color: c.onInk }}>
+                  {resume ? `Resume ${open.state.done.length}/${open.state.words.length}` : 'Homework'}
+                </Text>
+              </Pressable>
+              <Pressable onPress={() => nav.push({ pathname: '/review', params: { group: group.id, unit: key } })}
+                accessibilityLabel={`Study ${name}`}
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: c.ink, opacity: pressed ? 0.6 : 1 })}>
+                <SymbolView name="play.fill" size={11} tintColor={c.ink} />
+                <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Study</Text>
+              </Pressable>
+            </View>
+          );
+        })()}
         {u && dating === u.id && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 12, backgroundColor: c.surface }}>
             <Text style={{ fontSize: 14, color: c.ink }}>Quiz date</Text>
@@ -307,7 +354,14 @@ export default function GroupScreen() {
         ListHeaderComponent={
           <View style={{ gap: 14, marginBottom: 8 }}>
             <View style={{ gap: 2 }}>
-              <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>{group.name}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <Text style={{ flex: 1, fontSize: 28, fontWeight: '700', color: c.ink }}>{group.name}</Text>
+                {userGroup && (
+                  <Pressable onPress={groupMenu} hitSlop={10} accessibilityLabel="Group options: course settings, delete">
+                    <SymbolView name="ellipsis.circle" size={24} tintColor={c.ink} />
+                  </Pressable>
+                )}
+              </View>
               <Text style={{ fontSize: 14, color: c.textSecondary }}>
                 {group.words.length} words · {userGroup ? 'tap to edit, hold to move to a unit' : 'tap a word to edit or delete it'}
               </Text>
@@ -355,11 +409,7 @@ export default function GroupScreen() {
         ListEmptyComponent={<Text style={{ color: c.textSecondary, fontSize: 15 }}>No words yet. Tap Add words.</Text>}
         ListFooterComponent={
           userGroup && !selecting ? (
-            <Pressable style={{ alignItems: 'center', paddingVertical: 20 }} onPress={() =>
-              Alert.alert('Delete group?', `Delete ${group.name}, its ${group.words.length} words and their progress? This can't be undone.`, [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Delete', style: 'destructive', onPress: () => { deleteUserGroup(group.id); nav.back(); } },
-              ])}>
+            <Pressable style={{ alignItems: 'center', paddingVertical: 20 }} onPress={confirmDeleteGroup}>
               <Text style={{ color: c.error, fontWeight: '600' }}>Delete this group</Text>
             </Pressable>
           ) : undefined

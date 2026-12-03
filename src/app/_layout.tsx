@@ -5,6 +5,7 @@ import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { setCurrentPath } from '@/lib/nav';
+import { startHanjaPrefetch } from '@/lib/hanja';
 import { startSync } from '@/lib/sync';
 
 SplashScreen.preventAutoHideAsync();
@@ -14,6 +15,7 @@ export default function RootLayout() {
   // Signs in (anonymously the first time) and backs up your words in the background
   useEffect(() => {
     startSync();
+    startHanjaPrefetch(); // looks up hanja for hints in the background, so they work offline
   }, []);
   // Tells the double-tap guard (lib/nav.ts) which screen is showing
   const pathname = usePathname();
@@ -30,6 +32,8 @@ export default function RootLayout() {
         <Stack.Screen name="group/[id]" />
         <Stack.Screen name="edit-word" options={{ presentation: 'modal' }} />
         <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="course-settings" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="hints" options={{ presentation: 'modal' }} />
       </Stack>
     </ThemeProvider>
   );
