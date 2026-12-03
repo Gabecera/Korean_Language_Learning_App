@@ -10,10 +10,11 @@ import type { Word } from '../../data/words';
 import { variantsFor } from '../../lib/server-audio';
 import { getGroups, originalWord } from '../../lib/groups';
 import {
-  addUnit, deleteUnit, deleteUserGroup, isUserGroup, listUnits, moveUnit, moveWordsToUnit, renameUnit, setQuizDate,
-  type Unit,
+  addUnit, deleteUnit, deleteUserGroup, examsOnlyFor, isUserGroup, listBooks, listUnits, moveUnit, moveWordsToUnit,
+  renameUnit, setUnitBook, type Unit,
 } from '../../lib/user-words';
-import { openSession, quizWhen, startSession } from '../../lib/homework';
+import { openSession, startSession } from '../../lib/homework';
+import { coversUnit, dayStart, examWhen, listExams, setUnitQuiz, unitQuiz } from '../../lib/exams';
 
 // A section of the word list: one unit, or "No unit" (unit = null)
 type Section = { key: string; unit: Unit | null; data: Word[] };
@@ -25,7 +26,8 @@ export default function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [groups, setGroups] = useState(() => getGroups());
   const [units, setUnits] = useState(() => listUnits(id));
-  const refresh = useCallback(() => { setGroups(getGroups()); setUnits(listUnits(id)); }, [id]);
+  const [exams, setExams] = useState(() => listExams(id));
+  const refresh = useCallback(() => { setGroups(getGroups()); setUnits(listUnits(id)); setExams(listExams(id)); }, [id]);
   useFocusEffect(refresh);
   const group = groups.find((g) => g.id === id);
   // Scroll position, for the top bar's line and small title
@@ -110,11 +112,38 @@ export default function GroupScreen() {
     ], 'plain-text', `Unit ${units.length + 1}`);
   }
 
-  function unitMenu(u: Unit, index: number) {
-    const options = ['Rename', 'Set quiz date', 'Move up', 'Move down', 'Delete unit', 'Cancel'];
-    const disabled = [index === 0 ? 2 : -1, index === units.length - 1 ? 3 : -1].filter((i) => i >= 0);
+  // The nearest exam from today on that covers this unit (null = "No unit")
+  const nextExam = (u: Unit | null) => {
+    const today = dayStart(Date.now());
+    return exams.find((e) => e.date !== null && e.date >= today && coversUnit(e, u)) ?? null;
+  };
+
+  // Puts a unit in a book: one of the group's books, a new one, or none
+  function bookMenu(u: Unit) {
+    const books = listBooks(group!.id);
+    const options = [...books, 'New book…', 'No book', 'Cancel'];
     ActionSheetIOS.showActionSheetWithOptions(
-      { title: u.name, options, destructiveButtonIndex: 4, cancelButtonIndex: 5, disabledButtonIndices: disabled },
+      { title: `${u.name}: which book?`, message: 'For example 4A and 4B. Exams can pick a whole book.', options, cancelButtonIndex: options.length - 1 },
+      (i) => {
+        if (i < books.length) setUnitBook(u.id, books[i]);
+        else if (i === books.length) {
+          Alert.prompt('New book', 'For example “4A”.', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Save', onPress: (name?: string) => { if (name?.trim()) { setUnitBook(u.id, name); refresh(); } } },
+          ], 'plain-text');
+          return;
+        } else if (i === books.length + 1) setUnitBook(u.id, null);
+        else return;
+        refresh();
+      },
+    );
+  }
+
+  function unitMenu(u: Unit, index: number) {
+    const options = ['Rename', u.book ? `Book: ${u.book}` : 'Set book…', 'Set quiz date', 'Move up', 'Move down', 'Delete unit', 'Cancel'];
+    const disabled = [index === 0 ? 3 : -1, index === units.length - 1 ? 4 : -1].filter((i) => i >= 0);
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title: u.name, options, destructiveButtonIndex: 5, cancelButtonIndex: 6, disabledButtonIndices: disabled },
       (i) => {
         if (i === 0) {
           Alert.prompt('Rename unit', undefined, [
@@ -122,13 +151,17 @@ export default function GroupScreen() {
             { text: 'Save', onPress: (name?: string) => { renameUnit(u.id, name ?? ''); refresh(); } },
           ], 'plain-text', u.name);
         } else if (i === 1) {
-          setDraftDate(new Date(u.quizDate ?? Date.now() + 24 * 60 * 60 * 1000));
+          bookMenu(u);
+        } else if (i === 2) {
+          setDraftDate(new Date(unitQuiz(group!.id, u.id)?.date ?? Date.now() + 24 * 60 * 60 * 1000));
           setDating(u.id);
-        } else if (i === 2 || i === 3) {
-          moveUnit(u.id, i === 2 ? 'up' : 'down');
+        } else if (i === 3 || i === 4) {
+          moveUnit(u.id, i === 3 ? 'up' : 'down');
           refresh();
-        } else if (i === 4) {
-          Alert.alert(`Delete ${u.name}?`, 'Its words move to “No unit”. No words are deleted.', [
+        } else if (i === 5) {
+          const quizzes = examsOnlyFor(u.id).length;
+          const also = quizzes ? ` Its quiz${quizzes > 1 ? 'zes' : ''} will be deleted too.` : '';
+          Alert.alert(`Delete ${u.name}?`, `Its words move to “No unit”. No words are deleted.${also}`, [
             { text: 'Cancel', style: 'cancel' },
             { text: 'Delete unit', style: 'destructive', onPress: () => { deleteUnit(u.id); refresh(); } },
           ]);
@@ -216,14 +249,17 @@ export default function GroupScreen() {
     if (!showUnits) return null;
     const u = section.unit;
     const index = u ? units.findIndex((x) => x.id === u.id) : -1;
+    const exam = nextExam(u);
+    const quiz = u ? unitQuiz(group.id, u.id) : null;
     return (
       <View style={{ backgroundColor: c.background, paddingTop: 14, paddingBottom: 6, gap: 8 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={{ fontSize: 18, fontWeight: '700', color: c.ink }} numberOfLines={1}>{u ? u.name : 'No unit'}</Text>
             <Text style={{ fontSize: 13, color: c.textSecondary }}>
+              {u?.book ? `${u.book} · ` : ''}
               {section.data.length} word{section.data.length === 1 ? '' : 's'}
-              {u?.quizDate ? ` · ${quizWhen(u.quizDate)}` : ''}
+              {exam ? ` · ${examWhen(exam)}` : ''}
             </Text>
           </View>
           {u && !selecting && (
@@ -272,15 +308,13 @@ export default function GroupScreen() {
               <DatePicker selection={draftDate} displayedComponents={['date']} onDateChange={setDraftDate} />
             </Host>
             <View style={{ flex: 1 }} />
-            {u.quizDate !== null && (
-              <Pressable onPress={() => { setQuizDate(u.id, null); setDating(null); refresh(); }} hitSlop={8}>
+            {quiz && (
+              <Pressable onPress={() => { setUnitQuiz(u, null); setDating(null); refresh(); }} hitSlop={8}>
                 <Text style={{ fontSize: 14, color: c.error }}>Remove</Text>
               </Pressable>
             )}
             <Pressable onPress={() => {
-              const day = new Date(draftDate);
-              day.setHours(0, 0, 0, 0); // the quiz day, not a time
-              setQuizDate(u.id, day.getTime());
+              setUnitQuiz(u, dayStart(draftDate.getTime())); // the quiz day, not a time
               setDating(null);
               refresh();
             }} hitSlop={8}>

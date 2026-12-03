@@ -8,7 +8,7 @@ import { useTheme } from '../../constants/colors';
 import { homeStats, newWordBacklog } from '../../lib/stats';
 import { GroupCard } from '../../components/group-card';
 import { prefetchHanja } from '../../lib/hanja';
-import { homeworkDoneToday, quizWhen, startSession, tonight, unitWords } from '../../lib/homework';
+import { homeworkDoneToday, startSession, tonight, unitWords } from '../../lib/homework';
 
 // Home lists this many groups (the busiest first); the rest are on the All groups screen.
 // With one or two more than this, they're all shown.
@@ -121,7 +121,7 @@ export default function HomeScreen() {
           <Text style={{ fontSize: 20, fontWeight: '700', color: c.ink }} numberOfLines={2}>{hw.title}</Text>
           <Text style={{ fontSize: 15, color: c.textSecondary, fontVariant: ['tabular-nums'] }}>
             {hw.sessionId ? `${hw.doneCount} done · ${hw.words} to go` : `${hw.words} words`} · about {hw.minutes} min
-            {hw.quizDate !== null ? ` · ${quizWhen(hw.quizDate)}` : ''}
+            {hw.examLabel ? ` · ${hw.examLabel}` : ''}
           </Text>
           <Pressable onPress={startHomework}
             style={({ pressed }) => ({ marginTop: 8, backgroundColor: c.ink, borderRadius: 14, paddingVertical: 13, alignItems: 'center', opacity: pressed ? 0.8 : 1 })}>

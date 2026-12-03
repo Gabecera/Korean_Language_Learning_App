@@ -1,6 +1,7 @@
 import type { Word } from '../data/words';
 import { getCourseSettings, type CourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
+import { dayStart, examWhen, nextExamFor } from './exams';
 import { getGroups } from './groups';
 import type { Choice } from './scheduler';
 import { listUnits, listUserGroups } from './user-words';
@@ -148,18 +149,6 @@ export function markHomeworkDone(wordId: string) {
   );
 }
 
-// "Quiz today", "Quiz tomorrow", "Quiz Thu 12/4"
-export function quizWhen(ms: number): string {
-  const day = new Date(ms);
-  day.setHours(0, 0, 0, 0);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const days = Math.round((day.getTime() - today.getTime()) / 86_400_000);
-  if (days === 0) return 'Quiz today';
-  if (days === 1) return 'Quiz tomorrow';
-  return `Quiz ${day.toLocaleDateString(undefined, { weekday: 'short', month: 'numeric', day: 'numeric' })}`;
-}
-
 // ---------- Home's Tonight card ----------
 
 export type Tonight = {
@@ -169,21 +158,23 @@ export type Tonight = {
   words: number;         // words in the session (or left, when resuming)
   doneCount: number;     // when resuming: words already done
   minutes: number;
-  quizDate: number | null;
+  examDate: number | null;  // the nearest upcoming exam covering the unit
+  examLabel: string | null; // "Quiz tomorrow", "Midterm Thu 12/4"
   sessionId: string | null; // set when there's homework to resume
 };
 
 // Which homework to suggest tonight:
 // 1. homework you started and didn't finish;
 // 2. else a unit with words you've never studied that haven't been through homework:
-//    the one with the nearest upcoming quiz first, otherwise the last unit in the group.
-// Each course's "Show Tonight card" setting can limit this to units with a quiz date, or turn it off.
+//    the one with the nearest upcoming exam (quiz, midterm…) first, otherwise the last unit in the group.
+// Each course's "Show Tonight card" setting can limit this to units with an exam coming up, or turn it off.
+// Exam review sessions (kind 'exam…', same table) aren't homework and are skipped.
 export function tonight(): Tonight | null {
   const groups = new Map(getGroups().map((g) => [g.id, g]));
   const minutes = (n: number, s: CourseSettings) => Math.max(1, Math.round((n * s.secondsPerWord) / 60));
 
   // 1. Unfinished homework
-  const open = db.getAllSync<Row>('SELECT * FROM homework_sessions WHERE finished_at IS NULL ORDER BY updated_at DESC');
+  const open = db.getAllSync<Row>(`SELECT * FROM homework_sessions WHERE finished_at IS NULL AND kind IN ('unit', 'tricky') ORDER BY updated_at DESC`);
   for (const row of open) {
     const session = toSession(row);
     const group = groups.get(row.group_id);
@@ -195,18 +186,18 @@ export function tonight(): Tonight | null {
     if (left === 0) continue;
     const unit = listUnits(group.id).find((u) => u.id === session.unitId);
     if (session.unitId !== 'none' && !unit) continue;
+    const exam = nextExamFor(group.id, unit ?? null);
     return {
       groupId: group.id, unitId: session.unitId, sessionId: session.id,
       title: `${unit?.name ?? 'No unit'} · ${group.name}`,
-      words: left, doneCount: session.state.done.length, minutes: minutes(left, s), quizDate: unit?.quizDate ?? null,
+      words: left, doneCount: session.state.done.length, minutes: minutes(left, s),
+      examDate: exam?.date ?? null, examLabel: exam ? examWhen(exam) : null,
     };
   }
 
   // 2. A unit with homework to do
   const studied = loadSavedCards();
   const finished = new Set(db.getAllSync<{ word_id: string }>('SELECT word_id FROM homework_done').map((r) => r.word_id));
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
   type Candidate = Tonight & { position: number };
   const candidates: Candidate[] = [];
   for (const { id: groupId } of listUserGroups()) {
@@ -215,22 +206,22 @@ export function tonight(): Tonight | null {
     const s = getCourseSettings(groupId);
     if (s.tonightCard === 'off') continue;
     for (const unit of listUnits(groupId)) {
-      const quizAhead = unit.quizDate !== null && unit.quizDate >= today.getTime();
-      if (s.tonightCard === 'quiz' && !quizAhead) continue;
+      const exam = nextExamFor(groupId, unit);
+      if (s.tonightCard === 'quiz' && !exam) continue;
       const words = group.words.filter((w) => w.unitId === unit.id);
       const todo = words.some((w) => !studied.has(w.id) && !finished.has(w.id));
       if (!todo) continue;
       candidates.push({
         groupId, unitId: unit.id, sessionId: null, title: `${unit.name} · ${group.name}`,
         words: words.length, doneCount: 0, minutes: minutes(words.length, s),
-        quizDate: quizAhead ? unit.quizDate : null, position: unit.position,
+        examDate: exam?.date ?? null, examLabel: exam ? examWhen(exam) : null, position: unit.position,
       });
     }
   }
   candidates.sort((a, b) =>
-    a.quizDate !== null && b.quizDate !== null ? a.quizDate - b.quizDate
-      : a.quizDate !== null ? -1
-      : b.quizDate !== null ? 1
+    a.examDate !== null && b.examDate !== null ? a.examDate - b.examDate
+      : a.examDate !== null ? -1
+      : b.examDate !== null ? 1
       : b.position - a.position,
   );
   const best = candidates[0];
@@ -251,10 +242,9 @@ export type DoneToday = {
 
 // Homework finished since midnight (shown on Home until the day ends)
 export function homeworkDoneToday(): DoneToday | null {
-  const midnight = new Date();
-  midnight.setHours(0, 0, 0, 0);
   const rows = db.getAllSync<Row>(
-    'SELECT * FROM homework_sessions WHERE finished_at >= ? ORDER BY finished_at DESC', [midnight.getTime()],
+    `SELECT * FROM homework_sessions WHERE finished_at >= ? AND kind IN ('unit', 'tricky') ORDER BY finished_at DESC`,
+    [dayStart(Date.now())],
   );
   const sessions = rows.map(toSession).filter((s): s is HomeworkSession => !!s);
   const units = sessions.filter((s) => s.kind === 'unit');

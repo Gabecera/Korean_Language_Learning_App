@@ -60,10 +60,11 @@ db.execSync(`
   );
 `);
 
-// Words still waiting in a homework session you haven't finished (they're studied there, not in Today's review)
+// Words still waiting in a homework session you haven't finished (they're studied there, not in Today's review).
+// Exam review sessions (Phase 3) are saved in the same table, but don't hold words back.
 export function wordsInOpenHomework(): Set<string> {
   const out = new Set<string>();
-  for (const r of db.getAllSync<{ state: string }>('SELECT state FROM homework_sessions WHERE finished_at IS NULL')) {
+  for (const r of db.getAllSync<{ state: string }>(`SELECT state FROM homework_sessions WHERE finished_at IS NULL AND kind IN ('unit', 'tricky')`)) {
     try {
       for (const id of (JSON.parse(r.state) as { queue: string[] }).queue) out.add(id);
     } catch {}

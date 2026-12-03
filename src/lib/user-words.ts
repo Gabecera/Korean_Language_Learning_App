@@ -41,6 +41,28 @@ db.execSync(`
   );
   CREATE INDEX IF NOT EXISTS idx_units_group ON units(group_id);
 `);
+// Phase 3: which book a unit belongs to, e.g. "4A" (null = no book)
+const unitColumns = db.getAllSync<{ name: string }>('PRAGMA table_info(units)').map((c) => c.name);
+if (!unitColumns.includes('book')) db.execSync('ALTER TABLE units ADD COLUMN book TEXT');
+
+// Exams (Phase 3): a quiz, midterm, final… covering some units of a group.
+// unit_ids and books are JSON lists; both empty = every unit (and words with no unit).
+// Books are stored by name, so a unit added to "4A" later is part of a "4A" midterm too.
+// The functions are in exams.ts; the table is made here so deleting units and groups can clean it up.
+db.execSync(`
+  CREATE TABLE IF NOT EXISTS exams (
+    id TEXT PRIMARY KEY NOT NULL,
+    group_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,              -- quiz | midterm | final | other
+    exam_date INTEGER,               -- local midnight of the exam day (ms), or null
+    unit_ids TEXT NOT NULL DEFAULT '[]',
+    books TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_exams_group ON exams(group_id);
+`);
 
 // Course settings for a group made in the app (Phase 2: the homework numbers).
 // settings = JSON with only the values you changed; see course-settings.ts for the defaults.
@@ -96,9 +118,29 @@ export function addUserWord(groupId: string, w: Omit<Word, 'id'> & { level?: str
 
 // ---------- Units ----------
 
-export type Unit = { id: string; groupId: string; name: string; position: number; quizDate: number | null };
-type UnitRow = { id: string; group_id: string; name: string; position: number; quiz_date: number | null };
-const toUnit = (r: UnitRow): Unit => ({ id: r.id, groupId: r.group_id, name: r.name, position: r.position, quizDate: r.quiz_date });
+// Phase 1 kept a quiz date on each unit; Phase 3 moved dates into exams (exams.ts).
+// Here, once: each unit's quiz date becomes a quiz exam for that one unit.
+const oldQuizzes = db.getAllSync<{ id: string; group_id: string; name: string; quiz_date: number }>(
+  'SELECT id, group_id, name, quiz_date FROM units WHERE quiz_date IS NOT NULL',
+);
+for (const u of oldQuizzes) {
+  const examId = newId('ex');
+  const now = Date.now();
+  db.withTransactionSync(() => {
+    db.runSync(
+      `INSERT INTO exams (id, group_id, name, kind, exam_date, unit_ids, books, created_at, updated_at)
+       VALUES (?, ?, ?, 'quiz', ?, ?, '[]', ?, ?)`,
+      [examId, u.group_id, `${u.name} quiz`, u.quiz_date, JSON.stringify([u.id]), now, now],
+    );
+    db.runSync('UPDATE units SET quiz_date = NULL, updated_at = ? WHERE id = ?', [now, u.id]);
+  });
+  queueChange('exam', examId, 'upsert');
+  queueChange('unit', u.id, 'upsert');
+}
+
+export type Unit = { id: string; groupId: string; name: string; position: number; book: string | null };
+type UnitRow = { id: string; group_id: string; name: string; position: number; book: string | null };
+const toUnit = (r: UnitRow): Unit => ({ id: r.id, groupId: r.group_id, name: r.name, position: r.position, book: r.book });
 
 // The unit made most recently in a group (Add words starts there), or null
 export function latestUnitId(groupId: string): string | null {
@@ -108,8 +150,13 @@ export function latestUnitId(groupId: string): string | null {
 // A group's units in order
 export function listUnits(groupId: string): Unit[] {
   return db
-    .getAllSync<UnitRow>('SELECT id, group_id, name, position, quiz_date FROM units WHERE group_id = ? ORDER BY position, created_at', [groupId])
+    .getAllSync<UnitRow>('SELECT id, group_id, name, position, book FROM units WHERE group_id = ? ORDER BY position, created_at', [groupId])
     .map(toUnit);
+}
+
+// A group's books ("4A", "4B"), in the order their first unit appears
+export function listBooks(groupId: string): string[] {
+  return [...new Set(listUnits(groupId).map((u) => u.book).filter((b): b is string => !!b))];
 }
 
 export function addUnit(groupId: string, name: string): Unit {
@@ -122,7 +169,7 @@ export function addUnit(groupId: string, name: string): Unit {
     [id, groupId, name.trim(), position, now, now],
   );
   queueChange('unit', id, 'upsert');
-  return { id, groupId, name: name.trim(), position, quizDate: null };
+  return { id, groupId, name: name.trim(), position, book: null };
 }
 
 function updateUnit(id: string, set: string, values: (string | number | null)[]) {
@@ -134,8 +181,9 @@ export function renameUnit(id: string, name: string) {
   if (name.trim()) updateUnit(id, 'name = ?', [name.trim()]);
 }
 
-export function setQuizDate(id: string, date: number | null) {
-  updateUnit(id, 'quiz_date = ?', [date]);
+// Puts a unit in a book ("4A"), or no book with null
+export function setUnitBook(id: string, book: string | null) {
+  updateUnit(id, 'book = ?', [book?.trim() || null]);
 }
 
 // Swaps places with the unit above or below it, then numbers the group's units 0, 1, 2…
@@ -154,13 +202,49 @@ export function moveUnit(id: string, direction: 'up' | 'down') {
   });
 }
 
-// Deletes a unit; its words move to "No unit" (words are never deleted here)
+// Exams that pick this unit by name (not through a book or "all units")
+function examsWithUnit(unitId: string): { id: string; unitIds: string[]; books: string[] }[] {
+  return db
+    .getAllSync<{ id: string; unit_ids: string; books: string }>('SELECT id, unit_ids, books FROM exams WHERE unit_ids LIKE ?', [`%"${unitId}"%`])
+    .map((r) => ({ id: r.id, unitIds: parseList(r.unit_ids), books: parseList(r.books) }))
+    .filter((e) => e.unitIds.includes(unitId));
+}
+
+// Exams that only cover this unit (a unit's quiz): deleting the unit deletes them too
+export function examsOnlyFor(unitId: string): string[] {
+  return examsWithUnit(unitId).filter((e) => e.unitIds.length === 1 && e.books.length === 0).map((e) => e.id);
+}
+
+// Deletes a unit; its words move to "No unit" (words are never deleted here).
+// Exams lose the unit; an exam that covered only this unit is deleted.
 export function deleteUnit(id: string) {
   const wordIds = db.getAllSync<{ id: string }>('SELECT id FROM user_words WHERE unit_id = ?', [id]).map((r) => r.id);
   moveWordsToUnit(wordIds, null);
+  const onlyThis = new Set(examsOnlyFor(id));
+  for (const e of examsWithUnit(id)) {
+    if (onlyThis.has(e.id)) {
+      db.runSync('DELETE FROM exams WHERE id = ?', [e.id]);
+      db.runSync('DELETE FROM homework_sessions WHERE unit_id = ?', [e.id]); // its exam review sessions
+      queueChange('exam', e.id, 'delete');
+    } else {
+      db.runSync('UPDATE exams SET unit_ids = ?, updated_at = ? WHERE id = ?', [
+        JSON.stringify(e.unitIds.filter((u) => u !== id)), Date.now(), e.id,
+      ]);
+      queueChange('exam', e.id, 'upsert');
+    }
+  }
   db.runSync('DELETE FROM units WHERE id = ?', [id]);
   db.runSync('DELETE FROM homework_sessions WHERE unit_id = ?', [id]);
   queueChange('unit', id, 'delete');
+}
+
+export function parseList(text: string): string[] {
+  try {
+    const v = JSON.parse(text);
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
 }
 
 // Moves words to a unit, or to "No unit" with null. Their voices stay: only the unit changes.
@@ -245,8 +329,10 @@ export function deleteWord(id: string) {
 export function deleteUserGroup(id: string) {
   const ids = db.getAllSync<{ id: string }>('SELECT id FROM user_words WHERE group_id = ?', [id]).map((r) => r.id);
   const unitIds = db.getAllSync<{ id: string }>('SELECT id FROM units WHERE group_id = ?', [id]).map((r) => r.id);
+  const examIds = db.getAllSync<{ id: string }>('SELECT id FROM exams WHERE group_id = ?', [id]).map((r) => r.id);
   db.runSync('DELETE FROM user_words WHERE group_id = ?', [id]);
   db.runSync('DELETE FROM units WHERE group_id = ?', [id]);
+  db.runSync('DELETE FROM exams WHERE group_id = ?', [id]);
   db.runSync('DELETE FROM homework_sessions WHERE group_id = ?', [id]);
   const hadSettings = !!db.getFirstSync('SELECT 1 FROM course_settings WHERE group_id = ?', [id]);
   db.runSync('DELETE FROM course_settings WHERE group_id = ?', [id]);
@@ -255,6 +341,7 @@ export function deleteUserGroup(id: string) {
     forgetAudio(wordId);
     queueChange('word', wordId, 'delete');
   }
+  for (const examId of examIds) queueChange('exam', examId, 'delete');
   for (const unitId of unitIds) queueChange('unit', unitId, 'delete');
   if (hadSettings) queueChange('course', id, 'delete');
   queueChange('group', id, 'delete');
