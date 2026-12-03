@@ -7,7 +7,7 @@ import { useTheme } from '../constants/colors';
 import { getGroups } from '../lib/groups';
 import {
   COURSE_DEFAULTS, LIMITS, getCourseSettings, resetCourseSettings, setCourseSetting,
-  type CourseSettings, type TonightCard,
+  type CourseSettings, type FinalCovers, type TonightCard,
 } from '../lib/course-settings';
 
 // Course settings for one group you made (⋯ on the group page → Course settings).
@@ -15,8 +15,13 @@ import {
 
 const TONIGHT: { value: TonightCard; label: string }[] = [
   { value: 'any', label: 'Any unit' },
-  { value: 'quiz', label: 'Quiz date set' },
+  { value: 'quiz', label: 'Exam coming up' },
   { value: 'off', label: 'Off' },
+];
+
+const FINAL: { value: FinalCovers; label: string }[] = [
+  { value: 'all', label: 'All books' },
+  { value: 'last', label: 'Last book only' },
 ];
 
 export default function CourseSettingsScreen() {
@@ -125,9 +130,27 @@ export default function CourseSettingsScreen() {
           {s.tonightCard === 'any'
             ? 'Shows homework for a unit with words you haven’t studied yet.'
             : s.tonightCard === 'quiz'
-              ? 'Shows homework only for units with an upcoming quiz date.'
+              ? 'Shows homework only for units with an exam coming up (a quiz, midterm…).'
               : 'Never shows homework from this course on Home. The Homework buttons still work.'}
         </Text>
+      </View>
+
+      <Text style={label}>EXAMS</Text>
+      <View style={card}>
+        <Text style={name}>A new Final covers</Text>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {FINAL.map((t) => {
+            const on = s.finalCovers === t.value;
+            return (
+              <Pressable key={t.value} onPress={() => change('finalCovers', t.value)} accessibilityState={{ selected: on }}
+                style={{ flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 999, borderWidth: 1.5,
+                  borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent' }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: on ? c.onInk : c.ink }}>{t.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={note}>What + Add exam → Final picks to start with. A new Midterm starts with the first book. You can change the units of any exam.</Text>
       </View>
 
       <Pressable disabled={isDefault} style={{ alignItems: 'center', paddingVertical: 12, opacity: isDefault ? 0.4 : 1 }}

@@ -1,8 +1,9 @@
 import type { Word } from '../data/words';
+import { getCourseSettings } from './course-settings';
 import { db } from './db';
 import { getGroups } from './groups';
 import { queueChange } from './sync';
-import { listUnits, parseList, type Unit } from './user-words';
+import { latestUnitId, listBooks, listUnits, parseList, type Unit } from './user-words';
 
 // Exams (Phase 3): a quiz, midterm or final covering some units of a group (course).
 // An exam picks units one by one and/or whole books ("4A"); picking nothing = every unit,
@@ -163,6 +164,28 @@ export function relativeDay(ms: number): string {
 export function nextExamFor(groupId: string, unit: Unit | null): Exam | null {
   const today = dayStart(Date.now());
   return listExams(groupId).find((e) => e.date !== null && e.date >= today && coversUnit(e, unit)) ?? null;
+}
+
+// What + Add exam fills in to start with (everything can be changed before saving):
+// Quiz = the newest unit; Midterm = the first book (or all units); Final = every book or the last
+// one (course setting "A new Final covers"); Other = all units.
+export function suggestExam(groupId: string, kind: ExamKind): ExamInput {
+  const units = listUnits(groupId);
+  const books = listBooks(groupId);
+  const count = (k: ExamKind) => listExams(groupId).filter((e) => e.kind === k).length;
+  if (kind === 'quiz') {
+    const newest = latestUnitId(groupId);
+    const unit = units.find((u) => u.id === newest);
+    return { name: unit ? `${unit.name} quiz` : `Quiz ${count('quiz') + 1}`, kind, date: null, unitIds: unit ? [unit.id] : [], books: [] };
+  }
+  if (kind === 'midterm') {
+    return { name: count('midterm') ? `Midterm ${count('midterm') + 1}` : 'Midterm', kind, date: null, unitIds: [], books: books.slice(0, 1) };
+  }
+  if (kind === 'final') {
+    const last = getCourseSettings(groupId).finalCovers === 'last' && books.length > 1;
+    return { name: 'Final', kind, date: null, unitIds: [], books: last ? books.slice(-1) : [] };
+  }
+  return { name: '', kind, date: null, unitIds: [], books: [] };
 }
 
 // ---------- A unit's quiz (the "Set quiz date" shortcut in the unit menu) ----------

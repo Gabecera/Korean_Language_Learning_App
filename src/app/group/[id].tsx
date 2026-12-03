@@ -14,7 +14,9 @@ import {
   renameUnit, setUnitBook, type Unit,
 } from '../../lib/user-words';
 import { openSession, startSession } from '../../lib/homework';
-import { coversUnit, dayStart, examWhen, listExams, setUnitQuiz, unitQuiz } from '../../lib/exams';
+import {
+  EXAM_KINDS, coversUnit, dayStart, examWhen, examWords, listExams, relativeDay, scopeLabel, setUnitQuiz, unitQuiz, type Exam,
+} from '../../lib/exams';
 
 // A section of the word list: one unit, or "No unit" (unit = null)
 type Section = { key: string; unit: Unit | null; data: Word[] };
@@ -27,7 +29,10 @@ export default function GroupScreen() {
   const [groups, setGroups] = useState(() => getGroups());
   const [units, setUnits] = useState(() => listUnits(id));
   const [exams, setExams] = useState(() => listExams(id));
-  const refresh = useCallback(() => { setGroups(getGroups()); setUnits(listUnits(id)); setExams(listExams(id)); }, [id]);
+  const [today, setToday] = useState(() => dayStart(Date.now())); // updated each time the screen shows
+  const refresh = useCallback(() => {
+    setGroups(getGroups()); setUnits(listUnits(id)); setExams(listExams(id)); setToday(dayStart(Date.now()));
+  }, [id]);
   useFocusEffect(refresh);
   const group = groups.find((g) => g.id === id);
   // Scroll position, for the top bar's line and small title
@@ -43,6 +48,7 @@ export default function GroupScreen() {
   const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(undoTimer.current), []);
   const [draftDate, setDraftDate] = useState(new Date());
+  const [showPast, setShowPast] = useState(false);
 
   if (!group) {
     return (
@@ -114,7 +120,6 @@ export default function GroupScreen() {
 
   // The nearest exam from today on that covers this unit (null = "No unit")
   const nextExam = (u: Unit | null) => {
-    const today = dayStart(Date.now());
     return exams.find((e) => e.date !== null && e.date >= today && coversUnit(e, u)) ?? null;
   };
 
@@ -242,6 +247,42 @@ export default function GroupScreen() {
     setSelecting(false);
     setSelected(new Set());
   }
+
+  // ---------- Exams ----------
+
+  function addExamMenu() {
+    const options = [...EXAM_KINDS.map((k) => k.label), 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title: 'Add exam', message: 'You can change the name, date and units next.', options, cancelButtonIndex: options.length - 1 },
+      (i) => {
+        if (i < EXAM_KINDS.length) nav.push({ pathname: '/exam', params: { group: group!.id, kind: EXAM_KINDS[i].value } });
+      },
+    );
+  }
+
+  const examRow = (e: Exam) => {
+    const n = examWords(e).length;
+    const when = e.date === null
+      ? 'No date'
+      : `${relativeDay(e.date)} · ${new Date(e.date).toLocaleDateString(undefined, { weekday: 'short', month: 'numeric', day: 'numeric' })}`;
+    return (
+      <Pressable key={e.id} onPress={() => nav.push({ pathname: '/exam', params: { group: group!.id, id: e.id } })}
+        accessibilityLabel={`${e.name}, ${when}. Tap to edit.`}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
+        <SymbolView name={e.kind === 'quiz' ? 'checklist' : e.kind === 'other' ? 'doc.text' : 'graduationcap'} size={20} tintColor={c.ink} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }} numberOfLines={1}>{e.name}</Text>
+          <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={2}>
+            {when} · {scopeLabel(e, units)} · {n} word{n === 1 ? '' : 's'}
+          </Text>
+        </View>
+        <SymbolView name="chevron.right" size={12} tintColor={c.textSecondary} />
+      </Pressable>
+    );
+  };
+
+  const upcoming = exams.filter((e) => e.date === null || e.date >= today);
+  const past = exams.filter((e) => e.date !== null && e.date < today).reverse(); // most recent first
 
   // ---------- Pieces of the list ----------
 
@@ -411,6 +452,33 @@ export default function GroupScreen() {
               <SymbolView name="play.fill" size={18} tintColor={c.onInk} />
               <Text style={{ color: c.onInk, fontSize: 18, fontWeight: '700' }}>Study this group</Text>
             </Pressable>
+            {/* Exams: quizzes, midterm, final */}
+            {userGroup && !selecting && (
+              <View style={{ gap: 8 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                  <Text style={{ fontSize: 18, fontWeight: '700', color: c.ink }}>Exams</Text>
+                  <Pressable onPress={addExamMenu} hitSlop={8} accessibilityLabel="Add exam"
+                    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}>
+                    <SymbolView name="plus" size={14} tintColor={c.ink} />
+                    <Text style={{ fontSize: 15, fontWeight: '500', color: c.ink }}>Add exam</Text>
+                  </Pressable>
+                </View>
+                {upcoming.map(examRow)}
+                {upcoming.length === 0 && (
+                  <Text style={{ fontSize: 13, color: c.textSecondary }}>
+                    No exams coming up. Add a quiz, midterm or final to review its units before the day.
+                  </Text>
+                )}
+                {past.length > 0 && (
+                  <Pressable onPress={() => setShowPast((v) => !v)} hitSlop={6}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 }}>
+                    <SymbolView name={showPast ? 'chevron.down' : 'chevron.right'} size={11} tintColor={c.textSecondary} />
+                    <Text style={{ fontSize: 14, color: c.textSecondary }}>Past exams ({past.length})</Text>
+                  </Pressable>
+                )}
+                {showPast && past.map(examRow)}
+              </View>
+            )}
             {userGroup && (
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                 <Pressable onPress={newUnit} hitSlop={8} accessibilityLabel="New unit"

@@ -5,9 +5,10 @@ import { isUserGroup } from './user-words';
 // Each group you made in the app is a "course" with its own study rules. Only the values you
 // change are saved (SQLite course_settings, backed up to Supabase user_course_settings);
 // everything else uses the defaults below. Built-in groups always use the defaults.
-// Phase 2 has the homework numbers; exam review and daily limits come in later phases.
+// Phase 2 has the homework numbers, Phase 3 the exam ones; daily limits come in Phase 4.
 
 export type TonightCard = 'any' | 'quiz' | 'off';
+export type FinalCovers = 'all' | 'last';
 
 export type CourseSettings = {
   correctInARow: number;     // correct answers in a row that finish a word in homework
@@ -15,7 +16,8 @@ export type CourseSettings = {
   repeatAfter: number;       // Repeat: the word comes back after this many other cards
   hardAfter: number;         // Hard: comes back after this many
   secondsPerWord: number;    // for Home's "about N min"
-  tonightCard: TonightCard;  // when Home shows the Tonight card
+  tonightCard: TonightCard;  // when Home shows the Tonight card ('quiz' = only units with an exam coming up)
+  finalCovers: FinalCovers;  // + Add exam → Final: every book, or only the last one
 };
 
 export const COURSE_DEFAULTS: CourseSettings = {
@@ -25,6 +27,7 @@ export const COURSE_DEFAULTS: CourseSettings = {
   hardAfter: 6,
   secondsPerWord: 25,
   tonightCard: 'any',
+  finalCovers: 'all',
 };
 
 // Allowed ranges (the settings screen's steppers use them too)
@@ -57,6 +60,7 @@ function clean<K extends keyof CourseSettings>(key: K, value: unknown): CourseSe
   }
   if (key === 'easyFirstFinishes') return (typeof value === 'boolean' ? value : fallback) as CourseSettings[K];
   if (key === 'tonightCard') return (['any', 'quiz', 'off'].includes(value as string) ? value : fallback) as CourseSettings[K];
+  if (key === 'finalCovers') return (['all', 'last'].includes(value as string) ? value : fallback) as CourseSettings[K];
   return fallback;
 }
 
