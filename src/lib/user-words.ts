@@ -1,3 +1,4 @@
+import { dataChanged } from './data-version';
 import { db, resetWords } from './db';
 import { forgetAudio } from './server-audio';
 import { queueChange } from './sync';
@@ -374,20 +375,40 @@ export function moveSet(id: string, direction: 'up' | 'down') {
 }
 
 // Deletes a set; its words join the set before it (or after it, for the first set).
-// A unit's only set can't be deleted (delete the unit instead). Returns false if not deleted.
-export function deleteSet(id: string): boolean {
-  const set = getSet(id);
-  if (!set) return false;
-  const order = listSets(set.unitId);
+// A unit's only set can't be deleted (delete the unit instead).
+// Returns a function that puts it back as it was (Undo), or null if it wasn't deleted.
+export function deleteSet(id: string): (() => void) | null {
+  const row = db.getFirstSync<SetRow & { updated_at: number }>('SELECT * FROM homework_sets WHERE id = ?', [id]);
+  if (!row) return null;
+  const order = listSets(row.unit_id);
   const i = order.findIndex((s) => s.id === id);
   const into = order[i - 1] ?? order[i + 1];
-  if (!into) return false;
+  if (!into) return null;
   const wordIds = db.getAllSync<{ id: string }>('SELECT id FROM user_words WHERE set_id = ?', [id]).map((r) => r.id);
-  moveWordsToUnit(wordIds, set.unitId, into.id);
+  const sessions = db.getAllSync<Record<string, string | number | null>>('SELECT * FROM homework_sessions WHERE unit_id = ?', [id]);
+  moveWordsToUnit(wordIds, row.unit_id, into.id);
   db.runSync('DELETE FROM homework_sets WHERE id = ?', [id]);
   db.runSync('DELETE FROM homework_sessions WHERE unit_id = ?', [id]);
   queueChange('set', id, 'delete');
-  return true;
+  return () => {
+    if (!db.getFirstSync('SELECT 1 FROM units WHERE id = ?', [row.unit_id])) return; // its unit is gone
+    db.runSync(
+      'INSERT OR REPLACE INTO homework_sets (id, group_id, unit_id, name, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [row.id, row.group_id, row.unit_id, row.name, row.position, row.created_at, Date.now()],
+    );
+    queueChange('set', id, 'upsert');
+    const still = db.getAllSync<{ id: string }>(
+      `SELECT id FROM user_words WHERE unit_id = ? AND id IN (${wordIds.map(() => '?').join(', ') || "''"})`, [row.unit_id, ...wordIds],
+    ).map((r) => r.id); // words moved elsewhere or deleted since then stay where they are
+    moveWordsToUnit(still, row.unit_id, id);
+    for (const sRow of sessions) {
+      const cols = Object.keys(sRow);
+      db.runSync(
+        `INSERT OR REPLACE INTO homework_sessions (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
+        cols.map((c) => sRow[c]),
+      );
+    }
+  };
 }
 
 // Every word in a unit belongs to a set. Words without one (all words in units, the first time
@@ -464,6 +485,44 @@ export function saveWordEdit(id: string, e: WordEdit) {
   }
 }
 
+// ---------- Deleting with Undo ----------
+// deleteWordSoon hides a word straight away but only really deletes it (with its progress,
+// voices and tricky history) after the Undo time. Until then undoDeleteWord brings it back untouched.
+// Waiting deletes are kept in SQLite, so a word deleted just before the app closed is deleted at the next launch.
+db.execSync(`
+  CREATE TABLE IF NOT EXISTS pending_deletes (
+    word_id TEXT PRIMARY KEY NOT NULL,
+    at INTEGER NOT NULL
+  );
+`);
+const DELETE_AFTER_MS = 10_000; // a little longer than the Undo bar shows
+
+export function pendingDeletes(): Set<string> {
+  return new Set(db.getAllSync<{ word_id: string }>('SELECT word_id FROM pending_deletes').map((r) => r.word_id));
+}
+
+export function deleteWordSoon(id: string) {
+  db.runSync('INSERT OR REPLACE INTO pending_deletes (word_id, at) VALUES (?, ?)', [id, Date.now()]);
+  dataChanged(); // getGroups() leaves it out from now on
+  setTimeout(finishDeletes, DELETE_AFTER_MS + 100);
+}
+
+export function undoDeleteWord(id: string) {
+  db.runSync('DELETE FROM pending_deletes WHERE word_id = ?', [id]);
+  dataChanged();
+}
+
+// Really deletes the words whose Undo time has passed
+function finishDeletes(all = false) {
+  const due = db.getAllSync<{ word_id: string }>(
+    'SELECT word_id FROM pending_deletes WHERE at <= ?', [all ? Number.MAX_SAFE_INTEGER : Date.now() - DELETE_AFTER_MS],
+  );
+  for (const { word_id } of due) {
+    db.runSync('DELETE FROM pending_deletes WHERE word_id = ?', [word_id]);
+    deleteWord(word_id);
+  }
+}
+
 // Removes the word and its progress
 export function deleteWord(id: string) {
   if (isUserWord(id)) {
@@ -504,3 +563,6 @@ export function deleteUserGroup(id: string) {
   queueChange('group', id, 'delete');
   resetWords(ids);
 }
+
+// Deletes that were waiting when the app closed
+finishDeletes(true);

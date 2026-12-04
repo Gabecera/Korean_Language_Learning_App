@@ -1,6 +1,6 @@
 import { groups as builtIn, type Group, type Word } from '../data/words';
 import { dataVersion } from './data-version';
-import { listOverrides, listUserGroups, listUserWords } from './user-words';
+import { listOverrides, listUserGroups, listUserWords, pendingDeletes } from './user-words';
 
 const originals = new Map(builtIn.flatMap((g) => g.words.map((w) => [w.id, w])));
 
@@ -22,7 +22,8 @@ export function getGroups(): Group[] {
 }
 
 function buildGroups(): Group[] {
-  const extra = listUserWords();
+  const waiting = pendingDeletes(); // deleted, but Undo is still possible: hidden
+  const extra = listUserWords().filter((w) => !waiting.has(w.id));
   const overrides = listOverrides();
   const strip = ({ groupId, ...w }: (typeof extra)[number]) => w;
   // Each group's added words, sorted out in one pass (not one search per group)
@@ -34,6 +35,7 @@ function buildGroups(): Group[] {
   }
   const applyEdits = (w: Word): Word | null => {
     const o = overrides.get(w.id);
+    if (waiting.has(w.id)) return null;
     if (!o) return w;
     if (o.deleted) return null;
     return {

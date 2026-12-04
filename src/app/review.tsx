@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Keyboard, Linking, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { UndoToast } from '../components/undo-toast';
 import { nav } from '../lib/nav';
 import * as Speech from 'expo-speech';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
@@ -208,11 +209,24 @@ export default function ReviewScreen() {
   // Back from editing a word: show the new text; drop the card if it was deleted
   const queueRef = useRef(queue);
   queueRef.current = queue;
+  const removedRef = useRef<Word[]>([]);
+  // Undo a delete made from this session: the card comes back as the next card
+  function undoneDelete() {
+    const latest = new Map(getGroups().flatMap((g) => g.words.map((w) => [w.id, w] as const)));
+    const back = removedRef.current.map((w) => latest.get(w.id)).filter((w): w is Word => !!w);
+    removedRef.current = [];
+    if (!back.length) return;
+    setQueue((q) => [...back, ...q.filter((w) => !back.some((b) => b.id === w.id))]);
+    setSide('audio');
+    setGuess('');
+    setTurn((t) => t + 1);
+  }
   useFocusEffect(
     useCallback(() => {
       const latest = new Map(getGroups().flatMap((g) => g.words.map((w) => [w.id, w] as const)));
       const before = queueRef.current;
       const next = before.map((w) => latest.get(w.id)).filter((w): w is Word => !!w);
+      removedRef.current = before.filter((w) => !latest.has(w.id)); // for Undo
       setQueue(next);
       if (before[0] && next[0]?.id !== before[0].id) {
         // The current card was deleted: move on to the next one
@@ -679,6 +693,7 @@ export default function ReviewScreen() {
           </View>
         </View>
       )}
+      <UndoToast at="top" onUndo={undoneDelete} />
     </View>
   );
 }

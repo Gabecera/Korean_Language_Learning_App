@@ -7,7 +7,8 @@ import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../constants/colors';
 import { audio } from '../data/audio-manifest';
 import { getGroups, originalWord } from '../lib/groups';
-import { deleteWord, saveWordEdit } from '../lib/user-words';
+import { deleteWordSoon, saveWordEdit, undoDeleteWord } from '../lib/user-words';
+import { offerUndo } from '../lib/undo';
 import { addReport } from '../lib/db';
 import { SUPPORT_EMAIL } from '../lib/settings';
 import { examplesFor, searchWord, sentencesWith, type Sense } from '../lib/krdict';
@@ -126,9 +127,14 @@ export default function EditWordScreen() {
   }
 
   function remove() {
-    Alert.alert('Delete word?', `Delete ${found!.w.word} and its progress from ${found!.groupName}?`, [
+    Alert.alert('Delete word?', `Delete ${found!.w.word} and its progress from ${found!.groupName}? You can undo it for a few seconds.`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => { deleteWord(found!.w.id); nav.back(); } },
+      { text: 'Delete', style: 'destructive', onPress: () => {
+        const id = found!.w.id;
+        deleteWordSoon(id);
+        offerUndo(`Deleted ${found!.w.word}`, () => undoDeleteWord(id));
+        nav.back();
+      } },
     ]);
   }
 

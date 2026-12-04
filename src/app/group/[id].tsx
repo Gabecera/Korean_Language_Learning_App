@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionSheetIOS, Alert, Pressable, SectionList, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -18,6 +18,8 @@ import {
   EXAM_KINDS, coversUnit, dayStart, examWhen, examWords, listExams, relativeDay, scopeLabel, setUnitQuiz, examExtra, unitQuiz, type Exam,
 } from '../../lib/exams';
 import { allTricky } from '../../lib/tricky';
+import { dismissUndo, offerUndo } from '../../lib/undo';
+import { UndoToast } from '../../components/undo-toast';
 import { examPrep, forecastLine, prepExams } from '../../lib/prep';
 
 // A section of the word list: one unit, or "No unit" (unit = null).
@@ -52,9 +54,6 @@ export default function GroupScreen() {
   const [dating, setDating] = useState<string | null>(null);
   // The last move, so it can be undone: each word's unit and set before, and a unit or set made for it (if any)
   type Before = { unitId: string | null; setId: string | null };
-  const [lastMove, setLastMove] = useState<{ before: Map<string, Before>; label: string; createdUnit: string | null; createdSet: string | null } | null>(null);
-  const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(undoTimer.current), []);
   const [draftDate, setDraftDate] = useState(new Date());
   const [showPast, setShowPast] = useState(false);
 
@@ -225,7 +224,11 @@ export default function GroupScreen() {
           const into = own[i - 1] ?? own[i + 1];
           Alert.alert(`Delete ${x.name}?`, `Its words move to ${into.name}. No words are deleted.`, [
             { text: 'Cancel', style: 'cancel' },
-            { text: 'Delete set', style: 'destructive', onPress: () => { deleteSet(x.id); refresh(); } },
+            { text: 'Delete set', style: 'destructive', onPress: () => {
+              const restore = deleteSet(x.id);
+              if (restore) offerUndo(`Deleted ${x.name}`, restore);
+              refresh();
+            } },
           ]);
         }
       },
@@ -289,26 +292,20 @@ export default function GroupScreen() {
       return [wid, { unitId: w?.unitId ?? null, setId: w?.setId ?? null }] as const;
     }));
     moveWordsToUnit(wordIds, unitId, setId ?? undefined);
-    setLastMove({ before, label: `Moved ${wordIds.length} word${wordIds.length === 1 ? '' : 's'} to ${label}`, createdUnit, createdSet });
-    clearTimeout(undoTimer.current);
-    undoTimer.current = setTimeout(() => setLastMove(null), 8000);
+    offerUndo(`Moved ${wordIds.length} word${wordIds.length === 1 ? '' : 's'} to ${label}`, () => undoMove(before, createdUnit, createdSet));
     refresh();
   }
 
   // Puts every word back where it was (and removes a unit or set that was made just for this move)
-  function undoMove() {
-    if (!lastMove) return;
+  function undoMove(before: Map<string, Before>, createdUnit: string | null, createdSet: string | null) {
     const byPlace = new Map<string, { to: Before; ids: string[] }>();
-    for (const [wid, to] of lastMove.before) {
+    for (const [wid, to] of before) {
       const k = `${to.unitId}|${to.setId}`;
       byPlace.set(k, { to, ids: [...(byPlace.get(k)?.ids ?? []), wid] });
     }
     for (const { to, ids } of byPlace.values()) moveWordsToUnit(ids, to.unitId, to.setId ?? undefined);
-    if (lastMove.createdUnit) deleteUnit(lastMove.createdUnit); // it's empty again
-    else if (lastMove.createdSet) deleteSet(lastMove.createdSet);
-    clearTimeout(undoTimer.current);
-    setLastMove(null);
-    refresh();
+    if (createdUnit) deleteUnit(createdUnit); // it's empty again
+    else if (createdSet) deleteSet(createdSet);
   }
 
   // Ticks every word in the list (or clears them all if they're already ticked)
@@ -696,7 +693,7 @@ export default function GroupScreen() {
                   <Text style={{ fontSize: 15, fontWeight: '500', color: c.ink }}>New unit</Text>
                 </Pressable>
                 {group.words.length > 0 && !selecting && (
-                  <Pressable onPress={() => { setSelecting(true); setLastMove(null); }} hitSlop={8} accessibilityLabel="Select several words to move">
+                  <Pressable onPress={() => { setSelecting(true); dismissUndo(); }} hitSlop={8} accessibilityLabel="Select several words to move">
                     <Text style={{ fontSize: 15, fontWeight: '500', color: c.ink }}>Multi-select</Text>
                   </Pressable>
                 )}
@@ -727,19 +724,8 @@ export default function GroupScreen() {
         }
       />
 
-      {/* Just moved words: offer Undo for 8 seconds */}
-      {lastMove && !selecting && (
-        <View style={{
-          position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 12,
-          flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14,
-          borderRadius: 14, borderCurve: 'continuous', backgroundColor: c.ink,
-        }}>
-          <Text style={{ flex: 1, fontSize: 15, color: c.onInk }} numberOfLines={2}>{lastMove.label}</Text>
-          <Pressable onPress={undoMove} hitSlop={10} accessibilityLabel="Undo the move">
-            <Text style={{ fontSize: 15, fontWeight: '700', color: c.onInk }}>Undo</Text>
-          </Pressable>
-        </View>
-      )}
+      {/* Just moved or deleted something: Undo for a few seconds (lib/undo.ts) */}
+      <UndoToast onUndo={refresh} hidden={selecting} />
 
       {/* Select mode: move the ticked words */}
       {selecting && (

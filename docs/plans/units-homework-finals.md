@@ -184,6 +184,16 @@ Optional, if simple: **presets** that fill the table in one tap, e.g. "Weekly cl
 
 ---
 
+## Phase 4a: Homework sets (built Dec 2026)
+Gabe's request: homework sits below quizzes. A unit (one textbook lesson) is split into the daily vocab sets assigned as homework: **Group → Book → Unit → Set → words**.
+- Homework runs on a set; Study, Tricky words, quizzes, midterms, finals and exam prep stay at unit/book level.
+- Existing unit words were sorted into sets once by the day they were added. New words go into **today's set** of the chosen unit (made with the first word), or a set picked in Add words (+ New set).
+- Every word in a unit is in a set; deleting a set moves its words into the set before it; a unit's only set can't be deleted.
+- Tonight suggests the newest set with homework left; the group page shows each set with Homework/Resume and a ✓ once all its words finished homework.
+- Supabase: `user_homework_sets` + `user_words.set_id` (SQL 08).
+
+---
+
 ## Phase 4 (later, separate approval): Keep, Quiz only, Already know + workload preview
 - Each word gets a `track`: **Keep** (long-term spaced repetition, the default), **Quiz only** (homework and exam review, never scheduled long-term) or **Already know** (hidden from homework, kept for exam review).
 - Paste a list gets "Mark all as: Keep / Quiz only" plus a per-word toggle. The unit page can change it later.
