@@ -92,13 +92,17 @@ A "learn tonight's unit" session. Each word goes around until you know it, like 
 ## Phase 3: Exam review (quizzes, midterm, final)
 
 > **Part 1 built (Dec 2026):** books on units, exams, Home countdown, exam review with weakest first and resume.
-> **Part 2 still to do:** "Tricky word history" and "Exam prep" below.
+> **Part 2 built (Dec 2026):** Tricky word history (+ Tricky words screen) and Exam prep. Decisions:
+> - **Tricky rules as built:** homework = Repeat/Hard twice in one session; Today's review and prep = a Repeat on a word that has graduated (a Repeat on a brand-new/learning word doesn't count); exam review = any Repeat/Hard. Improving = right on 3 different days (not the day of a miss); a Hard or new miss resets that count. Solid = improving, then right after 21+ days since last seen. Existing history was backfilled once from `review_log`. Synced to Supabase `user_tricky_words` (SQL 07).
+> - Midterm/final rows now offer **Tricky n** (words in their units tricky now) instead of "all shaky"; quizzes keep **Shaky n**. Exam review sizes add "Tricky now" and "Ever tricky".
+> - **Prep:** never-studied words are left out (they're homework's job; the forecast says "N not studied yet → Homework"). Quizzes get no prep by default (setting). Each at-risk word gets 2 prep reviews on different days (2+ days apart, 1 when the exam is close); a word due in Today's review that day is left to Today's review. A day's set is fixed once built (rebuilt only if the exams change). Prep answers update FSRS (`mode=prep`). During prep, Home's exam card becomes the prep card with **Start prep** (sets of several exams are merged); the day before an exam it also offers **Night before n** (tricky-now words).
+> - Prep settings per course: prep days (14), target recall (85%), prep for quizzes (off), night before (on).
 >
 > Decisions made while building part 1:
 > - Exams **replaced** the unit `quiz_date`. Existing quiz dates became quiz exams once; "Set quiz date" on a unit now edits a quiz exam for just that unit. One place for dates keeps Home, Tonight and the group page in agreement. (`user_units.quiz_date` in Supabase is left unused.)
 > - An exam stores **books by name** as well as units (`books`, `unit_ids`; both empty = all units, including "No unit" words), so a "4A" midterm made early in the term includes 4A units added later.
 > - Exam review sessions reuse `homework_sessions` (kind `exam` / `exam-shaky`, exam id in `unit_id`).
-> - **Shaky** = Repeat or Hard at least once in an exam review (homework "tricky" is twice). Shaky words are tracked per word across every exam review in the group and stay until a later review gets the word right with no miss. Each exam row has a one-tap "Shaky n"; midterms and finals can also review **all shaky words in their units** (from quizzes and other exams). Homework tricky words join this with the Tricky word history (part 2).
+> - **Shaky** = Repeat or Hard at least once in an exam review (homework "tricky" is twice). Shaky words are tracked per word across every exam review in the group and stay until a later review gets the word right with no miss. Each exam row has a one-tap "Shaky n"; midterms and finals can also review **all shaky words in their units** (from quizzes and other exams). (Part 2 replaced this midterm/final option with Tricky n.)
 > - Home countdown shows the nearest dated exam within **21 days**. Home now lists **My courses** (groups with units or exams, showing books and next exam) before other groups, all **most recent first**.
 > - Words of exams in the next 7 days get their recordings downloaded, so exam review works offline with the real voices.
 
