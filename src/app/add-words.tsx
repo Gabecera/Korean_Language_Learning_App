@@ -6,7 +6,7 @@ import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../constants/colors';
 import { findWord, getGroups } from '../lib/groups';
 import {
-  addUnit, addUserGroup, addUserWord, deleteUserGroup, deleteWord, isUserGroup, latestUnitId, listUnits,
+  addSet, addUnit, addUserGroup, addUserWord, deleteUserGroup, deleteWord, isUserGroup, latestUnitId, listSets, listUnits,
 } from '../lib/user-words';
 import type { Word } from '../data/words';
 import { examplesFor, searchWord, type Sense } from '../lib/krdict';
@@ -26,10 +26,18 @@ export default function AddWordsScreen() {
   const [groupId, setGroupId] = useState(params.group ?? NEW);
   // The unit inside that group (null = "No unit"); starts at the group's newest unit
   const [unitId, setUnitId] = useState<string | null>(() => (params.group ? latestUnitId(params.group) : null));
+  // The homework set inside that unit: 'today' = the set started today (made with the first word)
+  const [setChoice, setSetChoice] = useState<string>('today');
   function chooseGroup(id: string) {
     setGroupId(id);
     setUnitId(id === NEW ? null : latestUnitId(id));
+    setSetChoice('today');
   }
+  function chooseUnit(id: string | null) {
+    setUnitId(id);
+    setSetChoice('today');
+  }
+  const setIdForAdd = setChoice === 'today' ? undefined : setChoice;
   const [newGroupName, setNewGroupName] = useState('');
 
   const [query, setQuery] = useState('');
@@ -101,7 +109,8 @@ export default function AddWordsScreen() {
       if (!newGroupName.trim()) { setProblem('Give the new group a name first.'); return; }
       targetId = createGroup();
     }
-    const w = addUserWord(targetId, { word, meaning, sentenceKo, sentenceEn, level }, targetId === groupId ? unitId : null);
+    const inUnit = targetId === groupId ? unitId : null;
+    const w = addUserWord(targetId, { word, meaning, sentenceKo, sentenceEn, level }, inUnit, inUnit ? setIdForAdd : undefined);
     setGroups(getGroups());
     setGroupId(targetId);
     setAdded((a) => [{ id: w.id, word: w.word, groupId: targetId }, ...a]);
@@ -112,8 +121,8 @@ export default function AddWordsScreen() {
   }
 
   // For list mode: the group and unit to add to (creates the new group if needed)
-  function resolveTarget(): { groupId: string; unitId: string | null } | null {
-    if (groupId !== NEW) return { groupId, unitId };
+  function resolveTarget(): { groupId: string; unitId: string | null; setId?: string } | null {
+    if (groupId !== NEW) return { groupId, unitId, setId: unitId ? setIdForAdd : undefined };
     if (!newGroupName.trim()) { setProblem('Give the new group a name first.'); return null; }
     setProblem(null);
     return { groupId: createGroup(), unitId: null };
@@ -124,8 +133,22 @@ export default function AddWordsScreen() {
   function newUnitHere() {
     Alert.prompt('New unit', 'For example “Unit 3” or “3과”.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Add', onPress: (name?: string) => { if (name?.trim()) setUnitId(addUnit(groupId, name).id); } },
+      { text: 'Add', onPress: (name?: string) => { if (name?.trim()) chooseUnit(addUnit(groupId, name).id); } },
     ], 'plain-text', `Unit ${(unitsHere?.length ?? 0) + 1}`);
+  }
+
+  // Homework sets of the chosen unit: today's set first, then the others (newest first)
+  const setsHere = unitsHere && unitId ? listSets(unitId) : null;
+  const todayStart = new Date().setHours(0, 0, 0, 0);
+  const todays = setsHere?.find((x) => x.day === todayStart) ?? null;
+  const otherSets = (setsHere ?? []).filter((x) => x.id !== todays?.id).reverse();
+  const todayLabel = todays ? `${todays.name} · today` : `Set ${(setsHere?.length ?? 0) + 1} · today`;
+  function newSetHere() {
+    if (!unitId) return;
+    Alert.prompt('New set', 'For example “Day 3” or “p. 42–45”. Words you add next go into it.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Add', onPress: (name?: string) => { setSetChoice(addSet(unitId, name).id); } },
+    ], 'plain-text', `Set ${(setsHere?.length ?? 0) + 1}`);
   }
 
   function createGroup(): string {
@@ -272,9 +295,34 @@ export default function AddWordsScreen() {
             {[...unitsHere.map((u) => ({ id: u.id as string | null, name: u.name })), { id: null, name: 'No unit' }].map((u) => {
               const on = u.id === unitId;
               return (
-                <Pressable key={u.id ?? 'none'} onPress={() => setUnitId(u.id)}
+                <Pressable key={u.id ?? 'none'} onPress={() => chooseUnit(u.id)}
                   style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent' }}>
                   <Text style={{ fontSize: 14, fontWeight: '500', color: on ? c.onInk : c.ink }}>{u.name}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </>
+      )}
+
+      {/* Homework set inside the unit: today's set unless you pick another */}
+      {setsHere && (
+        <>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={label}>HOMEWORK SET</Text>
+            <Pressable onPress={newSetHere} hitSlop={10} accessibilityLabel="New set"
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}>
+              <SymbolView name="plus" size={14} tintColor={c.ink} />
+              <Text style={{ color: c.ink, fontSize: 15, fontWeight: '500' }}>New set</Text>
+            </Pressable>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {[{ id: 'today', name: todayLabel }, ...otherSets.map((x) => ({ id: x.id, name: x.name }))].map((x) => {
+              const on = x.id === setChoice || (setChoice === todays?.id && x.id === 'today');
+              return (
+                <Pressable key={x.id} onPress={() => setSetChoice(x.id)}
+                  style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent' }}>
+                  <Text style={{ fontSize: 14, fontWeight: '500', color: on ? c.onInk : c.ink }}>{x.name}</Text>
                 </Pressable>
               );
             })}

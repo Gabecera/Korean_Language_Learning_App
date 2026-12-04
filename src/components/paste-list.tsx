@@ -117,7 +117,7 @@ function meaningFor(s: Sense, word: string) {
 
 type Props = {
   // Returns the group (and unit) to add to, or null (and shows why) if no group is ready
-  resolveTarget: () => { groupId: string; unitId: string | null } | null;
+  resolveTarget: () => { groupId: string; unitId: string | null; setId?: string } | null;
   onAdded: (words: Word[], groupId: string) => void;
 };
 
@@ -223,6 +223,7 @@ export function PasteList({ resolveTarget, onAdded }: Props) {
         target.groupId,
         { word: r.word, meaning: r.meaning.trim(), sentenceKo: r.sentenceKo.trim(), sentenceEn: '', level: r.level },
         target.unitId,
+        target.setId,
       ),
     );
     onAdded(words, target.groupId);
