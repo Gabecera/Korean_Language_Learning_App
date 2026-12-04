@@ -6,9 +6,10 @@ import { nav } from '../lib/nav';
 import { useTheme } from '../constants/colors';
 import { getGroups } from '../lib/groups';
 import {
-  COURSE_DEFAULTS, LIMITS, getCourseSettings, resetCourseSettings, setCourseSetting,
+  COURSE_DEFAULTS, COURSE_LEVELS, LIMITS, getCourseSettings, resetCourseSettings, setCourseSetting,
   type CourseSettings, type FinalCovers, type TonightCard,
 } from '../lib/course-settings';
+import { TRACKS, TrackPicker } from '../components/track-picker';
 
 // Course settings for one group you made (⋯ on the group page → Course settings).
 // Phase 2: the homework rules. Every value has a default; only changed ones are saved.
@@ -110,6 +111,28 @@ export default function CourseSettingsScreen() {
           {stepper('secondsPerWord', 'seconds per word', 's')}
         </View>
         <Text style={note}>Used for Home’s “about N min” estimate.</Text>
+      </View>
+
+      <Text style={label}>ADDING WORDS</Text>
+      <View style={card}>
+        <Text style={name}>New words start as</Text>
+        <TrackPicker value={s.defaultTrack} onChange={(t) => change('defaultTrack', t)} />
+        <Text style={note}>{TRACKS.find((t) => t.value === s.defaultTrack)!.help} You can change it for each word when adding.</Text>
+        {line}
+        <Text style={name}>Course level</Text>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {COURSE_LEVELS.map((lv) => {
+            const on = s.courseLevel === lv;
+            return (
+              <Pressable key={lv} onPress={() => change('courseLevel', lv)} accessibilityState={{ selected: on }}
+                style={{ flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 999, borderWidth: 1.5,
+                  borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent' }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: on ? c.onInk : c.ink }}>{lv}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={note}>Words the dictionary marks easier than this get an “Already know?” hint when you add them; harder ones get “Quiz only?”.</Text>
       </View>
 
       <Text style={label}>TONIGHT CARD ON HOME</Text>

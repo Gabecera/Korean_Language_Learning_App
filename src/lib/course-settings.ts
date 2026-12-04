@@ -1,6 +1,7 @@
 import { db } from './db';
 import { queueChange } from './sync';
 import { isUserGroup } from './user-words';
+import type { Track } from '../data/words';
 
 // Each group you made in the app is a "course" with its own study rules. Only the values you
 // change are saved (SQLite course_settings, backed up to Supabase user_course_settings);
@@ -9,6 +10,8 @@ import { isUserGroup } from './user-words';
 
 export type TonightCard = 'any' | 'quiz' | 'off';
 export type FinalCovers = 'all' | 'last';
+export type CourseLevel = '초급' | '중급' | '고급';
+export const COURSE_LEVELS: CourseLevel[] = ['초급', '중급', '고급'];
 
 export type CourseSettings = {
   correctInARow: number;     // correct answers in a row that finish a word in homework
@@ -29,6 +32,9 @@ export type CourseSettings = {
   prepTarget: number;        // % chance of remembering on exam day; words below it are at risk
   prepQuizzes: boolean;      // also for quizzes (midterms, finals and "other" always)
   prepNightBefore: boolean;  // the day before: a short pass over the exam's tricky words
+  // Adding words (Phase 4)
+  defaultTrack: Track;       // the track new words start with
+  courseLevel: CourseLevel;  // compared with the dictionary level for "Already know?" / "Quiz only?" hints
 };
 
 export const COURSE_DEFAULTS: CourseSettings = {
@@ -48,6 +54,8 @@ export const COURSE_DEFAULTS: CourseSettings = {
   prepTarget: 85,
   prepQuizzes: false,
   prepNightBefore: true,
+  defaultTrack: 'keep',
+  courseLevel: '중급',
 };
 
 // Allowed ranges (the settings screen's steppers use them too)
@@ -87,6 +95,8 @@ function clean<K extends keyof CourseSettings>(key: K, value: unknown): CourseSe
     || key === 'prepQuizzes' || key === 'prepNightBefore') return (typeof value === 'boolean' ? value : fallback) as CourseSettings[K];
   if (key === 'tonightCard') return (['any', 'quiz', 'off'].includes(value as string) ? value : fallback) as CourseSettings[K];
   if (key === 'finalCovers') return (['all', 'last'].includes(value as string) ? value : fallback) as CourseSettings[K];
+  if (key === 'defaultTrack') return (['keep', 'quiz', 'known'].includes(value as string) ? value : fallback) as CourseSettings[K];
+  if (key === 'courseLevel') return (COURSE_LEVELS.includes(value as CourseLevel) ? value : fallback) as CourseSettings[K];
   return fallback;
 }
 
@@ -126,4 +136,14 @@ export function resetCourseSettings(groupId: string) {
 export function examSessionSettings(groupId: string): CourseSettings {
   const s = getCourseSettings(groupId);
   return { ...s, correctInARow: s.examCorrectInARow || s.correctInARow };
+}
+
+// A hint from the dictionary level (한국어기초사전: 초급 / 중급 / 고급) compared with the course level:
+// an easier word → "Already know?", a harder one → "Quiz only?". Null when it matches or is unknown.
+export function suggestTrack(level: string | undefined, course: CourseLevel): Track | null {
+  const rank = (l: string | undefined) => (l ? COURSE_LEVELS.findIndex((x) => l.includes(x)) : -1);
+  const w = rank(level);
+  const c = rank(course);
+  if (w < 0 || c < 0 || w === c) return null;
+  return w < c ? 'known' : 'quiz';
 }

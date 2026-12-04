@@ -8,10 +8,12 @@ import { findWord, getGroups } from '../lib/groups';
 import {
   addSet, addUnit, addUserGroup, addUserWord, deleteUserGroup, deleteWord, isUserGroup, latestUnitId, listSets, listUnits,
 } from '../lib/user-words';
-import type { Word } from '../data/words';
+import type { Track, Word } from '../data/words';
 import { examplesFor, searchWord, type Sense } from '../lib/krdict';
 import { PasteList } from '../components/paste-list';
 import { groupSummaries, newWordBacklog } from '../lib/stats';
+import { COURSE_DEFAULTS, getCourseSettings, suggestTrack } from '../lib/course-settings';
+import { TrackPicker } from '../components/track-picker';
 
 const NEW = '__new__';
 // With more groups than this (+2), the rest are behind "More groups" (search)
@@ -53,6 +55,11 @@ export default function AddWordsScreen() {
   const [sentenceKo, setSentenceKo] = useState('');
   const [sentenceEn, setSentenceEn] = useState('');
   const [level, setLevel] = useState<string | undefined>();
+  // The chosen group's settings (a new group: the defaults) and this word's track
+  const course = groupId === NEW ? COURSE_DEFAULTS : getCourseSettings(groupId);
+  const [trackChoice, setTrackChoice] = useState<Track | null>(null); // null = the course's default
+  const track = trackChoice ?? course.defaultTrack;
+  const hint = suggestTrack(level, course.courseLevel);
   // Words added on this screen (newest first), so they can be undone
   const [added, setAdded] = useState<{ id: string; word: string; groupId: string }[]>([]);
   // Adding faster than learning? Checked again after each word you add or undo
@@ -110,7 +117,8 @@ export default function AddWordsScreen() {
       targetId = createGroup();
     }
     const inUnit = targetId === groupId ? unitId : null;
-    const w = addUserWord(targetId, { word, meaning, sentenceKo, sentenceEn, level }, inUnit, inUnit ? setIdForAdd : undefined);
+    const w = addUserWord(targetId, { word, meaning, sentenceKo, sentenceEn, level, track }, inUnit, inUnit ? setIdForAdd : undefined);
+    setTrackChoice(null);
     setGroups(getGroups());
     setGroupId(targetId);
     setAdded((a) => [{ id: w.id, word: w.word, groupId: targetId }, ...a]);
@@ -343,7 +351,7 @@ export default function AddWordsScreen() {
       {mode === 'list' && (
         <>
           {problem && <Text selectable style={{ fontSize: 14, color: c.error }}>{problem}</Text>}
-          <PasteList resolveTarget={resolveTarget} onAdded={listAdded} />
+          <PasteList resolveTarget={resolveTarget} onAdded={listAdded} defaultTrack={course.defaultTrack} courseLevel={course.courseLevel} />
         </>
       )}
 
@@ -409,8 +417,16 @@ export default function AddWordsScreen() {
           )}
           <TextInput value={sentenceEn} onChangeText={setSentenceEn} placeholder="English translation (optional)"
             placeholderTextColor={c.textSecondary} style={input} />
+          <TrackPicker value={track} onChange={setTrackChoice} />
+          {hint && hint !== track && (
+            <Pressable onPress={() => setTrackChoice(hint)} hitSlop={6}>
+              <Text style={{ fontSize: 13, color: c.textSecondary }}>
+                {level} word · <Text style={{ fontWeight: '600', color: c.ink }}>{hint === 'known' ? 'Already know?' : 'Quiz only?'}</Text>
+              </Text>
+            </Pressable>
+          )}
           <Text style={{ fontSize: 12, color: c.textSecondary }}>
-            New words use the phone's voice for now. Your 6 recorded voices come once the app has a backend.
+            New words use the phone's voice until their recorded voices arrive (a few minutes).
           </Text>
           <Pressable onPress={add} style={{ backgroundColor: c.ink, borderRadius: 14, paddingVertical: 16, alignItems: 'center' }}>
             <Text style={{ color: c.onInk, fontSize: 17, fontWeight: '600' }}>Add to group</Text>

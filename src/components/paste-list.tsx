@@ -4,7 +4,9 @@ import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../constants/colors';
 import { findWord } from '../lib/groups';
 import { addUserWord } from '../lib/user-words';
-import type { Word } from '../data/words';
+import type { Track, Word } from '../data/words';
+import { suggestTrack, type CourseLevel } from '../lib/course-settings';
+import { TRACKS, TrackPicker } from './track-picker';
 import { examplesFor, searchWord, type Sense } from '../lib/krdict';
 
 type Status = 'loading' | 'ready' | 'exists' | 'missing' | 'error';
@@ -20,6 +22,7 @@ type Row = {
   meaning: string;
   sentenceKo: string;
   level?: string;
+  track: Track;
   on: boolean;
   open: boolean;
 };
@@ -119,9 +122,11 @@ type Props = {
   // Returns the group (and unit) to add to, or null (and shows why) if no group is ready
   resolveTarget: () => { groupId: string; unitId: string | null; setId?: string } | null;
   onAdded: (words: Word[], groupId: string) => void;
+  defaultTrack: Track;      // the course's "New words start as"
+  courseLevel: CourseLevel; // for the "Already know?" / "Quiz only?" hints
 };
 
-export function PasteList({ resolveTarget, onAdded }: Props) {
+export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }: Props) {
   const c = useTheme();
   const [text, setText] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
@@ -185,7 +190,7 @@ export function PasteList({ resolveTarget, onAdded }: Props) {
     setProblem(null);
     const fresh: Row[] = lines.map((l, i) => ({
       key: `${l.word}-${i}`, word: l.word, hint: l.hint, status: 'loading', senses: [], sense: null,
-      examples: [], meaning: l.hint, sentenceKo: '', on: false, open: false,
+      examples: [], meaning: l.hint, sentenceKo: '', track: defaultTrack, on: false, open: false,
     }));
     setRows(fresh);
     setBusy(true);
@@ -221,7 +226,7 @@ export function PasteList({ resolveTarget, onAdded }: Props) {
     const words = chosen.map((r) =>
       addUserWord(
         target.groupId,
-        { word: r.word, meaning: r.meaning.trim(), sentenceKo: r.sentenceKo.trim(), sentenceEn: '', level: r.level },
+        { word: r.word, meaning: r.meaning.trim(), sentenceKo: r.sentenceKo.trim(), sentenceEn: '', level: r.level, track: r.track },
         target.unitId,
         target.setId,
       ),
@@ -253,6 +258,23 @@ export function PasteList({ resolveTarget, onAdded }: Props) {
           </Text>
         )}
       </Pressable>
+
+      {/* Mark all as: Keep / Quiz only / Already know */}
+      {rows.length > 1 && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <Text style={label}>MARK ALL AS</Text>
+          {TRACKS.map((t) => {
+            const on = rows.every((r) => r.track === t.value);
+            return (
+              <Pressable key={t.value} onPress={() => setRows((rs) => rs.map((r) => ({ ...r, track: t.value })))}
+                accessibilityState={{ selected: on }}
+                style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1.5, borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent' }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: on ? c.onInk : c.ink }}>{t.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
 
       {rows.map((r) => (
         <View key={r.key} style={{ gap: 8, padding: 12, borderRadius: 14, borderCurve: 'continuous', backgroundColor: c.surface, opacity: r.status === 'exists' ? 0.6 : 1 }}>
@@ -297,6 +319,19 @@ export function PasteList({ resolveTarget, onAdded }: Props) {
                   <Text style={{ flex: 1, fontSize: 14, color: c.ink }}>{s.en || s.enDef} <Text style={{ color: c.textSecondary }}>· {s.ko}</Text></Text>
                 </Pressable>
               ))}
+              <TrackPicker small value={r.track} onChange={(t) => update(r.key, { track: t })} />
+              {(() => {
+                const hint = suggestTrack(r.level, courseLevel);
+                if (!hint || hint === r.track) return null;
+                return (
+                  <Pressable onPress={() => update(r.key, { track: hint })} hitSlop={6}>
+                    <Text style={{ fontSize: 13, color: c.textSecondary }}>
+                      {r.level} word ·{' '}
+                      <Text style={{ fontWeight: '600', color: c.ink }}>{hint === 'known' ? 'Already know?' : 'Quiz only?'}</Text>
+                    </Text>
+                  </Pressable>
+                );
+              })()}
             </>
           )}
         </View>
