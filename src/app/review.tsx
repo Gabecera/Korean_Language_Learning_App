@@ -63,7 +63,10 @@ export default function ReviewScreen() {
       ? groups.find((g) => g.id === groupId) ?? groups[0]
       : { id: 'all', name: 'All groups', words: groups.flatMap((g) => g.words) };
   const [unitName] = useState(() =>
-    !unitId ? null : unitId === 'none' ? 'No unit' : (listUnits(wholeGroup.id).find((u) => u.id === unitId)?.name ?? 'Unit'),
+    !unitId ? null
+      : unitId === 'none' ? 'No unit'
+      : unitId.startsWith('tricky:') ? 'Tricky words' // a pile from the Tricky words screen
+      : (listUnits(wholeGroup.id).find((u) => u.id === unitId)?.name ?? 'Unit'),
   );
   const group: Group = examName
     ? { id: wholeGroup.id, name: `${examName} · ${wholeGroup.name}`, words: wholeGroup.words }

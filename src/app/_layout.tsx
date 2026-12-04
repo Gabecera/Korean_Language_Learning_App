@@ -37,6 +37,7 @@ export default function RootLayout() {
         <Stack.Screen name="hints" options={{ presentation: 'modal' }} />
         <Stack.Screen name="exam" options={{ presentation: 'modal' }} />
         <Stack.Screen name="exam-start" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="tricky" options={{ presentation: 'modal' }} />
       </Stack>
     </ThemeProvider>
   );

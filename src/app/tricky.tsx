@@ -1,0 +1,172 @@
+import { useMemo, useState } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
+import { nav } from '../lib/nav';
+import { useTheme } from '../constants/colors';
+import type { Word } from '../data/words';
+import { getGroups } from '../lib/groups';
+import { listUnits } from '../lib/user-words';
+import { startSession } from '../lib/homework';
+import { relativeDay } from '../lib/exams';
+import { allTricky, type TrickyStatus } from '../lib/tricky';
+
+// Tricky words of a course: /tricky?group=<id> (whole course) or &unit=<id|none> (one unit).
+// Scope chips switch between the whole course, each book and that unit; the filter shows words
+// tricky now or ever tricky. Study = the homework pile loop (a 'tricky' session).
+
+type Scope = string; // 'course' | 'book:<name>' | 'unit:<id>'
+
+const STATUS: Record<TrickyStatus, string> = { tricky: 'Tricky', improving: 'Improving', solid: 'Solid' };
+const SOURCE: Record<string, string> = { homework: 'homework', review: 'Today’s review', exam: 'an exam review', prep: 'exam prep' };
+
+export default function TrickyScreen() {
+  const c = useTheme();
+  const { group: groupId, unit: unitParam } = useLocalSearchParams<{ group: string; unit?: string }>();
+  const [group] = useState(() => getGroups().find((g) => g.id === groupId) ?? null);
+  const [units] = useState(() => listUnits(groupId));
+  const [rows] = useState(() => allTricky());
+  const books = [...new Set(units.map((u) => u.book).filter((b): b is string => !!b))];
+  const unit = unitParam ? (units.find((u) => u.id === unitParam) ?? null) : null;
+  const unitLabel = unitParam === 'none' ? 'No unit' : unit?.name;
+  const [scope, setScope] = useState<Scope>(unitParam ? `unit:${unitParam}` : 'course');
+  const [filter, setFilter] = useState<'now' | 'ever'>('now');
+
+  // The words in the chosen scope that are in the tricky history
+  const inScope = useMemo(() => {
+    if (!group) return [];
+    const known = new Set(units.map((u) => u.id));
+    const bookUnits = scope.startsWith('book:') ? new Set(units.filter((u) => u.book === scope.slice(5)).map((u) => u.id)) : null;
+    const take = (w: Word) =>
+      scope === 'course' ? true
+      : bookUnits ? !!w.unitId && bookUnits.has(w.unitId)
+      : scope === 'unit:none' ? !w.unitId || !known.has(w.unitId)
+      : w.unitId === scope.slice(5);
+    return group.words.filter((w) => rows.has(w.id) && take(w));
+  }, [group, units, rows, scope]);
+
+  const nowCount = inScope.filter((w) => rows.get(w.id)!.status === 'tricky').length;
+  const shown = inScope
+    .filter((w) => filter === 'ever' || rows.get(w.id)!.status === 'tricky')
+    .sort((a, b) => {
+      const ra = rows.get(a.id)!, rb = rows.get(b.id)!;
+      const order = { tricky: 0, improving: 1, solid: 2 };
+      return order[ra.status] - order[rb.status] || rb.last_missed_at - ra.last_missed_at;
+    });
+
+  if (!group) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: c.background }}>
+        <Text style={{ color: c.ink, fontSize: 17 }}>This group no longer exists.</Text>
+        <Pressable onPress={() => nav.back()}><Text style={{ color: c.ink, fontWeight: '600' }}>Back</Text></Pressable>
+      </View>
+    );
+  }
+
+  function study() {
+    const ids = shown.map((w) => w.id);
+    if (!ids.length) return;
+    const key = `tricky:${scope}`; // its own pile, so it never replaces a unit's unfinished homework
+    const session = startSession(group!.id, key, ids, 'tricky');
+    nav.replace({ pathname: '/review', params: { mode: 'homework', group: group!.id, unit: key, session } });
+  }
+
+  const chip = (on: boolean) => ({
+    paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5,
+    borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent',
+  });
+  const chipText = (on: boolean) => ({ fontSize: 14, fontWeight: '600' as const, color: on ? c.onInk : c.ink });
+  const scopes: { value: Scope; label: string }[] = [
+    { value: 'course', label: 'Whole course' },
+    ...books.map((b) => ({ value: `book:${b}`, label: b })),
+    ...(unitParam && unitLabel ? [{ value: `unit:${unitParam}`, label: unitLabel }] : []),
+  ];
+  const badge = (st: TrickyStatus) => ({
+    color: st === 'tricky' ? c.error : st === 'solid' ? c.success : c.textSecondary,
+  });
+
+  return (
+    <View style={{ flex: 1, backgroundColor: c.background }}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 24 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>Tricky words</Text>
+            <Text style={{ fontSize: 15, color: c.textSecondary }} numberOfLines={1}>{group.name}</Text>
+          </View>
+          <Pressable onPress={() => nav.back()} hitSlop={10} accessibilityLabel="Close">
+            <SymbolView name="xmark.circle" size={26} tintColor={c.ink} />
+          </Pressable>
+        </View>
+
+        {scopes.length > 1 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {scopes.map((s) => (
+              <Pressable key={s.value} onPress={() => setScope(s.value)} accessibilityState={{ selected: scope === s.value }} style={chip(scope === s.value)}>
+                <Text style={chipText(scope === s.value)}>{s.label}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        )}
+
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {([['now', `Now tricky (${nowCount})`], ['ever', `Was ever tricky (${inScope.length})`]] as const).map(([value, label]) => (
+            <Pressable key={value} onPress={() => setFilter(value)} accessibilityState={{ selected: filter === value }}
+              style={[chip(filter === value), { flex: 1, alignItems: 'center', paddingHorizontal: 0 }]}>
+              <Text style={chipText(filter === value)}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        {shown.length === 0 ? (
+          <Text style={{ fontSize: 15, color: c.textSecondary }}>
+            {filter === 'now'
+              ? inScope.length > 0 ? 'Nothing tricky right now. 잘했어요! See “Was ever tricky” for the full history.' : 'No tricky words here yet.'
+              : 'No tricky words here yet. Words you miss in homework, Today’s review or an exam review show up here.'}
+          </Text>
+        ) : (
+          <View style={{ gap: 8 }}>
+            {shown.map((w) => {
+              const r = rows.get(w.id)!;
+              return (
+                <Pressable key={w.id} onPress={() => nav.push({ pathname: '/hints', params: { ids: w.id } })}
+                  accessibilityLabel={`${w.word}, ${STATUS[r.status]}. Tap for hanja hints.`}
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 14, borderCurve: 'continuous', backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 })}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+                      <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{w.word}</Text>
+                      <Text style={{ fontSize: 12, fontWeight: '700', ...badge(r.status) }}>{STATUS[r.status].toUpperCase()}</Text>
+                    </View>
+                    <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={1}>{w.meaning}</Text>
+                    <Text style={{ fontSize: 12, color: c.textSecondary }}>
+                      Missed {r.miss_count}× · last {relativeDay(r.last_missed_at)} in {SOURCE[r.source] ?? r.source}
+                      {r.status === 'tricky' && r.correct_days > 0 ? ` · right ${r.correct_days} day${r.correct_days === 1 ? '' : 's'} since` : ''}
+                    </Text>
+                  </View>
+                  <SymbolView name="lightbulb" size={15} tintColor={c.textSecondary} />
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+        <Text style={{ fontSize: 12, color: c.textSecondary }}>
+          Tricky: missed twice in one homework, a Repeat in Today’s review, or a miss in an exam review.
+          Improving: right on 3 different days in a row. Solid: right again after 3+ weeks.
+        </Text>
+      </ScrollView>
+
+      {shown.length > 0 && (
+        <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 28, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.background }}>
+          <Pressable onPress={() => nav.push({ pathname: '/hints', params: { ids: shown.map((w) => w.id).join(',') } })}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, borderRadius: 14, borderWidth: 1.5, borderColor: c.ink, opacity: pressed ? 0.6 : 1 })}>
+            <SymbolView name="lightbulb" size={14} tintColor={c.ink} />
+            <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Hints</Text>
+          </Pressable>
+          <Pressable onPress={study}
+            style={({ pressed }) => ({ flex: 1, alignItems: 'center', paddingVertical: 15, borderRadius: 14, backgroundColor: c.ink, opacity: pressed ? 0.8 : 1 })}>
+            <Text style={{ fontSize: 17, fontWeight: '600', color: c.onInk }}>Study {shown.length} word{shown.length === 1 ? '' : 's'}</Text>
+          </Pressable>
+        </View>
+      )}
+    </View>
+  );
+}

@@ -44,7 +44,7 @@ export default function HomeScreen() {
   }
   function reviewShaky() {
     if (!exam) return;
-    const session = startSession(exam.exam.groupId, exam.exam.id, exam.shaky, 'exam-shaky');
+    const session = startSession(exam.exam.groupId, exam.exam.id, exam.extra.ids, 'exam-shaky');
     nav.push({ pathname: '/review', params: { mode: 'exam', group: exam.exam.groupId, exam: exam.exam.id, session } });
   }
 
@@ -180,11 +180,11 @@ export default function HomeScreen() {
                 style={({ pressed }) => ({ flex: 1, backgroundColor: c.ink, borderRadius: 14, paddingVertical: 13, alignItems: 'center', opacity: pressed ? 0.8 : 1 })}>
                 <Text style={{ fontSize: 16, fontWeight: '600', color: c.onInk }}>{main}</Text>
               </Pressable>
-              {exam.shaky.length > 0 && !exam.sessionId && (
-                <Pressable onPress={reviewShaky} accessibilityLabel={`Review ${exam.shaky.length} shaky words`}
+              {exam.extra.ids.length > 0 && !exam.sessionId && (
+                <Pressable onPress={reviewShaky} accessibilityLabel={`Review ${exam.extra.ids.length} ${exam.extra.label.toLowerCase()} words`}
                   style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, borderRadius: 14, borderWidth: 1.5, borderColor: c.ink, opacity: pressed ? 0.6 : 1 })}>
                   <SymbolView name="exclamationmark.triangle" size={13} tintColor={c.ink} />
-                  <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Shaky {exam.shaky.length}</Text>
+                  <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{exam.extra.label} {exam.extra.ids.length}</Text>
                 </Pressable>
               )}
             </View>

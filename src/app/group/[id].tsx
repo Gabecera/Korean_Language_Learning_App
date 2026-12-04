@@ -15,8 +15,9 @@ import {
 } from '../../lib/user-words';
 import { openSession, startSession } from '../../lib/homework';
 import {
-  EXAM_KINDS, coversUnit, dayStart, examWhen, examWords, listExams, relativeDay, scopeLabel, setUnitQuiz, shakyForExam, shakyUnderExam, unitQuiz, type Exam,
+  EXAM_KINDS, coversUnit, dayStart, examWhen, examWords, listExams, relativeDay, scopeLabel, setUnitQuiz, examExtra, unitQuiz, type Exam,
 } from '../../lib/exams';
+import { allTricky } from '../../lib/tricky';
 
 // A section of the word list: one unit, or "No unit" (unit = null)
 type Section = { key: string; unit: Unit | null; data: Word[] };
@@ -29,9 +30,10 @@ export default function GroupScreen() {
   const [groups, setGroups] = useState(() => getGroups());
   const [units, setUnits] = useState(() => listUnits(id));
   const [exams, setExams] = useState(() => listExams(id));
+  const [tricky, setTricky] = useState(() => allTricky()); // tricky word history (status per word)
   const [today, setToday] = useState(() => dayStart(Date.now())); // updated each time the screen shows
   const refresh = useCallback(() => {
-    setGroups(getGroups()); setUnits(listUnits(id)); setExams(listExams(id)); setToday(dayStart(Date.now()));
+    setGroups(getGroups()); setUnits(listUnits(id)); setExams(listExams(id)); setTricky(allTricky()); setToday(dayStart(Date.now()));
   }, [id]);
   useFocusEffect(refresh);
   const group = groups.find((g) => g.id === id);
@@ -267,9 +269,9 @@ export default function GroupScreen() {
       : `${relativeDay(e.date)} · ${new Date(e.date).toLocaleDateString(undefined, { weekday: 'short', month: 'numeric', day: 'numeric' })}`;
     const open = openSession(group!.id, e.id);
     const resume = !!open && open.state.queue.length > 0;
-    // Midterm / final: every shaky word in its units (from quizzes too); other exams: their own
-    const pooled = e.kind === 'midterm' || e.kind === 'final';
-    const shaky = resume ? [] : pooled ? shakyUnderExam(e) : shakyForExam(e.id);
+    // Midterm / final: words tricky now in its units; other exams: their own shaky words
+    const extra = examExtra(e);
+    const shaky = resume ? [] : extra.ids;
     const pill = (filled: boolean) => ({ pressed }: { pressed: boolean }) => ({
       flexDirection: 'row' as const, alignItems: 'center' as const, gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999,
       backgroundColor: filled ? c.ink : 'transparent', borderWidth: 1.5, borderColor: c.ink, opacity: pressed ? 0.7 : 1,
@@ -301,9 +303,9 @@ export default function GroupScreen() {
                 </Text>
               </Pressable>
               {shaky.length > 0 && (
-                <Pressable onPress={studyShaky} accessibilityLabel={`Review ${shaky.length} shaky words for ${e.name}`} style={pill(false)}>
+                <Pressable onPress={studyShaky} accessibilityLabel={`Review ${shaky.length} ${extra.label.toLowerCase()} words for ${e.name}`} style={pill(false)}>
                   <SymbolView name="exclamationmark.triangle" size={12} tintColor={c.ink} />
-                  <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Shaky {shaky.length}</Text>
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>{extra.label} {shaky.length}</Text>
                 </Pressable>
               )}
             </View>
@@ -372,6 +374,20 @@ export default function GroupScreen() {
                 <SymbolView name="play.fill" size={11} tintColor={c.ink} />
                 <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Study</Text>
               </Pressable>
+              {/* Tricky words of this unit (only once it has some history) */}
+              {(() => {
+                const ever = section.data.filter((w) => tricky.has(w.id));
+                if (!ever.length) return null;
+                const now = ever.filter((w) => tricky.get(w.id)!.status === 'tricky').length;
+                return (
+                  <Pressable onPress={() => nav.push({ pathname: '/tricky', params: { group: group.id, unit: key } })}
+                    accessibilityLabel={`Tricky words in ${name}: ${now} now, ${ever.length} ever`}
+                    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
+                    <SymbolView name="exclamationmark.triangle" size={12} tintColor={c.ink} />
+                    <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Tricky {now}</Text>
+                  </Pressable>
+                );
+              })()}
             </View>
           );
         })()}
@@ -485,6 +501,21 @@ export default function GroupScreen() {
               <SymbolView name="play.fill" size={18} tintColor={c.onInk} />
               <Text style={{ color: c.onInk, fontSize: 18, fontWeight: '700' }}>Study this group</Text>
             </Pressable>
+            {/* The whole course's tricky words (book chips are on that screen) */}
+            {!selecting && (() => {
+              const ever = group.words.filter((w) => tricky.has(w.id));
+              if (!ever.length) return null;
+              const now = ever.filter((w) => tricky.get(w.id)!.status === 'tricky').length;
+              return (
+                <Pressable onPress={() => nav.push({ pathname: '/tricky', params: { group: group.id } })} accessibilityRole="button"
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 14, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
+                  <SymbolView name="exclamationmark.triangle" size={16} tintColor={c.ink} />
+                  <Text style={{ flex: 1, fontSize: 15, fontWeight: '600', color: c.ink }}>Tricky words</Text>
+                  <Text style={{ fontSize: 14, color: c.textSecondary, fontVariant: ['tabular-nums'] }}>{now} now · {ever.length} ever</Text>
+                  <SymbolView name="chevron.right" size={12} tintColor={c.textSecondary} />
+                </Pressable>
+              );
+            })()}
             {/* Exams: quizzes, midterm, final */}
             {userGroup && !selecting && (
               <View style={{ gap: 8 }}>

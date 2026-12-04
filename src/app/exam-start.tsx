@@ -8,7 +8,7 @@ import { getCourseSettings } from '../lib/course-settings';
 import { listUnits } from '../lib/user-words';
 import { openSession, startSession } from '../lib/homework';
 import {
-  coversAll, examProgress, examUnits, examWhen, examWords, getExam, pickBatch, scopeLabel, shakyForExam, shakyUnderExam, type BatchSize,
+  coversAll, examProgress, examUnits, examWhen, examWords, getExam, pickBatch, scopeLabel, shakyForExam, trickyInExam, type BatchSize,
 } from '../lib/exams';
 
 // Start an exam review: /exam-start?exam=<id> (&size=today to pick today's batch).
@@ -41,10 +41,13 @@ export default function ExamStartScreen() {
   const sizes: { value: BatchSize; label: string; note: string }[] = [];
   const [shakyIds] = useState(() => new Set(exam ? shakyForExam(exam.id) : []));
   const shakyCount = words.filter((w) => shakyIds.has(w.id)).length;
-  // Midterm / final: also every shaky word in its units, from quizzes and other exams' reviews
-  const [allShakyIds] = useState(() =>
-    new Set(exam && (exam.kind === 'midterm' || exam.kind === 'final') ? shakyUnderExam(exam) : []));
-  const allShakyCount = words.filter((w) => allShakyIds.has(w.id)).length;
+  // Tricky word history in these units (homework, Today's review and exam misses all count)
+  const [tricky] = useState(() => {
+    const t = exam ? trickyInExam(exam) : { now: [], ever: [] };
+    return { now: new Set(t.now), ever: new Set(t.ever) };
+  });
+  const trickyNow = words.filter((w) => tricky.now.has(w.id)).length;
+  const trickyEver = words.filter((w) => tricky.ever.has(w.id)).length;
   if (progress?.perDay && progress.left > 0 && progress.perDay < words.length) {
     sizes.push({
       value: 'today', label: `Today’s ${progress.perDay}`,
@@ -56,17 +59,18 @@ export default function ExamStartScreen() {
   sizes.push({ value: 'all', label: `All ${words.length}`, note: '' });
   // Until you pick one: the first size on offer (today's batch when there is one, else the small batch)
   const [pickedSize, setSize] = useState<BatchSize | null>(
-    startSize === 'today' || startSize === 'shaky' || startSize === 'shaky-all' ? startSize : null);
+    startSize === 'today' || startSize === 'shaky' || startSize === 'tricky-now' ? startSize : null);
   const size = pickedSize && (sizes.some((s) => s.value === pickedSize)
-    || (pickedSize === 'shaky' && shakyCount > 0) || (pickedSize === 'shaky-all' && allShakyCount > 0))
+    || (pickedSize === 'shaky' && shakyCount > 0) || (pickedSize === 'tricky-now' && trickyNow > 0)
+    || (pickedSize === 'tricky-ever' && trickyEver > 0))
     ? pickedSize
     : sizes[0].value;
-  // Shaky words from earlier reviews go at the top of the list (not picked unless you tap them)
-  if (allShakyCount > shakyCount) {
-    sizes.unshift({
-      value: 'shaky-all', label: `All shaky words in ${exam?.kind === 'final' ? 'the final' : 'the midterm'} (${allShakyCount})`,
-      note: 'From every review of these units: quizzes, other exams and this one',
-    });
+  // Tricky and shaky words go at the top of the list (not picked unless you tap them)
+  if (trickyEver > trickyNow) {
+    sizes.unshift({ value: 'tricky-ever', label: `Ever tricky (${trickyEver})`, note: 'Every word that was ever tricky, including ones that are improving or solid now' });
+  }
+  if (trickyNow > 0) {
+    sizes.unshift({ value: 'tricky-now', label: `Tricky now (${trickyNow})`, note: 'Missed in homework, Today’s review or an exam review, and not solid yet' });
   }
   if (shakyCount > 0) {
     sizes.unshift({ value: 'shaky', label: `Shaky words (${shakyCount})`, note: 'Repeat or Hard in this exam’s earlier reviews, not right since' });
@@ -86,7 +90,7 @@ export default function ExamStartScreen() {
 
   const go = (session: string) =>
     nav.replace({ pathname: '/review', params: { mode: 'exam', group: exam.groupId, exam: exam.id, session } });
-  const start = () => go(startSession(exam.groupId, exam.id, batch.map((w) => w.id), size === 'shaky' || size === 'shaky-all' ? 'exam-shaky' : 'exam'));
+  const start = () => go(startSession(exam.groupId, exam.id, batch.map((w) => w.id), size === 'shaky' || size === 'tricky-now' || size === 'tricky-ever' ? 'exam-shaky' : 'exam'));
 
   function toggle(key: string) {
     setChosen((s) => {

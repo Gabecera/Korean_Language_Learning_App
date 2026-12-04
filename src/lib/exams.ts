@@ -4,6 +4,7 @@ import { db, loadSavedCards } from './db';
 import { getGroups } from './groups';
 import { recallChance } from './scheduler';
 import { queueChange } from './sync';
+import { everTricky, nowTricky } from './tricky';
 import { latestUnitId, listBooks, listUnits, parseList, type Unit } from './user-words';
 
 // Exams (Phase 3): a quiz, midterm or final covering some units of a group (course).
@@ -215,6 +216,8 @@ export const WEAKNESS = {
   recall: 0.5,       // 1 − FSRS chance you still remember it now (overdue words score higher)
   lapses: 0.3,       // Repeat answers ever (any mode), counted up to maxLapses
   recent: 0.2,       // Repeat or Hard in the last recentDays days (any mode, homework included), up to maxRecent
+  nowTricky: 0.5,    // tricky right now (tricky word history, tricky.ts)
+  everTricky: 0.3,   // was ever tricky (improving or solid now): exam review always brings these back
   maxLapses: 5,
   maxRecent: 3,
   recentDays: 14,
@@ -231,6 +234,8 @@ export function weakestFirst(words: Word[]): Word[] {
       [now - WEAKNESS.recentDays * 86_400_000],
     ).map((r) => [r.word_id, r] as const),
   );
+  const now_ = nowTricky();
+  const ever = everTricky();
   const studied: { w: Word; score: number; i: number }[] = [];
   const fresh: Word[] = [];
   words.forEach((w, i) => {
@@ -244,7 +249,8 @@ export function weakestFirst(words: Word[]): Word[] {
     const score =
       WEAKNESS.recall * (1 - recall) +
       WEAKNESS.lapses * Math.min(l?.lapses ?? 0, WEAKNESS.maxLapses) / WEAKNESS.maxLapses +
-      WEAKNESS.recent * Math.min(l?.recent ?? 0, WEAKNESS.maxRecent) / WEAKNESS.maxRecent;
+      WEAKNESS.recent * Math.min(l?.recent ?? 0, WEAKNESS.maxRecent) / WEAKNESS.maxRecent +
+      (now_.has(w.id) ? WEAKNESS.nowTricky : ever.has(w.id) ? WEAKNESS.everTricky : 0);
     studied.push({ w, score, i });
   });
   studied.sort((a, b) => b.score - a.score || a.i - b.i);
@@ -316,11 +322,22 @@ export function shakyForExam(examId: string): string[] {
   return [...(missedIn.get(examId) ?? [])].filter((id) => shaky.has(id) && exists.has(id));
 }
 
-// Every shaky word in the exam's units, from any review in the group (quizzes, an earlier midterm…).
-// Offered for midterms and finals.
-export function shakyUnderExam(e: Exam): string[] {
-  const { shaky } = shakyInGroup(e.groupId);
-  return examWords(e).map((w) => w.id).filter((id) => shaky.has(id));
+// The exam's words in the tricky word history (tricky.ts): tricky now, and ever tricky (any status).
+// Homework, Today's review and exam misses all count. Offered for every exam; midterms and finals
+// show "Tricky n" as their one-tap button.
+export function trickyInExam(e: Exam): { now: string[]; ever: string[] } {
+  const ids = examWords(e).map((w) => w.id);
+  const now = nowTricky();
+  const ever = everTricky();
+  return { now: ids.filter((id) => now.has(id)), ever: ids.filter((id) => ever.has(id)) };
+}
+
+// The one-tap extra on an exam (group page row and Home): midterms and finals → words tricky now in
+// their units; other exams → their own shaky words
+export function examExtra(e: Exam): { label: 'Tricky' | 'Shaky'; ids: string[] } {
+  return e.kind === 'midterm' || e.kind === 'final'
+    ? { label: 'Tricky', ids: trickyInExam(e).now }
+    : { label: 'Shaky', ids: shakyForExam(e.id) };
 }
 
 // ---------- Home's countdown card ----------
@@ -331,7 +348,7 @@ export type Countdown = {
   exam: Exam;
   groupName: string;
   progress: ExamProgress;
-  shaky: string[];        // midterm / final: every shaky word in its units; other exams: their own
+  extra: { label: 'Tricky' | 'Shaky'; ids: string[] }; // see examExtra
   sessionId: string | null; // an unfinished review to resume
   doneCount: number;      // in that review
   sessionWords: number;
@@ -364,20 +381,24 @@ export function examCountdown(): Countdown | null {
   }
   return {
     exam, groupName: group.name, progress: examProgress(exam, words),
-    shaky: exam.kind === 'midterm' || exam.kind === 'final' ? shakyUnderExam(exam) : shakyForExam(exam.id),
+    extra: examExtra(exam),
     sessionId: session?.id ?? null, doneCount: session?.done ?? 0, sessionWords: session?.words ?? 0,
   };
 }
 
-export type BatchSize ='shaky' | 'shaky-all' | 'today' | 'small' | 'large' | 'all';
+export type BatchSize = 'shaky' | 'tricky-now' | 'tricky-ever' | 'today' | 'small' | 'large' | 'all';
 
 // The words for one exam review session, in the order they'll come up
 export function pickBatch(e: Exam, words: Word[], size: BatchSize): Word[] {
   const s = getCourseSettings(e.groupId);
   const order = (ws: Word[]) => (s.examWeakestFirst ? weakestFirst(ws) : ws);
-  if (size === 'shaky' || size === 'shaky-all') {
-    const shaky = new Set(size === 'shaky' ? shakyForExam(e.id) : shakyUnderExam(e));
+  if (size === 'shaky') {
+    const shaky = new Set(shakyForExam(e.id));
     return order(words.filter((w) => shaky.has(w.id)));
+  }
+  if (size === 'tricky-now' || size === 'tricky-ever') {
+    const tricky = size === 'tricky-now' ? nowTricky() : everTricky();
+    return order(words.filter((w) => tricky.has(w.id)));
   }
   if (size === 'today') {
     const reviewed = reviewedForExam(e.id);
