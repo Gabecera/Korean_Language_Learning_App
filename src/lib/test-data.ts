@@ -38,6 +38,7 @@ export function removeTestGroups() {
   db.withTransactionSync(() => {
     db.runSync(`DELETE FROM user_words WHERE id LIKE 'utest%'`);
     db.runSync(`DELETE FROM homework_sessions WHERE group_id LIKE 'ugtest%'`);
+    db.runSync(`DELETE FROM homework_sets WHERE group_id LIKE 'ugtest%'`);
     db.runSync(`DELETE FROM units WHERE group_id LIKE 'ugtest%'`);
     db.runSync(`DELETE FROM user_groups WHERE id LIKE 'ugtest%'`);
     // In case one was edited or moved while testing: don't upload it

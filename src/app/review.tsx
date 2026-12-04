@@ -8,13 +8,12 @@ import * as Speech from 'expo-speech';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import type { Group, Word } from '../data/words';
 import { getGroups, originalWord } from '../lib/groups';
-import { listUnits } from '../lib/user-words';
 import { holdAudio, variantsFor } from '../lib/server-audio';
 import { fetchAudioFor } from '../lib/sync';
 import { pickVariant, type AudioVariant } from '../lib/voice-picker';
 import { addReport, heardVoices, hiddenVoices, hideVoice, lastHeardGender, recordHeard, resetWords } from '../lib/db';
 import { applyRating, buildSession, cardFor, formatInterval, logAnswer, newWordStatus, nextDueIn, previewIntervals, stillLearning, type Choice } from '../lib/scheduler';
-import { answer, getSession, markHomeworkDone, saveSession, shakyWords, startSession, trickyWords } from '../lib/homework';
+import { answer, getSession, markHomeworkDone, pileName, saveSession, shakyWords, startSession, trickyWords } from '../lib/homework';
 import { examSessionSettings, getCourseSettings } from '../lib/course-settings';
 import { getExam } from '../lib/exams';
 import { forgetTricky, noteAnswer } from '../lib/tricky';
@@ -70,8 +69,7 @@ export default function ReviewScreen() {
   const [unitName] = useState(() =>
     !unitId ? null
       : unitId === 'none' ? 'No unit'
-      : unitId.startsWith('tricky:') ? 'Tricky words' // a pile from the Tricky words screen
-      : (listUnits(wholeGroup.id).find((u) => u.id === unitId)?.name ?? 'Unit'),
+      : (pileName(wholeGroup.id, unitId) ?? 'Unit'), // a set, a unit, or a Tricky words pile
   );
   const group: Group = prepMode
     ? { id: 'all', name: 'Exam prep', words: wholeGroup.words.filter((w) => prepFor.has(w.id)) }
@@ -81,7 +79,7 @@ export default function ReviewScreen() {
     ? {
         id: wholeGroup.id,
         name: `${unitName} · ${wholeGroup.name}`,
-        words: wholeGroup.words.filter((w) => (unitId === 'none' ? !w.unitId : w.unitId === unitId)),
+        words: wholeGroup.words.filter((w) => (unitId === 'none' ? !w.unitId : w.unitId === unitId || w.setId === unitId)),
       }
     : wholeGroup;
   const unitParam = unitId ? { unit: unitId } : {}; // keeps the unit when the done screen restarts

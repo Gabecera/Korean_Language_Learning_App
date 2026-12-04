@@ -27,6 +27,8 @@ const wordColumns = db.getAllSync<{ name: string }>('PRAGMA table_info(user_word
 if (!wordColumns.includes('sentence_en_auto')) db.execSync('ALTER TABLE user_words ADD COLUMN sentence_en_auto TEXT');
 // Which unit of its group the word is in (null = "No unit")
 if (!wordColumns.includes('unit_id')) db.execSync('ALTER TABLE user_words ADD COLUMN unit_id TEXT');
+// Which homework set of that unit (Phase 4a). Every word in a unit is in one of its sets.
+if (!wordColumns.includes('set_id')) db.execSync('ALTER TABLE user_words ADD COLUMN set_id TEXT');
 
 // Units: a group split the way the textbook is (Group → Unit → words). Only groups made in the app.
 db.execSync(`
@@ -44,6 +46,21 @@ db.execSync(`
 // Phase 3: which book a unit belongs to, e.g. "4A" (null = no book)
 const unitColumns = db.getAllSync<{ name: string }>('PRAGMA table_info(units)').map((c) => c.name);
 if (!unitColumns.includes('book')) db.execSync('ALTER TABLE units ADD COLUMN book TEXT');
+
+// Homework sets (Phase 4a): a unit split into the vocab sets you get as daily homework
+// (Group → Book → Unit → Set → words). Homework runs on a set; quizzes and exams cover units.
+db.execSync(`
+  CREATE TABLE IF NOT EXISTS homework_sets (
+    id TEXT PRIMARY KEY NOT NULL,
+    group_id TEXT NOT NULL,
+    unit_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,     -- the set's day ("Today's set" = made today)
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_sets_unit ON homework_sets(unit_id);
+`);
 
 // Exams (Phase 3): a quiz, midterm, final… covering some units of a group.
 // unit_ids and books are JSON lists; both empty = every unit (and words with no unit).
@@ -76,7 +93,7 @@ db.execSync(`
 
 type Row = {
   id: string; group_id: string; word: string; meaning: string;
-  sentence_ko: string; sentence_en: string; sentence_en_auto: string | null; unit_id: string | null;
+  sentence_ko: string; sentence_en: string; sentence_en_auto: string | null; unit_id: string | null; set_id: string | null;
 };
 
 export function listUserGroups(): { id: string; name: string }[] {
@@ -85,9 +102,9 @@ export function listUserGroups(): { id: string; name: string }[] {
 
 export function listUserWords(): (Word & { groupId: string })[] {
   return db
-    .getAllSync<Row>('SELECT id, group_id, word, meaning, sentence_ko, sentence_en, sentence_en_auto, unit_id FROM user_words ORDER BY created_at')
+    .getAllSync<Row>('SELECT id, group_id, word, meaning, sentence_ko, sentence_en, sentence_en_auto, unit_id, set_id FROM user_words ORDER BY created_at')
     .map((r) => ({
-      id: r.id, groupId: r.group_id, unitId: r.unit_id, word: r.word, meaning: r.meaning, sentenceKo: r.sentence_ko,
+      id: r.id, groupId: r.group_id, unitId: r.unit_id, setId: r.set_id, word: r.word, meaning: r.meaning, sentenceKo: r.sentence_ko,
       // Your own translation if you typed one, else the automatic one
       sentenceEn: r.sentence_en || r.sentence_en_auto || '',
     }));
@@ -106,14 +123,19 @@ export function addUserGroup(name: string): Group {
   return { id, name: name.trim(), words: [] };
 }
 
-export function addUserWord(groupId: string, w: Omit<Word, 'id'> & { level?: string }, unitId: string | null = null): Word {
+// Adds a word to a group, and to a unit and one of its sets. Without a set it goes into
+// the unit's set made today (a new set is started if there isn't one yet).
+export function addUserWord(
+  groupId: string, w: Omit<Word, 'id'> & { level?: string }, unitId: string | null = null, setId?: string,
+): Word {
   const id = newId('u');
+  const set = unitId ? (setId ?? todaysSet(unitId).id) : null;
   db.runSync(
-    'INSERT INTO user_words (id, group_id, unit_id, word, meaning, sentence_ko, sentence_en, level, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [id, groupId, unitId, w.word.trim(), w.meaning.trim(), w.sentenceKo.trim(), w.sentenceEn.trim(), w.level ?? null, Date.now()],
+    'INSERT INTO user_words (id, group_id, unit_id, set_id, word, meaning, sentence_ko, sentence_en, level, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, groupId, unitId, set, w.word.trim(), w.meaning.trim(), w.sentenceKo.trim(), w.sentenceEn.trim(), w.level ?? null, Date.now()],
   );
   queueChange('word', id, 'upsert');
-  return { id, unitId, word: w.word, meaning: w.meaning, sentenceKo: w.sentenceKo, sentenceEn: w.sentenceEn };
+  return { id, unitId, setId: set, word: w.word, meaning: w.meaning, sentenceKo: w.sentenceKo, sentenceEn: w.sentenceEn };
 }
 
 // ---------- Units ----------
@@ -233,6 +255,11 @@ export function deleteUnit(id: string) {
       queueChange('exam', e.id, 'upsert');
     }
   }
+  for (const set of listSets(id)) {
+    db.runSync('DELETE FROM homework_sets WHERE id = ?', [set.id]);
+    db.runSync('DELETE FROM homework_sessions WHERE unit_id = ?', [set.id]);
+    queueChange('set', set.id, 'delete');
+  }
   db.runSync('DELETE FROM units WHERE id = ?', [id]);
   db.runSync('DELETE FROM homework_sessions WHERE unit_id = ?', [id]);
   queueChange('unit', id, 'delete');
@@ -248,14 +275,139 @@ export function parseList(text: string): string[] {
 }
 
 // Moves words to a unit, or to "No unit" with null. Their voices stay: only the unit changes.
-export function moveWordsToUnit(wordIds: string[], unitId: string | null) {
+// They go into the given set of that unit, or else its newest set (one is made if it has none).
+export function moveWordsToUnit(wordIds: string[], unitId: string | null, setId?: string) {
+  const set = unitId ? (setId ?? newestSet(unitId)?.id ?? addSet(unitId).id) : null;
   db.withTransactionSync(() => {
     for (const wordId of wordIds) {
-      db.runSync('UPDATE user_words SET unit_id = ? WHERE id = ?', [unitId, wordId]);
+      db.runSync('UPDATE user_words SET unit_id = ?, set_id = ? WHERE id = ?', [unitId, set, wordId]);
       queueChange('word', wordId, 'upsert');
     }
   });
 }
+
+// ---------- Homework sets ----------
+
+export type HomeworkSet = { id: string; groupId: string; unitId: string; name: string; position: number; day: number };
+type SetRow = { id: string; group_id: string; unit_id: string; name: string; position: number; created_at: number };
+const toSet = (r: SetRow): HomeworkSet => ({
+  id: r.id, groupId: r.group_id, unitId: r.unit_id, name: r.name, position: r.position, day: localMidnight(r.created_at),
+});
+
+function localMidnight(t: number): number {
+  const d = new Date(t);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+// A unit's sets in order
+export function listSets(unitId: string): HomeworkSet[] {
+  return db
+    .getAllSync<SetRow>('SELECT * FROM homework_sets WHERE unit_id = ? ORDER BY position, created_at', [unitId])
+    .map(toSet);
+}
+
+// Every set of a group, in order within each unit
+export function listGroupSets(groupId: string): HomeworkSet[] {
+  return db
+    .getAllSync<SetRow>('SELECT * FROM homework_sets WHERE group_id = ? ORDER BY position, created_at', [groupId])
+    .map(toSet);
+}
+
+export function getSet(id: string): HomeworkSet | null {
+  const r = db.getFirstSync<SetRow>('SELECT * FROM homework_sets WHERE id = ?', [id]);
+  return r ? toSet(r) : null;
+}
+
+function newestSet(unitId: string): HomeworkSet | null {
+  const sets = listSets(unitId);
+  return sets.length ? sets[sets.length - 1] : null;
+}
+
+// Starts the next set of a unit ("Set 3"). `at` = the set's day (now, unless sorting old words).
+export function addSet(unitId: string, name?: string, at = Date.now()): HomeworkSet {
+  const unit = db.getFirstSync<{ group_id: string }>('SELECT group_id FROM units WHERE id = ?', [unitId]);
+  const id = newId('hs');
+  const last = db.getFirstSync<{ p: number | null; n: number }>(
+    'SELECT MAX(position) AS p, COUNT(*) AS n FROM homework_sets WHERE unit_id = ?', [unitId],
+  );
+  const position = (last?.p ?? -1) + 1;
+  const setName = name?.trim() || `Set ${(last?.n ?? 0) + 1}`;
+  db.runSync(
+    'INSERT INTO homework_sets (id, group_id, unit_id, name, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [id, unit?.group_id ?? '', unitId, setName, position, at, Date.now()],
+  );
+  queueChange('set', id, 'upsert');
+  return { id, groupId: unit?.group_id ?? '', unitId, name: setName, position, day: localMidnight(at) };
+}
+
+// The unit's set made today, or a new one
+export function todaysSet(unitId: string): HomeworkSet {
+  const today = localMidnight(Date.now());
+  const sets = listSets(unitId);
+  return sets.find((s) => s.day === today) ?? addSet(unitId);
+}
+
+function updateSet(id: string, set: string, values: (string | number | null)[]) {
+  db.runSync(`UPDATE homework_sets SET ${set}, updated_at = ? WHERE id = ?`, [...values, Date.now(), id]);
+  queueChange('set', id, 'upsert');
+}
+
+export function renameSet(id: string, name: string) {
+  if (name.trim()) updateSet(id, 'name = ?', [name.trim()]);
+}
+
+// Swaps places with the set above or below it in its unit
+export function moveSet(id: string, direction: 'up' | 'down') {
+  const set = getSet(id);
+  if (!set) return;
+  const order = listSets(set.unitId);
+  const i = order.findIndex((s) => s.id === id);
+  const j = direction === 'up' ? i - 1 : i + 1;
+  if (i < 0 || j < 0 || j >= order.length) return;
+  [order[i], order[j]] = [order[j], order[i]];
+  db.withTransactionSync(() => {
+    order.forEach((s, position) => {
+      if (s.position !== position) updateSet(s.id, 'position = ?', [position]);
+    });
+  });
+}
+
+// Deletes a set; its words join the set before it (or after it, for the first set).
+// A unit's only set can't be deleted (delete the unit instead). Returns false if not deleted.
+export function deleteSet(id: string): boolean {
+  const set = getSet(id);
+  if (!set) return false;
+  const order = listSets(set.unitId);
+  const i = order.findIndex((s) => s.id === id);
+  const into = order[i - 1] ?? order[i + 1];
+  if (!into) return false;
+  const wordIds = db.getAllSync<{ id: string }>('SELECT id FROM user_words WHERE set_id = ?', [id]).map((r) => r.id);
+  moveWordsToUnit(wordIds, set.unitId, into.id);
+  db.runSync('DELETE FROM homework_sets WHERE id = ?', [id]);
+  db.runSync('DELETE FROM homework_sessions WHERE unit_id = ?', [id]);
+  queueChange('set', id, 'delete');
+  return true;
+}
+
+// Every word in a unit belongs to a set. Words without one (all words in units, the first time
+// this runs) are sorted into sets by the day they were added: Set 1 = the first day, and so on.
+function sortWordsIntoSets() {
+  const loose = db.getAllSync<{ id: string; unit_id: string; created_at: number }>(
+    `SELECT w.id, w.unit_id, w.created_at FROM user_words w JOIN units u ON u.id = w.unit_id
+     WHERE w.set_id IS NULL ORDER BY w.created_at`,
+  );
+  if (!loose.length) return;
+  db.withTransactionSync(() => {
+    for (const w of loose) {
+      const day = localMidnight(w.created_at);
+      const set = listSets(w.unit_id).find((s) => s.day === day) ?? addSet(w.unit_id, undefined, w.created_at);
+      db.runSync('UPDATE user_words SET set_id = ? WHERE id = ?', [set.id, w.id]);
+      queueChange('word', w.id, 'upsert');
+    }
+  });
+}
+sortWordsIntoSets();
 
 // ---------- Editing and deleting ----------
 // Built-in words (from words.json) can't be changed inside the app bundle, so edits and
@@ -331,7 +483,9 @@ export function deleteUserGroup(id: string) {
   const ids = db.getAllSync<{ id: string }>('SELECT id FROM user_words WHERE group_id = ?', [id]).map((r) => r.id);
   const unitIds = db.getAllSync<{ id: string }>('SELECT id FROM units WHERE group_id = ?', [id]).map((r) => r.id);
   const examIds = db.getAllSync<{ id: string }>('SELECT id FROM exams WHERE group_id = ?', [id]).map((r) => r.id);
+  const setIds = db.getAllSync<{ id: string }>('SELECT id FROM homework_sets WHERE group_id = ?', [id]).map((r) => r.id);
   db.runSync('DELETE FROM user_words WHERE group_id = ?', [id]);
+  db.runSync('DELETE FROM homework_sets WHERE group_id = ?', [id]);
   db.runSync('DELETE FROM units WHERE group_id = ?', [id]);
   db.runSync('DELETE FROM exams WHERE group_id = ?', [id]);
   db.runSync('DELETE FROM homework_sessions WHERE group_id = ?', [id]);
@@ -344,6 +498,7 @@ export function deleteUserGroup(id: string) {
     queueChange('tricky', wordId, 'delete');
   }
   for (const examId of examIds) queueChange('exam', examId, 'delete');
+  for (const setId of setIds) queueChange('set', setId, 'delete');
   for (const unitId of unitIds) queueChange('unit', unitId, 'delete');
   if (hadSettings) queueChange('course', id, 'delete');
   queueChange('group', id, 'delete');

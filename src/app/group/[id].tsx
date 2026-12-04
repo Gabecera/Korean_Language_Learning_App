@@ -10,18 +10,20 @@ import type { Word } from '../../data/words';
 import { variantsFor } from '../../lib/server-audio';
 import { getGroups, originalWord } from '../../lib/groups';
 import {
-  addUnit, deleteUnit, deleteUserGroup, examsOnlyFor, isUserGroup, listBooks, listUnits, moveUnit, moveWordsToUnit,
-  renameUnit, setUnitBook, type Unit,
+  addSet, addUnit, deleteSet, deleteUnit, deleteUserGroup, examsOnlyFor, isUserGroup, listBooks, listGroupSets, listUnits, moveSet,
+  moveUnit, moveWordsToUnit, renameSet, renameUnit, setUnitBook, type HomeworkSet, type Unit,
 } from '../../lib/user-words';
-import { openSession, startSession } from '../../lib/homework';
+import { finishedHomework, openSession, startSession } from '../../lib/homework';
 import {
   EXAM_KINDS, coversUnit, dayStart, examWhen, examWords, listExams, relativeDay, scopeLabel, setUnitQuiz, examExtra, unitQuiz, type Exam,
 } from '../../lib/exams';
 import { allTricky } from '../../lib/tricky';
 import { examPrep, forecastLine, prepExams } from '../../lib/prep';
 
-// A section of the word list: one unit, or "No unit" (unit = null)
-type Section = { key: string; unit: Unit | null; data: Word[] };
+// A section of the word list: one unit, or "No unit" (unit = null).
+// Its rows: each homework set's header followed by that set's words.
+type Row = { kind: 'set'; set: HomeworkSet; words: Word[] } | { kind: 'word'; word: Word };
+type Section = { key: string; unit: Unit | null; words: Word[]; data: Row[] };
 
 
 export default function GroupScreen() {
@@ -30,11 +32,13 @@ export default function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [groups, setGroups] = useState(() => getGroups());
   const [units, setUnits] = useState(() => listUnits(id));
+  const [sets, setSets] = useState(() => listGroupSets(id));
+  const [finished, setFinished] = useState(() => finishedHomework()); // words that have been through homework
   const [exams, setExams] = useState(() => listExams(id));
   const [tricky, setTricky] = useState(() => allTricky()); // tricky word history (status per word)
   const [today, setToday] = useState(() => dayStart(Date.now())); // updated each time the screen shows
   const refresh = useCallback(() => {
-    setGroups(getGroups()); setUnits(listUnits(id)); setExams(listExams(id)); setTricky(allTricky()); setToday(dayStart(Date.now()));
+    setGroups(getGroups()); setUnits(listUnits(id)); setSets(listGroupSets(id)); setFinished(finishedHomework()); setExams(listExams(id)); setTricky(allTricky()); setToday(dayStart(Date.now()));
   }, [id]);
   useFocusEffect(refresh);
   const group = groups.find((g) => g.id === id);
@@ -46,8 +50,9 @@ export default function GroupScreen() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // The unit whose quiz date is being set, and the date shown in the picker
   const [dating, setDating] = useState<string | null>(null);
-  // The last move, so it can be undone: each word's unit before, and a unit made for it (if any)
-  const [lastMove, setLastMove] = useState<{ before: Map<string, string | null>; label: string; createdUnit: string | null } | null>(null);
+  // The last move, so it can be undone: each word's unit and set before, and a unit or set made for it (if any)
+  type Before = { unitId: string | null; setId: string | null };
+  const [lastMove, setLastMove] = useState<{ before: Map<string, Before>; label: string; createdUnit: string | null; createdSet: string | null } | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(undoTimer.current), []);
   const [draftDate, setDraftDate] = useState(new Date());
@@ -65,12 +70,31 @@ export default function GroupScreen() {
   // Units are only for groups made in the app; built-in groups stay one plain list
   const userGroup = isUserGroup(group.id);
   const showUnits = userGroup && units.length > 0;
+  const asRows = (words: Word[]): Row[] => words.map((w) => ({ kind: 'word', word: w }));
+  // A unit's rows: each set (oldest first) with its words; words whose set is gone come last
+  const unitRows = (u: Unit, words: Word[]): Row[] => {
+    const own = sets.filter((x) => x.unitId === u.id);
+    const known = new Set(own.map((x) => x.id));
+    return [
+      ...own.flatMap((x) => {
+        const inSet = words.filter((w) => w.setId === x.id);
+        return [{ kind: 'set', set: x, words: inSet } as Row, ...asRows(inSet)];
+      }),
+      ...asRows(words.filter((w) => !w.setId || !known.has(w.setId))),
+    ];
+  };
   const sections: Section[] = showUnits
     ? [
-        ...units.map((u) => ({ key: u.id, unit: u, data: group.words.filter((w) => w.unitId === u.id) })),
-        { key: 'none', unit: null, data: group.words.filter((w) => !w.unitId || !units.some((u) => u.id === w.unitId)) },
-      ].filter((s) => s.unit || s.data.length > 0) // "No unit" only when it has words
-    : [{ key: 'all', unit: null, data: group.words }];
+        ...units.map((u) => {
+          const words = group.words.filter((w) => w.unitId === u.id);
+          return { key: u.id, unit: u, words, data: unitRows(u, words) };
+        }),
+        (() => {
+          const words = group.words.filter((w) => !w.unitId || !units.some((u) => u.id === w.unitId));
+          return { key: 'none', unit: null, words, data: asRows(words) };
+        })(),
+      ].filter((s) => s.unit || s.words.length > 0) // "No unit" only when it has words
+    : [{ key: 'all', unit: null, words: group.words, data: asRows(group.words) }];
 
   // Recorded voices only match if the word and sentence haven't been edited
   const voiceLabel = (w: Word) => {
@@ -83,7 +107,7 @@ export default function GroupScreen() {
 
   // ---------- Units ----------
 
-  // Homework for a unit ('none' = words with no unit): resume unfinished homework, or start fresh
+  // Homework for a set ('none' = words with no unit): resume unfinished homework, or start fresh
   function homework(unitKey: string, name: string, words: Word[]) {
     const go = (session: string) =>
       nav.push({ pathname: '/review', params: { mode: 'homework', group: group!.id, unit: unitKey, session } });
@@ -178,7 +202,37 @@ export default function GroupScreen() {
     );
   }
 
-  // Picks a unit (or "No unit", or a new unit) and moves the words there
+  function setMenu(x: HomeworkSet) {
+    const own = sets.filter((y) => y.unitId === x.unitId);
+    const i = own.findIndex((y) => y.id === x.id);
+    const options = ['Rename', 'Move up', 'Move down', 'Delete set', 'Cancel'];
+    const disabled = [i === 0 ? 1 : -1, i === own.length - 1 ? 2 : -1, own.length === 1 ? 3 : -1].filter((n) => n >= 0);
+    ActionSheetIOS.showActionSheetWithOptions(
+      {
+        title: x.name, options, destructiveButtonIndex: 3, cancelButtonIndex: 4, disabledButtonIndices: disabled,
+        message: own.length === 1 ? 'A unit always has at least one set. Delete the unit instead.' : undefined,
+      },
+      (n) => {
+        if (n === 0) {
+          Alert.prompt('Rename set', 'For example “Day 3” or “p. 42–45”.', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Save', onPress: (name?: string) => { renameSet(x.id, name ?? ''); refresh(); } },
+          ], 'plain-text', x.name);
+        } else if (n === 1 || n === 2) {
+          moveSet(x.id, n === 1 ? 'up' : 'down');
+          refresh();
+        } else if (n === 3) {
+          const into = own[i - 1] ?? own[i + 1];
+          Alert.alert(`Delete ${x.name}?`, `Its words move to ${into.name}. No words are deleted.`, [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Delete set', style: 'destructive', onPress: () => { deleteSet(x.id); refresh(); } },
+          ]);
+        }
+      },
+    );
+  }
+
+  // Picks a unit (or "No unit", or a new unit), then a set of that unit, and moves the words there
   function moveTo(wordIds: string[], title: string, done?: () => void) {
     const options = [...units.map((u) => u.name), 'No unit', 'New unit…', 'Cancel'];
     const newIndex = units.length + 1;
@@ -189,35 +243,69 @@ export default function GroupScreen() {
           { text: 'Create and move', onPress: (name?: string) => {
             if (!name?.trim()) return;
             const unit = addUnit(group!.id, name);
-            move(wordIds, unit.id, unit.name, unit.id);
+            move(wordIds, unit.id, null, unit.name, unit.id);
             done?.();
           } },
         ], 'plain-text', `Unit ${units.length + 1}`);
         return;
       }
       if (i >= options.length - 1) return;
-      move(wordIds, i < units.length ? units[i].id : null, i < units.length ? units[i].name : 'No unit');
+      if (i === units.length) {
+        move(wordIds, null, null, 'No unit');
+        done?.();
+        return;
+      }
+      pickSet(wordIds, units[i], done);
+    });
+  }
+
+  // Second step of a move: which set of the unit (or a new one)
+  function pickSet(wordIds: string[], u: Unit, done?: () => void) {
+    const own = sets.filter((x) => x.unitId === u.id);
+    if (own.length === 0) {
+      move(wordIds, u.id, null, u.name); // a unit with no sets yet: its first set is made
+      done?.();
+      return;
+    }
+    const options = [...own.map((x) => x.name), 'New set', 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions({ title: `${u.name}: which set?`, options, cancelButtonIndex: options.length - 1 }, (i) => {
+      if (i === own.length) {
+        const created = addSet(u.id);
+        move(wordIds, u.id, created.id, `${created.name} · ${u.name}`, null, created.id);
+      } else if (i < own.length) {
+        move(wordIds, u.id, own[i].id, `${own[i].name} · ${u.name}`);
+      } else return;
       done?.();
     });
   }
 
   // Moves the words and offers Undo for a few seconds
-  function move(wordIds: string[], unitId: string | null, unitName: string, createdUnit: string | null = null) {
-    const before = new Map(wordIds.map((wid) => [wid, group!.words.find((w) => w.id === wid)?.unitId ?? null]));
-    moveWordsToUnit(wordIds, unitId);
-    setLastMove({ before, label: `Moved ${wordIds.length} word${wordIds.length === 1 ? '' : 's'} to ${unitName}`, createdUnit });
+  function move(
+    wordIds: string[], unitId: string | null, setId: string | null, label: string,
+    createdUnit: string | null = null, createdSet: string | null = null,
+  ) {
+    const before = new Map(wordIds.map((wid) => {
+      const w = group!.words.find((x) => x.id === wid);
+      return [wid, { unitId: w?.unitId ?? null, setId: w?.setId ?? null }] as const;
+    }));
+    moveWordsToUnit(wordIds, unitId, setId ?? undefined);
+    setLastMove({ before, label: `Moved ${wordIds.length} word${wordIds.length === 1 ? '' : 's'} to ${label}`, createdUnit, createdSet });
     clearTimeout(undoTimer.current);
     undoTimer.current = setTimeout(() => setLastMove(null), 8000);
     refresh();
   }
 
-  // Puts every word back where it was (and removes a unit that was made just for this move)
+  // Puts every word back where it was (and removes a unit or set that was made just for this move)
   function undoMove() {
     if (!lastMove) return;
-    const byUnit = new Map<string | null, string[]>();
-    for (const [wid, unitId] of lastMove.before) byUnit.set(unitId, [...(byUnit.get(unitId) ?? []), wid]);
-    for (const [unitId, wordIds] of byUnit) moveWordsToUnit(wordIds, unitId);
+    const byPlace = new Map<string, { to: Before; ids: string[] }>();
+    for (const [wid, to] of lastMove.before) {
+      const k = `${to.unitId}|${to.setId}`;
+      byPlace.set(k, { to, ids: [...(byPlace.get(k)?.ids ?? []), wid] });
+    }
+    for (const { to, ids } of byPlace.values()) moveWordsToUnit(ids, to.unitId, to.setId ?? undefined);
     if (lastMove.createdUnit) deleteUnit(lastMove.createdUnit); // it's empty again
+    else if (lastMove.createdSet) deleteSet(lastMove.createdSet);
     clearTimeout(undoTimer.current);
     setLastMove(null);
     refresh();
@@ -340,7 +428,13 @@ export default function GroupScreen() {
             <Text style={{ fontSize: 18, fontWeight: '700', color: c.ink }} numberOfLines={1}>{u ? u.name : 'No unit'}</Text>
             <Text style={{ fontSize: 13, color: c.textSecondary }}>
               {u?.book ? `${u.book} · ` : ''}
-              {section.data.length} word{section.data.length === 1 ? '' : 's'}
+              {section.words.length} word{section.words.length === 1 ? '' : 's'}
+              {u && (() => {
+                const own = sets.filter((x) => x.unitId === u.id);
+                if (own.length < 2) return '';
+                const done = own.filter((x) => setDone(x)).length;
+                return ` · ${done} of ${own.length} sets done`;
+              })()}
               {exam ? ` · ${examWhen(exam)}` : ''}
             </Text>
           </View>
@@ -349,31 +443,25 @@ export default function GroupScreen() {
               <SymbolView name="ellipsis.circle" size={22} tintColor={c.ink} />
             </Pressable>
           )}
-          {selecting && section.data.length > 0 && (
-            <Pressable onPress={() => toggleAll(section.data)} hitSlop={8}
+          {selecting && section.words.length > 0 && (
+            <Pressable onPress={() => toggleAll(section.words)} hitSlop={8}
               style={({ pressed }) => ({ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
               <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>
-                {allTicked(section.data) ? 'Deselect' : `Select all ${section.data.length}`}
+                {allTicked(section.words) ? 'Deselect' : `Select all ${section.words.length}`}
               </Text>
             </Pressable>
           )}
         </View>
-        {/* Homework (learn the whole unit tonight) and Study (normal review, daily limits) */}
-        {section.data.length > 0 && !selecting && (() => {
+        {/* Study (normal review of the whole unit, daily limits) and Tricky words. Homework is on each set;
+            "No unit" words have no sets, so their Homework button is here. */}
+        {section.words.length > 0 && !selecting && (() => {
           const key = u ? u.id : 'none';
           const name = u ? u.name : 'No unit';
-          const open = openSession(group.id, key);
-          const resume = open && open.state.queue.length > 0;
           return (
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Pressable onPress={() => homework(key, name, section.data)}
-                accessibilityLabel={`${resume ? 'Resume' : 'Start'} homework for ${name}`}
-                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: c.ink, opacity: pressed ? 0.7 : 1 })}>
-                <SymbolView name={resume ? 'arrow.clockwise' : 'checklist'} size={12} tintColor={c.onInk} />
-                <Text style={{ fontSize: 14, fontWeight: '600', color: c.onInk }}>
-                  {resume ? `Resume ${open.state.done.length}/${open.state.words.length}` : 'Homework'}
-                </Text>
-              </Pressable>
+              {!u && homeworkButton('none', 'No unit', section.words, true)}
+              {/* Whole-unit homework started before sets existed: can still be finished */}
+              {u && (openSession(group.id, u.id)?.state.queue.length ?? 0) > 0 && homeworkButton(u.id, name, section.words, true)}
               <Pressable onPress={() => nav.push({ pathname: '/review', params: { group: group.id, unit: key } })}
                 accessibilityLabel={`Study ${name}`}
                 style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: c.ink, opacity: pressed ? 0.6 : 1 })}>
@@ -382,7 +470,7 @@ export default function GroupScreen() {
               </Pressable>
               {/* Tricky words of this unit (only once it has some history) */}
               {(() => {
-                const ever = section.data.filter((w) => tricky.has(w.id));
+                const ever = section.words.filter((w) => tricky.has(w.id));
                 if (!ever.length) return null;
                 const now = ever.filter((w) => tricky.get(w.id)!.status === 'tricky').length;
                 return (
@@ -417,6 +505,57 @@ export default function GroupScreen() {
               <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Done</Text>
             </Pressable>
           </View>
+        )}
+      </View>
+    );
+  };
+
+  // Every word of the set has been through homework
+  const setDone = (x: HomeworkSet) => {
+    const words = group.words.filter((w) => w.setId === x.id);
+    return words.length > 0 && words.every((w) => finished.has(w.id));
+  };
+
+  // Homework (or Resume n/m) for a set, or 'none'
+  const homeworkButton = (key: string, name: string, words: Word[], filled: boolean) => {
+    const open = openSession(group.id, key);
+    const resume = !!open && open.state.queue.length > 0;
+    return (
+      <Pressable onPress={() => homework(key, name, words)}
+        accessibilityLabel={`${resume ? 'Resume' : 'Start'} homework for ${name}`}
+        style={({ pressed }) => ({
+          flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999,
+          backgroundColor: filled ? c.ink : 'transparent', borderWidth: 1.5, borderColor: c.ink, opacity: pressed ? 0.7 : 1,
+        })}>
+        <SymbolView name={resume ? 'arrow.clockwise' : 'checklist'} size={12} tintColor={filled ? c.onInk : c.ink} />
+        <Text style={{ fontSize: 14, fontWeight: '600', color: filled ? c.onInk : c.ink }}>
+          {resume ? `Resume ${open!.state.done.length}/${open!.state.words.length}` : 'Homework'}
+        </Text>
+      </Pressable>
+    );
+  };
+
+  // A set's header inside its unit: name, day, words, Homework, ⋯
+  const setRow = (x: HomeworkSet, words: Word[]) => {
+    const unitName = units.find((u) => u.id === x.unitId)?.name ?? '';
+    const done = setDone(x);
+    const day = new Date(x.day).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    return (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 6, paddingLeft: 2 }}>
+        <View style={{ flex: 1, gap: 1 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Text style={{ fontSize: 15, fontWeight: '700', color: c.ink }} numberOfLines={1}>{x.name}</Text>
+            {done && <SymbolView name="checkmark.circle.fill" size={14} tintColor={c.success} />}
+          </View>
+          <Text style={{ fontSize: 12, color: c.textSecondary }}>
+            {day} · {words.length} word{words.length === 1 ? '' : 's'}{done ? ' · homework done' : ''}
+          </Text>
+        </View>
+        {!selecting && words.length > 0 && homeworkButton(x.id, `${x.name} · ${unitName}`, words, !done)}
+        {!selecting && (
+          <Pressable onPress={() => setMenu(x)} hitSlop={10} accessibilityLabel={`${x.name} options`}>
+            <SymbolView name="ellipsis" size={18} tintColor={c.ink} />
+          </Pressable>
         )}
       </View>
     );
@@ -472,7 +611,7 @@ export default function GroupScreen() {
         contentInsetAdjustmentBehavior="never"
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: (selecting ? 110 : 48) + insets.bottom }}
         sections={sections}
-        keyExtractor={(w) => w.id}
+        keyExtractor={(r) => (r.kind === 'set' ? r.set.id : r.word.id)}
         stickySectionHeadersEnabled
         scrollEventThrottle={16}
         onScroll={(e) => {
@@ -493,7 +632,7 @@ export default function GroupScreen() {
                 )}
               </View>
               <Text style={{ fontSize: 14, color: c.textSecondary }}>
-                {group.words.length} words · {userGroup ? 'tap to edit, hold to move to a unit' : 'tap a word to edit or delete it'}
+                {group.words.length} words · {userGroup ? 'tap to edit, hold to move to another unit or set' : 'tap a word to edit or delete it'}
               </Text>
             </View>
             {/* The main action: big and filled */}
@@ -574,10 +713,10 @@ export default function GroupScreen() {
         }
         renderSectionHeader={({ section }) => unitHeader(section)}
         renderSectionFooter={({ section }) =>
-          showUnits && section.unit && section.data.length === 0
+          showUnits && section.unit && section.words.length === 0
             ? <Text style={{ fontSize: 13, color: c.textSecondary, paddingBottom: 4 }}>No words yet. Add some, or hold a word to move it here.</Text>
             : null}
-        renderItem={({ item }) => wordRow(item)}
+        renderItem={({ item }) => (item.kind === 'set' ? setRow(item.set, item.words) : wordRow(item.word))}
         ListEmptyComponent={<Text style={{ color: c.textSecondary, fontSize: 15 }}>No words yet. Tap Add words.</Text>}
         ListFooterComponent={
           userGroup && !selecting ? (

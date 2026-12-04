@@ -7,6 +7,7 @@ export type Word = {
   sentenceKo: string; // 해요체
   sentenceEn: string;
   unitId?: string | null; // words added in the app: which unit of the group (null = "No unit")
+  setId?: string | null; // and which homework set of that unit (null only for "No unit" words)
 };
 
 export type Group = {

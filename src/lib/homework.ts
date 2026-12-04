@@ -4,9 +4,9 @@ import { db, loadSavedCards } from './db';
 import { dayStart, examWhen, nextExamFor } from './exams';
 import { getGroups } from './groups';
 import type { Choice } from './scheduler';
-import { listUnits, listUserGroups } from './user-words';
+import { getSet, listSets, listUnits, listUserGroups } from './user-words';
 
-// Homework mode (Phase 2): learn a whole unit in one sitting, like a stack of paper
+// Homework mode (Phase 2): learn a homework set (Phase 4a: a unit's daily vocab set) in one sitting, like a stack of paper
 // flashcards where the ones you miss go back into the pile.
 //
 // - Repeat / Hard: the word comes back after a few other cards (course settings) and its
@@ -26,7 +26,8 @@ export type HomeworkState = {
   activeMs: number;                // time spent answering (pauses over 2 min aren't counted)
 };
 
-// 'unit' = a unit's homework, 'tricky' = its tricky words again.
+// 'unit' = homework (unit_id = the set's id; 'none' = words with no unit; older sessions: a unit id),
+// 'tricky' = its tricky words again.
 // Exam review (Phase 3) uses the same pile and table: 'exam' and 'exam-shaky' (shaky words again),
 // with the exam's id in unit_id.
 export type SessionKind = 'unit' | 'tricky' | 'exam' | 'exam-shaky';
@@ -54,12 +55,38 @@ function toSession(r: Row): HomeworkSession | null {
   }
 }
 
-// The words of one unit ('none' = the group's words with no unit), in the order they were added
-export function unitWords(groupId: string, unitId: string): Word[] {
+// The words of a homework pile, in the order they were added: a set, a unit, or 'none'
+// (the group's words with no unit)
+export function unitWords(groupId: string, key: string): Word[] {
   const group = getGroups().find((g) => g.id === groupId);
   if (!group) return [];
-  const unitIds = new Set(listUnits(groupId).map((u) => u.id));
-  return group.words.filter((w) => (unitId === 'none' ? !w.unitId || !unitIds.has(w.unitId) : w.unitId === unitId));
+  if (key === 'none') {
+    const unitIds = new Set(listUnits(groupId).map((u) => u.id));
+    return group.words.filter((w) => !w.unitId || !unitIds.has(w.unitId));
+  }
+  return group.words.filter((w) => w.setId === key || w.unitId === key);
+}
+
+// What a homework pile is called: "Set 2 · Unit 3", "Unit 3", "No unit", "Tricky words"
+// (null if its set or unit was deleted)
+export function pileName(groupId: string, key: string): string | null {
+  if (key === 'none') return 'No unit';
+  if (key.startsWith('tricky:')) return 'Tricky words';
+  const units = listUnits(groupId);
+  const set = getSet(key);
+  if (set) return `${set.name} · ${units.find((u) => u.id === set.unitId)?.name ?? 'Unit'}`;
+  return units.find((u) => u.id === key)?.name ?? null;
+}
+
+// The unit a pile belongs to (for its exam date), or null
+function pileUnit(groupId: string, key: string) {
+  const unitId = getSet(key)?.unitId ?? key;
+  return listUnits(groupId).find((u) => u.id === unitId) ?? null;
+}
+
+// Words that have been through homework
+export function finishedHomework(): Set<string> {
+  return new Set(db.getAllSync<{ word_id: string }>('SELECT word_id FROM homework_done').map((r) => r.word_id));
 }
 
 export function getSession(id: string): HomeworkSession | null {
@@ -176,8 +203,8 @@ export type Tonight = {
 
 // Which homework to suggest tonight:
 // 1. homework you started and didn't finish;
-// 2. else a unit with words you've never studied that haven't been through homework:
-//    the one with the nearest upcoming exam (quiz, midterm…) first, otherwise the last unit in the group.
+// 2. else a set with words you've never studied that haven't been through homework:
+//    one in the unit with the nearest upcoming exam (quiz, midterm…) first, otherwise the newest set.
 // Each course's "Show Tonight card" setting can limit this to units with an exam coming up, or turn it off.
 // Exam review sessions (kind 'exam…', same table) aren't homework and are skipped.
 export function tonight(): Tonight | null {
@@ -195,20 +222,20 @@ export function tonight(): Tonight | null {
     const exists = new Set(group.words.map((w) => w.id));
     const left = new Set(session.state.queue.filter((id) => exists.has(id))).size;
     if (left === 0) continue;
-    const unit = listUnits(group.id).find((u) => u.id === session.unitId);
-    if (session.unitId !== 'none' && !unit) continue;
-    const exam = nextExamFor(group.id, unit ?? null);
+    const name = pileName(group.id, session.unitId);
+    if (!name) continue;
+    const exam = nextExamFor(group.id, pileUnit(group.id, session.unitId));
     return {
       groupId: group.id, unitId: session.unitId, sessionId: session.id,
-      title: `${unit?.name ?? 'No unit'} · ${group.name}`,
+      title: `${name} · ${group.name}`,
       words: left, doneCount: session.state.done.length, minutes: minutes(left, s),
       examDate: exam?.date ?? null, examLabel: exam ? examWhen(exam) : null,
     };
   }
 
-  // 2. A unit with homework to do
+  // 2. A set with homework to do
   const studied = loadSavedCards();
-  const finished = new Set(db.getAllSync<{ word_id: string }>('SELECT word_id FROM homework_done').map((r) => r.word_id));
+  const finished = finishedHomework();
   type Candidate = Tonight & { position: number };
   const candidates: Candidate[] = [];
   for (const { id: groupId } of listUserGroups()) {
@@ -219,14 +246,17 @@ export function tonight(): Tonight | null {
     for (const unit of listUnits(groupId)) {
       const exam = nextExamFor(groupId, unit);
       if (s.tonightCard === 'quiz' && !exam) continue;
-      const words = group.words.filter((w) => w.unitId === unit.id);
-      const todo = words.some((w) => !studied.has(w.id) && !finished.has(w.id));
-      if (!todo) continue;
-      candidates.push({
-        groupId, unitId: unit.id, sessionId: null, title: `${unit.name} · ${group.name}`,
-        words: words.length, doneCount: 0, minutes: minutes(words.length, s),
-        examDate: exam?.date ?? null, examLabel: exam ? examWhen(exam) : null, position: unit.position,
-      });
+      for (const set of listSets(unit.id)) {
+        const words = group.words.filter((w) => w.setId === set.id);
+        const todo = words.some((w) => !studied.has(w.id) && !finished.has(w.id));
+        if (!todo) continue;
+        candidates.push({
+          groupId, unitId: set.id, sessionId: null, title: `${set.name} · ${unit.name} · ${group.name}`,
+          words: words.length, doneCount: 0, minutes: minutes(words.length, s),
+          examDate: exam?.date ?? null, examLabel: exam ? examWhen(exam) : null,
+          position: unit.position * 10_000 + set.position, // the newest set of the last unit wins
+        });
+      }
     }
   }
   candidates.sort((a, b) =>
@@ -263,7 +293,7 @@ export function homeworkDoneToday(): DoneToday | null {
   const groups = new Map(getGroups().map((g) => [g.id, g]));
   const latest = units[0];
   const group = groups.get(latest.groupId);
-  const unitName = latest.unitId === 'none' ? 'No unit' : listUnits(latest.groupId).find((u) => u.id === latest.unitId)?.name;
+  const unitName = pileName(latest.groupId, latest.unitId);
   const exists = new Set([...groups.values()].flatMap((g) => g.words.map((w) => w.id)));
   // A word is still tricky unless a later tricky-words session went smoothly for it
   const tricky = new Set<string>();
