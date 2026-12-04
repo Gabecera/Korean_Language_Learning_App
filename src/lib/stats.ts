@@ -153,3 +153,38 @@ export function newWordBacklog() {
   }
   return { waiting, perDay, days, addedPerDay, message };
 }
+
+// ---------- Cost preview (Phase 4) ----------
+// How many Today's-review showings a kept word costs in its first 30 days, from your own history:
+// words first answered 30+ days ago, counting their Today's review and prep answers in those 30 days.
+// Until there are enough such words, a typical FSRS number is used.
+export const COST = {
+  defaultShowings: 6, // learning steps + ~1, 3, 8, 20-day reviews
+  minWords: 20,       // words with 30 days of history needed before your own number is used
+  secondsPerShowing: 15,
+};
+
+let costCache: { at: number; showings: number; own: boolean } | null = null;
+function showingsPerWord(): { showings: number; own: boolean } {
+  if (costCache && Date.now() - costCache.at < 10 * 60_000) return costCache;
+  const row = db.getFirstSync<{ words: number; showings: number }>(
+    `WITH firsts AS (SELECT word_id, MIN(reviewed_at) AS first FROM review_log GROUP BY word_id HAVING first <= ?)
+     SELECT COUNT(DISTINCT f.word_id) AS words,
+            (SELECT COUNT(*) FROM review_log l JOIN firsts f2 ON f2.word_id = l.word_id
+              WHERE l.mode IN ('review', 'prep') AND l.reviewed_at < f2.first + ?) AS showings
+     FROM firsts f`,
+    [Date.now() - 30 * DAY_MS, 30 * DAY_MS],
+  );
+  const own = !!row && row.words >= COST.minWords;
+  costCache = { at: Date.now(), showings: own ? row!.showings / row!.words : COST.defaultShowings, own };
+  return costCache;
+}
+
+// "Keeping these 30 words adds about 12 reviews a day next month (about 3 min)."
+export function keepCost(n: number): string | null {
+  if (n <= 0) return null;
+  const perDay = (n * showingsPerWord().showings) / 30;
+  const minutes = Math.round((perDay * COST.secondsPerShowing) / 60);
+  const reviews = perDay < 1 ? 'less than 1 review' : `about ${Math.round(perDay)} review${Math.round(perDay) === 1 ? '' : 's'}`;
+  return `Keeping ${n === 1 ? 'this word' : `these ${n} words`} adds ${reviews} a day next month${minutes >= 1 ? ` (about ${minutes} min)` : ''}.`;
+}

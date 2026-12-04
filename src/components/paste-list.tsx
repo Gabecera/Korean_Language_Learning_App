@@ -7,6 +7,7 @@ import { addUserWord } from '../lib/user-words';
 import type { Track, Word } from '../data/words';
 import { suggestTrack, type CourseLevel } from '../lib/course-settings';
 import { TRACKS, TrackPicker } from './track-picker';
+import { keepCost } from '../lib/stats';
 import { examplesFor, searchWord, type Sense } from '../lib/krdict';
 
 type Status = 'loading' | 'ready' | 'exists' | 'missing' | 'error';
@@ -341,6 +342,10 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
 
       {rows.length > 0 && !busy && (
         <>
+          {(() => {
+            const cost = keepCost(chosen.filter((r) => r.track === 'keep').length);
+            return cost ? <Text style={{ fontSize: 13, color: c.ink }}>{cost}</Text> : null;
+          })()}
           <Text style={{ fontSize: 12, color: c.textSecondary }}>
             New words use the phone's voice for now. Tap ✎ Edit on a card later to add an English translation.
           </Text>

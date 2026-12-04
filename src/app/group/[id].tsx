@@ -8,6 +8,7 @@ import { nav } from '../../lib/nav';
 import { useTheme } from '../../constants/colors';
 import type { Track, Word } from '../../data/words';
 import { TRACKS } from '../../components/track-picker';
+import { keepCost } from '../../lib/stats';
 import { variantsFor } from '../../lib/server-audio';
 import { getGroups, originalWord } from '../../lib/groups';
 import {
@@ -242,8 +243,11 @@ export default function GroupScreen() {
   function trackMenu(wordIds: string[], title: string, done?: () => void) {
     if (!wordIds.length) return;
     const options = [...TRACKS.map((t) => t.label), 'Cancel'];
+    const notKept = wordIds.filter((wid) => { const t = group!.words.find((w) => w.id === wid)?.track; return t && t !== 'keep'; }).length;
+    const cost = keepCost(notKept);
+    const message = [...TRACKS.map((t) => `${t.label}: ${t.help}`), ...(cost ? [`\nKeep: ${cost}`] : [])].join('\n');
     ActionSheetIOS.showActionSheetWithOptions(
-      { title, message: TRACKS.map((t) => `${t.label}: ${t.help}`).join('\n'), options, cancelButtonIndex: options.length - 1 },
+      { title, message, options, cancelButtonIndex: options.length - 1 },
       (i) => {
         if (i >= TRACKS.length) return;
         const before = new Map<Track, string[]>();
