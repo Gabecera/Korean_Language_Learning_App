@@ -18,6 +18,7 @@ import { answer, getSession, markHomeworkDone, saveSession, shakyWords, startSes
 import { examSessionSettings, getCourseSettings } from '../lib/course-settings';
 import { getExam } from '../lib/exams';
 import { forgetTricky, noteAnswer } from '../lib/tricky';
+import { examPrep, forecastLine, prepExams, prepLeftToday } from '../lib/prep';
 import { RELEARN_WINDOW_MS, SUPPORT_EMAIL } from '../lib/settings';
 import { cachedSource, prefetchAll } from '../lib/audio-cache';
 import { useTheme } from '../constants/colors';
@@ -46,11 +47,15 @@ export default function ReviewScreen() {
   // &unit=<id> narrows a group to one unit (&unit=none: its words with no unit)
   // Homework (&mode=homework&session=<id>): the unit's pile from lib/homework.ts, no daily limits.
   // Exam review (&mode=exam&exam=<id>&session=<id>): the same pile loop, for an exam's words (lib/exams.ts).
+  // Exam prep (&mode=prep&group=all): today's prep set from lib/prep.ts, normal review loop, updates FSRS.
   const { mode, group: groupId, unit: unitId, extraNew, session: sessionId, exam: examId } =
     useLocalSearchParams<{ mode?: string; group?: string; unit?: string; extraNew?: string; session?: string; exam?: string }>();
   const practice = mode === 'practice';
   const homework = mode === 'homework';
   const examMode = mode === 'exam';
+  const prepMode = mode === 'prep';
+  // Exam prep: today's words left, and which exam each one is for (logged with the answer)
+  const [prepFor] = useState(() => new Map(prepMode ? prepLeftToday().map((i) => [i.id, i.exam] as const) : []));
   const pile = homework || examMode; // a saved pile of words, each done after N right in a row
   const [hw, setHw] = useState(() => (pile && sessionId ? getSession(sessionId) : null));
   const [hwSettings] = useState(() => (examMode ? examSessionSettings(groupId ?? '') : getCourseSettings(groupId ?? '')));
@@ -68,7 +73,9 @@ export default function ReviewScreen() {
       : unitId.startsWith('tricky:') ? 'Tricky words' // a pile from the Tricky words screen
       : (listUnits(wholeGroup.id).find((u) => u.id === unitId)?.name ?? 'Unit'),
   );
-  const group: Group = examName
+  const group: Group = prepMode
+    ? { id: 'all', name: 'Exam prep', words: wholeGroup.words.filter((w) => prepFor.has(w.id)) }
+    : examName
     ? { id: wholeGroup.id, name: `${examName} · ${wholeGroup.name}`, words: wholeGroup.words }
     : unitId
     ? {
@@ -86,6 +93,10 @@ export default function ReviewScreen() {
     if (pile) {
       const byId = new Map(wholeGroup.words.map((w) => [w.id, w] as const));
       return (hw?.state.queue ?? []).map((id) => byId.get(id)).filter((w): w is Word => !!w);
+    }
+    if (prepMode) {
+      const byId = new Map(wholeGroup.words.map((w) => [w.id, w] as const));
+      return [...prepFor.keys()].map((id) => byId.get(id)).filter((w): w is Word => !!w);
     }
     return practice ? words : buildSession(words, Number(extraNew ?? 0));
   });
@@ -291,11 +302,14 @@ export default function ReviewScreen() {
     const [current, ...rest] = queue;
     let nextQueue = rest;
     // Tricky word history (a Repeat on a word you'd already learned marks it tricky)
-    if (!practice) noteAnswer(card.id, choice, 'review', 0, sched.isNew || stillLearning(sched.card));
+    if (!practice) noteAnswer(card.id, choice, prepMode ? 'prep' : 'review', 0, sched.isNew || stillLearning(sched.card));
     // In practice mode nothing is saved: Repeat brings the card back, the rest finish it
     const comesBackSoon = practice
       ? choice === 'repeat'
-      : applyRating(card.id, sched.card, sched.isNew, choice, variant?.id ?? null, guessOff).due.getTime() - Date.now() <= RELEARN_WINDOW_MS;
+      : applyRating(
+          card.id, sched.card, sched.isNew, choice, variant?.id ?? null, guessOff,
+          prepMode ? 'prep' : 'review', prepMode ? (prepFor.get(card.id) ?? null) : null,
+        ).due.getTime() - Date.now() <= RELEARN_WINDOW_MS;
     if (comesBackSoon) {
       // Due again soon (e.g. Repeat): bring it back after a couple of other cards
       nextQueue = [...rest.slice(0, 2), current, ...rest.slice(2)];
@@ -426,6 +440,30 @@ export default function ReviewScreen() {
     );
   }
 
+  // ---------- Exam prep finished ----------
+  if (!card && prepMode) {
+    const nearest = prepExams()[0];
+    const p = nearest ? examPrep(nearest) : null;
+    return (
+      <View style={[styles.screen, { backgroundColor: c.background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={styles.center}>
+          <Text style={[styles.word, { color: c.ink }]}>{total > 0 ? '수고했어요!' : '다 했어요!'}</Text>
+          <Text style={[styles.hint, { color: c.ink, textAlign: 'center', fontWeight: '600' }]}>
+            {total > 0 ? `Today’s prep done ✓ (${total} word${total === 1 ? '' : 's'})` : 'No prep left for today.'}
+          </Text>
+          {p && (
+            <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>{p.exam.name}: {forecastLine(p)}</Text>
+          )}
+          <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>A little every day: come back tomorrow for the next few.</Text>
+        </View>
+        <Pressable style={[styles.primary, { backgroundColor: c.ink }]} onPress={() => nav.back()}>
+          <Text style={[styles.primaryText, { color: c.onInk }]}>Back to home</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
   // ---------- Finished ----------
   if (!card) {
     const nextIn = nextDueIn(words);
@@ -537,6 +575,9 @@ export default function ReviewScreen() {
         )}
         {practice && (
           <Text style={{ color: c.textSecondary, fontSize: 12 }}>Practice mode · ratings aren't saved</Text>
+        )}
+        {prepMode && (
+          <Text style={{ color: c.textSecondary, fontSize: 12 }}>Exam prep · counts as a review</Text>
         )}
       </View>
 

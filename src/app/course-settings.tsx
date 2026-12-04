@@ -197,6 +197,37 @@ export default function CourseSettingsScreen() {
         </Text>
       </View>
 
+      <Text style={label}>EXAM PREP</Text>
+      <View style={card}>
+        <View style={row}>
+          <Text style={name}>Start prep before an exam</Text>
+          {stepper('prepDays', 'days of prep before an exam', '', (v) => (v === 0 ? 'Off' : `${v}d`))}
+        </View>
+        <Text style={note}>
+          {s.prepDays === 0
+            ? 'Off: no daily prep. Exam review still works.'
+            : `A few at-risk words a day, starting ${s.prepDays} days before a dated exam, instead of a cram.`}
+        </Text>
+        {line}
+        <View style={row}>
+          <Text style={name}>Safe on exam day at</Text>
+          {stepper('prepTarget', 'target recall on exam day', '%')}
+        </View>
+        <Text style={note}>Words predicted below this on the exam date get prep. Ever-tricky words always do.</Text>
+        {line}
+        <View style={row}>
+          <Text style={name}>Prep for quizzes too</Text>
+          <Switch value={s.prepQuizzes} onValueChange={(v) => change('prepQuizzes', v)} accessibilityLabel="Prep for quizzes too" />
+        </View>
+        <Text style={note}>Midterms, finals and other exams always get prep. Quiz words are usually fresh from homework.</Text>
+        {line}
+        <View style={row}>
+          <Text style={name}>Night before: tricky words</Text>
+          <Switch value={s.prepNightBefore} onValueChange={(v) => change('prepNightBefore', v)} accessibilityLabel="Night before: tricky words" />
+        </View>
+        <Text style={note}>The day before the exam, Home offers a short pass over its tricky words.</Text>
+      </View>
+
       <Pressable disabled={isDefault} style={{ alignItems: 'center', paddingVertical: 12, opacity: isDefault ? 0.4 : 1 }}
         onPress={() => Alert.alert('Reset to defaults?', 'All of this course’s settings go back to the defaults.', [
           { text: 'Cancel', style: 'cancel' },

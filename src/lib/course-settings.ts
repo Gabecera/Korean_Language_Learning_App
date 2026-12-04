@@ -24,6 +24,11 @@ export type CourseSettings = {
   examBatchLarge: number;        // "Weakest 100"
   examWeakestFirst: boolean;     // off = units in order
   examChangesSchedule: boolean;  // exam answers also move FSRS due dates
+  // Exam prep (Phase 3 part 2): a small daily set of at-risk words before a dated exam
+  prepDays: number;          // starts this many days before (0 = off)
+  prepTarget: number;        // % chance of remembering on exam day; words below it are at risk
+  prepQuizzes: boolean;      // also for quizzes (midterms, finals and "other" always)
+  prepNightBefore: boolean;  // the day before: a short pass over the exam's tricky words
 };
 
 export const COURSE_DEFAULTS: CourseSettings = {
@@ -39,6 +44,10 @@ export const COURSE_DEFAULTS: CourseSettings = {
   examBatchLarge: 100,
   examWeakestFirst: true,
   examChangesSchedule: false,
+  prepDays: 14,
+  prepTarget: 85,
+  prepQuizzes: false,
+  prepNightBefore: true,
 };
 
 // Allowed ranges (the settings screen's steppers use them too)
@@ -50,6 +59,8 @@ export const LIMITS = {
   examCorrectInARow: { min: 0, max: 5, step: 1 },
   examBatchSmall: { min: 10, max: 300, step: 10 },
   examBatchLarge: { min: 20, max: 1000, step: 10 },
+  prepDays: { min: 0, max: 30, step: 1 },
+  prepTarget: { min: 70, max: 95, step: 5 },
 } as const;
 
 type NumberKey = keyof typeof LIMITS;
@@ -72,7 +83,8 @@ function clean<K extends keyof CourseSettings>(key: K, value: unknown): CourseSe
     const n = Math.round(Number(value));
     return (Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback) as CourseSettings[K];
   }
-  if (key === 'easyFirstFinishes' || key === 'examWeakestFirst' || key === 'examChangesSchedule') return (typeof value === 'boolean' ? value : fallback) as CourseSettings[K];
+  if (key === 'easyFirstFinishes' || key === 'examWeakestFirst' || key === 'examChangesSchedule'
+    || key === 'prepQuizzes' || key === 'prepNightBefore') return (typeof value === 'boolean' ? value : fallback) as CourseSettings[K];
   if (key === 'tonightCard') return (['any', 'quiz', 'off'].includes(value as string) ? value : fallback) as CourseSettings[K];
   if (key === 'finalCovers') return (['all', 'last'].includes(value as string) ? value : fallback) as CourseSettings[K];
   return fallback;

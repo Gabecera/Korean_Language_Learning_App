@@ -18,6 +18,7 @@ import {
   EXAM_KINDS, coversUnit, dayStart, examWhen, examWords, listExams, relativeDay, scopeLabel, setUnitQuiz, examExtra, unitQuiz, type Exam,
 } from '../../lib/exams';
 import { allTricky } from '../../lib/tricky';
+import { examPrep, forecastLine, prepExams } from '../../lib/prep';
 
 // A section of the word list: one unit, or "No unit" (unit = null)
 type Section = { key: string; unit: Unit | null; data: Word[] };
@@ -292,6 +293,10 @@ export default function GroupScreen() {
             <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={2}>
               {when} · {scopeLabel(e, units)} · {n} word{n === 1 ? '' : 's'}
             </Text>
+            {/* In its prep window: the exam-day forecast */}
+            {inPrep.has(e.id) && (
+              <Text style={{ fontSize: 13, color: c.ink }}>{forecastLine(examPrep(e))}</Text>
+            )}
           </View>
           {n > 0 && (
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
@@ -316,6 +321,7 @@ export default function GroupScreen() {
     );
   };
 
+  const inPrep = new Set(userGroup ? prepExams().map((e) => e.id) : []);
   const upcoming = exams.filter((e) => e.date === null || e.date >= today);
   const past = exams.filter((e) => e.date !== null && e.date < today).reverse(); // most recent first
 

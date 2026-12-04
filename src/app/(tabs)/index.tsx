@@ -9,7 +9,8 @@ import { homeStats, newWordBacklog } from '../../lib/stats';
 import { GroupCard } from '../../components/group-card';
 import { prefetchHanja } from '../../lib/hanja';
 import { homeworkDoneToday, startSession, tonight, unitWords } from '../../lib/homework';
-import { EXAM_KINDS, daysUntil, examCountdown, relativeDay } from '../../lib/exams';
+import { EXAM_KINDS, daysUntil, examCountdown, examExtra, relativeDay, type Exam } from '../../lib/exams';
+import { forecastLine, prepCard } from '../../lib/prep';
 
 // Home lists this many groups (the busiest first); the rest are on the All groups screen.
 // With one or two more than this, they're all shown.
@@ -23,10 +24,11 @@ export default function HomeScreen() {
   const [hw, setHw] = useState(() => tonight());
   const [hwDone, setHwDone] = useState(() => homeworkDoneToday());
   const [exam, setExam] = useState(() => examCountdown());
+  const [prep, setPrep] = useState(() => prepCard());
   const [scrolled, setScrolled] = useState(false); // shows a line under the pinned top bar
 
   // Refresh the numbers every time you come back to Home (e.g. after a review or Settings)
-  useFocusEffect(useCallback(() => { setS(homeStats()); setBacklog(newWordBacklog()); setHw(tonight()); setHwDone(homeworkDoneToday()); setExam(examCountdown()); void prefetchHanja(); }, []));
+  useFocusEffect(useCallback(() => { setS(homeStats()); setBacklog(newWordBacklog()); setHw(tonight()); setHwDone(homeworkDoneToday()); setExam(examCountdown()); setPrep(prepCard()); void prefetchHanja(); }, []));
 
   // Tonight's homework: resume it, or start the unit
   function startHomework() {
@@ -42,10 +44,13 @@ export default function HomeScreen() {
     if (sessionId) nav.push({ pathname: '/review', params: { mode: 'exam', group: e.groupId, exam: e.id, session: sessionId } });
     else nav.push({ pathname: '/exam-start', params: { exam: e.id, size: 'today' } });
   }
+  // Shaky / tricky words of an exam, straight into an exam review of just those
+  function reviewWords(e: Exam, ids: string[]) {
+    const session = startSession(e.groupId, e.id, ids, 'exam-shaky');
+    nav.push({ pathname: '/review', params: { mode: 'exam', group: e.groupId, exam: e.id, session } });
+  }
   function reviewShaky() {
-    if (!exam) return;
-    const session = startSession(exam.exam.groupId, exam.exam.id, exam.extra.ids, 'exam-shaky');
-    nav.push({ pathname: '/review', params: { mode: 'exam', group: exam.exam.groupId, exam: exam.exam.id, session } });
+    if (exam) reviewWords(exam.exam, exam.extra.ids);
   }
 
   const today = s.due + s.fresh;
@@ -150,8 +155,53 @@ export default function HomeScreen() {
         </View>
       )}
 
-      {/* Exam countdown: the nearest exam in the next 3 weeks, with today's share of its words */}
-      {exam && (() => {
+      {/* Exam prep: while an exam is in its prep window, a few at-risk words a day (lib/prep.ts) */}
+      {prep && (() => {
+        const e = prep.nearest.exam;
+        const kind = EXAM_KINDS.find((k) => k.value === e.kind)?.label ?? 'Exam';
+        const names = prep.exams.map((x) => x.name).join(' + ');
+        const group = s.perGroup.find((g) => g.id === e.groupId)?.name;
+        const extra = examExtra(e);
+        const line = prep.left > 0
+          ? `Today: ${prep.left} word${prep.left === 1 ? '' : 's'} · about ${prep.minutes} min`
+          : prep.total > 0 ? 'Today’s prep done ✓' : 'Nothing at risk today ✓';
+        return (
+          <View style={{ borderRadius: 20, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.ink, padding: 18, gap: 6 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <SymbolView name="calendar.badge.clock" size={13} tintColor={c.textSecondary} />
+              <Text style={{ fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.textSecondary }}>
+                {kind.toUpperCase()} PREP · {e.date !== null ? relativeDay(e.date).toUpperCase() : ''}
+              </Text>
+            </View>
+            <Text style={{ fontSize: 20, fontWeight: '700', color: c.ink }} numberOfLines={2}>{names}{group ? ` · ${group}` : ''}</Text>
+            <Text style={{ fontSize: 15, color: c.ink, fontVariant: ['tabular-nums'] }}>{line}</Text>
+            <Text style={{ fontSize: 13, color: c.textSecondary }}>{forecastLine(prep.nearest)}</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+              <Pressable
+                onPress={() => (prep.left > 0
+                  ? nav.push({ pathname: '/review', params: { mode: 'prep', group: 'all' } })
+                  : nav.push({ pathname: '/exam-start', params: { exam: e.id } }))}
+                style={({ pressed }) => ({ flex: 1, backgroundColor: c.ink, borderRadius: 14, paddingVertical: 13, alignItems: 'center', opacity: pressed ? 0.8 : 1 })}>
+                <Text style={{ fontSize: 16, fontWeight: '600', color: c.onInk }}>{prep.left > 0 ? 'Start prep' : 'Review anyway'}</Text>
+              </Pressable>
+              {(prep.nightBefore.length > 0 || extra.ids.length > 0) && (
+                <Pressable onPress={() => reviewWords(e, prep.nightBefore.length > 0 ? prep.nightBefore : extra.ids)}
+                  accessibilityLabel={prep.nightBefore.length > 0 ? `Night before: ${prep.nightBefore.length} tricky words` : `Review ${extra.ids.length} ${extra.label.toLowerCase()} words`}
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, borderRadius: 14, borderWidth: 1.5, borderColor: c.ink, opacity: pressed ? 0.6 : 1 })}>
+                  <SymbolView name={prep.nightBefore.length > 0 ? 'moon.stars' : 'exclamationmark.triangle'} size={13} tintColor={c.ink} />
+                  <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>
+                    {prep.nightBefore.length > 0 ? `Night before ${prep.nightBefore.length}` : `${extra.label} ${extra.ids.length}`}
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+          </View>
+        );
+      })()}
+
+      {/* Exam countdown: the nearest exam in the next 3 weeks, with today's share of its words
+          (replaced by the prep card above while an exam is in its prep window) */}
+      {exam && !prep && (() => {
         const { exam: e, progress: p } = exam;
         const examDay = e.date !== null && daysUntil(e.date) === 0;
         const kind = EXAM_KINDS.find((k) => k.value === e.kind)?.label ?? 'Exam';
