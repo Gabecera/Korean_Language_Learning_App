@@ -6,12 +6,13 @@ import { SymbolView } from 'expo-symbols';
 import { DatePicker, Host } from '@expo/ui/swift-ui';
 import { nav } from '../../lib/nav';
 import { useTheme } from '../../constants/colors';
-import type { Word } from '../../data/words';
+import type { Track, Word } from '../../data/words';
+import { TRACKS } from '../../components/track-picker';
 import { variantsFor } from '../../lib/server-audio';
 import { getGroups, originalWord } from '../../lib/groups';
 import {
   addSet, addUnit, deleteSet, deleteUnit, deleteUserGroup, examsOnlyFor, isUserGroup, listBooks, listGroupSets, listUnits, moveSet,
-  moveUnit, moveWordsToUnit, renameSet, renameUnit, setUnitBook, type HomeworkSet, type Unit,
+  moveUnit, moveWordsToUnit, renameSet, renameUnit, setTrack, setUnitBook, type HomeworkSet, type Unit,
 } from '../../lib/user-words';
 import { finishedHomework, openSession, startSession } from '../../lib/homework';
 import {
@@ -110,7 +111,7 @@ export default function GroupScreen() {
   function homework(unitKey: string, name: string, words: Word[]) {
     const go = (session: string) =>
       nav.push({ pathname: '/review', params: { mode: 'homework', group: group!.id, unit: unitKey, session } });
-    const fresh = () => go(startSession(group!.id, unitKey, words.map((w) => w.id)));
+    const fresh = () => go(startSession(group!.id, unitKey, words.filter((w) => w.track !== 'known').map((w) => w.id)));
     const open = openSession(group!.id, unitKey);
     if (!open || open.state.queue.length === 0) return fresh();
     Alert.alert(`${name} homework`, `You’ve finished ${open.state.done.length} of ${open.state.words.length} words. Pick up where you left off?`, [
@@ -204,11 +205,11 @@ export default function GroupScreen() {
   function setMenu(x: HomeworkSet) {
     const own = sets.filter((y) => y.unitId === x.unitId);
     const i = own.findIndex((y) => y.id === x.id);
-    const options = ['Rename', 'Move up', 'Move down', 'Delete set', 'Cancel'];
+    const options = ['Rename', 'Move up', 'Move down', 'Delete set', 'Mark all as…', 'Cancel'];
     const disabled = [i === 0 ? 1 : -1, i === own.length - 1 ? 2 : -1, own.length === 1 ? 3 : -1].filter((n) => n >= 0);
     ActionSheetIOS.showActionSheetWithOptions(
       {
-        title: x.name, options, destructiveButtonIndex: 3, cancelButtonIndex: 4, disabledButtonIndices: disabled,
+        title: x.name, options, destructiveButtonIndex: 3, cancelButtonIndex: 5, disabledButtonIndices: disabled,
         message: own.length === 1 ? 'A unit always has at least one set. Delete the unit instead.' : undefined,
       },
       (n) => {
@@ -230,7 +231,32 @@ export default function GroupScreen() {
               refresh();
             } },
           ]);
+        } else if (n === 4) {
+          trackMenu(group!.words.filter((w) => w.setId === x.id).map((w) => w.id), `Mark all of ${x.name} as…`);
         }
+      },
+    );
+  }
+
+  // Keep / Quiz only / Already know for several words, with Undo
+  function trackMenu(wordIds: string[], title: string, done?: () => void) {
+    if (!wordIds.length) return;
+    const options = [...TRACKS.map((t) => t.label), 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title, message: TRACKS.map((t) => `${t.label}: ${t.help}`).join('\n'), options, cancelButtonIndex: options.length - 1 },
+      (i) => {
+        if (i >= TRACKS.length) return;
+        const before = new Map<Track, string[]>();
+        for (const wid of wordIds) {
+          const t = group!.words.find((w) => w.id === wid)?.track ?? 'keep';
+          before.set(t, [...(before.get(t) ?? []), wid]);
+        }
+        setTrack(wordIds, TRACKS[i].value);
+        offerUndo(`${wordIds.length} word${wordIds.length === 1 ? '' : 's'} → ${TRACKS[i].label}`, () => {
+          for (const [t, ids] of before) setTrack(ids, t);
+        });
+        done?.();
+        refresh();
       },
     );
   }
@@ -507,10 +533,11 @@ export default function GroupScreen() {
     );
   };
 
-  // Every word of the set has been through homework
+  // Every word of the set has been through homework (Already-know words don't need it)
   const setDone = (x: HomeworkSet) => {
-    const words = group.words.filter((w) => w.setId === x.id);
-    return words.length > 0 && words.every((w) => finished.has(w.id));
+    const all = group.words.filter((w) => w.setId === x.id);
+    const words = all.filter((w) => w.track !== 'known');
+    return all.length > 0 && words.every((w) => finished.has(w.id));
   };
 
   // Homework (or Resume n/m) for a set, or 'none'
@@ -548,7 +575,7 @@ export default function GroupScreen() {
             {day} · {words.length} word{words.length === 1 ? '' : 's'}{done ? ' · homework done' : ''}
           </Text>
         </View>
-        {!selecting && words.length > 0 && homeworkButton(x.id, `${x.name} · ${unitName}`, words, !done)}
+        {!selecting && words.some((w) => w.track !== 'known') && homeworkButton(x.id, `${x.name} · ${unitName}`, words, !done)}
         {!selecting && (
           <Pressable onPress={() => setMenu(x)} hitSlop={10} accessibilityLabel={`${x.name} options`}>
             <SymbolView name="ellipsis" size={18} tintColor={c.ink} />
@@ -569,7 +596,12 @@ export default function GroupScreen() {
           <SymbolView name={on ? 'checkmark.circle.fill' : 'circle'} size={22} tintColor={on ? c.ink : c.textSecondary} />
         )}
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{w.word}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+            <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{w.word}</Text>
+            {w.track && w.track !== 'keep' && (
+              <Text style={{ fontSize: 11, fontWeight: '700', color: c.textSecondary }}>{TRACKS.find((t) => t.value === w.track)?.short}</Text>
+            )}
+          </View>
           <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={1}>{w.meaning}</Text>
           <Text style={{ fontSize: 11, color: c.textSecondary }}>{voiceLabel(w)}</Text>
         </View>
@@ -738,10 +770,15 @@ export default function GroupScreen() {
             <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Cancel</Text>
           </Pressable>
           <Pressable disabled={selected.size === 0}
+            onPress={() => trackMenu([...selected], `${selected.size} word${selected.size === 1 ? '' : 's'}: which track?`, stopSelecting)}
+            style={{ paddingHorizontal: 16, paddingVertical: 14, borderRadius: 14, borderWidth: 1.5, borderColor: c.ink, opacity: selected.size === 0 ? 0.4 : 1 }}>
+            <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Track…</Text>
+          </Pressable>
+          <Pressable disabled={selected.size === 0}
             onPress={() => moveTo([...selected], `Move ${selected.size} word${selected.size === 1 ? '' : 's'} to…`, stopSelecting)}
             style={{ flex: 1, alignItems: 'center', paddingVertical: 14, borderRadius: 14, backgroundColor: c.ink, opacity: selected.size === 0 ? 0.4 : 1 }}>
             <Text style={{ fontSize: 16, fontWeight: '600', color: c.onInk }}>
-              {selected.size === 0 ? 'Tick words to move' : `Move ${selected.size} to…`}
+              {selected.size === 0 ? 'Tick words' : `Move ${selected.size} to…`}
             </Text>
           </Pressable>
         </View>

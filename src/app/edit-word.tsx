@@ -7,7 +7,9 @@ import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../constants/colors';
 import { audio } from '../data/audio-manifest';
 import { getGroups, originalWord } from '../lib/groups';
-import { deleteWordSoon, saveWordEdit, undoDeleteWord } from '../lib/user-words';
+import { deleteWordSoon, isUserWord, saveWordEdit, setTrack, undoDeleteWord } from '../lib/user-words';
+import { TRACKS, TrackPicker } from '../components/track-picker';
+import type { Track } from '../data/words';
 import { offerUndo } from '../lib/undo';
 import { addReport } from '../lib/db';
 import { SUPPORT_EMAIL } from '../lib/settings';
@@ -28,6 +30,9 @@ export default function EditWordScreen() {
   const [sentenceKo, setSentenceKo] = useState(found?.w.sentenceKo ?? '');
   const [sentenceEn, setSentenceEn] = useState(found?.w.sentenceEn ?? '');
   const [problem, setProblem] = useState<string | null>(null);
+  // Keep / Quiz only / Already know: only words you added in the app
+  const [userWord] = useState(() => (found ? isUserWord(found.w.id) : false));
+  const [track, setTrackChoice] = useState<Track>(found?.w.track ?? 'keep');
 
   // Dictionary suggestions: meanings and example sentences for the current word
   const [senses, setSenses] = useState<Sense[]>([]);
@@ -123,6 +128,7 @@ export default function EditWordScreen() {
       return;
     }
     saveWordEdit(found!.w.id, { word, meaning, sentenceKo, sentenceEn });
+    if (userWord) setTrack([found!.w.id], track);
     nav.back();
   }
 
@@ -221,6 +227,14 @@ export default function EditWordScreen() {
       </View>
       <Text style={label}>ENGLISH TRANSLATION</Text>
       <TextInput value={sentenceEn} onChangeText={setSentenceEn} multiline placeholder="Optional" placeholderTextColor={c.textSecondary} style={[input, { minHeight: 50 }]} />
+
+      {userWord && (
+        <>
+          <Text style={label}>TRACK</Text>
+          <TrackPicker value={track} onChange={setTrackChoice} />
+          <Text style={{ fontSize: 13, color: c.textSecondary }}>{TRACKS.find((t) => t.value === track)!.help}</Text>
+        </>
+      )}
 
       {changesAudio && (
         <Text style={{ fontSize: 13, color: c.textSecondary }}>

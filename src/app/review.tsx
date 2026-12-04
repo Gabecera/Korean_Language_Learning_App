@@ -7,7 +7,7 @@ import { UndoToast } from '../components/undo-toast';
 import { nav } from '../lib/nav';
 import * as Speech from 'expo-speech';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
-import type { Group, Word } from '../data/words';
+import { isKept, type Group, type Word } from '../data/words';
 import { getGroups, originalWord } from '../lib/groups';
 import { holdAudio, variantsFor } from '../lib/server-audio';
 import { fetchAudioFor } from '../lib/sync';
@@ -284,7 +284,10 @@ export default function ReviewScreen() {
       // "Exam answers change review dates" is on.
       // Homework: for words still being learned the answer also counts as a learning step for the
       // long-term schedule (until the word graduates). Words you already knew keep their schedule.
-      if (examMode) {
+      if (!isKept(card)) {
+        // Quiz-only / Already-know words: never scheduled long-term, the answer is only logged
+        logAnswer(card.id, choice, variant?.id ?? null, guessOff, examMode ? 'exam' : 'homework', examMode ? (examId ?? null) : null);
+      } else if (examMode) {
         if (hwSettings.examChangesSchedule) {
           applyRating(card.id, sched.card, sched.isNew, choice, variant?.id ?? null, guessOff, 'exam', examId ?? null);
         } else {

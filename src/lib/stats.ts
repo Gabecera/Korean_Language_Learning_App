@@ -1,3 +1,4 @@
+import { isKept } from '../data/words';
 import { getGroups } from './groups';
 import { db, loadSavedCards } from './db';
 import { examWhen, listExams, dayStart } from './exams';
@@ -135,7 +136,7 @@ export function homeStats() {
 // Are words being added faster than they're learned? Shown on Home and Add words.
 export function newWordBacklog() {
   const saved = loadSavedCards();
-  const waiting = getGroups().flatMap((g) => g.words).filter((w) => !saved.has(w.id)).length;
+  const waiting = getGroups().flatMap((g) => g.words).filter((w) => isKept(w) && !saved.has(w.id)).length;
   const perDay = getNewPerDay();
   const addedThisWeek =
     db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM user_words WHERE created_at >= ?', [Date.now() - 7 * DAY_MS])?.n ?? 0;

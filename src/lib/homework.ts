@@ -56,15 +56,16 @@ function toSession(r: Row): HomeworkSession | null {
 }
 
 // The words of a homework pile, in the order they were added: a set, a unit, or 'none'
-// (the group's words with no unit)
+// (the group's words with no unit). Already-know words are left out of homework.
 export function unitWords(groupId: string, key: string): Word[] {
   const group = getGroups().find((g) => g.id === groupId);
   if (!group) return [];
+  const words = group.words.filter((w) => w.track !== 'known');
   if (key === 'none') {
     const unitIds = new Set(listUnits(groupId).map((u) => u.id));
-    return group.words.filter((w) => !w.unitId || !unitIds.has(w.unitId));
+    return words.filter((w) => !w.unitId || !unitIds.has(w.unitId));
   }
-  return group.words.filter((w) => w.setId === key || w.unitId === key);
+  return words.filter((w) => w.setId === key || w.unitId === key);
 }
 
 // What a homework pile is called: "Set 2 · Unit 3", "Unit 3", "No unit", "Tricky words"
@@ -247,7 +248,7 @@ export function tonight(): Tonight | null {
       const exam = nextExamFor(groupId, unit);
       if (s.tonightCard === 'quiz' && !exam) continue;
       for (const set of listSets(unit.id)) {
-        const words = group.words.filter((w) => w.setId === set.id);
+        const words = group.words.filter((w) => w.setId === set.id && w.track !== 'known');
         const todo = words.some((w) => !studied.has(w.id) && !finished.has(w.id));
         if (!todo) continue;
         candidates.push({

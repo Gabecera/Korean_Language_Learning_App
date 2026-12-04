@@ -1,5 +1,5 @@
 import { createEmptyCard, fsrs, generatorParameters, Rating, State, type Card, type Grade } from 'ts-fsrs';
-import type { Word } from '../data/words';
+import { isKept, type Word } from '../data/words';
 import { countToday, loadSavedCard, loadSavedCards, logReview, newToday, saveCard, wordsInOpenHomework, type LogMode } from './db';
 import { getNewPerDay, getReviewsPerDay } from './settings';
 
@@ -113,14 +113,16 @@ function reviewRoom(reviewCount: number): number {
 // Today's new words that are due again (still learning) always come back: they don't use up the review limit.
 // Words waiting in an unfinished homework session that are still being learned are left out:
 // they're being learned there (words you already knew stay in Today's review as usual).
+// Only Keep words: Quiz-only and Already-know words are never scheduled long-term (their progress is kept, paused).
 export function buildSession(allWords: Word[], extraNew = 0): Word[] {
   const now = Date.now();
   const today = startOfToday();
   const saved = loadSavedCards();
   const held = wordsInOpenHomework();
+  const kept = allWords.filter(isKept);
   const words = held.size
-    ? allWords.filter((w) => !held.has(w.id) || (saved.has(w.id) && !savedStillLearning(saved.get(w.id)!.fsrs)))
-    : allWords;
+    ? kept.filter((w) => !held.has(w.id) || (saved.has(w.id) && !savedStillLearning(saved.get(w.id)!.fsrs)))
+    : kept;
   const { newCount, reviewCount } = countToday(today);
   const startedToday = newToday(today);
   const due = words
@@ -135,14 +137,14 @@ export function buildSession(allWords: Word[], extraNew = 0): Word[] {
 // When the next card in this group comes due (null if none are saved yet)
 export function nextDueIn(words: Word[]): number | null {
   const saved = loadSavedCards();
-  const dues = words.map((w) => saved.get(w.id)?.due).filter((d): d is number => d !== undefined);
+  const dues = words.filter(isKept).map((w) => saved.get(w.id)?.due).filter((d): d is number => d !== undefined);
   return dues.length ? Math.min(...dues) - Date.now() : null;
 }
 
 // Why a group has no new cards today: unseen words waiting vs. today's new-word limit
 export function newWordStatus(words: Word[]) {
   const saved = loadSavedCards();
-  const waiting = words.filter((w) => !saved.has(w.id)).length;
+  const waiting = words.filter((w) => isKept(w) && !saved.has(w.id)).length;
   const { newCount } = countToday(startOfToday());
   const limit = getNewPerDay();
   return { waiting, learnedToday: newCount, limit, limitReached: newCount >= limit };

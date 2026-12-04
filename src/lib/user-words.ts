@@ -2,7 +2,7 @@ import { dataChanged } from './data-version';
 import { db, resetWords } from './db';
 import { forgetAudio } from './server-audio';
 import { queueChange } from './sync';
-import type { Group, Word } from '../data/words';
+import type { Group, Track, Word } from '../data/words';
 
 // Words and groups you add in the app live in the phone's database.
 db.execSync(`
@@ -30,6 +30,8 @@ if (!wordColumns.includes('sentence_en_auto')) db.execSync('ALTER TABLE user_wor
 if (!wordColumns.includes('unit_id')) db.execSync('ALTER TABLE user_words ADD COLUMN unit_id TEXT');
 // Which homework set of that unit (Phase 4a). Every word in a unit is in one of its sets.
 if (!wordColumns.includes('set_id')) db.execSync('ALTER TABLE user_words ADD COLUMN set_id TEXT');
+// Phase 4: keep (Today's review) / quiz (homework + exams only) / known (exams only)
+if (!wordColumns.includes('track')) db.execSync("ALTER TABLE user_words ADD COLUMN track TEXT NOT NULL DEFAULT 'keep'");
 
 // Units: a group split the way the textbook is (Group → Unit → words). Only groups made in the app.
 db.execSync(`
@@ -94,7 +96,7 @@ db.execSync(`
 
 type Row = {
   id: string; group_id: string; word: string; meaning: string;
-  sentence_ko: string; sentence_en: string; sentence_en_auto: string | null; unit_id: string | null; set_id: string | null;
+  sentence_ko: string; sentence_en: string; sentence_en_auto: string | null; unit_id: string | null; set_id: string | null; track: Track;
 };
 
 export function listUserGroups(): { id: string; name: string }[] {
@@ -103,9 +105,9 @@ export function listUserGroups(): { id: string; name: string }[] {
 
 export function listUserWords(): (Word & { groupId: string })[] {
   return db
-    .getAllSync<Row>('SELECT id, group_id, word, meaning, sentence_ko, sentence_en, sentence_en_auto, unit_id, set_id FROM user_words ORDER BY created_at')
+    .getAllSync<Row>('SELECT id, group_id, word, meaning, sentence_ko, sentence_en, sentence_en_auto, unit_id, set_id, track FROM user_words ORDER BY created_at')
     .map((r) => ({
-      id: r.id, groupId: r.group_id, unitId: r.unit_id, setId: r.set_id, word: r.word, meaning: r.meaning, sentenceKo: r.sentence_ko,
+      id: r.id, groupId: r.group_id, unitId: r.unit_id, setId: r.set_id, track: r.track, word: r.word, meaning: r.meaning, sentenceKo: r.sentence_ko,
       // Your own translation if you typed one, else the automatic one
       sentenceEn: r.sentence_en || r.sentence_en_auto || '',
     }));
@@ -131,12 +133,13 @@ export function addUserWord(
 ): Word {
   const id = newId('u');
   const set = unitId ? (setId ?? todaysSet(unitId).id) : null;
+  const track = w.track ?? 'keep';
   db.runSync(
-    'INSERT INTO user_words (id, group_id, unit_id, set_id, word, meaning, sentence_ko, sentence_en, level, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [id, groupId, unitId, set, w.word.trim(), w.meaning.trim(), w.sentenceKo.trim(), w.sentenceEn.trim(), w.level ?? null, Date.now()],
+    'INSERT INTO user_words (id, group_id, unit_id, set_id, word, meaning, sentence_ko, sentence_en, level, track, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, groupId, unitId, set, w.word.trim(), w.meaning.trim(), w.sentenceKo.trim(), w.sentenceEn.trim(), w.level ?? null, track, Date.now()],
   );
   queueChange('word', id, 'upsert');
-  return { id, unitId, setId: set, word: w.word, meaning: w.meaning, sentenceKo: w.sentenceKo, sentenceEn: w.sentenceEn };
+  return { id, unitId, setId: set, track, word: w.word, meaning: w.meaning, sentenceKo: w.sentenceKo, sentenceEn: w.sentenceEn };
 }
 
 // ---------- Units ----------
@@ -283,6 +286,16 @@ export function moveWordsToUnit(wordIds: string[], unitId: string | null, setId?
     for (const wordId of wordIds) {
       db.runSync('UPDATE user_words SET unit_id = ?, set_id = ? WHERE id = ?', [unitId, set, wordId]);
       queueChange('word', wordId, 'upsert');
+    }
+  });
+}
+
+// Changes the track of words you added (built-in words are always Keep)
+export function setTrack(wordIds: string[], track: Track) {
+  db.withTransactionSync(() => {
+    for (const wordId of wordIds) {
+      const r = db.runSync('UPDATE user_words SET track = ? WHERE id = ? AND track != ?', [track, wordId, track]);
+      if (r.changes) queueChange('word', wordId, 'upsert');
     }
   });
 }

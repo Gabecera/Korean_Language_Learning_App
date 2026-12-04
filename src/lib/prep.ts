@@ -1,4 +1,4 @@
-import type { Word } from '../data/words';
+import { isKept, type Word } from '../data/words';
 import { getCourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
 import { dayStart, daysUntil, examWords, getExam, trickyInExam, type Exam } from './exams';
@@ -68,6 +68,7 @@ export type ExamPrep = {
   exam: Exam;
   total: number;        // words in the exam
   notStudied: number;   // never studied: left to homework
+  notKept: number;      // Quiz-only and Already-know words: exam review covers them, prep doesn't
   pool: PrepWord[];     // at-risk words (below target on exam day, or ever tricky)
   atRisk: number;       // pool words that still need prep reviews
   forecast: number;     // average chance of remembering on exam day, 0–1 (never studied = 0)
@@ -81,7 +82,8 @@ export function examPrep(e: Exam, saved = loadSavedCards()): ExamPrep {
   const windowStart = examDay - s.prepDays * DAY;
   const reps = repDays(windowStart);
   const ever = everTricky();
-  const words = examWords(e);
+  const all = examWords(e);
+  const words = all.filter(isKept);
   let notStudied = 0;
   let recallSum = 0;
   const pool: PrepWord[] = [];
@@ -100,7 +102,7 @@ export function examPrep(e: Exam, saved = loadSavedCards()): ExamPrep {
     }
   }
   return {
-    exam: e, total: words.length, notStudied, pool,
+    exam: e, total: words.length, notStudied, notKept: all.length - words.length, pool,
     atRisk: pool.filter((p) => p.reps < PREP.reviewsPerWord).length,
     forecast: words.length ? recallSum / words.length : 1,
     daysLeft: Math.max(1, daysUntil(examDay)),
@@ -212,5 +214,6 @@ export function forecastLine(p: ExamPrep): string {
     `${p.daysLeft} day${p.daysLeft === 1 ? '' : 's'} of prep left`,
   ];
   if (p.notStudied > 0) parts.push(`${p.notStudied} not studied yet → Homework`);
+  if (p.notKept > 0) parts.push(`${p.notKept} quiz-only/known → exam review`);
   return parts.join(' · ');
 }

@@ -100,7 +100,7 @@ function dueWithin(days: number): string[] {
 function nextNewWords(): string[] {
   return ids(db.getAllSync<{ id: string }>(
     `SELECT w.id FROM user_words w JOIN ready_audio r ON r.word_id = w.id
-     WHERE w.id NOT IN (SELECT word_id FROM cards) ORDER BY w.created_at LIMIT ?`,
+     WHERE w.track = 'keep' AND w.id NOT IN (SELECT word_id FROM cards) ORDER BY w.created_at LIMIT ?`,
     [getNewPerDay() * AHEAD_DAYS],
   ));
 }

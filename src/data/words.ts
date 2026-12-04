@@ -1,5 +1,10 @@
 import data from './words.json';
 
+// Keep = long-term spaced repetition (default); quiz = homework and exam review only;
+// known = already know it: exam review only
+export type Track = 'keep' | 'quiz' | 'known';
+export const isKept = (w: { track?: Track }) => !w.track || w.track === 'keep';
+
 export type Word = {
   id: string;
   word: string;
@@ -8,6 +13,7 @@ export type Word = {
   sentenceEn: string;
   unitId?: string | null; // words added in the app: which unit of the group (null = "No unit")
   setId?: string | null; // and which homework set of that unit (null only for "No unit" words)
+  track?: Track; // words added in the app; missing = 'keep'
 };
 
 export type Group = {
