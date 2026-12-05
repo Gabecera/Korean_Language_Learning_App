@@ -44,8 +44,19 @@ The app uses the video when it's allowed and online; otherwise it uses the audio
 ## Parts
 1. **Audio-only layout end to end.** Picking a dialogue or example from krdict that isn't the card's sentence, the Edge Function that makes the two-voice clip and its translation, download to the phone, the test screen, self-grade, `mastery_checks`, the effect on FSRS and tricky status, the "Mastered ✓" badge, and the on-demand button. Works fully offline once the clip is downloaded.
 2. **YouGlish video layout (Gabe wants this next; private use).** Install `react-native-webview` with `npx expo install` (check it runs in Expo Go on SDK 58). Load the YouGlish widget in the WebView on the same test screen as Part 1, searching the word in Korean (`ko`). Hide captions and the search box until the reveal; at the reveal, show the caption line for the clip with the word highlighted, plus a translation. "Skip this clip" calls the widget's next clip; "Report clip" logs the video id and time. If YouGlish finds nothing, the clip is the wrong meaning, or there's no internet, fall back to the audio-only clip. Log `layout = video` and `clip_ref` in `mastery_checks`. Add the YouTube Terms and Google Privacy Policy links in Settings → About.
+   - **Quota guard:** YouGlish limits searches per day by plan. Count YouGlish searches per day in SQLite, stop at a daily cap (setting, default 15, safely under the free limit), and use the audio-only clip after that without an error. One search per mastery check; "Skip this clip" uses the widget's next clip, not a new search. Don't store or reuse YouGlish results beyond the current session unless YouGlish's terms allow it.
    - **Private-use switch:** a course setting "Real video clips (YouGlish)", **on by default in development builds and off in production builds**. Show a one-line note on the setting: "For private use. Ask YouGlish for permission before sharing this app."
 3. **Triggers and limits.** The queue (once-tricky → solid, and learned words), the daily cap, the optional step after Today's review, the course settings, and the optional exam-prep link.
+
+## Part 2 status: on hold (Dec 2026)
+Built so far (dev only, doesn't change the app): `react-native-webview` 14.0.1 (works in Expo Go on SDK 58), `src/components/youglish-player.tsx` (widget in a WebView, events via postMessage, commands via injectJavaScript, "Powered by YouGlish.com"), and a temporary test screen (Settings → Testing → YouGlish test, `src/app/youglish-test.tsx`; its log survives reloads and can be shared).
+Found on Gabe's iPhone:
+- Plays inline and autoplays; stopping after the target sentence (pause on `onCaptionConsumed` of the first caption) works; Replay, Next and setSpeed(0.75) work.
+- `components: 0` is treated as the default (everything shown); try 64 / 16 / 2048.
+- `onCaptionChange` text arrives coded (not plain URL-encoding). If YouGlish scrambles it on purpose, don't decode it: show the widget's own Caption component instead (cover only the caption strip until the reveal) and drop the caption translation.
+- **YouGlish has a daily search quota** per user; each test = 1 search. Video can only be an extra; audio stays the fallback.
+- After Next, a new clip didn't load; the test screen now calls play() after each video change (untested).
+To resume: run the test screen once (Buttons 64, one Next, Speed 16, Minimize 2048), share the log, then build steps 2–4 of the Part 2 plan.
 
 ## Part 1 as built (Dec 2026)
 - Text comes from krdict on the phone: the word's own dialogue, else a dialogue from another entry that uses it, else one example sentence (one voice). Many dictionary examples aren't 해요체 (dialogues are often 반말): 해요체 comes first, otherwise the text is used as written (Gabe OK'd).

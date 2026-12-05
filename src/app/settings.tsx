@@ -186,6 +186,9 @@ export default function SettingsScreen() {
                 <Text style={{ fontSize: 14, fontWeight: '600', color: c.error }}>Remove test groups</Text>
               </Pressable>
             )}
+            <Pressable onPress={() => nav.push('/youglish-test')}>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>YouGlish test (video clips)</Text>
+            </Pressable>
           </View>
         </>
       )}
