@@ -1,7 +1,8 @@
 import type { Gender } from './voice-picker';
 
 // Gabe's 6 Google Chirp 3 HD voices. The same list is in scripts/generate-audio.mjs
-// (built-in words) and supabase/functions/make-audio (words added in the app): keep all three in sync.
+// (built-in words), supabase/functions/make-audio (words added in the app) and
+// supabase/functions/make-clip (mastery test clips): keep all four in sync.
 export const VOICES: { name: string; gender: Gender; label: string }[] = [
   { name: 'Achernar', gender: 'F', label: 'Female 1' },
   { name: 'Zephyr', gender: 'F', label: 'Female 2' },

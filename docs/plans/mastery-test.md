@@ -1,6 +1,6 @@
 # Plan: Mastery test (real-speech check), focused on hard words
 
-Status: approved by Gabe, ready to build in parts. Build **one part at a time**. Show the plan first, then wait for Gabe to test on his iPhone and commit before the next part.
+Status: approved by Gabe. **Part 1 built (Dec 2026).** Parts 2–3 to do. Build **one part at a time**. Show the plan first, then wait for Gabe to test on his iPhone and commit before the next part.
 
 ## Why
 Getting a flashcard right isn't the same as understanding the word when a real person says it at normal speed, in a sentence you've never seen. Gabe's original idea: once a word seems learned, give it a final test where the learner **listens to a real clip and writes the gist**. That matters most for words that were once hard. A word that was tricky and is now "solid" should prove it in real speech before the app stops worrying about it.
@@ -46,6 +46,12 @@ The app uses the video when it's allowed and online; otherwise it uses the audio
 2. **YouGlish video layout (Gabe wants this next; private use).** Install `react-native-webview` with `npx expo install` (check it runs in Expo Go on SDK 58). Load the YouGlish widget in the WebView on the same test screen as Part 1, searching the word in Korean (`ko`). Hide captions and the search box until the reveal; at the reveal, show the caption line for the clip with the word highlighted, plus a translation. "Skip this clip" calls the widget's next clip; "Report clip" logs the video id and time. If YouGlish finds nothing, the clip is the wrong meaning, or there's no internet, fall back to the audio-only clip. Log `layout = video` and `clip_ref` in `mastery_checks`. Add the YouTube Terms and Google Privacy Policy links in Settings → About.
    - **Private-use switch:** a course setting "Real video clips (YouGlish)", **on by default in development builds and off in production builds**. Show a one-line note on the setting: "For private use. Ask YouGlish for permission before sharing this app."
 3. **Triggers and limits.** The queue (once-tricky → solid, and learned words), the daily cap, the optional step after Today's review, the course settings, and the optional exam-prep link.
+
+## Part 1 as built (Dec 2026)
+- Text comes from krdict on the phone: the word's own dialogue, else a dialogue from another entry that uses it, else one example sentence (one voice). Many dictionary examples aren't 해요체 (dialogues are often 반말): 해요체 comes first, otherwise the text is used as written (Gabe OK'd).
+- Server: `make-clip` Edge Function + cron (SQL 10, 11), one MP3 per line, max 8 clips a run and 50 a day. Clips are used once.
+- Checks started from a flashcard only save the check (the card's own rating changes the schedule).
+- Home's Mastered stat stays interval-based until Part 2 fills the queue.
 
 ## Done when
 - A once-tricky word that becomes solid shows up for a real-speech check within a day, and passing or failing updates its status and badge as described.
