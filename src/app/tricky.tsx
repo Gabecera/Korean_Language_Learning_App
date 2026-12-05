@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { nav } from '../lib/nav';
 import { useTheme } from '../constants/colors';
@@ -10,6 +10,7 @@ import { listUnits } from '../lib/user-words';
 import { startSession } from '../lib/homework';
 import { relativeDay } from '../lib/exams';
 import { allTricky, type TrickyStatus } from '../lib/tricky';
+import { masteredWords } from '../lib/mastery';
 
 // Tricky words of a course: /tricky?group=<id> (whole course) or &unit=<id|none> (one unit).
 // Scope chips switch between the whole course, each book and that unit; the filter shows words
@@ -18,14 +19,17 @@ import { allTricky, type TrickyStatus } from '../lib/tricky';
 type Scope = string; // 'course' | 'book:<name>' | 'unit:<id>'
 
 const STATUS: Record<TrickyStatus, string> = { tricky: 'Tricky', improving: 'Improving', solid: 'Solid' };
-const SOURCE: Record<string, string> = { homework: 'homework', review: 'Today’s review', exam: 'an exam review', prep: 'exam prep' };
+const SOURCE: Record<string, string> = { homework: 'homework', review: 'Today’s review', exam: 'an exam review', prep: 'exam prep', mastery: 'a real-speech check' };
 
 export default function TrickyScreen() {
   const c = useTheme();
   const { group: groupId, unit: unitParam } = useLocalSearchParams<{ group: string; unit?: string }>();
   const [group] = useState(() => getGroups().find((g) => g.id === groupId) ?? null);
   const [units] = useState(() => listUnits(groupId));
-  const [rows] = useState(() => allTricky());
+  const [rows, setRows] = useState(() => allTricky());
+  const [mastered, setMastered] = useState(() => masteredWords());
+  // Back from a real-speech check: show its effect
+  useFocusEffect(useCallback(() => { setRows(allTricky()); setMastered(masteredWords()); }, []));
   const books = [...new Set(units.map((u) => u.book).filter((b): b is string => !!b))];
   const unit = unitParam ? (units.find((u) => u.id === unitParam) ?? null) : null;
   const unitLabel = unitParam === 'none' ? 'No unit' : unit?.name;
@@ -135,6 +139,7 @@ export default function TrickyScreen() {
                     <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
                       <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{w.word}</Text>
                       <Text style={{ fontSize: 12, fontWeight: '700', ...badge(r.status) }}>{STATUS[r.status].toUpperCase()}</Text>
+                      {mastered.has(w.id) && <Text style={{ fontSize: 12, fontWeight: '700', color: c.success }}>MASTERED ✓</Text>}
                     </View>
                     <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={1}>{w.meaning}</Text>
                     <Text style={{ fontSize: 12, color: c.textSecondary }}>
@@ -142,6 +147,10 @@ export default function TrickyScreen() {
                       {r.status === 'tricky' && r.correct_days > 0 ? ` · right ${r.correct_days} day${r.correct_days === 1 ? '' : 's'} since` : ''}
                     </Text>
                   </View>
+                  <Pressable onPress={() => nav.push({ pathname: '/mastery', params: { id: w.id } })} hitSlop={10}
+                    accessibilityLabel={`Test ${w.word} in real speech`} style={{ padding: 4 }}>
+                    <SymbolView name="headphones" size={18} tintColor={c.ink} />
+                  </Pressable>
                   <SymbolView name="lightbulb" size={15} tintColor={c.textSecondary} />
                 </Pressable>
               );

@@ -20,6 +20,7 @@ import {
   EXAM_KINDS, coversUnit, dayStart, examWhen, examWords, listExams, relativeDay, scopeLabel, setUnitQuiz, examExtra, unitQuiz, type Exam,
 } from '../../lib/exams';
 import { allTricky } from '../../lib/tricky';
+import { masteredWords } from '../../lib/mastery';
 import { dismissUndo, offerUndo } from '../../lib/undo';
 import { UndoToast } from '../../components/undo-toast';
 import { examPrep, forecastLine, prepExams } from '../../lib/prep';
@@ -40,9 +41,10 @@ export default function GroupScreen() {
   const [finished, setFinished] = useState(() => finishedHomework()); // words that have been through homework
   const [exams, setExams] = useState(() => listExams(id));
   const [tricky, setTricky] = useState(() => allTricky()); // tricky word history (status per word)
+  const [mastered, setMastered] = useState(() => masteredWords()); // passed a real-speech check
   const [today, setToday] = useState(() => dayStart(Date.now())); // updated each time the screen shows
   const refresh = useCallback(() => {
-    setGroups(getGroups()); setUnits(listUnits(id)); setSets(listGroupSets(id)); setFinished(finishedHomework()); setExams(listExams(id)); setTricky(allTricky()); setToday(dayStart(Date.now()));
+    setGroups(getGroups()); setUnits(listUnits(id)); setSets(listGroupSets(id)); setFinished(finishedHomework()); setExams(listExams(id)); setTricky(allTricky()); setMastered(masteredWords()); setToday(dayStart(Date.now()));
   }, [id]);
   useFocusEffect(refresh);
   const group = groups.find((g) => g.id === id);
@@ -605,6 +607,7 @@ export default function GroupScreen() {
             {w.track && w.track !== 'keep' && (
               <Text style={{ fontSize: 11, fontWeight: '700', color: c.textSecondary }}>{TRACKS.find((t) => t.value === w.track)?.short}</Text>
             )}
+            {mastered.has(w.id) && <Text style={{ fontSize: 11, fontWeight: '700', color: c.success }}>MASTERED ✓</Text>}
           </View>
           <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={1}>{w.meaning}</Text>
           <Text style={{ fontSize: 11, color: c.textSecondary }}>{voiceLabel(w)}</Text>

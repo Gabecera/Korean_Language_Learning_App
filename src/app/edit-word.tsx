@@ -1,7 +1,7 @@
 import { askDetails } from '../lib/report-prompt';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { nav } from '../lib/nav';
 import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../constants/colors';
@@ -14,6 +14,9 @@ import { offerUndo } from '../lib/undo';
 import { addReport } from '../lib/db';
 import { SUPPORT_EMAIL } from '../lib/settings';
 import { examplesFor, searchWord, sentencesWith, type Sense } from '../lib/krdict';
+import { pastChecks, type MasteryCheck } from '../lib/mastery';
+
+const RESULT = { got: 'Got it', partly: 'Partly', missed: 'Missed' } as const;
 
 export default function EditWordScreen() {
   const c = useTheme();
@@ -33,6 +36,9 @@ export default function EditWordScreen() {
   // Keep / Quiz only / Already know: only words you added in the app
   const [userWord] = useState(() => (found ? isUserWord(found.w.id) : false));
   const [track, setTrackChoice] = useState<Track>(found?.w.track ?? 'keep');
+  // Real-speech checks (newest first), read again when you come back from one
+  const [checks, setChecks] = useState<MasteryCheck[]>(() => (found ? pastChecks(found.w.id) : []));
+  useFocusEffect(useCallback(() => { if (found) setChecks(pastChecks(found.w.id)); }, [found]));
 
   // Dictionary suggestions: meanings and example sentences for the current word
   const [senses, setSenses] = useState<Sense[]>([]);
@@ -176,7 +182,10 @@ export default function EditWordScreen() {
           <SymbolView name="xmark.circle" size={26} tintColor={c.ink} />
         </Pressable>
       </View>
-      <Text style={{ fontSize: 14, color: c.textSecondary }}>In {found.groupName}</Text>
+      <Text style={{ fontSize: 14, color: c.textSecondary }}>
+        In {found.groupName}
+        {checks[0]?.result === 'got' && <Text style={{ color: c.success, fontWeight: '700' }}>  ·  MASTERED ✓</Text>}
+      </Text>
 
       <Text style={label}>WORD</Text>
       <TextInput value={word} onChangeText={setWord} onSubmitEditing={() => lookUp()} returnKeyType="search"
@@ -245,6 +254,23 @@ export default function EditWordScreen() {
 
       <Pressable onPress={save} style={{ backgroundColor: c.ink, borderRadius: 14, paddingVertical: 16, alignItems: 'center', marginTop: 4 }}>
         <Text style={{ color: c.onInk, fontSize: 17, fontWeight: '600' }}>Save changes</Text>
+      </Pressable>
+      {checks.length > 0 && (
+        <>
+          <Text style={label}>PAST MASTERY CHECKS</Text>
+          {checks.map((k) => (
+            <View key={k.id} style={{ gap: 2, padding: 12, borderRadius: 12, backgroundColor: c.surface }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: k.result === 'got' ? c.success : k.result === 'missed' ? c.error : c.ink }}>
+                {RESULT[k.result]} · {new Date(k.at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
+              </Text>
+              <Text selectable style={{ fontSize: 15, color: k.gist ? c.ink : c.textSecondary }}>{k.gist || 'Didn’t catch it'}</Text>
+            </View>
+          ))}
+        </>
+      )}
+      <Pressable onPress={() => nav.push({ pathname: '/mastery', params: { id: found!.w.id } })}
+        style={{ borderWidth: 1.5, borderColor: c.ink, borderRadius: 14, paddingVertical: 14, alignItems: 'center' }}>
+        <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }}>🎧 Test me in real speech</Text>
       </Pressable>
       <Pressable onPress={report} style={{ alignItems: 'center', paddingVertical: 10 }}>
         <Text style={{ color: c.textSecondary, fontSize: 15, fontWeight: '600' }}>⚑ Report a problem</Text>

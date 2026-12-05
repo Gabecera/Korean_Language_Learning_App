@@ -652,6 +652,10 @@ export default function ReviewScreen() {
               <Pressable onPress={() => nav.push({ pathname: '/hints', params: { ids: card.id } })} hitSlop={8} accessibilityLabel="Hint: hanja for this word">
                 <Text style={{ color: c.ink, fontSize: 13, fontWeight: '600' }}>💡 Hint</Text>
               </Pressable>
+              <Pressable onPress={() => { stopAll(); nav.push({ pathname: '/mastery', params: { id: card.id, from: 'review' } }); }} hitSlop={8}
+                accessibilityLabel="Test this word in real speech">
+                <Text style={{ color: c.ink, fontSize: 13, fontWeight: '600' }}>🎧 Real speech</Text>
+              </Pressable>
               <Pressable onPress={report} hitSlop={8}>
                 <Text style={{ color: c.textSecondary, fontSize: 13, textDecorationLine: 'underline' }}>⚑ Report a problem</Text>
               </Pressable>

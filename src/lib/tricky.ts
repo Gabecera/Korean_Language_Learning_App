@@ -9,6 +9,7 @@ import { queueChange } from './sync';
 // - Repeat in Today's review or in exam prep on a word you'd already learned (a lapse; Repeat
 //   while a new word is still in its first learning steps is normal and doesn't count). Hard doesn't count.
 // - Repeat or Hard in an exam review
+// - Missed in a real-speech check (lib/mastery.ts; Partly counts like Hard)
 // Improving: right (Okay/Easy) on 3 different days in a row since the last miss. Answers on the
 //   day of a miss don't count, so a tricky-words round right after homework can't do it.
 // Solid: an improving word you get right 21+ days after you last saw it.
@@ -17,7 +18,7 @@ import { queueChange } from './sync';
 // SQLite tricky_words (made in db.ts), backed up to Supabase user_tricky_words (outbox kind 'tricky').
 
 export type TrickyStatus = 'tricky' | 'improving' | 'solid';
-type Source = 'homework' | 'review' | 'exam' | 'prep';
+type Source = 'homework' | 'review' | 'exam' | 'prep' | 'mastery';
 
 export type TrickyRow = {
   word_id: string;
@@ -52,7 +53,7 @@ function applyAnswer(
   const miss =
     mode === 'homework' ? weak && sessionMisses === 2
     : mode === 'exam' ? weak
-    : choice === 'repeat' && !learning; // review, prep: a lapse
+    : choice === 'repeat' && !learning; // review, prep, mastery: a lapse
   if (miss) {
     return row
       ? { ...row, status: 'tricky', source: mode, miss_count: row.miss_count + 1, last_missed_at: at, correct_days: 0, last_seen_at: at }

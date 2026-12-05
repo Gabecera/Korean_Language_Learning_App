@@ -2,6 +2,7 @@ import { AppState } from 'react-native';
 
 import { dataChanged } from './data-version';
 import { db } from './db';
+import { clipsWaiting, pullClips } from './clip-audio';
 import { audioToDownload, ensureAudio, pullAudio, trimAudio, wordsWaitingForVoices } from './server-audio';
 import { supabase } from './supabase';
 
@@ -11,7 +12,7 @@ import { supabase } from './supabase';
 // what was accepted. Offline or on errors the lines just wait for the next try
 // (next change, app back in the foreground, or next launch).
 
-export type SyncKind = 'group' | 'unit' | 'set' | 'word' | 'edit' | 'course' | 'exam' | 'tricky';
+export type SyncKind = 'group' | 'unit' | 'set' | 'word' | 'edit' | 'course' | 'exam' | 'tricky' | 'clip' | 'mastery';
 type Op = 'upsert' | 'delete';
 type Line = { kind: SyncKind; row_id: string; op: Op; queued_at: number };
 
@@ -61,7 +62,7 @@ export function startSync() {
   });
   void pushQueue();
   // Words still waiting for voices from last time? Keep an eye out for them
-  if (wordsWaitingForVoices()) checkBackLater();
+  if (wordsWaitingForVoices() || clipsWaiting()) checkBackLater();
 }
 
 let pushing = false;
@@ -230,6 +231,32 @@ const TABLES = {
           },
         })),
   },
+  // Mastery test clips you asked for (only the request; Supabase fills in the rest)
+  clip: {
+    table: 'user_mastery_clips',
+    key: 'id',
+    read: (ids: string[]) =>
+      db
+        .getAllSync<{ id: string; word_id: string; lines: string; voices: string; clip_ref: string; created_at: number }>(
+          `SELECT id, word_id, lines, voices, clip_ref, created_at FROM mastery_clips WHERE id IN (${marks(ids)})`,
+          ids,
+        )
+        .map((r) => ({
+          key: r.id,
+          row: { id: r.id, word_id: r.word_id, lines: parseJson(r.lines), voices: parseJson(r.voices), clip_ref: r.clip_ref, created_at: iso(r.created_at) },
+        })),
+  },
+  mastery: {
+    table: 'user_mastery_checks',
+    key: 'id',
+    read: (ids: string[]) =>
+      db
+        .getAllSync<{ id: string; word_id: string; at: number; layout: string; clip_ref: string; gist: string; result: string }>(
+          `SELECT * FROM mastery_checks WHERE id IN (${marks(ids)})`,
+          ids,
+        )
+        .map((r) => ({ key: r.id, row: { ...r, at: iso(r.at) } })),
+  },
 } as const;
 
 async function pushOnce() {
@@ -263,6 +290,13 @@ async function pushOnce() {
     log('Downloading recordings failed, will retry', e instanceof Error ? e.message : e);
   }
   trimAudio();
+
+  // Mastery test clips: ask about ones being made, download finished ones
+  try {
+    await pullClips(client, userId);
+  } catch (e) {
+    log('Downloading mastery clips failed, will retry', e instanceof Error ? e.message : e);
+  }
 }
 
 // The review screen asks for its words' recordings as a session starts (works in Practice too)
@@ -288,7 +322,7 @@ function checkBackLater() {
   if (checkTimer) return; // already checking; the 5 minutes now count from here
   const tick = () => {
     checkTimer = undefined;
-    if (Date.now() > checkUntil || !wordsWaitingForVoices()) return;
+    if (Date.now() > checkUntil || !(wordsWaitingForVoices() || clipsWaiting())) return;
     void pushQueue().finally(() => {
       checkTimer = setTimeout(tick, CHECK_EVERY_MS);
     });
@@ -311,6 +345,8 @@ async function pushLines(client: NonNullable<typeof supabase>, userId: string) {
     ['word', 'upsert'],
     ['edit', 'upsert'],
     ['tricky', 'upsert'],
+    ['clip', 'upsert'],
+    ['mastery', 'upsert'],
     ['tricky', 'delete'],
     ['word', 'delete'],
     ['exam', 'delete'],
@@ -339,7 +375,7 @@ async function pushLines(client: NonNullable<typeof supabase>, userId: string) {
       }
       log(`${op === 'upsert' ? 'Saved' : 'Deleted'} ${batch.length} in ${table}`);
       done(batch);
-      if (kind === 'word' && op === 'upsert') checkBackLater();
+      if ((kind === 'word' || kind === 'clip') && op === 'upsert') checkBackLater();
     }
   }
 }
@@ -364,6 +400,8 @@ function queueEverything() {
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'word', id, 'upsert', ? FROM user_words`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'edit', word_id, 'upsert', ? FROM word_overrides`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'tricky', word_id, 'upsert', ? FROM tricky_words`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'clip', id, 'upsert', ? FROM mastery_clips WHERE status = 'waiting'`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'mastery', id, 'upsert', ? FROM mastery_checks`, [t]);
   });
 }
 

@@ -100,6 +100,24 @@ export async function sentencesWith(text: string): Promise<string[]> {
   return [];
 }
 
+// Every example of one dictionary entry, meaning by meaning, in the dictionary's order.
+// type: 문장 (sentence), 대화 (one line of a dialogue; a dialogue's lines come one after another), 구 (phrase)…
+export type EntryExample = { type: string; text: string };
+export async function entryExamples(code: string): Promise<{ order: string; en: string; examples: EntryExample[] }[]> {
+  const xml = await call('view', { method: 'target_code', q: code });
+  return blocks(xml, 'sense_info').map((s) => ({
+    order: field(s, 'sense_order'),
+    en: field(s, 'trans_word'),
+    examples: blocks(s, 'example_info').map((e) => ({ type: field(e, 'type'), text: field(e, 'example').replace(/^[가나]\s*:\s*/, '') })),
+  }));
+}
+
+// Example lines from any entry that contain the text, with the entry they come from
+export async function examplesWith(text: string): Promise<{ code: string; text: string }[]> {
+  const xml = await call('search', { q: text, part: 'exam', num: '50', sort: 'dict' });
+  return blocks(xml, 'item').map((item) => ({ code: field(item, 'target_code'), text: field(item, 'example').replace(/^[가나]\s*:\s*/, '') }));
+}
+
 // Example sentences for one meaning, 해요체 ones first
 // matchWord: the word the sentence must contain (defaults to the dictionary headword)
 export async function examplesFor(sense: Sense, matchWord = sense.word): Promise<string[]> {

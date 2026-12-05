@@ -16,6 +16,7 @@ const KIND: Record<string, string> = {
   audio: 'Audio sounds wrong',
   sentence: 'Example sentence is wrong',
   meaning: 'Meaning is wrong',
+  clip: 'Mastery clip is bad',
   suggestion: 'Bad dictionary suggestion',
 };
 

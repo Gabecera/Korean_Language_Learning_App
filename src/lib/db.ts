@@ -40,7 +40,7 @@ if (!logColumns.includes('mode')) db.execSync(`ALTER TABLE review_log ADD COLUMN
 // Added in Phase 3: which exam an 'exam' answer was for
 if (!logColumns.includes('exam_id')) db.execSync('ALTER TABLE review_log ADD COLUMN exam_id TEXT');
 
-export type LogMode = 'review' | 'homework' | 'exam' | 'prep';
+export type LogMode = 'review' | 'homework' | 'exam' | 'prep' | 'mastery';
 
 // Homework sessions (Phase 2). The whole state of a session (the pile, right-in-a-row counts,
 // finished words…) is one JSON column, saved after every card so closing the app never loses it.
