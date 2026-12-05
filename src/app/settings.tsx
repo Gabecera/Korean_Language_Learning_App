@@ -7,8 +7,9 @@ import { clearReports, hiddenVoiceCount, listReports, restoreHiddenVoices } from
 import { audioStorage } from '../lib/server-audio';
 import { addTestGroups, removeTestGroups, testGroupCount } from '../lib/test-data';
 import {
-  DEFAULT_REVIEW_LIMIT, NEW_PER_DAY_MAX, NEW_PER_DAY_STEP, REVIEW_LIMIT_MAX, REVIEW_LIMIT_STEP,
-  getNewPerDay, getReviewsPerDay, setNewPerDay, setReviewsPerDay,
+  DEFAULT_REVIEW_LIMIT, DEFAULT_TARGET_RECALL, NEW_PER_DAY_MAX, NEW_PER_DAY_STEP, REVIEW_LIMIT_MAX, REVIEW_LIMIT_STEP,
+  TARGET_RECALL_MAX, TARGET_RECALL_MIN, getNewPerDay, getReviewsPerDay, getTargetRecall, setNewPerDay, setReviewsPerDay,
+  setTargetRecall,
 } from '../lib/settings';
 
 const KIND: Record<string, string> = {
@@ -31,6 +32,11 @@ export default function SettingsScreen() {
   const [testGroups, setTestGroups] = useState(() => (__DEV__ ? testGroupCount() : 0));
   const [newPerDay, setNew] = useState(() => getNewPerDay());
   const [reviewLimit, setReviewLimit] = useState(() => getReviewsPerDay());
+  const [targetRecall, setRecall] = useState(() => getTargetRecall());
+  function changeRecall(n: number) {
+    setTargetRecall(n);
+    setRecall(getTargetRecall());
+  }
   // What's typed in the "Reviews a day" box (saved when you tap Done or leave the box)
   const [reviewText, setReviewText] = useState(() => String(getReviewsPerDay() ?? DEFAULT_REVIEW_LIMIT));
 
@@ -123,6 +129,21 @@ export default function SettingsScreen() {
           {reviewLimit === null
             ? 'No limit: every card that’s due is shown, so reviews never pile up. Recommended.'
             : 'Due cards over the limit wait until tomorrow, and they pile up if this happens often.'}
+        </Text>
+      </View>
+
+      <Text style={label}>MEMORY</Text>
+      <View style={[card, { gap: 10 }]}>
+        <View style={row}>
+          <Text style={{ fontSize: 16, color: c.ink, flexShrink: 1 }}>Target recall</Text>
+          {stepper(targetRecall, changeRecall, 1, TARGET_RECALL_MIN, TARGET_RECALL_MAX, 'target recall')}
+        </View>
+        <Text style={{ fontSize: 13, color: c.textSecondary }}>
+          {targetRecall}%: a word comes back when you’d still remember it about {targetRecall} times out of 100.
+          {targetRecall < DEFAULT_TARGET_RECALL ? ' Lower means longer gaps and fewer reviews, but you’ll forget more.'
+            : targetRecall > DEFAULT_TARGET_RECALL ? ' Higher means you forget less, but reviews come much more often.'
+            : ' Recommended.'}
+          {' '}Changes only the next intervals, not words already scheduled. Each course’s exam prep has its own target.
         </Text>
       </View>
 

@@ -1,10 +1,16 @@
 import { createEmptyCard, fsrs, generatorParameters, Rating, State, type Card, type Grade } from 'ts-fsrs';
 import { isKept, type Word } from '../data/words';
 import { countToday, loadSavedCard, loadSavedCards, logReview, newToday, saveCard, wordsInOpenHomework, type LogMode } from './db';
-import { getNewPerDay, getReviewsPerDay } from './settings';
+import { getNewPerDay, getReviewsPerDay, getTargetRecall } from './settings';
 
 // FSRS: the same scheduling method Anki uses
-const scheduler = fsrs(generatorParameters({ enable_fuzz: true }));
+// Made again when Target recall changes (Settings)
+let made: { recall: number; s: ReturnType<typeof fsrs> } | null = null;
+function scheduler() {
+  const recall = getTargetRecall();
+  if (made?.recall !== recall) made = { recall, s: fsrs(generatorParameters({ enable_fuzz: true, request_retention: recall / 100 })) };
+  return made.s;
+}
 
 export type Choice = 'repeat' | 'hard' | 'okay' | 'easy';
 const GRADE: Record<Choice, Grade> = {
@@ -47,7 +53,7 @@ export function formatInterval(ms: number): string {
 // What each button would do right now, e.g. { repeat: '1m', hard: '6m', okay: '10m', easy: '4d' }
 export function previewIntervals(card: Card): Record<Choice, string> {
   const now = new Date();
-  const preview = scheduler.repeat(card, now);
+  const preview = scheduler().repeat(card, now);
   const out = {} as Record<Choice, string>;
   for (const choice of Object.keys(GRADE) as Choice[]) {
     out[choice] = formatInterval(preview[GRADE[choice]].card.due.getTime() - now.getTime());
@@ -66,7 +72,7 @@ export function applyRating(
   mode: LogMode = 'review',
   examId: string | null = null,
 ): Card {
-  const { card: next } = scheduler.next(card, new Date(), GRADE[choice]);
+  const { card: next } = scheduler().next(card, new Date(), GRADE[choice]);
   saveCard(wordId, JSON.stringify(next), next.due.getTime());
   logReview(wordId, GRADE[choice], isNew, voiceId, guessOff, mode, examId);
   return next;
@@ -82,7 +88,7 @@ export function logAnswer(
 // How likely you are to remember a saved card right now (0–1, from FSRS); overdue cards score lower
 export function recallChance(fsrsJson: string, now: number): number {
   try {
-    return scheduler.retrievability(revive(fsrsJson), new Date(now));
+    return scheduler().retrievability(revive(fsrsJson), new Date(now));
   } catch {
     return 0;
   }

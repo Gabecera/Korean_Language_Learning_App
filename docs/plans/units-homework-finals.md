@@ -194,7 +194,13 @@ Gabe's request: homework sits below quizzes. A unit (one textbook lesson) is spl
 
 ---
 
-## Phase 4 (later, separate approval): Keep, Quiz only, Already know + workload preview
+## Phase 4: Keep, Quiz only, Already know + workload preview
+
+> **Built (Dec 2026).** Decisions:
+> - Tracks only for words added in the app; built-in words are Keep. Switching away from Keep pauses FSRS progress (kept, resumes on Keep). Quiz-only words still do homework (answers only logged); Already-know words are left out of homework; both are in exam review but not in prep (the forecast says how many).
+> - Set tracks in Add words (per word + Mark all as), Edit word, Multi-select Track…, set ⋯ Mark all as…. Course settings: default track and course level; the dictionary level gives "Already know?" / "Quiz only?" hints, never automatic.
+> - Cost preview from your own first-30-day history (6 showings a word until there's enough), in Paste a list and Track….
+> - Daily limits and **Target recall** stay **global** in Settings (Today's review mixes every course); the "40 reviews a day" default was replaced earlier by no review limit. Per-course daily limits and presets were not built.
 - Each word gets a `track`: **Keep** (long-term spaced repetition, the default), **Quiz only** (homework and exam review, never scheduled long-term) or **Already know** (hidden from homework, kept for exam review).
 - Paste a list gets "Mark all as: Keep / Quiz only" plus a per-word toggle. The unit page can change it later.
 - Suggest a track from the dictionary level the app already saves (`level`: 초급/중급/고급) compared with the course level.

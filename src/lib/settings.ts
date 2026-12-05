@@ -44,6 +44,21 @@ export function setReviewsPerDay(n: number | null) {
   write('reviewsPerDay', n === null ? 'none' : String(Math.max(1, Math.min(REVIEW_LIMIT_MAX, Math.round(n)))));
 }
 
+// Target recall (FSRS desired retention), in %: how likely you should be to remember a word when
+// it comes back. Lower = longer gaps and fewer reviews, but more forgetting. Changes future intervals only.
+export const DEFAULT_TARGET_RECALL = 90;
+export const TARGET_RECALL_MIN = 80;
+export const TARGET_RECALL_MAX = 95;
+export function getTargetRecall(): number {
+  const n = Number(read('targetRecall'));
+  return read('targetRecall') !== null && Number.isFinite(n)
+    ? Math.min(TARGET_RECALL_MAX, Math.max(TARGET_RECALL_MIN, n))
+    : DEFAULT_TARGET_RECALL;
+}
+export function setTargetRecall(n: number) {
+  write('targetRecall', String(Math.min(TARGET_RECALL_MAX, Math.max(TARGET_RECALL_MIN, Math.round(n)))));
+}
+
 // A card due again within this window (a "Repeat" or a short learning step)
 // comes back later in the same session instead of waiting for another day.
 export const RELEARN_WINDOW_MS = 20 * 60 * 1000;
