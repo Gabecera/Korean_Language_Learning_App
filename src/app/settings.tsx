@@ -7,6 +7,8 @@ import { clearReports, hiddenVoiceCount, listReports, restoreHiddenVoices } from
 import { audioStorage } from '../lib/server-audio';
 import { clearTestWords, clipState, masteryDue, masteryReady, masteryToday, prepareMasteryClips, queueTestWords } from '../lib/mastery';
 import { addTestGroups, removeTestGroups, testGroupCount } from '../lib/test-data';
+import { getGroups } from '../lib/groups';
+import { atRiskLine, waveSummary } from '../lib/waves';
 import {
   DEFAULT_REVIEW_LIMIT, DEFAULT_TARGET_RECALL, NEW_PER_DAY_MAX, NEW_PER_DAY_STEP, REVIEW_LIMIT_MAX, REVIEW_LIMIT_STEP,
   TARGET_RECALL_MAX, TARGET_RECALL_MIN, getNewPerDay, getReviewsPerDay, getTargetRecall, setNewPerDay, setReviewsPerDay,
@@ -231,6 +233,9 @@ export default function SettingsScreen() {
                 <Text style={{ fontSize: 14, fontWeight: '600', color: c.error }}>Clear</Text>
               </Pressable>
             </View>
+            <Text style={{ fontSize: 14, color: c.textSecondary }}>
+              Today’s review waves (at risk under {Math.round(atRiskLine() * 100)}%): {waveSummary(getGroups().flatMap((g) => g.words))}
+            </Text>
             <Pressable onPress={() => nav.push('/youglish-test')}>
               <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>YouGlish test (video clips)</Text>
             </Pressable>

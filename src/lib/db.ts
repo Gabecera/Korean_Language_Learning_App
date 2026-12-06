@@ -39,6 +39,8 @@ if (!logColumns.includes('guess_off')) db.execSync('ALTER TABLE review_log ADD C
 if (!logColumns.includes('mode')) db.execSync(`ALTER TABLE review_log ADD COLUMN mode TEXT NOT NULL DEFAULT 'review'`);
 // Added in Phase 3: which exam an 'exam' answer was for
 if (!logColumns.includes('exam_id')) db.execSync('ALTER TABLE review_log ADD COLUMN exam_id TEXT');
+// Added in review waves Part 2: which wave a Today's review answer was in (1–4; null otherwise)
+if (!logColumns.includes('wave')) db.execSync('ALTER TABLE review_log ADD COLUMN wave INTEGER');
 
 export type LogMode = 'review' | 'homework' | 'exam' | 'prep' | 'mastery';
 
@@ -136,11 +138,11 @@ export function saveCard(wordId: string, fsrs: string, due: number) {
 
 export function logReview(
   wordId: string, rating: number, wasNew: boolean, voiceId: string | null, guessOff: number | null, mode: LogMode = 'review',
-  examId: string | null = null,
+  examId: string | null = null, wave: number | null = null,
 ) {
   db.runSync(
-    'INSERT INTO review_log (word_id, rating, was_new, voice_id, guess_off, reviewed_at, mode, exam_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    [wordId, rating, wasNew ? 1 : 0, voiceId, guessOff, Date.now(), mode, examId],
+    'INSERT INTO review_log (word_id, rating, was_new, voice_id, guess_off, reviewed_at, mode, exam_id, wave) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [wordId, rating, wasNew ? 1 : 0, voiceId, guessOff, Date.now(), mode, examId, wave],
   );
 }
 

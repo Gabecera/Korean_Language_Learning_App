@@ -71,10 +71,11 @@ export function applyRating(
   guessOff: number | null,
   mode: LogMode = 'review',
   examId: string | null = null,
+  wave: number | null = null,
 ): Card {
   const { card: next } = scheduler().next(card, new Date(), GRADE[choice]);
   saveCard(wordId, JSON.stringify(next), next.due.getTime());
-  logReview(wordId, GRADE[choice], isNew, voiceId, guessOff, mode, examId);
+  logReview(wordId, GRADE[choice], isNew, voiceId, guessOff, mode, examId, wave);
   return next;
 }
 
@@ -134,7 +135,7 @@ function savedStillLearning(json: string): boolean {
 }
 
 // How many more reviews today (no limit unless you set one in Settings)
-function reviewRoom(reviewCount: number): number {
+export function reviewRoom(reviewCount: number): number {
   const limit = getReviewsPerDay();
   return limit === null ? Infinity : Math.max(0, limit - reviewCount);
 }
@@ -162,6 +163,29 @@ export function buildSession(allWords: Word[], extraNew = 0): Word[] {
   const reviews = due.filter((w) => !startedToday.has(w.id)).slice(0, reviewRoom(reviewCount));
   const fresh = words.filter((w) => !saved.has(w.id)).slice(0, Math.max(0, getNewPerDay() + extraNew - newCount));
   return [...learning, ...reviews, ...fresh];
+}
+
+// The pieces of today's session, before limits (review waves Part 2 splits them):
+// reviews = due words studied before today; learning = today's new words that are due again;
+// fresh = words never studied. Keep words only; words waiting in unfinished homework are left out.
+export function sessionPieces(allWords: Word[]) {
+  const now = Date.now();
+  const today = startOfToday();
+  const saved = loadSavedCards();
+  const held = wordsInOpenHomework();
+  const kept = allWords.filter(isKept);
+  const words = held.size
+    ? kept.filter((w) => !held.has(w.id) || (saved.has(w.id) && !savedStillLearning(saved.get(w.id)!.fsrs)))
+    : kept;
+  const startedToday = newToday(today);
+  const due = words.filter((w) => saved.has(w.id) && saved.get(w.id)!.due <= now);
+  return {
+    saved,
+    reviews: due.filter((w) => !startedToday.has(w.id)),
+    learning: due.filter((w) => startedToday.has(w.id)).sort((a, b) => saved.get(a.id)!.due - saved.get(b.id)!.due),
+    fresh: words.filter((w) => !saved.has(w.id)),
+    counts: countToday(today),
+  };
 }
 
 // When the next card in this group comes due (null if none are saved yet)

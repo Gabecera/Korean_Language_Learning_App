@@ -20,6 +20,7 @@ import { examSessionSettings, getCourseSettings } from '../lib/course-settings';
 import { getExam } from '../lib/exams';
 import { forgetTricky, noteAnswer } from '../lib/tricky';
 import { examPrep, forecastLine, markKnownForPrep, prepExams, prepLeftToday } from '../lib/prep';
+import { buildWaves, newWordsSession, requiredReviewedToday, wavesToday, WAVE_NAMES, type Wave, type WaveCard } from '../lib/waves';
 import { RELEARN_WINDOW_MS, SUPPORT_EMAIL } from '../lib/settings';
 import { cachedSource, prefetchAll } from '../lib/audio-cache';
 import { useTheme } from '../constants/colors';
@@ -49,12 +50,18 @@ export default function ReviewScreen() {
   // Homework (&mode=homework&session=<id>): the unit's pile from lib/homework.ts, no daily limits.
   // Exam review (&mode=exam&exam=<id>&session=<id>): the same pile loop, for an exam's words (lib/exams.ts).
   // Exam prep (&mode=prep&group=all): today's prep set from lib/prep.ts, normal review loop, updates FSRS.
-  const { mode, group: groupId, unit: unitId, extraNew, session: sessionId, exam: examId } =
-    useLocalSearchParams<{ mode?: string; group?: string; unit?: string; extraNew?: string; session?: string; exam?: string }>();
+  // Today's review (no mode): due reviews in waves (lib/waves.ts): 1 tricky now → 2 once tricky
+  // (quick check: one answer, a miss makes it tricky) → 3 at risk → Done for today ✓ → optional bonus.
+  // New words (&mode=new): today's new words and their learning steps, within the daily limit.
+  // &ids=a,b,c with practice: go over just these words again (Go over today's N again)
+  // &start=bonus: Today's review that starts straight on the bonus wave (after going over the words again)
+  const { mode, group: groupId, unit: unitId, extraNew, session: sessionId, exam: examId, ids: idsParam, start: startAt } =
+    useLocalSearchParams<{ mode?: string; group?: string; unit?: string; extraNew?: string; session?: string; exam?: string; ids?: string; start?: string }>();
   const practice = mode === 'practice';
   const homework = mode === 'homework';
   const examMode = mode === 'exam';
   const prepMode = mode === 'prep';
+  const newMode = mode === 'new';
   // Exam prep: today's words left, and which exam each one is for (logged with the answer)
   const [prepFor] = useState(() => new Map(prepMode ? prepLeftToday().map((i) => [i.id, i.exam] as const) : []));
   const pile = homework || examMode; // a saved pile of words, each done after N right in a row
@@ -87,6 +94,32 @@ export default function ReviewScreen() {
   const unitParam = unitId ? { unit: unitId } : {}; // keeps the unit when the done screen restarts
   const words = group.words;
 
+  // Today's review in waves
+  const wavesMode = !practice && !pile && !prepMode && !newMode;
+  const [waves] = useState(() => {
+    if (wavesMode) return buildWaves(words);
+    // Going over today's reviews again (practice): the same waves as today, nothing saved
+    if (practice && idsParam) {
+      const ids = idsParam.split(',');
+      const waveToday = wavesToday(ids);
+      if (!waveToday.size) return null;
+      const byId = new Map(words.map((w) => [w.id, w] as const));
+      const required: WaveCard[] = ids
+        .map((id) => byId.get(id))
+        .filter((w): w is Word => !!w)
+        .map((word) => ({ word, wave: waveToday.get(word.id) ?? 3, recall: 0 }));
+      required.sort((a, b) => a.wave - b.wave); // stable: keeps today's order within a wave
+      return { required, bonus: [] as WaveCard[] };
+    }
+    return null;
+  });
+  const [waveOf] = useState(() => new Map<string, Wave>(waves ? [...waves.required, ...waves.bonus].map((w) => [w.word.id, w.wave] as const) : []));
+  const [phase, setPhase] = useState<'required' | 'bonus'>(() => (waves && startAt === 'bonus' ? 'bonus' : 'required'));
+  const [bonusOffered, setBonusOffered] = useState(true); // "Not tonight" hides it (nothing is saved)
+  const [doneByWave, setDoneByWave] = useState<Partial<Record<Wave, number>>>({});
+  const [checkpoint, setCheckpoint] = useState<Wave | null>(null); // a wave just finished: "Keep going"
+  const [reviewedIds, setReviewedIds] = useState<string[]>([]); // answered in this session, for "Go over today's N again"
+
   // Today's cards: due reviews + new words, within the daily limits.
   // Homework and exam review: the saved pile (words moved to another unit meanwhile stay in it).
   const [queue, setQueue] = useState<Word[]>(() => {
@@ -98,9 +131,15 @@ export default function ReviewScreen() {
       const byId = new Map(wholeGroup.words.map((w) => [w.id, w] as const));
       return [...prepFor.keys()].map((id) => byId.get(id)).filter((w): w is Word => !!w);
     }
+    if (waves) return (startAt === 'bonus' ? waves.bonus : waves.required).map((w) => w.word);
+    if (newMode) return newWordsSession(words, Number(extraNew ?? 0));
+    if (practice && idsParam) {
+      const byId = new Map(words.map((w) => [w.id, w] as const));
+      return idsParam.split(',').map((id) => byId.get(id)).filter((w): w is Word => !!w);
+    }
     return practice ? words : buildSession(words, Number(extraNew ?? 0));
   });
-  const [total] = useState(() => (hw ? hw.state.words.length : queue.length));
+  const [total, setTotal] = useState(() => (hw ? hw.state.words.length : queue.length));
   const [turn, setTurn] = useState(0); // goes up every time a new card is shown
   const [side, setSide] = useState<Side>('audio');
   const [guess, setGuess] = useState('');
@@ -249,7 +288,7 @@ export default function ReviewScreen() {
 
   // Words you added: download any recordings this session still needs (they're kept while
   // you're on this screen). Until a word's arrive, it uses the phone voice.
-  const [sessionIds] = useState(() => queue.map((w) => w.id)); // this session's words, fixed at the start
+  const [sessionIds] = useState(() => [...queue.map((w) => w.id), ...(waves?.bonus.map((w) => w.word.id) ?? [])]); // this session's words (and the bonus), fixed at the start
   useEffect(() => {
     const release = holdAudio(sessionIds);
     void fetchAudioFor(sessionIds);
@@ -317,25 +356,36 @@ export default function ReviewScreen() {
     }
     const [current, ...rest] = queue;
     let nextQueue = rest;
+    const wave = waveOf.get(card.id) ?? null;
+    const quickCheck = wave === 2;
+    if (!reviewedIds.includes(card.id)) setReviewedIds((ids) => [...ids, card.id]); // once-tricky words: one answer; Hard counts as a miss too
     // Tricky word history (a Repeat on a word you'd already learned marks it tricky)
-    if (!practice) noteAnswer(card.id, choice, prepMode ? 'prep' : 'review', 0, sched.isNew || stillLearning(sched.card));
+    if (!practice) noteAnswer(card.id, quickCheck && choice === 'hard' ? 'repeat' : choice, prepMode ? 'prep' : 'review', 0, sched.isNew || stillLearning(sched.card));
     // In practice mode nothing is saved: Repeat brings the card back, the rest finish it
     const comesBackSoon = practice
-      ? choice === 'repeat'
+      ? choice === 'repeat' && !quickCheck
       : applyRating(
           card.id, sched.card, sched.isNew, choice, variant?.id ?? null, guessOff,
-          prepMode ? 'prep' : 'review', prepMode ? (prepFor.get(card.id) ?? null) : null,
-        ).due.getTime() - Date.now() <= RELEARN_WINDOW_MS;
+          prepMode ? 'prep' : 'review', prepMode ? (prepFor.get(card.id) ?? null) : null, wave,
+        ).due.getTime() - Date.now() <= RELEARN_WINDOW_MS && !quickCheck;
     if (comesBackSoon) {
       // Due again soon (e.g. Repeat): bring it back after a couple of other cards
       nextQueue = [...rest.slice(0, 2), current, ...rest.slice(2)];
     } else {
       setDoneCount((n) => n + 1);
+      if (wave) setDoneByWave((d) => ({ ...d, [wave]: (d[wave] ?? 0) + 1 }));
     }
     setQueue(nextQueue);
     setSide('audio');
     setGuess('');
     setShowTranslation(false);
+    // Last card of a wave, with another wave after it: pause on "Wave n done ✓" (the next card
+    // only loads and plays when you tap Keep going)
+    if (wave && phase === 'required' && nextQueue.length > 0 && !nextQueue.some((w) => waveOf.get(w.id) === wave)) {
+      stopAll();
+      setCheckpoint(wave);
+      return;
+    }
     setTurn((t) => t + 1);
   }
 
@@ -457,6 +507,37 @@ export default function ReviewScreen() {
   }
 
   // ---------- Exam prep finished ----------
+  // ---------- A wave finished (more waves to go) ----------
+  if (card && checkpoint) {
+    const next = waveOf.get(card.id) ?? 3;
+    const nextCount = queue.filter((w) => waveOf.get(w.id) === next).length;
+    const doneCount = doneByWave[checkpoint] ?? 0;
+    return (
+      <View style={[styles.screen, { backgroundColor: c.background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={[styles.center, { gap: 10 }]}>
+          <Text style={{ color: checkpoint === 1 ? c.error : checkpoint === 2 ? c.warning : c.ink, fontSize: 28, fontWeight: '700', textAlign: 'center' }}>
+            Wave {checkpoint} done ✓
+          </Text>
+          <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
+            {WAVE_NAMES[checkpoint]} · {doneCount} word{doneCount === 1 ? '' : 's'}
+          </Text>
+          <Text style={[styles.hint, { color: c.ink, textAlign: 'center', marginTop: 12 }]}>
+            Next: Wave {next} · {WAVE_NAMES[next]} · {nextCount} word{nextCount === 1 ? '' : 's'}
+          </Text>
+        </View>
+        <View style={{ gap: 10 }}>
+          <Pressable style={[styles.primary, { backgroundColor: c.ink }]} onPress={() => { setCheckpoint(null); setTurn((t) => t + 1); }}>
+            <Text style={[styles.primaryText, { color: c.onInk }]}>Keep going</Text>
+          </Pressable>
+          <Pressable style={styles.textButton} onPress={() => nav.back()}>
+            <Text style={{ color: c.textSecondary, fontWeight: '600' }}>Stop for now</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
   if (!card && prepMode) {
     const nearest = prepExams()[0];
     const p = nearest ? examPrep(nearest) : null;
@@ -484,19 +565,74 @@ export default function ReviewScreen() {
   if (!card) {
     const nextIn = nextDueIn(words);
     const fresh = newWordStatus(words);
-    const blockedByLimit = !practice && fresh.waiting > 0 && fresh.limitReached;
+    const blockedByLimit = newMode && fresh.waiting > 0 && fresh.limitReached;
+    const newLeft = wavesMode ? newWordsSession(words).length : 0;
+    const againIds = practice && idsParam ? idsParam.split(',') : wavesMode ? requiredReviewedToday(words) : newMode ? reviewedIds : [];
+    const bonus = !bonusOffered ? []
+      : practice && idsParam ? buildWaves(words).bonus // after going over today's words again
+      : waves && phase === 'required' ? waves.bonus
+      : [];
+    const startBonus = () => {
+      if (!waves) {
+        nav.replace({ pathname: '/review', params: { group: group.id, ...unitParam, start: 'bonus' } });
+        return;
+      }
+      setPhase('bonus');
+      setQueue(bonus.map((w) => w.word));
+      setTotal(bonus.length);
+      setDoneCount(0);
+      setSide('audio');
+      setTurn((t) => t + 1);
+    };
     return (
       <View style={[styles.screen, { backgroundColor: c.background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.center}>
           <Text style={[styles.word, { color: c.ink }]}>{total > 0 ? '수고했어요!' : '다 했어요!'}</Text>
+          {wavesMode && (
+            <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>
+              {phase === 'bonus' ? 'Bonus done ✓' : 'Done for today ✓'}
+            </Text>
+          )}
           <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
             {practice
-              ? `Practice done: all ${total} words in ${group.name}. Nothing was saved.`
+              ? idsParam
+                ? `Went over ${total} word${total === 1 ? '' : 's'} again. Nothing was saved.`
+                : `Practice done: all ${total} words in ${group.name}. Nothing was saved.`
+              : wavesMode
+                ? phase === 'bonus'
+                  ? `${total} extra word${total === 1 ? '' : 's'} reviewed.`
+                  : total > 0 ? `You finished today's ${total} important review${total === 1 ? '' : 's'}.` : 'No important reviews right now.'
+              : newMode
+                ? total > 0 ? `You learned today's ${total} new card${total === 1 ? '' : 's'}.` : `No new words waiting in ${group.name}.`
               : total > 0
                 ? `You finished today's ${total} cards in ${group.name}.`
                 : `Nothing is due in ${group.name} right now.`}
           </Text>
+          {/* The words of this session again, in the same order (practice: nothing is saved) */}
+          {againIds.length > 0 && (
+            <Pressable style={[styles.primary, { alignSelf: 'stretch', borderWidth: 1.5, borderColor: c.ink }]}
+              onPress={() => nav.replace({ pathname: '/review', params: { mode: 'practice', group: group.id, ...unitParam, ids: againIds.join(',') } })}>
+              <Text style={[styles.primaryText, { color: c.ink }]}>Go over {practice ? 'these' : 'today’s'} {againIds.length} again</Text>
+            </Pressable>
+          )}
+          {/* The optional bonus wave: easy words that are due. Skipping it is never shown anywhere. */}
+          {bonus.length > 0 && (
+            <View style={{ alignSelf: 'stretch', backgroundColor: c.surface, borderRadius: 16, padding: 16, gap: 10 }}>
+              <Text style={{ color: c.ink, fontSize: 17, fontWeight: '700' }}>
+                Got time? {bonus.length} easy word{bonus.length === 1 ? '' : 's'} · about {Math.max(1, Math.round((bonus.length * 15) / 60))} min
+              </Text>
+              <Text style={{ color: c.textSecondary, fontSize: 14 }}>Optional. Words you still remember well; if they start to slip, they move into tomorrow’s required reviews.</Text>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Pressable onPress={startBonus} style={{ flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 12, backgroundColor: c.ink }}>
+                  <Text style={{ color: c.onInk, fontSize: 15, fontWeight: '600' }}>Keep going</Text>
+                </Pressable>
+                <Pressable onPress={() => setBonusOffered(false)} style={{ flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 12, borderWidth: 1.5, borderColor: c.border }}>
+                  <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>Not tonight</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
           {blockedByLimit && (
             <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
               You've learned {fresh.learnedToday} new words today (your limit is {fresh.limit}). {fresh.waiting} new word{fresh.waiting > 1 ? 's' : ''} in this group will unlock tomorrow.
@@ -513,16 +649,25 @@ export default function ReviewScreen() {
           <Pressable style={[styles.primary, { backgroundColor: c.ink }]} onPress={() => nav.back()}>
             <Text style={[styles.primaryText, { color: c.onInk }]}>Back to home</Text>
           </Pressable>
+          {newLeft > 0 && (
+            <Pressable style={[styles.primary, { borderWidth: 1.5, borderColor: c.ink }]}
+              onPress={() => nav.replace({ pathname: '/review', params: { mode: 'new', group: group.id, ...unitParam } })}>
+              <Text style={[styles.primaryText, { color: c.ink }]}>Learn {newLeft} new word{newLeft === 1 ? '' : 's'}</Text>
+            </Pressable>
+          )}
           {blockedByLimit && (
             <Pressable style={[styles.primary, { borderWidth: 1.5, borderColor: c.ink }]}
-              onPress={() => nav.replace({ pathname: '/review', params: { group: group.id, ...unitParam, extraNew: String(Math.min(5, fresh.waiting) + Math.max(0, fresh.learnedToday - fresh.limit)) } })}>
+              onPress={() => nav.replace({ pathname: '/review', params: { mode: 'new', group: group.id, ...unitParam, extraNew: String(Math.min(5, fresh.waiting) + Math.max(0, fresh.learnedToday - fresh.limit)) } })}>
               <Text style={[styles.primaryText, { color: c.ink }]}>Learn {Math.min(5, fresh.waiting)} more new words today</Text>
             </Pressable>
           )}
-          <Pressable style={[styles.primary, { borderWidth: 1.5, borderColor: c.ink }]}
-            onPress={() => nav.replace({ pathname: '/review', params: { mode: 'practice', group: group.id, ...unitParam } })}>
-            <Text style={[styles.primaryText, { color: c.ink }]}>Practice all {words.length} anyway</Text>
-          </Pressable>
+          {/* Every word of a group or unit (not from Home: that would be all of them) */}
+          {group.id !== 'all' && !(practice && idsParam) && (
+            <Pressable style={[styles.primary, { borderWidth: 1.5, borderColor: c.ink }]}
+              onPress={() => nav.replace({ pathname: '/review', params: { mode: 'practice', group: group.id, ...unitParam } })}>
+              <Text style={[styles.primaryText, { color: c.ink }]}>Practice all {words.length} anyway</Text>
+            </Pressable>
+          )}
           <Pressable style={styles.textButton} onPress={() =>
             Alert.alert('Reset progress?', `Forget all ratings for ${group.name}? Every word will be new again.`, [
               { text: 'Cancel', style: 'cancel' },
@@ -556,6 +701,8 @@ export default function ReviewScreen() {
     };
   }
 
+  const waveColor = (w: Wave) => (w === 1 ? c.error : w === 2 ? c.warning : c.ink);
+
   return (
     <View style={[styles.screen, { backgroundColor: c.background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <Stack.Screen options={{ headerShown: false }} />
@@ -580,11 +727,38 @@ export default function ReviewScreen() {
           <Text style={{ color: c.ink, fontSize: 15, fontWeight: '500' }}>{group.name}</Text>
         </View>
         <View style={styles.progressRow}>
-          <View style={[styles.track, { backgroundColor: c.border }]}>
-            <View style={[styles.fill, { backgroundColor: c.ink, width: `${(progressDone / Math.max(1, total)) * 100}%` }]} />
-          </View>
+          {waves && phase === 'required' ? (
+            // One part per wave (1 red, 2 amber, 3 ink), each filling as its words are done
+            <View style={{ flex: 1, flexDirection: 'row', gap: 3 }}>
+              {([1, 2, 3] as const).map((w) => {
+                const n = waves.required.filter((x) => x.wave === w).length;
+                if (!n) return null;
+                return (
+                  <View key={w} style={[styles.track, { flex: n, backgroundColor: c.border }]}>
+                    <View style={[styles.fill, { backgroundColor: waveColor(w), width: `${((doneByWave[w] ?? 0) / n) * 100}%` }]} />
+                  </View>
+                );
+              })}
+            </View>
+          ) : (
+            <View style={[styles.track, { backgroundColor: c.border }]}>
+              <View style={[styles.fill, { backgroundColor: c.ink, width: `${(progressDone / Math.max(1, total)) * 100}%` }]} />
+            </View>
+          )}
           <Text style={{ color: c.textSecondary, fontSize: 13 }}>{progressDone} / {total}{hw ? ' done' : ''}</Text>
         </View>
+        {waves && (() => {
+          const w = waveOf.get(card.id) ?? 4;
+          const left = queue.filter((x) => (waveOf.get(x.id) ?? 4) === w).length;
+          return (
+            <Text style={{ color: phase === 'bonus' ? c.textSecondary : waveColor(w), fontSize: 12, fontWeight: '600' }}>
+              {phase === 'bonus' ? `Bonus · optional · ${left} left` : `Wave ${w} · ${WAVE_NAMES[w]}${w === 2 ? ' · one answer each' : ''} · ${left} left`}
+            </Text>
+          );
+        })()}
+        {newMode && (
+          <Text style={{ color: c.textSecondary, fontSize: 12 }}>New words</Text>
+        )}
         {hw && (
           <Text style={{ color: c.textSecondary, fontSize: 12 }}>
             {{ unit: 'Homework', tricky: 'Tricky words', exam: 'Exam review', 'exam-shaky': 'Shaky words' }[hw.kind]} · a word is done after {hwSettings.correctInARow} right in a row

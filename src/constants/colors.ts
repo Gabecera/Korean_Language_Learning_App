@@ -12,6 +12,7 @@ export const palette = {
     onInkMuted: '#AEAEB2',   // secondary text on dark cards
     success: '#1E8E4E',
     error: '#C93434',
+    warning: '#B26A00',     // review wave 2 (once tricky)
   },
   dark: {
     ink: '#F2F2F7',
@@ -23,6 +24,7 @@ export const palette = {
     onInkMuted: '#636366',
     success: '#3DD07A',
     error: '#FF6B6B',
+    warning: '#F2B33D',
   },
 };
 
