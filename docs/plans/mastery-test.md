@@ -1,6 +1,6 @@
 # Plan: Mastery test (real-speech check), focused on hard words
 
-Status: approved by Gabe. **Part 1 built (Dec 2026).** Parts 2–3 to do. Build **one part at a time**. Show the plan first, then wait for Gabe to test on his iPhone and commit before the next part.
+Status: approved by Gabe. **Parts 1 and 3 built (Dec 2026).** Part 2 (YouGlish) on hold. Build **one part at a time**. Show the plan first, then wait for Gabe to test on his iPhone and commit before the next part.
 
 ## Why
 Getting a flashcard right isn't the same as understanding the word when a real person says it at normal speed, in a sentence you've never seen. Gabe's original idea: once a word seems learned, give it a final test where the learner **listens to a real clip and writes the gist**. That matters most for words that were once hard. A word that was tricky and is now "solid" should prove it in real speech before the app stops worrying about it.
@@ -57,6 +57,14 @@ Found on Gabe's iPhone:
 - **YouGlish has a daily search quota** per user; each test = 1 search. Video can only be an extra; audio stays the fallback.
 - After Next, a new clip didn't load; the test screen now calls play() after each video change (untested).
 To resume: run the test screen once (Buttons 64, one Next, Speed 16, Minimize 2048), share the log, then build steps 2–4 of the Part 2 plan.
+
+## Part 3 as built (Dec 2026)
+- The queue is worked out fresh each time (`masteryDue` in `lib/mastery.ts`): solid once-tricky words, then Partly re-checks after 14 days, then exam-prep tricky words (course setting, off), then words that look learned (course setting, on). Not now = tomorrow; a word with no new clip waits 30 days.
+- Checks a day (default 3) and Replays (default 3) are app-wide Settings. **Only checks from the queue count toward the cap; 🎧 checks are extra** (Gabe's choice after testing).
+- Clips for today's checks are made ahead (launch, foreground, Home), so the step works offline.
+- The optional "🎧 Real-speech check · N ready" card is on Today's review done screen and on Home once reviews are done; Start runs the words one after another; Not today hides it until tomorrow.
+- Home's Mastered = words whose latest check was Got it.
+- No Supabase changes (course settings sync as JSON; the rest is phone-only).
 
 ## Part 1 as built (Dec 2026)
 - Text comes from krdict on the phone: the word's own dialogue, else a dialogue from another entry that uses it, else one example sentence (one voice). Many dictionary examples aren't 해요체 (dialogues are often 반말): 해요체 comes first, otherwise the text is used as written (Gabe OK'd).
