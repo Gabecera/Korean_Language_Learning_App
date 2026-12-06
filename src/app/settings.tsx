@@ -5,11 +5,13 @@ import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../constants/colors';
 import { clearReports, hiddenVoiceCount, listReports, restoreHiddenVoices } from '../lib/db';
 import { audioStorage } from '../lib/server-audio';
+import { clearTestWords, clipState, masteryDue, masteryReady, masteryToday, prepareMasteryClips, queueTestWords } from '../lib/mastery';
 import { addTestGroups, removeTestGroups, testGroupCount } from '../lib/test-data';
 import {
   DEFAULT_REVIEW_LIMIT, DEFAULT_TARGET_RECALL, NEW_PER_DAY_MAX, NEW_PER_DAY_STEP, REVIEW_LIMIT_MAX, REVIEW_LIMIT_STEP,
   TARGET_RECALL_MAX, TARGET_RECALL_MIN, getNewPerDay, getReviewsPerDay, getTargetRecall, setNewPerDay, setReviewsPerDay,
-  setTargetRecall,
+  setTargetRecall, MASTERY_PER_DAY_MAX, MASTERY_REPLAYS_MAX, MASTERY_REPLAYS_MIN, getMasteryPerDay, getMasteryReplays,
+  setMasteryPerDay, setMasteryReplays,
 } from '../lib/settings';
 
 const KIND: Record<string, string> = {
@@ -38,6 +40,9 @@ export default function SettingsScreen() {
     setTargetRecall(n);
     setRecall(getTargetRecall());
   }
+  const [checksPerDay, setChecks] = useState(() => getMasteryPerDay());
+  const [replays, setReplays] = useState(() => getMasteryReplays());
+  const [, redrawQueue] = useState(0); // the testing section's queue line is read on every draw
   // What's typed in the "Reviews a day" box (saved when you tap Done or leave the box)
   const [reviewText, setReviewText] = useState(() => String(getReviewsPerDay() ?? DEFAULT_REVIEW_LIMIT));
 
@@ -148,6 +153,24 @@ export default function SettingsScreen() {
         </Text>
       </View>
 
+      <Text style={label}>REAL-SPEECH CHECKS</Text>
+      <View style={[card, { gap: 10 }]}>
+        <View style={row}>
+          <Text style={{ fontSize: 16, color: c.ink, flexShrink: 1 }}>Checks a day</Text>
+          {stepper(checksPerDay, (n) => { setMasteryPerDay(n); setChecks(getMasteryPerDay()); }, 1, 0, MASTERY_PER_DAY_MAX, 'real-speech checks a day')}
+        </View>
+        <Text style={{ fontSize: 13, color: c.textSecondary }}>
+          {checksPerDay === 0
+            ? 'Off: checks only happen when you tap 🎧.'
+            : `Up to ${checksPerDay} words a day: tricky words that became solid first, then words that look learned. Checks you start with 🎧 count too.`}
+        </Text>
+        <View style={row}>
+          <Text style={{ fontSize: 16, color: c.ink, flexShrink: 1 }}>Replays</Text>
+          {stepper(replays, (n) => { setMasteryReplays(n); setReplays(getMasteryReplays()); }, 1, MASTERY_REPLAYS_MIN, MASTERY_REPLAYS_MAX, 'replays per clip')}
+        </View>
+        <Text style={{ fontSize: 13, color: c.textSecondary }}>How many times you can play a clip again after the first time.</Text>
+      </View>
+
       <Text style={label}>RECORDINGS ON THIS PHONE</Text>
       <View style={card}>
         <Text style={{ fontSize: 16, color: c.ink, fontVariant: ['tabular-nums'] }}>
@@ -186,6 +209,28 @@ export default function SettingsScreen() {
                 <Text style={{ fontSize: 14, fontWeight: '600', color: c.error }}>Remove test groups</Text>
               </Pressable>
             )}
+            <Text style={{ fontSize: 14, color: c.textSecondary }}>
+              {(() => {
+                const due = masteryDue();
+                const today = masteryToday();
+                const ready = new Set(masteryReady().map((d) => d.word.id));
+                return `Real-speech queue: ${due.length} due, ${today.length} today, ${ready.size} ready.` +
+                  today.map((d) => `\n• ${d.word.word} (${d.reason}): ${({ none: 'no clip yet', making: 'clip being made', downloading: 'made, not downloaded yet', ready: '✓ clip ready' })[clipState(d.word.id)]}`).join('');
+              })()}
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 20 }}>
+              <Pressable onPress={() => {
+                const n = queueTestWords(3);
+                void prepareMasteryClips();
+                redrawQueue((n) => n + 1);
+                Alert.alert(n ? `Queued ${n} words` : 'No studied words to queue', n ? 'Their clips are being made now. Come back in 1–2 minutes.' : undefined);
+              }}>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Queue 3 words for testing</Text>
+              </Pressable>
+              <Pressable onPress={() => { clearTestWords(); redrawQueue((n) => n + 1); Alert.alert('Test words cleared'); }}>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: c.error }}>Clear</Text>
+              </Pressable>
+            </View>
             <Pressable onPress={() => nav.push('/youglish-test')}>
               <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>YouGlish test (video clips)</Text>
             </Pressable>

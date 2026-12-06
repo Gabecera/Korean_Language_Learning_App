@@ -11,7 +11,8 @@ import type { Word } from '../data/words';
 import { clipFiles, clipsForWord, type Clip } from '../lib/clip-audio';
 import { addReport } from '../lib/db';
 import { getGroups } from '../lib/groups';
-import { currentClip, recordCheck, requestClip, skipClip, splitOnWord, type MasteryResult } from '../lib/mastery';
+import { checkLater, currentClip, recordCheck, requestClip, skipClip, splitOnWord, type MasteryResult } from '../lib/mastery';
+import { getMasteryReplays } from '../lib/settings';
 import { nav } from '../lib/nav';
 import { pushQueue } from '../lib/sync';
 
@@ -20,7 +21,6 @@ import { pushQueue } from '../lib/sync';
 // screen), write the gist 3. See the text + translation 4. Got it / Partly / Missed.
 // Skip this clip and Not now never change anything about the word.
 
-const PLAYS = 4; // the first play + 3 replays
 const GAP_MS = 600; // pause between lines
 
 type Phase = 'finding' | 'none' | 'offline' | 'waiting' | 'failed' | 'listen' | 'reveal';
@@ -38,7 +38,8 @@ export default function MasteryScreen() {
   const [clip, setClip] = useState<Clip | null>(start.clip);
   const [phase, setPhase] = useState<Phase>(start.phase);
   const [phoneVoice, setPhoneVoice] = useState(false); // the clip isn't here yet: read it with the iPhone voice
-  const [playsLeft, setPlaysLeft] = useState(PLAYS);
+  const [plays] = useState(() => getMasteryReplays() + 1); // the first play + replays (Settings)
+  const [playsLeft, setPlaysLeft] = useState(plays);
   const [slow, setSlow] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [gist, setGist] = useState('');
@@ -167,7 +168,7 @@ export default function MasteryScreen() {
     stop();
     skipClip(clip);
     setPhoneVoice(false);
-    setPlaysLeft(PLAYS);
+    setPlaysLeft(plays);
     setGist('');
     setClip(null);
     setPhase('finding');
@@ -189,6 +190,7 @@ export default function MasteryScreen() {
   // No change to the word. A clip whose text you've already seen won't be played again.
   function notNow() {
     stop();
+    if (word) checkLater(word.id); // back tomorrow
     if (clip && phase === 'reveal') skipClip(clip);
     nav.back();
   }

@@ -59,6 +59,31 @@ export function setTargetRecall(n: number) {
   write('targetRecall', String(Math.min(TARGET_RECALL_MAX, Math.max(TARGET_RECALL_MIN, Math.round(n)))));
 }
 
+// Real-speech checks (mastery test Part 3): how many a day come up on their own (0 = off; checks
+// you start with 🎧 count too), and how many replays a clip gets after its first play.
+export const DEFAULT_MASTERY_PER_DAY = 3;
+export const MASTERY_PER_DAY_MAX = 10;
+export const DEFAULT_MASTERY_REPLAYS = 3;
+export const MASTERY_REPLAYS_MIN = 1;
+export const MASTERY_REPLAYS_MAX = 5;
+function readNumber(key: string, fallback: number, min: number, max: number): number {
+  const v = read(key);
+  const n = Number(v);
+  return v !== null && Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
+}
+export function getMasteryPerDay(): number {
+  return readNumber('masteryPerDay', DEFAULT_MASTERY_PER_DAY, 0, MASTERY_PER_DAY_MAX);
+}
+export function setMasteryPerDay(n: number) {
+  write('masteryPerDay', String(Math.min(MASTERY_PER_DAY_MAX, Math.max(0, Math.round(n)))));
+}
+export function getMasteryReplays(): number {
+  return readNumber('masteryReplays', DEFAULT_MASTERY_REPLAYS, MASTERY_REPLAYS_MIN, MASTERY_REPLAYS_MAX);
+}
+export function setMasteryReplays(n: number) {
+  write('masteryReplays', String(Math.min(MASTERY_REPLAYS_MAX, Math.max(MASTERY_REPLAYS_MIN, Math.round(n)))));
+}
+
 // A card due again within this window (a "Repeat" or a short learning step)
 // comes back later in the same session instead of waiting for another day.
 export const RELEARN_WINDOW_MS = 20 * 60 * 1000;

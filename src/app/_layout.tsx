@@ -7,6 +7,7 @@ import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { setCurrentPath } from '@/lib/nav';
 import { startHanjaPrefetch } from '@/lib/hanja';
 import { startSync } from '@/lib/sync';
+import { startMasteryPrep } from '@/lib/mastery';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -16,6 +17,7 @@ export default function RootLayout() {
   useEffect(() => {
     startSync();
     startHanjaPrefetch(); // looks up hanja for hints in the background, so they work offline
+    startMasteryPrep(); // makes clips for today's real-speech checks ahead of time
   }, []);
   // Tells the double-tap guard (lib/nav.ts) which screen is showing
   const pathname = usePathname();

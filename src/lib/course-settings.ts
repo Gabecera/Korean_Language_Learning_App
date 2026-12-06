@@ -35,6 +35,9 @@ export type CourseSettings = {
   // Adding words (Phase 4)
   defaultTrack: Track;       // the track new words start with
   courseLevel: CourseLevel;  // compared with the dictionary level for "Already know?" / "Quiz only?" hints
+  // Real-speech checks (mastery test Part 3)
+  masteryLearned: boolean;   // Keep words that look learned (21+ day gap, last 3 answers right) get one check
+  masteryPrep: boolean;      // during exam prep: checks for the exam's ever-tricky words
 };
 
 export const COURSE_DEFAULTS: CourseSettings = {
@@ -56,6 +59,8 @@ export const COURSE_DEFAULTS: CourseSettings = {
   prepNightBefore: true,
   defaultTrack: 'keep',
   courseLevel: '중급',
+  masteryLearned: true,
+  masteryPrep: false,
 };
 
 // Allowed ranges (the settings screen's steppers use them too)
@@ -92,7 +97,7 @@ function clean<K extends keyof CourseSettings>(key: K, value: unknown): CourseSe
     return (Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback) as CourseSettings[K];
   }
   if (key === 'easyFirstFinishes' || key === 'examWeakestFirst' || key === 'examChangesSchedule'
-    || key === 'prepQuizzes' || key === 'prepNightBefore') return (typeof value === 'boolean' ? value : fallback) as CourseSettings[K];
+    || key === 'prepQuizzes' || key === 'prepNightBefore' || key === 'masteryLearned' || key === 'masteryPrep') return (typeof value === 'boolean' ? value : fallback) as CourseSettings[K];
   if (key === 'tonightCard') return (['any', 'quiz', 'off'].includes(value as string) ? value : fallback) as CourseSettings[K];
   if (key === 'finalCovers') return (['all', 'last'].includes(value as string) ? value : fallback) as CourseSettings[K];
   if (key === 'defaultTrack') return (['keep', 'quiz', 'known'].includes(value as string) ? value : fallback) as CourseSettings[K];

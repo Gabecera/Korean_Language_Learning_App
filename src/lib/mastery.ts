@@ -1,11 +1,17 @@
+import { AppState } from 'react-native';
+
 import { isKept, type Word } from '../data/words';
-import { clipsForWord, retireClip, saveNewClip, type Clip } from './clip-audio';
-import { db } from './db';
+import { clipFiles, clipsForWord, retireClip, saveNewClip, type Clip } from './clip-audio';
+import { getCourseSettings } from './course-settings';
+import { db, loadSavedCards } from './db';
+import { trickyInExam } from './exams';
 import { getGroups } from './groups';
 import { containsWord, entryExamples, examplesWith, searchWord, type EntryExample, type Sense } from './krdict';
-import { applyRating, cardFor, logAnswer, stillLearning, type Choice } from './scheduler';
+import { prepExams } from './prep';
+import { applyRating, cardFor, logAnswer, startOfToday, stillLearning, type Choice } from './scheduler';
+import { getMasteryPerDay } from './settings';
 import { queueChange } from './sync';
-import { noteAnswer } from './tricky';
+import { allTricky, noteAnswer } from './tricky';
 import { VOICES } from './voices';
 
 // Mastery test (docs/plans/mastery-test.md), Part 1: the audio-only layout.
@@ -25,6 +31,11 @@ db.execSync(`
     result TEXT NOT NULL           -- got | partly | missed
   );
   CREATE INDEX IF NOT EXISTS mastery_checks_word ON mastery_checks (word_id, at);
+  -- Words left out of the queue until a time: Not now (tomorrow), or no new clip left (30 days). Phone only.
+  CREATE TABLE IF NOT EXISTS mastery_later (
+    word_id TEXT PRIMARY KEY NOT NULL,
+    until INTEGER NOT NULL
+  );
 `);
 
 export type MasteryResult = 'got' | 'partly' | 'missed';
@@ -212,4 +223,208 @@ export function splitOnWord(line: string, word: string): { text: string; hit: bo
     { text: line.slice(i, i + t.length), hit: true },
     { text: line.slice(i + t.length), hit: false },
   ].filter((p) => p.text);
+}
+
+// ---------- The queue (Part 3) ----------
+// Which words are due for a real-speech check, worked out fresh each time (nothing to keep in
+// sync), most important first:
+// 1. solid    once-tricky words that reached solid and haven't passed a check since their last miss
+// 2. partly   the latest check was Partly, 14+ days ago
+// 3. prep     ever-tricky words of an exam in its prep window, without a pass since their last miss
+//             (course setting masteryPrep, off by default)
+// 4. learned  Keep words with a 21+ day gap whose last 3 answers were right, never checked
+//             (course setting masteryLearned, on by default)
+// Already-know words never come up; words in mastery_later wait until their time.
+// At most getMasteryPerDay() a day (every check that day counts, 🎧 ones too).
+
+export type DueReason = 'solid' | 'partly' | 'prep' | 'learned' | 'test';
+export type DueCheck = { word: Word; reason: DueReason };
+
+const DAY = 86_400_000;
+const PARTLY_AGAIN_DAYS = 14;
+const LEARNED_GAP_DAYS = 21;
+const NO_CLIP_WAIT_DAYS = 30;
+
+export function masteryDue(now = Date.now()): DueCheck[] {
+  const groupOf = new Map<string, string>();
+  const byId = new Map<string, Word>();
+  for (const g of getGroups()) for (const w of g.words) {
+    if (w.track === 'known') continue;
+    byId.set(w.id, w);
+    groupOf.set(w.id, g.id);
+  }
+  const later = new Map(db.getAllSync<{ word_id: string; until: number }>('SELECT word_id, until FROM mastery_later').map((r) => [r.word_id, r.until] as const));
+  const latest = new Map<string, { result: MasteryResult; at: number }>();
+  const lastPass = new Map<string, number>();
+  for (const r of db.getAllSync<{ word_id: string; result: MasteryResult; at: number }>('SELECT word_id, result, at FROM mastery_checks ORDER BY at')) {
+    latest.set(r.word_id, r);
+    if (r.result === 'got') lastPass.set(r.word_id, r.at);
+  }
+  const tricky = allTricky();
+  const passedSinceMiss = (id: string) => (lastPass.get(id) ?? 0) > (tricky.get(id)?.last_missed_at ?? Infinity);
+
+  const out: DueCheck[] = [];
+  const seen = new Set<string>();
+  const add = (id: string, reason: DueReason) => {
+    const w = byId.get(id);
+    if (!w || seen.has(id) || (later.get(id) ?? 0) > now) return;
+    seen.add(id);
+    out.push({ word: w, reason });
+  };
+
+  // 0. Development only: words queued by hand to try the queue (Settings → Testing), until checked
+  if (__DEV__) {
+    for (const t of testQueue()) if ((latest.get(t.id)?.at ?? 0) < t.at) add(t.id, 'test');
+  }
+
+  // 1. Solid once-tricky words (longest solid first)
+  [...tricky.values()]
+    .filter((r) => r.status === 'solid' && !passedSinceMiss(r.word_id))
+    .sort((a, b) => (a.last_seen_at ?? 0) - (b.last_seen_at ?? 0))
+    .forEach((r) => add(r.word_id, 'solid'));
+
+  // 2. Partly, two weeks on
+  [...latest.entries()]
+    .filter(([, c]) => c.result === 'partly' && c.at <= now - PARTLY_AGAIN_DAYS * DAY)
+    .sort((a, b) => a[1].at - b[1].at)
+    .forEach(([id]) => add(id, 'partly'));
+
+  // 3. Exam prep (courses that turned it on)
+  for (const e of prepExams()) {
+    if (!getCourseSettings(e.groupId).masteryPrep) continue;
+    for (const id of trickyInExam(e).ever) if (!passedSinceMiss(id)) add(id, 'prep');
+  }
+
+  // 4. Words that look learned (never checked)
+  const lastThree = new Map(
+    db.getAllSync<{ word_id: string; worst: number; n: number }>(
+      `SELECT word_id, MIN(rating) AS worst, COUNT(*) AS n FROM (
+         SELECT word_id, rating, ROW_NUMBER() OVER (PARTITION BY word_id ORDER BY reviewed_at DESC) AS rn
+         FROM review_log WHERE mode IN ('review', 'prep', 'mastery')
+       ) WHERE rn <= 3 GROUP BY word_id`,
+    ).map((r) => [r.word_id, r] as const),
+  );
+  const learned: { id: string; gap: number }[] = [];
+  for (const [id, saved] of loadSavedCards()) {
+    const w = byId.get(id);
+    if (!w || !isKept(w) || latest.has(id) || !getCourseSettings(groupOf.get(id)!).masteryLearned) continue;
+    const t = lastThree.get(id);
+    if (!t || t.n < 3 || t.worst < 3) continue; // 3 = Okay
+    let gap = 0;
+    try {
+      const c = JSON.parse(saved.fsrs);
+      gap = c.last_review ? Date.parse(c.due) - Date.parse(c.last_review) : 0;
+    } catch {}
+    if (gap >= LEARNED_GAP_DAYS * DAY) learned.push({ id, gap });
+  }
+  learned.sort((a, b) => b.gap - a.gap).forEach((x) => add(x.id, 'learned'));
+
+  return out;
+}
+
+// ---------- Development only: try the queue without waiting weeks ----------
+const TEST_KEY = 'mastery.testQueue';
+function testQueue(): { id: string; at: number }[] {
+  try { return JSON.parse(localStorage.getItem(TEST_KEY) ?? '[]'); } catch { return []; }
+}
+// Puts n words you've studied (Keep, not checked yet) at the front of the queue
+export function queueTestWords(n = 3): number {
+  const checked = new Set(db.getAllSync<{ word_id: string }>('SELECT DISTINCT word_id FROM mastery_checks').map((r) => r.word_id));
+  const studied = new Set(loadSavedCards().keys());
+  const picks = getGroups().flatMap((g) => g.words)
+    .filter((w) => studied.has(w.id) && isKept(w) && !checked.has(w.id))
+    .sort(() => Math.random() - 0.5)
+    .slice(0, n);
+  const now = Date.now();
+  localStorage.setItem(TEST_KEY, JSON.stringify([...testQueue(), ...picks.map((w) => ({ id: w.id, at: now }))]));
+  for (const w of picks) db.runSync('DELETE FROM mastery_later WHERE word_id = ?', [w.id]);
+  return picks.length;
+}
+export function clearTestWords() {
+  localStorage.removeItem(TEST_KEY);
+}
+
+// Checks done today (all of them, 🎧 ones too)
+export function checksToday(): number {
+  return db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM mastery_checks WHERE at >= ?', [startOfToday()])?.n ?? 0;
+}
+
+// Today's checks: the first due words, up to what's left of the daily cap
+export function masteryToday(): DueCheck[] {
+  const room = getMasteryPerDay() - checksToday();
+  return room > 0 ? masteryDue().slice(0, room) : [];
+}
+
+// Of today's checks, those whose clip is on the phone (ready to take, offline too)
+export function masteryReady(): DueCheck[] {
+  return masteryToday().filter((d) => {
+    const c = currentClip(d.word.id);
+    return !!c && !!clipFiles(c);
+  });
+}
+
+// Where a word's clip is (for the testing line in Settings)
+export function clipState(wordId: string): 'none' | 'making' | 'downloading' | 'ready' {
+  const c = currentClip(wordId);
+  if (!c) return 'none';
+  if (c.status === 'waiting') return 'making';
+  return clipFiles(c) ? 'ready' : 'downloading';
+}
+
+// "Not now": the word waits until tomorrow; nothing else changes
+export function checkLater(wordId: string, until = startOfToday() + DAY) {
+  db.runSync(
+    'INSERT INTO mastery_later (word_id, until) VALUES (?, ?) ON CONFLICT(word_id) DO UPDATE SET until = excluded.until',
+    [wordId, until],
+  );
+}
+
+// Asks Supabase for clips for today's checks ahead of time, so they're on the phone (and work
+// offline) when the step comes up. Needs internet; stops at the first network failure.
+// A word with no new clip left waits 30 days, and the next due word takes its place.
+let preparing = false;
+export async function prepareMasteryClips() {
+  if (preparing) return;
+  preparing = true;
+  try {
+    const room = getMasteryPerDay() - checksToday();
+    let have = 0;
+    for (const d of masteryDue()) {
+      if (have >= room) break;
+      if (currentClip(d.word.id)) { have++; continue; }
+      let made: Clip | null;
+      try {
+        made = await requestClip(d.word);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        // The dictionary answered with an error for this word: try it again tomorrow, go on
+        if (msg.startsWith('Dictionary error')) {
+          if (__DEV__) console.log(`[mastery] no clip for ${d.word.word}: ${msg}`);
+          checkLater(d.word.id);
+          continue;
+        }
+        throw e; // offline or the dictionary isn't answering: stop for now
+      }
+      if (made) have++;
+      else {
+        if (__DEV__) console.log(`[mastery] no new dialogue or sentence for ${d.word.word}; trying again in 30 days`);
+        checkLater(d.word.id, Date.now() + NO_CLIP_WAIT_DAYS * DAY);
+      }
+    }
+  } catch (e) {
+    if (__DEV__) console.log('[mastery] making clips ahead stopped (offline?)', e instanceof Error ? e.message : e);
+  } finally {
+    preparing = false;
+  }
+}
+
+// At launch (after things settle) and whenever the app comes back
+let started = false;
+export function startMasteryPrep() {
+  if (started) return;
+  started = true;
+  setTimeout(() => void prepareMasteryClips(), 8000);
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') void prepareMasteryClips();
+  });
 }

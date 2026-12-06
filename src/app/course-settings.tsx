@@ -220,6 +220,21 @@ export default function CourseSettingsScreen() {
         </Text>
       </View>
 
+      <Text style={label}>REAL-SPEECH CHECKS</Text>
+      <View style={card}>
+        <View style={row}>
+          <Text style={name}>Check words that look learned</Text>
+          <Switch value={s.masteryLearned} onValueChange={(v) => change('masteryLearned', v)} accessibilityLabel="Check words that look learned" />
+        </View>
+        <Text style={note}>A word with a 3-week gap and 3 right answers in a row gets one check. Tricky words that became solid always do.</Text>
+        {line}
+        <View style={row}>
+          <Text style={name}>Add checks during exam prep</Text>
+          <Switch value={s.masteryPrep} onValueChange={(v) => change('masteryPrep', v)} accessibilityLabel="Add checks during exam prep" />
+        </View>
+        <Text style={note}>While an exam is in its prep window, its ever-tricky words get a check too. How many a day is in Settings.</Text>
+      </View>
+
       <Text style={label}>EXAM PREP</Text>
       <View style={card}>
         <View style={row}>

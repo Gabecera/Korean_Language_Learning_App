@@ -8,6 +8,7 @@ import { useTheme } from '../../constants/colors';
 import { homeStats, newWordBacklog } from '../../lib/stats';
 import { GroupCard } from '../../components/group-card';
 import { prefetchHanja } from '../../lib/hanja';
+import { prepareMasteryClips } from '../../lib/mastery';
 import { homeworkDoneToday, startSession, tonight, unitWords } from '../../lib/homework';
 import { EXAM_KINDS, daysUntil, examCountdown, examExtra, relativeDay, type Exam } from '../../lib/exams';
 import { forecastLine, prepCard } from '../../lib/prep';
@@ -28,7 +29,7 @@ export default function HomeScreen() {
   const [scrolled, setScrolled] = useState(false); // shows a line under the pinned top bar
 
   // Refresh the numbers every time you come back to Home (e.g. after a review or Settings)
-  useFocusEffect(useCallback(() => { setS(homeStats()); setBacklog(newWordBacklog()); setHw(tonight()); setHwDone(homeworkDoneToday()); setExam(examCountdown()); setPrep(prepCard()); void prefetchHanja(); }, []));
+  useFocusEffect(useCallback(() => { setS(homeStats()); setBacklog(newWordBacklog()); setHw(tonight()); setHwDone(homeworkDoneToday()); setExam(examCountdown()); setPrep(prepCard()); void prefetchHanja(); void prepareMasteryClips(); }, []));
 
   // Tonight's homework: resume it, or start the unit
   function startHomework() {
