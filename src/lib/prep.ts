@@ -3,15 +3,18 @@ import { getCourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
 import { dayStart, daysUntil, examWords, getExam, trickyInExam, type Exam } from './exams';
 import { getGroups } from './groups';
-import { recallChance } from './scheduler';
-import { everTricky, nowTricky } from './tricky';
+import { examDayRecall } from './scheduler';
+import { activeTricky, nowTricky } from './tricky';
 
-// Exam prep (Phase 3 part 2): a little every day instead of a cram.
+// Exam prep (Phase 3 part 2; fixed in review waves Part 1, docs/plans/review-waves.md):
+// a little every day instead of a cram.
 //
 // For each dated exam in its prep window (course setting prepDays before it; quizzes only if
-// prepQuizzes), the pool = words in its units that FSRS predicts you'll remember less than
-// prepTarget % on the exam date, plus every ever-tricky word. Words you've never studied are left
-// out (that's homework's job); words already safe aren't touched.
+// prepQuizzes), the pool = words in its units that are still under prepTarget % on the exam date
+// AFTER the reviews Today's review already has planned for them (examDayRecall in scheduler.ts
+// counts each as an Okay), plus every word that is tricky or improving now. Once-tricky words that
+// are solid now only join if they're at risk. Words you've never studied are left out (that's
+// homework's job), and so are words you marked "I know this" on a prep card (prep_known, per exam).
 // Each pool word gets PREP.reviewsPerWord reviews on different days, a few days apart. A day with
 // any answer in Today's review or prep counts as one, so a word due in Today's review is never
 // shown twice. Each day's set = remaining reviews ÷ days left (skipped days are re-spread), capped
@@ -33,7 +36,22 @@ db.execSync(`
     day INTEGER PRIMARY KEY NOT NULL,   -- local midnight
     items TEXT NOT NULL                 -- JSON { exams: "id@date,…", items: [{ id: word id, exam: exam id }] }
   );
+  CREATE TABLE IF NOT EXISTS prep_known (
+    exam_id TEXT NOT NULL,
+    word_id TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (exam_id, word_id)
+  );
 `);
+
+// "I know this ✓" on a prep card: the word leaves this exam's prep (phone only)
+export function markKnownForPrep(wordId: string, examId: string) {
+  db.runSync('INSERT OR REPLACE INTO prep_known (exam_id, word_id, at) VALUES (?, ?, ?)', [examId, wordId, Date.now()]);
+}
+
+function knownForPrep(examId: string): Set<string> {
+  return new Set(db.getAllSync<{ word_id: string }>('SELECT word_id FROM prep_known WHERE exam_id = ?', [examId]).map((r) => r.word_id));
+}
 
 // Dated exams whose prep window includes today (nearest first). Exam day itself has no prep.
 export function prepExams(): Exam[] {
@@ -69,9 +87,9 @@ export type ExamPrep = {
   total: number;        // words in the exam
   notStudied: number;   // never studied: left to homework
   notKept: number;      // Quiz-only and Already-know words: exam review covers them, prep doesn't
-  pool: PrepWord[];     // at-risk words (below target on exam day, or ever tricky)
+  pool: PrepWord[];     // at-risk words (below target on exam day after normal reviews, or tricky/improving now)
   atRisk: number;       // pool words that still need prep reviews
-  forecast: number;     // average chance of remembering on exam day, 0–1 (never studied = 0)
+  forecast: number;     // average chance of remembering on exam day if you keep doing Today's review, 0–1 (never studied = 0)
   daysLeft: number;     // prep days left, today included
 };
 
@@ -81,7 +99,8 @@ export function examPrep(e: Exam, saved = loadSavedCards()): ExamPrep {
   const examDay = e.date ?? Date.now();
   const windowStart = examDay - s.prepDays * DAY;
   const reps = repDays(windowStart);
-  const ever = everTricky();
+  const active = activeTricky();
+  const known = knownForPrep(e.id);
   const all = examWords(e);
   const words = all.filter(isKept);
   let notStudied = 0;
@@ -93,10 +112,10 @@ export function examPrep(e: Exam, saved = loadSavedCards()): ExamPrep {
       notStudied++;
       continue;
     }
-    const recall = recallChance(card.fsrs, examDay);
+    const recall = examDayRecall(card.fsrs, examDay);
     recallSum += recall;
-    const tricky = ever.has(w.id);
-    if (recall < s.prepTarget / 100 || tricky) {
+    const tricky = active.has(w.id);
+    if ((recall < s.prepTarget / 100 || tricky) && !known.has(w.id)) {
       const days = [...(reps.get(w.id) ?? [])].filter((d) => d >= dayStart(windowStart));
       pool.push({ word: w, recall, tricky, reps: days.length, lastRep: days.length ? Math.max(...days) : null });
     }
@@ -117,7 +136,8 @@ export function todaysPrep(): PrepItem[] {
   const today = dayStart(Date.now());
   const exams = prepExams();
   if (!exams.length) return [];
-  const key = exams.map((e) => `${e.id}@${e.date}`).join(',');
+  // v2 = review waves Part 1 rules (a set saved by older rules is rebuilt once)
+  const key = 'v2|' + exams.map((e) => `${e.id}@${e.date}`).join(',');
   const stored = db.getFirstSync<{ items: string }>('SELECT items FROM prep_days WHERE day = ?', [today]);
   if (stored) {
     try {

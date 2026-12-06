@@ -19,7 +19,7 @@ import { answer, getSession, markHomeworkDone, pileName, saveSession, shakyWords
 import { examSessionSettings, getCourseSettings } from '../lib/course-settings';
 import { getExam } from '../lib/exams';
 import { forgetTricky, noteAnswer } from '../lib/tricky';
-import { examPrep, forecastLine, prepExams, prepLeftToday } from '../lib/prep';
+import { examPrep, forecastLine, markKnownForPrep, prepExams, prepLeftToday } from '../lib/prep';
 import { RELEARN_WINDOW_MS, SUPPORT_EMAIL } from '../lib/settings';
 import { cachedSource, prefetchAll } from '../lib/audio-cache';
 import { useTheme } from '../constants/colors';
@@ -694,11 +694,26 @@ export default function ReviewScreen() {
             </View>
           </View>
 
-          <View style={styles.row}>
-            <SrsButton label="Repeat" interval={labels?.repeat ?? ''} onPress={() => rate('repeat')} theme={c} />
-            <SrsButton label="Hard" interval={labels?.hard ?? ''} onPress={() => rate('hard')} theme={c} />
-            <SrsButton label="Okay" interval={labels?.okay ?? ''} onPress={() => rate('okay')} theme={c} />
-            <SrsButton label="Easy" interval={labels?.easy ?? ''} onPress={() => rate('easy')} theme={c} />
+          <View style={{ gap: 8 }}>
+            {/* Exam prep: Easy, and this word leaves the exam's prep */}
+            {prepMode && card && prepFor.has(card.id) && (
+              <Pressable
+                onPress={() => {
+                  markKnownForPrep(card.id, prepFor.get(card.id)!);
+                  rate('easy');
+                }}
+                hitSlop={8}
+                accessibilityLabel="I know this: rate Easy and leave it out of this exam's prep"
+                style={{ alignSelf: 'center', paddingVertical: 7, paddingHorizontal: 16, borderRadius: 999, borderWidth: 1.5, borderColor: c.border }}>
+                <Text style={{ color: c.ink, fontSize: 14, fontWeight: '600' }}>I know this ✓</Text>
+              </Pressable>
+            )}
+            <View style={styles.row}>
+              <SrsButton label="Repeat" interval={labels?.repeat ?? ''} onPress={() => rate('repeat')} theme={c} />
+              <SrsButton label="Hard" interval={labels?.hard ?? ''} onPress={() => rate('hard')} theme={c} />
+              <SrsButton label="Okay" interval={labels?.okay ?? ''} onPress={() => rate('okay')} theme={c} />
+              <SrsButton label="Easy" interval={labels?.easy ?? ''} onPress={() => rate('easy')} theme={c} />
+            </View>
           </View>
         </View>
       )}

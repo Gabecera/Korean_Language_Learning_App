@@ -112,6 +112,11 @@ export function nowTricky(): Set<string> {
   return new Set(db.getAllSync<{ word_id: string }>(`SELECT word_id FROM tricky_words WHERE status = 'tricky'`).map((r) => r.word_id));
 }
 
+// Words still being worked on: tricky or improving (not solid yet). Exam prep always includes these.
+export function activeTricky(): Set<string> {
+  return new Set(db.getAllSync<{ word_id: string }>(`SELECT word_id FROM tricky_words WHERE status IN ('tricky', 'improving')`).map((r) => r.word_id));
+}
+
 // Every word that was ever tricky (any status)
 export function everTricky(): Set<string> {
   return new Set(db.getAllSync<{ word_id: string }>('SELECT word_id FROM tricky_words').map((r) => r.word_id));

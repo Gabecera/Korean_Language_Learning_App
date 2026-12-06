@@ -94,6 +94,30 @@ export function recallChance(fsrsJson: string, now: number): number {
   }
 }
 
+// Same settings without fuzz, so a prediction gives the same answer every time
+let steady: { recall: number; s: ReturnType<typeof fsrs> } | null = null;
+function steadyScheduler() {
+  const recall = getTargetRecall();
+  if (steady?.recall !== recall) steady = { recall, s: fsrs(generatorParameters({ enable_fuzz: false, request_retention: recall / 100 })) };
+  return steady.s;
+}
+
+// Chance of remembering a word on exam day if you keep doing Today's review: every review it
+// has scheduled before then is counted as an Okay (an overdue one happens now), then the recall
+// on exam day is predicted from there. (Exam prep, lib/prep.ts.)
+export function examDayRecall(fsrsJson: string, examDay: number, now = Date.now()): number {
+  try {
+    const s = steadyScheduler();
+    let card = revive(fsrsJson);
+    for (let i = 0; i < 30 && card.due.getTime() < examDay; i++) {
+      card = s.next(card, new Date(Math.max(card.due.getTime(), now)), Rating.Good).card;
+    }
+    return s.retrievability(card, new Date(examDay));
+  } catch {
+    return 0;
+  }
+}
+
 // Still being learned: never studied, or in its first learning steps (not yet "graduated" to
 // reviews days apart). Homework feeds these answers to the scheduler; graduated words it leaves alone.
 export function stillLearning(card: Card): boolean {
