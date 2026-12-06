@@ -162,7 +162,7 @@ export default function SettingsScreen() {
         <Text style={{ fontSize: 13, color: c.textSecondary }}>
           {checksPerDay === 0
             ? 'Off: checks only happen when you tap 🎧.'
-            : `Up to ${checksPerDay} words a day: tricky words that became solid first, then words that look learned. Checks you start with 🎧 count too.`}
+            : `Up to ${checksPerDay} words a day: tricky words that became solid first, then words that look learned. Checks you start with 🎧 are extra and don’t count.`}
         </Text>
         <View style={row}>
           <Text style={{ fontSize: 16, color: c.ink, flexShrink: 1 }}>Replays</Text>

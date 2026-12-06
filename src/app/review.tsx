@@ -4,6 +4,7 @@ import { Alert, Keyboard, Linking, KeyboardAvoidingView, Pressable, ScrollView, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { UndoToast } from '../components/undo-toast';
+import { MasteryStep } from '../components/mastery-step';
 import { nav } from '../lib/nav';
 import * as Speech from 'expo-speech';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
@@ -506,6 +507,7 @@ export default function ReviewScreen() {
               Next review {nextIn <= 0 ? 'is ready now' : `in ${formatInterval(nextIn)}`}
             </Text>
           )}
+          {!practice && total > 0 && <MasteryStep replace />}
         </View>
         <View style={{ gap: 10 }}>
           <Pressable style={[styles.primary, { backgroundColor: c.ink }]} onPress={() => nav.back()}>

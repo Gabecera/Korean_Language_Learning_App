@@ -5,6 +5,7 @@ import { examWhen, listExams, dayStart } from './exams';
 import { isUserGroup, listUnits } from './user-words';
 import { buildSession, startOfToday } from './scheduler';
 import { getNewPerDay } from './settings';
+import { masteredWords } from './mastery';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // For the "About N min" estimate: one showing of a card takes ~15 s. In a session a review
@@ -92,12 +93,8 @@ export function homeStats() {
 
   const perGroup = groupSummaries(saved);
 
-  // "Mastered" = next review is 3+ weeks after the last one
-  let mastered = 0;
-  for (const { fsrs } of saved.values()) {
-    const c = JSON.parse(fsrs);
-    if (c.last_review && Date.parse(c.due) - Date.parse(c.last_review) >= 21 * DAY_MS) mastered++;
-  }
+  // "Mastered" = passed a real-speech check (the latest one was Got it), mastery test Part 3
+  const mastered = masteredWords().size;
 
   // Streak = days in a row with at least one review, ending today (or yesterday).
   // SQLite lists the days (phone's time zone) for the last 400 days, so this stays fast

@@ -16,7 +16,9 @@ import { getMasteryReplays } from '../lib/settings';
 import { nav } from '../lib/nav';
 import { pushQueue } from '../lib/sync';
 
-// Real-speech check, audio-only layout: /mastery?id=<word id>
+// Real-speech check, audio-only layout: /mastery?id=<word id> (one word, from 🎧) or
+// /mastery?ids=a,b,c&from=queue (today's checks, one after another; these count toward Checks a day).
+// from=review: started from a flashcard (only the check is saved; the card's rating moves the schedule).
 // 1. Get a clip (ask Supabase for one if needed; downloaded by sync) 2. Listen (no Korean on
 // screen), write the gist 3. See the text + translation 4. Got it / Partly / Missed.
 // Skip this clip and Not now never change anything about the word.
@@ -25,10 +27,55 @@ const GAP_MS = 600; // pause between lines
 
 type Phase = 'finding' | 'none' | 'offline' | 'waiting' | 'failed' | 'listen' | 'reveal';
 
+type Done = MasteryResult | 'later';
+
 export default function MasteryScreen() {
+  const { id, ids, from } = useLocalSearchParams<{ id?: string; ids?: string; from?: string }>();
+  const [list] = useState(() => (ids ? ids.split(',') : id ? [id] : []).filter(Boolean));
+  const [results, setResults] = useState<Done[]>([]);
+  const queue = from === 'queue';
+  const i = results.length;
+  if (queue && i >= list.length) return <Finished results={results} />;
+  return (
+    <WordCheck
+      key={list[i] ?? 'none'}
+      id={list[i]}
+      fromCard={from === 'review'}
+      queued={queue}
+      step={queue && list.length > 1 ? `${i + 1} of ${list.length}` : null}
+      onDone={(r) => (queue ? setResults((rs) => [...rs, r]) : nav.back())}
+    />
+  );
+}
+
+// After the last queued word
+function Finished({ results }: { results: Done[] }) {
+  const c = useTheme();
+  const n = (r: Done) => results.filter((x) => x === r).length;
+  const parts = [[n('got'), 'got it'], [n('partly'), 'partly'], [n('missed'), 'missed'], [n('later'), 'for later']] as const;
+  return (
+    <View style={{ flex: 1, backgroundColor: c.background, padding: 24, justifyContent: 'center', gap: 16 }}>
+      <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>Real-speech checks done ✓</Text>
+      <Text style={{ fontSize: 17, color: c.textSecondary }}>
+        {parts.filter(([k]) => k > 0).map(([k, t]) => `${k} ${t}`).join(' · ') || 'Nothing checked'}
+      </Text>
+      <Pressable onPress={() => nav.back()} style={{ backgroundColor: c.ink, borderRadius: 14, paddingVertical: 16, alignItems: 'center' }}>
+        <Text style={{ color: c.onInk, fontSize: 17, fontWeight: '600' }}>Close</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+// One word's check
+function WordCheck({ id, fromCard, queued, step, onDone }: {
+  id: string | undefined;
+  fromCard: boolean;
+  queued: boolean;
+  step: string | null; // "2 of 3" in a queue
+  onDone: (r: Done) => void;
+}) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
-  const { id, from } = useLocalSearchParams<{ id?: string; from?: string }>();
   const [word] = useState<Word | null>(() => getGroups().flatMap((g) => g.words).find((w) => w.id === id) ?? null);
   // The clip in progress for this word, if any; otherwise start by finding one
   const [start] = useState(() => {
@@ -159,8 +206,8 @@ export default function MasteryScreen() {
 
   function grade(result: MasteryResult) {
     if (!word || !clip) return;
-    recordCheck(word.id, clip, gist, result, from === 'review');
-    nav.back();
+    recordCheck(word.id, clip, gist, result, fromCard, queued);
+    onDone(result);
   }
 
   function skip() {
@@ -192,7 +239,7 @@ export default function MasteryScreen() {
     stop();
     if (word) checkLater(word.id); // back tomorrow
     if (clip && phase === 'reveal') skipClip(clip);
-    nav.back();
+    onDone('later');
   }
 
   function usePhone() {
@@ -213,7 +260,7 @@ export default function MasteryScreen() {
       contentContainerStyle={{ padding: 20, paddingTop: 20, gap: 16, paddingBottom: insets.bottom + 32 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>Real-speech check</Text>
+          <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>Real-speech check{step ? ` · ${step}` : ''}</Text>
           <Text style={{ fontSize: 15, color: c.textSecondary }}>
             {phase === 'reveal' ? 'How did you do?' : 'Listen, then write what it was about'}
           </Text>
@@ -356,6 +403,13 @@ export default function MasteryScreen() {
           <Pressable onPress={report} hitSlop={6}><Text style={link}>⚑ Report clip</Text></Pressable>
           <Pressable onPress={notNow} hitSlop={6}><Text style={link}>Not now</Text></Pressable>
         </View>
+      )}
+
+      {/* In today's checks: a word that can't be checked right now doesn't hold up the rest */}
+      {queued && (!word || ['none', 'offline', 'waiting', 'failed'].includes(phase)) && (
+        <Pressable onPress={notNow} style={{ alignItems: 'center', paddingVertical: 8 }}>
+          <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }}>Next word</Text>
+        </Pressable>
       )}
     </ScrollView>
   );

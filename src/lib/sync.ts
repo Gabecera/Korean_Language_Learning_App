@@ -252,7 +252,7 @@ const TABLES = {
     read: (ids: string[]) =>
       db
         .getAllSync<{ id: string; word_id: string; at: number; layout: string; clip_ref: string; gist: string; result: string }>(
-          `SELECT * FROM mastery_checks WHERE id IN (${marks(ids)})`,
+          `SELECT id, word_id, at, layout, clip_ref, gist, result FROM mastery_checks WHERE id IN (${marks(ids)})`,
           ids,
         )
         .map((r) => ({ key: r.id, row: { ...r, at: iso(r.at) } })),

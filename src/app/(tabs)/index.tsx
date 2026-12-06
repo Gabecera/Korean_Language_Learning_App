@@ -7,6 +7,7 @@ import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../../constants/colors';
 import { homeStats, newWordBacklog } from '../../lib/stats';
 import { GroupCard } from '../../components/group-card';
+import { MasteryStep } from '../../components/mastery-step';
 import { prefetchHanja } from '../../lib/hanja';
 import { prepareMasteryClips } from '../../lib/mastery';
 import { homeworkDoneToday, startSession, tonight, unitWords } from '../../lib/homework';
@@ -261,6 +262,9 @@ export default function HomeScreen() {
           <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{today > 0 ? 'Start review' : 'Practice anyway'}</Text>
         </Pressable>
       </View>
+
+      {/* Once today's review is done: the optional real-speech checks */}
+      {today === 0 && <MasteryStep />}
 
       {/* Adding words faster than learning them? Say so, with a way to change it */}
       {backlog.message && (

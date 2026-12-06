@@ -31,12 +31,18 @@ db.execSync(`
     result TEXT NOT NULL           -- got | partly | missed
   );
   CREATE INDEX IF NOT EXISTS mastery_checks_word ON mastery_checks (word_id, at);
+  -- (queued column added below)
   -- Words left out of the queue until a time: Not now (tomorrow), or no new clip left (30 days). Phone only.
   CREATE TABLE IF NOT EXISTS mastery_later (
     word_id TEXT PRIMARY KEY NOT NULL,
     until INTEGER NOT NULL
   );
 `);
+// queued = 1: a check from the daily queue (only those count toward Checks a day; 🎧 ones are extra).
+// Phone only: not sent to Supabase.
+if (!db.getAllSync<{ name: string }>('PRAGMA table_info(mastery_checks)').some((c) => c.name === 'queued')) {
+  db.execSync('ALTER TABLE mastery_checks ADD COLUMN queued INTEGER NOT NULL DEFAULT 0');
+}
 
 export type MasteryResult = 'got' | 'partly' | 'missed';
 export type MasteryCheck = { id: string; wordId: string; at: number; layout: 'audio' | 'video'; ref: string; gist: string; result: MasteryResult };
@@ -167,12 +173,13 @@ export function skipClip(clip: Clip) {
 // will update the schedule, so only the check itself is saved (no FSRS, no tricky change).
 const CHOICE: Record<MasteryResult, Choice> = { got: 'okay', partly: 'hard', missed: 'repeat' };
 
-export function recordCheck(wordId: string, clip: Clip, gist: string, result: MasteryResult, fromCard = false) {
+// queued: the check came from the daily queue (counts toward Checks a day)
+export function recordCheck(wordId: string, clip: Clip, gist: string, result: MasteryResult, fromCard = false, queued = false) {
   if (!fromCard) applyResult(wordId, CHOICE[result]);
   const id = newId('mk');
   db.runSync(
-    'INSERT INTO mastery_checks (id, word_id, at, layout, clip_ref, gist, result) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [id, wordId, Date.now(), 'audio', clip.ref, gist.trim(), result],
+    'INSERT INTO mastery_checks (id, word_id, at, layout, clip_ref, gist, result, queued) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, wordId, Date.now(), 'audio', clip.ref, gist.trim(), result, queued ? 1 : 0],
   );
   retireClip(clip.id, 'used');
   queueChange('mastery', id, 'upsert');
@@ -235,7 +242,7 @@ export function splitOnWord(line: string, word: string): { text: string; hit: bo
 // 4. learned  Keep words with a 21+ day gap whose last 3 answers were right, never checked
 //             (course setting masteryLearned, on by default)
 // Already-know words never come up; words in mastery_later wait until their time.
-// At most getMasteryPerDay() a day (every check that day counts, 🎧 ones too).
+// At most getMasteryPerDay() a day from the queue (checks you start with 🎧 are extra and don't count).
 
 export type DueReason = 'solid' | 'partly' | 'prep' | 'learned' | 'test';
 export type DueCheck = { word: Word; reason: DueReason };
@@ -344,9 +351,9 @@ export function clearTestWords() {
   localStorage.removeItem(TEST_KEY);
 }
 
-// Checks done today (all of them, 🎧 ones too)
+// Checks from the queue done today (🎧 ones don't count)
 export function checksToday(): number {
-  return db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM mastery_checks WHERE at >= ?', [startOfToday()])?.n ?? 0;
+  return db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM mastery_checks WHERE at >= ? AND queued = 1', [startOfToday()])?.n ?? 0;
 }
 
 // Today's checks: the first due words, up to what's left of the daily cap
@@ -369,6 +376,19 @@ export function clipState(wordId: string): 'none' | 'making' | 'downloading' | '
   if (!c) return 'none';
   if (c.status === 'waiting') return 'making';
   return clipFiles(c) ? 'ready' : 'downloading';
+}
+
+// The step offered after Today's review and on Home: today's checks whose clips are on the phone.
+// null when there are none, or you tapped "Not today" today.
+const NOT_TODAY_KEY = 'mastery.notToday';
+const MINUTES_PER_CHECK = 1.5;
+export function masteryOffer(): { ids: string[]; minutes: number } | null {
+  if (Number(localStorage.getItem(NOT_TODAY_KEY) ?? 0) === startOfToday()) return null;
+  const ids = masteryReady().map((d) => d.word.id);
+  return ids.length ? { ids, minutes: Math.max(1, Math.round(ids.length * MINUTES_PER_CHECK)) } : null;
+}
+export function skipMasteryToday() {
+  localStorage.setItem(NOT_TODAY_KEY, String(startOfToday()));
 }
 
 // "Not now": the word waits until tomorrow; nothing else changes
