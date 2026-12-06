@@ -12,7 +12,7 @@ import { supabase } from './supabase';
 // what was accepted. Offline or on errors the lines just wait for the next try
 // (next change, app back in the foreground, or next launch).
 
-export type SyncKind = 'group' | 'unit' | 'set' | 'word' | 'edit' | 'course' | 'exam' | 'tricky' | 'clip' | 'mastery';
+export type SyncKind = 'group' | 'unit' | 'set' | 'word' | 'edit' | 'course' | 'exam' | 'tricky' | 'clip' | 'mastery' | 'writing';
 type Op = 'upsert' | 'delete';
 type Line = { kind: SyncKind; row_id: string; op: Op; queued_at: number };
 
@@ -257,6 +257,32 @@ const TABLES = {
         )
         .map((r) => ({ key: r.id, row: { ...r, at: iso(r.at) } })),
   },
+  // Writing practice (lib/writing.ts); ai_feedback is never sent from the phone
+  writing: {
+    table: 'user_writing',
+    key: 'id',
+    read: (ids: string[]) =>
+      db
+        .getAllSync<{
+          id: string; group_id: string; unit_id: string | null; set_id: string | null; scope: string; format: string; style: string;
+          prompt: string; words: string; text: string; offline_checks: string | null; status: string; seconds_spent: number;
+          created_at: number; updated_at: number;
+        }>(
+          `SELECT id, group_id, unit_id, set_id, scope, format, style, prompt, words, text, offline_checks, status, seconds_spent,
+                  created_at, updated_at FROM writing_entries WHERE id IN (${marks(ids)})`,
+          ids,
+        )
+        .map((r) => ({
+          key: r.id,
+          row: {
+            ...r,
+            words: parseJson(r.words),
+            offline_checks: r.offline_checks === null ? null : parseJson(r.offline_checks),
+            created_at: iso(r.created_at),
+            updated_at: iso(r.updated_at),
+          },
+        })),
+  },
 } as const;
 
 async function pushOnce() {
@@ -347,6 +373,8 @@ async function pushLines(client: NonNullable<typeof supabase>, userId: string) {
     ['tricky', 'upsert'],
     ['clip', 'upsert'],
     ['mastery', 'upsert'],
+    ['writing', 'upsert'],
+    ['writing', 'delete'],
     ['tricky', 'delete'],
     ['word', 'delete'],
     ['exam', 'delete'],
@@ -402,6 +430,7 @@ function queueEverything() {
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'tricky', word_id, 'upsert', ? FROM tricky_words`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'clip', id, 'upsert', ? FROM mastery_clips WHERE status = 'waiting'`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'mastery', id, 'upsert', ? FROM mastery_checks`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'writing', id, 'upsert', ? FROM writing_entries`, [t]);
   });
 }
 

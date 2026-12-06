@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, type Href } from 'expo-router';
 import { nav } from '../../lib/nav';
 import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../../constants/colors';
@@ -10,6 +10,7 @@ import { GroupCard } from '../../components/group-card';
 import { MasteryStep } from '../../components/mastery-step';
 import { prefetchHanja } from '../../lib/hanja';
 import { prepareMasteryClips } from '../../lib/mastery';
+import { homeWritingHref } from '../../lib/writing';
 import { homeworkDoneToday, startSession, tonight, unitWords } from '../../lib/homework';
 import { EXAM_KINDS, daysUntil, examCountdown, examExtra, relativeDay, type Exam } from '../../lib/exams';
 import { forecastLine, prepCard } from '../../lib/prep';
@@ -318,7 +319,11 @@ export default function HomeScreen() {
       {/* Practice */}
       <Text style={{ fontSize: 20, fontWeight: '700', color: c.ink, marginTop: 4 }}>Practice</Text>
       <Pressable
-        onPress={soon}
+        onPress={() => {
+          const href = homeWritingHref();
+          if (href) nav.push(href as Href);
+          else Alert.alert('Nothing to write with yet', 'Add some words to a course first.');
+        }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.border }}
       >
         <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
@@ -326,7 +331,7 @@ export default function HomeScreen() {
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Writing</Text>
-          <Text style={{ fontSize: 13, color: c.textSecondary }}>Coming soon</Text>
+          <Text style={{ fontSize: 13, color: c.textSecondary }}>Write with your latest words</Text>
         </View>
         <SymbolView name="chevron.right" size={12} tintColor={c.textSecondary} />
       </Pressable>

@@ -1,0 +1,231 @@
+import { db } from './db';
+import { getCourseSettings } from './course-settings';
+import { getGroups } from './groups';
+import { nowTricky } from './tricky';
+import { getSet, isUserGroup } from './user-words';
+import { queueChange } from './sync';
+import { runChecks, type OfflineChecks, type WritingFormat, type WritingStyle } from './writing-check';
+
+// Writing practice (Part 1, docs/plans/writing-practice.md): write with a few of your words.
+// SQLite writing_entries, backed up to Supabase user_writing (outbox kind 'writing').
+// One draft per scope (a homework set, unit, 'none' or 'tricky:…'); the word chips are fixed
+// when the draft starts. Drafts are backed up when you leave the screen, finished pieces right away.
+// ai_feedback is for Part 2 (AI check) and is never sent from the phone.
+
+// The table writing_entries is made in db.ts (sync.ts reads it before this file may load).
+
+export type WritingStatus = 'draft' | 'finished' | 'waiting' | 'checked';
+export type ChipWord = { id: string; word: string };
+export type WritingEntry = {
+  id: string;
+  groupId: string;
+  unitId: string | null;
+  setId: string | null;
+  scope: string;
+  format: WritingFormat;
+  style: WritingStyle;
+  prompt: string;
+  words: ChipWord[];
+  text: string;
+  checks: OfflineChecks | null;
+  status: WritingStatus;
+  secondsSpent: number;
+  createdAt: number;
+  updatedAt: number;
+};
+
+type Row = {
+  id: string; group_id: string; unit_id: string | null; set_id: string | null; scope: string; format: string;
+  style: string; prompt: string; words: string; text: string; offline_checks: string | null; ai_feedback: string | null;
+  status: string; seconds_spent: number; created_at: number; updated_at: number;
+};
+
+function parse<T>(text: string | null, fallback: T): T {
+  if (!text) return fallback;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+const toEntry = (r: Row): WritingEntry => ({
+  id: r.id,
+  groupId: r.group_id,
+  unitId: r.unit_id,
+  setId: r.set_id,
+  scope: r.scope,
+  format: r.format === 'sentences' ? 'sentences' : 'paragraph',
+  style: r.style === 'handa' ? 'handa' : 'haeyo',
+  prompt: r.prompt,
+  words: parse<ChipWord[]>(r.words, []),
+  text: r.text,
+  checks: parse<OfflineChecks | null>(r.offline_checks, null),
+  status: r.status as WritingStatus,
+  secondsSpent: r.seconds_spent,
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+});
+
+const newId = () => `wr${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+export function getEntry(id: string): WritingEntry | null {
+  const r = db.getFirstSync<Row>('SELECT * FROM writing_entries WHERE id = ?', [id]);
+  return r ? toEntry(r) : null;
+}
+
+export function draftFor(groupId: string, scope: string): WritingEntry | null {
+  const r = db.getFirstSync<Row>(
+    `SELECT * FROM writing_entries WHERE group_id = ? AND scope = ? AND status = 'draft' ORDER BY updated_at DESC LIMIT 1`,
+    [groupId, scope],
+  );
+  return r ? toEntry(r) : null;
+}
+
+// Newest first. unitId narrows to one unit (its sets included).
+export function listEntries(groupId: string, unitId?: string | null): WritingEntry[] {
+  const rows = unitId
+    ? db.getAllSync<Row>('SELECT * FROM writing_entries WHERE group_id = ? AND unit_id = ? ORDER BY created_at DESC', [groupId, unitId])
+    : db.getAllSync<Row>('SELECT * FROM writing_entries WHERE group_id = ? ORDER BY created_at DESC', [groupId]);
+  return rows.map(toEntry);
+}
+
+export function writingCount(groupId: string): number {
+  return db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM writing_entries WHERE group_id = ?', [groupId])?.n ?? 0;
+}
+
+// Word ids that were chips in earlier writing (any course)
+function usedBefore(): Set<string> {
+  const used = new Set<string>();
+  for (const r of db.getAllSync<{ words: string }>('SELECT words FROM writing_entries')) {
+    for (const w of parse<ChipWord[]>(r.words, [])) used.add(w.id);
+  }
+  return used;
+}
+
+function shuffle<T>(list: T[]): T[] {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// Words never written with come first, then the rest; random within each
+export function pickChips(pool: ChipWord[], count: number): ChipWord[] {
+  const used = usedBefore();
+  const fresh = shuffle(pool.filter((w) => !used.has(w.id)));
+  const old = shuffle(pool.filter((w) => used.has(w.id)));
+  return [...fresh, ...old].slice(0, count);
+}
+
+export type WritingScope = { groupId: string; unitId: string | null; setId: string | null; scope: string };
+
+// The scope's draft, or a new one with chips picked from the pool (course settings: style, format, chip count)
+export function startOrResume(s: WritingScope, pool: ChipWord[], fixedWords = false): WritingEntry {
+  const draft = draftFor(s.groupId, s.scope);
+  if (draft) return draft;
+  const cs = getCourseSettings(s.groupId);
+  const words = fixedWords ? pool.slice(0, 12) : pickChips(pool, cs.writingChips);
+  return create(s, words, cs.writingStyle, cs.writingFormat);
+}
+
+// Write again: a new draft with the same words (the old piece stays as it was)
+export function writeAgain(id: string): WritingEntry | null {
+  const old = getEntry(id);
+  if (!old) return null;
+  const draft = draftFor(old.groupId, old.scope);
+  if (draft) return draft;
+  return create(old, old.words, old.style, old.format);
+}
+
+function create(s: WritingScope, words: ChipWord[], style: WritingStyle, format: WritingFormat): WritingEntry {
+  const now = Date.now();
+  const id = newId();
+  db.runSync(
+    `INSERT INTO writing_entries (id, group_id, unit_id, set_id, scope, format, style, words, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, s.groupId, s.unitId, s.setId, s.scope, format, style, JSON.stringify(words), now, now],
+  );
+  return getEntry(id)!;
+}
+
+// Autosave (phone only; the backup happens on leaveDraft / finishEntry)
+export function saveDraft(id: string, change: { text?: string; style?: WritingStyle; seconds?: number }) {
+  const e = getEntry(id);
+  if (!e) return;
+  const text = change.text ?? e.text;
+  const style = change.style ?? e.style;
+  const checks = runChecks(text, style, e.format, e.words.length);
+  db.runSync(
+    'UPDATE writing_entries SET text = ?, style = ?, offline_checks = ?, seconds_spent = ?, updated_at = ? WHERE id = ?',
+    [text, style, JSON.stringify(checks), change.seconds ?? e.secondsSpent, Date.now(), id],
+  );
+}
+
+// Leaving the writing screen: back up the draft, or drop it if nothing was written
+export function leaveDraft(id: string) {
+  const e = getEntry(id);
+  if (!e || e.status !== 'draft') return;
+  if (!e.text.trim()) {
+    db.runSync('DELETE FROM writing_entries WHERE id = ?', [id]);
+    queueChange('writing', id, 'delete');
+    return;
+  }
+  queueChange('writing', id, 'upsert');
+}
+
+export function finishEntry(id: string) {
+  db.runSync(`UPDATE writing_entries SET status = 'finished', updated_at = ? WHERE id = ?`, [Date.now(), id]);
+  queueChange('writing', id, 'upsert');
+}
+
+// Deletes a piece; returns a function that puts it back (for Undo)
+export function deleteEntry(id: string): () => void {
+  const row = db.getFirstSync<Row>('SELECT * FROM writing_entries WHERE id = ?', [id]);
+  db.runSync('DELETE FROM writing_entries WHERE id = ?', [id]);
+  queueChange('writing', id, 'delete');
+  return () => {
+    if (!row) return;
+    const cols = Object.keys(row) as (keyof Row)[];
+    db.runSync(
+      `INSERT OR REPLACE INTO writing_entries (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
+      cols.map((c) => row[c]),
+    );
+    queueChange('writing', id, 'upsert');
+  };
+}
+
+// What Home's Write opens: the homework set you studied last (or its unit, or the course's
+// tricky words, per the course's "Words come from" setting). null = nothing to write with yet.
+export function homeWritingHref(): string | null {
+  const groups = getGroups();
+  const sessions = db.getAllSync<{ group_id: string; unit_id: string }>(
+    `SELECT group_id, unit_id FROM homework_sessions WHERE kind = 'unit' ORDER BY updated_at DESC LIMIT 20`,
+  );
+  for (const s of sessions) {
+    const group = groups.find((g) => g.id === s.group_id);
+    if (!group || !isUserGroup(group.id)) continue;
+    const set = getSet(s.unit_id);
+    const unitId = set ? set.unitId : s.unit_id;
+    const from = getCourseSettings(group.id).writingWords;
+    if (from === 'tricky') {
+      const tricky = nowTricky();
+      const ids = group.words.filter((w) => tricky.has(w.id)).map((w) => w.id);
+      if (ids.length >= 3) return `/write?group=${group.id}&scope=tricky:${group.id}&ids=${ids.join(',')}`;
+    }
+    if (from === 'unit' || !set) {
+      if (group.words.some((w) => (unitId === 'none' ? !w.unitId : w.unitId === unitId))) return `/write?group=${group.id}&unit=${unitId}`;
+      continue;
+    }
+    if (group.words.some((w) => w.setId === set.id)) return `/write?group=${group.id}&set=${set.id}`;
+  }
+  // No homework yet: the newest set of the most recently made course
+  for (const g of [...groups].reverse()) {
+    if (!isUserGroup(g.id)) continue;
+    const w = [...g.words].reverse().find((x) => x.setId);
+    if (w) return `/write?group=${g.id}&set=${w.setId}`;
+  }
+  return null;
+}

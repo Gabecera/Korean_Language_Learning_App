@@ -81,6 +81,29 @@ db.execSync(`
 `);
 export const trickyTableIsNew = !hadTricky;
 
+// Writing practice pieces (logic in writing.ts)
+db.execSync(`
+  CREATE TABLE IF NOT EXISTS writing_entries (
+    id TEXT PRIMARY KEY NOT NULL,
+    group_id TEXT NOT NULL,
+    unit_id TEXT,
+    set_id TEXT,
+    scope TEXT NOT NULL,
+    format TEXT NOT NULL,
+    style TEXT NOT NULL,
+    prompt TEXT NOT NULL DEFAULT '',
+    words TEXT NOT NULL DEFAULT '[]',     -- JSON [{ id, word }]
+    text TEXT NOT NULL DEFAULT '',
+    offline_checks TEXT,                  -- JSON OfflineChecks, saved with the text
+    ai_feedback TEXT,
+    status TEXT NOT NULL DEFAULT 'draft', -- draft | finished (Part 2: waiting | checked)
+    seconds_spent INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS writing_entries_group ON writing_entries (group_id, created_at);
+`);
+
 // Words still waiting in a homework session you haven't finished (they're studied there, not in Today's review).
 // Exam review sessions (Phase 3) are saved in the same table, but don't hold words back.
 export function wordsInOpenHomework(): Set<string> {

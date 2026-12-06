@@ -7,7 +7,7 @@ import { useTheme } from '../constants/colors';
 import { getGroups } from '../lib/groups';
 import {
   COURSE_DEFAULTS, COURSE_LEVELS, LIMITS, getCourseSettings, resetCourseSettings, setCourseSetting,
-  type CourseSettings, type FinalCovers, type TonightCard,
+  type CourseSettings, type FinalCovers, type TonightCard, type WritingTimer, type WritingWords,
 } from '../lib/course-settings';
 import { TRACKS, TrackPicker } from '../components/track-picker';
 
@@ -18,6 +18,25 @@ const TONIGHT: { value: TonightCard; label: string }[] = [
   { value: 'any', label: 'Any unit' },
   { value: 'quiz', label: 'Exam coming up' },
   { value: 'off', label: 'Off' },
+];
+
+const WRITING_WORDS: { value: WritingWords; label: string }[] = [
+  { value: 'set', label: 'Tonight’s set' },
+  { value: 'unit', label: 'Its unit' },
+  { value: 'tricky', label: 'Tricky' },
+];
+const WRITING_STYLE: { value: CourseSettings['writingStyle']; label: string }[] = [
+  { value: 'haeyo', label: '해요체' },
+  { value: 'handa', label: '한다체' },
+];
+const WRITING_FORMAT: { value: CourseSettings['writingFormat']; label: string }[] = [
+  { value: 'paragraph', label: 'Paragraph' },
+  { value: 'sentences', label: 'Sentences' },
+];
+const WRITING_TIMER: { value: WritingTimer; label: string }[] = [
+  { value: 'off', label: 'Off' },
+  { value: 'up', label: 'Count up' },
+  { value: 'down', label: '10 min' },
 ];
 
 const FINAL: { value: FinalCovers; label: string }[] = [
@@ -34,6 +53,24 @@ export default function CourseSettingsScreen() {
   function change<K extends keyof CourseSettings>(key: K, value: CourseSettings[K]) {
     setCourseSetting(groupId, key, value);
     setS(getCourseSettings(groupId));
+  }
+
+  // A row of choice chips for one setting
+  function choices<K extends keyof CourseSettings>(key: K, options: { value: CourseSettings[K]; label: string }[]) {
+    return (
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {options.map((t) => {
+          const on = s[key] === t.value;
+          return (
+            <Pressable key={String(t.value)} onPress={() => change(key, t.value)} accessibilityState={{ selected: on }}
+              style={{ flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 999, borderWidth: 1.5,
+                borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent' }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: on ? c.onInk : c.ink }}>{t.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    );
   }
 
   const isDefault = (Object.keys(COURSE_DEFAULTS) as (keyof CourseSettings)[]).every((k) => s[k] === COURSE_DEFAULTS[k]);
@@ -233,6 +270,36 @@ export default function CourseSettingsScreen() {
           <Switch value={s.masteryPrep} onValueChange={(v) => change('masteryPrep', v)} accessibilityLabel="Add checks during exam prep" />
         </View>
         <Text style={note}>While an exam is in its prep window, its ever-tricky words get a check too. How many a day is in Settings.</Text>
+      </View>
+
+      <Text style={label}>WRITING PRACTICE</Text>
+      <View style={card}>
+        <Text style={name}>Words come from</Text>
+        {choices('writingWords', WRITING_WORDS)}
+        <Text style={note}>
+          {s.writingWords === 'set'
+            ? 'Home’s Write button uses the homework set you just studied.'
+            : s.writingWords === 'unit'
+              ? 'Home’s Write button uses the whole unit of the set you just studied.'
+              : 'Home’s Write button uses this course’s tricky words.'}
+          {' '}The group page and Tricky words screen have their own Write buttons.
+        </Text>
+        {line}
+        <View style={row}>
+          <Text style={name}>Word chips</Text>
+          {stepper('writingChips', 'word chips')}
+        </View>
+        {line}
+        <Text style={name}>Style</Text>
+        {choices('writingStyle', WRITING_STYLE)}
+        <Text style={note}>What a new piece starts in. You can switch it while writing.</Text>
+        {line}
+        <Text style={name}>Length</Text>
+        {choices('writingFormat', WRITING_FORMAT)}
+        <Text style={note}>{s.writingFormat === 'paragraph' ? 'One paragraph of 3–5 sentences.' : 'One sentence for each word.'}</Text>
+        {line}
+        <Text style={name}>Timer</Text>
+        {choices('writingTimer', WRITING_TIMER)}
       </View>
 
       <Text style={label}>EXAM PREP</Text>

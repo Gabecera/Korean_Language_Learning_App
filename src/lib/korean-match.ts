@@ -1,0 +1,111 @@
+// Does a piece of writing use a word, in any form? (Writing practice: word chips turn green.)
+// Works offline, letter by letter: a Hangul syllable = initial + vowel + final.
+//
+// Nouns: the word itself (particles may follow: 회의가, 회의에서).
+// Verbs and adjectives (…다): the stem in any ending, including
+// - a final added by the ending: 가다 → 간 / 갈 / 갑니다 / 갔다
+// - 아/어 contractions: 하 → 해, 오 → 와, 우 → 워, 이 → 여, 되 → 돼, 쓰 → 써, 바쁘 → 바빠
+// - irregulars: ㅂ (덥 → 더워), ㄷ (듣 → 들어), 르 (모르 → 몰라), ㅅ (낫 → 나아),
+//   ㅎ (빨갛 → 빨간 / 빨개), ㄹ dropping (살 → 사는 / 삽니다)
+// - -시- honorifics (가시다 → 가세요) come with the stem
+// - the noun part of a 하다 verb counts too (퇴근 in 퇴근 시간 for 퇴근하다)
+// One-syllable stems must start a word (after a space), so 가다 doesn't match the particle 가.
+// It's generous on purpose: the AI check (Part 2) judges whether the word was used well.
+
+const BASE = 0xac00;
+const LAST = 0xd7a3;
+const isSyllable = (ch: string) => {
+  const n = ch.charCodeAt(0);
+  return n >= BASE && n <= LAST;
+};
+type Jamo = { i: number; m: number; f: number };
+const split = (ch: string): Jamo => {
+  const n = ch.charCodeAt(0) - BASE;
+  return { i: Math.floor(n / 588), m: Math.floor((n % 588) / 28), f: n % 28 };
+};
+const join = (i: number, m: number, f: number) => String.fromCharCode(BASE + i * 588 + m * 28 + f);
+
+// Letter numbers (Unicode order)
+const I = { ㅇ: 11, ㄹ: 5, ㅎ: 18 };
+const M = { ㅏ: 0, ㅐ: 1, ㅒ: 3, ㅓ: 4, ㅔ: 5, ㅕ: 6, ㅗ: 8, ㅘ: 9, ㅙ: 10, ㅚ: 11, ㅜ: 13, ㅝ: 14, ㅡ: 18, ㅣ: 20 };
+const F = { none: 0, ㄴ: 4, ㄷ: 7, ㄹ: 8, ㅂ: 17, ㅅ: 19, ㅎ: 27 };
+
+// A form = exact text, then one syllable with this initial, one of these vowels, and this final ('any' = any or none)
+type Form = { before: string; i: number; m: number[]; f: number | 'any'; startOfWord: boolean };
+
+function stemForms(word: string): Form[] {
+  const stem = word.slice(0, -1);
+  const last = stem.slice(-1);
+  if (!last || !isSyllable(last)) return [];
+  const head = stem.slice(0, -1);
+  const { i, m, f } = split(last);
+  const startOfWord = head === '';
+  const forms: Form[] = [];
+  const add = (before: string, ii: number, ms: number[], ff: number | 'any') => forms.push({ before, i: ii, m: ms, f: ff, startOfWord });
+
+  // The stem as it is (먹 → 먹어/먹는; 가 → 가/간/갈/갑/갔)
+  add(head, i, [m], f === F.none ? 'any' : f);
+
+  if (f === F.none) {
+    // 아/어 contractions
+    const merged: Record<number, number[]> = {
+      [M.ㅗ]: [M.ㅘ], [M.ㅜ]: [M.ㅝ], [M.ㅣ]: [M.ㅕ], [M.ㅚ]: [M.ㅙ], [M.ㅡ]: [M.ㅓ, M.ㅏ],
+    };
+    if (merged[m]) add(head, i, merged[m], 'any');
+    if (i === I.ㅎ && m === M.ㅏ) add(head, i, [M.ㅐ], 'any'); // 하 → 해
+    // 르 irregular: 모르 → 몰라 / 몰랐다, 부르 → 불러
+    if (i === I.ㄹ && m === M.ㅡ && head) {
+      const prev = split(head.slice(-1));
+      forms.push({ before: head.slice(0, -1) + join(prev.i, prev.m, F.ㄹ), i: I.ㄹ, m: [M.ㅏ, M.ㅓ], f: 'any', startOfWord: false });
+    }
+  } else {
+    const bare = head + join(i, m, F.none);
+    // ㄹ drops: 살 → 사는 / 삽니다 / 사세요 (not 샀, which is 사다)
+    if (f === F.ㄹ) {
+      add(head, i, [m], F.none);
+      add(head, i, [m], F.ㄴ);
+      add(head, i, [m], F.ㅂ);
+    }
+    if (f === F.ㅂ) forms.push({ before: bare, i: I.ㅇ, m: [M.ㅜ, M.ㅝ, M.ㅘ], f: 'any', startOfWord }); // 덥 → 더워, 돕 → 도와
+    if (f === F.ㄷ) add(head, i, [m], F.ㄹ); // 듣 → 들어
+    if (f === F.ㅅ) forms.push({ before: bare, i: I.ㅇ, m: [M.ㅏ, M.ㅓ, M.ㅡ], f: 'any', startOfWord }); // 낫 → 나아 / 나은
+    if (f === F.ㅎ) {
+      add(head, i, [m], 'any'); // 빨갛 → 빨간 / 빨갈 / 빨가면
+      add(head, i, [M.ㅐ, M.ㅒ, M.ㅔ], 'any'); // 빨개, 하얘, 그래
+    }
+  }
+  return forms;
+}
+
+function matchesForm(text: string, form: Form): boolean {
+  const n = form.before.length;
+  // (indexOf('') never returns -1, so stop at the end of the text)
+  for (let at = text.indexOf(form.before); at !== -1 && at + n < text.length; at = text.indexOf(form.before, at + 1)) {
+    const ch = text[at + n];
+    if (!isSyllable(ch)) continue;
+    if (form.startOfWord && at > 0 && isSyllable(text[at - 1])) continue;
+    const s = split(ch);
+    if (s.i !== form.i || !form.m.includes(s.m) || (form.f !== 'any' && s.f !== form.f)) continue;
+    // A bare one-syllable stem must be followed by an ending (가요, 오면), not more word (오늘, 가방)
+    if (form.startOfWord && s.f === F.none && !endingNext(text[at + n + 1])) continue;
+    return true;
+  }
+  return false;
+}
+
+const ENDINGS = new Set('요고서세셔시면니는나지게기도러려자다라야죠네던든'.split(''));
+const endingNext = (ch: string | undefined) => !ch || !isSyllable(ch) || ENDINGS.has(ch);
+
+export function usesWord(text: string, rawWord: string): boolean {
+  const word = rawWord.replace(/^-|-$/g, '').trim();
+  if (!word) return false;
+  // Expressions with spaces (전자레인지에 돌리다): compare without spaces
+  const spaced = word.includes(' ');
+  const t = spaced ? text.replace(/\s/g, '') : text;
+  const w = spaced ? word.replace(/\s/g, '') : word;
+  if (!spaced && w.length >= 2 && t.includes(w)) return true;
+  if (!w.endsWith('다') || w.length < 2) return t.includes(w);
+  // A 하다 verb: its noun part alone counts (퇴근하다 → 퇴근)
+  if (w.endsWith('하다') && w.length >= 4 && t.includes(w.slice(0, -2))) return true;
+  return stemForms(w).some((form) => matchesForm(t, { ...form, startOfWord: form.startOfWord && !spaced }));
+}

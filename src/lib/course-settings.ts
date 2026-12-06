@@ -11,6 +11,8 @@ import type { Track } from '../data/words';
 export type TonightCard = 'any' | 'quiz' | 'off';
 export type FinalCovers = 'all' | 'last';
 export type CourseLevel = '초급' | '중급' | '고급';
+export type WritingWords = 'set' | 'unit' | 'tricky';
+export type WritingTimer = 'off' | 'up' | 'down';
 export const COURSE_LEVELS: CourseLevel[] = ['초급', '중급', '고급'];
 
 export type CourseSettings = {
@@ -38,6 +40,12 @@ export type CourseSettings = {
   // Real-speech checks (mastery test Part 3)
   masteryLearned: boolean;   // Keep words that look learned (21+ day gap, last 3 answers right) get one check
   masteryPrep: boolean;      // during exam prep: checks for the exam's ever-tricky words
+  // Writing practice (Part 1)
+  writingWords: WritingWords;      // Home's "Write" picks chips from tonight's set, its unit, or tricky words
+  writingChips: number;            // how many word chips
+  writingStyle: 'haeyo' | 'handa'; // style a new piece starts in (the screen can switch it)
+  writingFormat: 'paragraph' | 'sentences'; // 3–5 sentences, or one sentence per word
+  writingTimer: WritingTimer;      // off, counting up, or a 10-minute countdown
 };
 
 export const COURSE_DEFAULTS: CourseSettings = {
@@ -61,6 +69,11 @@ export const COURSE_DEFAULTS: CourseSettings = {
   courseLevel: '중급',
   masteryLearned: true,
   masteryPrep: false,
+  writingWords: 'set',
+  writingChips: 6,
+  writingStyle: 'haeyo',
+  writingFormat: 'paragraph',
+  writingTimer: 'off',
 };
 
 // Allowed ranges (the settings screen's steppers use them too)
@@ -74,6 +87,7 @@ export const LIMITS = {
   examBatchLarge: { min: 20, max: 1000, step: 10 },
   prepDays: { min: 0, max: 30, step: 1 },
   prepTarget: { min: 70, max: 95, step: 5 },
+  writingChips: { min: 3, max: 12, step: 1 },
 } as const;
 
 type NumberKey = keyof typeof LIMITS;
@@ -101,6 +115,10 @@ function clean<K extends keyof CourseSettings>(key: K, value: unknown): CourseSe
   if (key === 'tonightCard') return (['any', 'quiz', 'off'].includes(value as string) ? value : fallback) as CourseSettings[K];
   if (key === 'finalCovers') return (['all', 'last'].includes(value as string) ? value : fallback) as CourseSettings[K];
   if (key === 'defaultTrack') return (['keep', 'quiz', 'known'].includes(value as string) ? value : fallback) as CourseSettings[K];
+  if (key === 'writingWords') return (['set', 'unit', 'tricky'].includes(value as string) ? value : fallback) as CourseSettings[K];
+  if (key === 'writingStyle') return (['haeyo', 'handa'].includes(value as string) ? value : fallback) as CourseSettings[K];
+  if (key === 'writingFormat') return (['paragraph', 'sentences'].includes(value as string) ? value : fallback) as CourseSettings[K];
+  if (key === 'writingTimer') return (['off', 'up', 'down'].includes(value as string) ? value : fallback) as CourseSettings[K];
   if (key === 'courseLevel') return (COURSE_LEVELS.includes(value as CourseLevel) ? value : fallback) as CourseSettings[K];
   return fallback;
 }
