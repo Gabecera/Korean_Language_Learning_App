@@ -10,7 +10,7 @@ import { GroupCard } from '../../components/group-card';
 import { MasteryStep } from '../../components/mastery-step';
 import { prefetchHanja } from '../../lib/hanja';
 import { prepareMasteryClips } from '../../lib/mastery';
-import { homeWritingHref } from '../../lib/writing';
+import { latestWritingGroup, writeHref } from '../../lib/writing';
 import { homeworkDoneToday, startSession, tonight, unitWords } from '../../lib/homework';
 import { EXAM_KINDS, daysUntil, examCountdown, examExtra, relativeDay, type Exam } from '../../lib/exams';
 import { forecastLine, prepCard } from '../../lib/prep';
@@ -129,6 +129,17 @@ export default function HomeScreen() {
               </View>
             ))}
           </View>
+          {(() => {
+            const href = writeHref(hwDone.groupId, hwDone.pileKey);
+            if (!href) return null;
+            return (
+              <Pressable onPress={() => nav.push(href as Href)}
+                style={({ pressed }) => ({ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, borderRadius: 14, backgroundColor: c.ink, paddingVertical: 12, opacity: pressed ? 0.7 : 1 })}>
+                <SymbolView name="pencil" size={14} tintColor={c.onInk} />
+                <Text style={{ fontSize: 15, fontWeight: '600', color: c.onInk }}>Write with tonight’s words</Text>
+              </Pressable>
+            );
+          })()}
           {hwDone.tricky.length > 0 && (
             <Pressable onPress={() => nav.push({ pathname: '/hints', params: { ids: hwDone.tricky.join(',') } })}
               style={({ pressed }) => ({ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, borderRadius: 14, borderWidth: 1.5, borderColor: c.ink, paddingVertical: 12, opacity: pressed ? 0.6 : 1 })}>
@@ -320,9 +331,9 @@ export default function HomeScreen() {
       <Text style={{ fontSize: 20, fontWeight: '700', color: c.ink, marginTop: 4 }}>Practice</Text>
       <Pressable
         onPress={() => {
-          const href = homeWritingHref();
-          if (href) nav.push(href as Href);
-          else Alert.alert('Nothing to write with yet', 'Add some words to a course first.');
+          const g = latestWritingGroup();
+          if (g) nav.push({ pathname: '/writing', params: { group: g } });
+          else Alert.alert('Nothing to write with yet', 'Make a course and add some words first.');
         }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.border }}
       >
@@ -331,7 +342,7 @@ export default function HomeScreen() {
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Writing</Text>
-          <Text style={{ fontSize: 13, color: c.textSecondary }}>Write with your latest words</Text>
+          <Text style={{ fontSize: 13, color: c.textSecondary }}>Your pieces, and write with your latest words</Text>
         </View>
         <SymbolView name="chevron.right" size={12} tintColor={c.textSecondary} />
       </Pressable>

@@ -170,6 +170,12 @@ export default function TrickyScreen() {
             <SymbolView name="lightbulb" size={14} tintColor={c.ink} />
             <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Hints</Text>
           </Pressable>
+          <Pressable onPress={() => nav.push({ pathname: '/write', params: { group: group.id, scope: `tricky:${scope}`, ids: shown.map((w) => w.id).join(',') } })}
+            accessibilityLabel="Write with these words"
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, borderRadius: 14, borderWidth: 1.5, borderColor: c.ink, opacity: pressed ? 0.6 : 1 })}>
+            <SymbolView name="pencil" size={14} tintColor={c.ink} />
+            <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Write</Text>
+          </Pressable>
           <Pressable onPress={study}
             style={({ pressed }) => ({ flex: 1, alignItems: 'center', paddingVertical: 15, borderRadius: 14, backgroundColor: c.ink, opacity: pressed ? 0.8 : 1 })}>
             <Text style={{ fontSize: 17, fontWeight: '600', color: c.onInk }}>Study {shown.length} word{shown.length === 1 ? '' : 's'}</Text>

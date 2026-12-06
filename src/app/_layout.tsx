@@ -43,6 +43,7 @@ export default function RootLayout() {
         <Stack.Screen name="mastery" options={{ presentation: 'modal' }} />
         <Stack.Screen name="write" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="writing-tips" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="writing" options={{ presentation: 'modal' }} />
         <Stack.Screen name="youglish-test" options={{ presentation: 'modal' }} />
       </Stack>
     </ThemeProvider>

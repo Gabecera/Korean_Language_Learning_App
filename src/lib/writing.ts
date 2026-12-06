@@ -84,7 +84,9 @@ export function draftFor(groupId: string, scope: string): WritingEntry | null {
 
 // Newest first. unitId narrows to one unit (its sets included).
 export function listEntries(groupId: string, unitId?: string | null): WritingEntry[] {
-  const rows = unitId
+  const rows = unitId === 'none'
+    ? db.getAllSync<Row>(`SELECT * FROM writing_entries WHERE group_id = ? AND scope = 'none' ORDER BY created_at DESC`, [groupId])
+    : unitId
     ? db.getAllSync<Row>('SELECT * FROM writing_entries WHERE group_id = ? AND unit_id = ? ORDER BY created_at DESC', [groupId, unitId])
     : db.getAllSync<Row>('SELECT * FROM writing_entries WHERE group_id = ? ORDER BY created_at DESC', [groupId]);
   return rows.map(toEntry);
@@ -197,35 +199,46 @@ export function deleteEntry(id: string): () => void {
   };
 }
 
-// What Home's Write opens: the homework set you studied last (or its unit, or the course's
-// tricky words, per the course's "Words come from" setting). null = nothing to write with yet.
-export function homeWritingHref(): string | null {
-  const groups = getGroups();
-  const sessions = db.getAllSync<{ group_id: string; unit_id: string }>(
-    `SELECT group_id, unit_id FROM homework_sessions WHERE kind = 'unit' ORDER BY updated_at DESC LIMIT 20`,
+// Where a Write button goes for a homework pile (a set id, unit id or 'none'), following the
+// course's "Words come from" setting: the set, its whole unit, or the course's tricky words.
+export function writeHref(groupId: string, key: string): string | null {
+  const group = getGroups().find((g) => g.id === groupId);
+  if (!group || !isUserGroup(groupId)) return null;
+  const set = getSet(key);
+  const unitId = set ? set.unitId : key;
+  const from = getCourseSettings(groupId).writingWords;
+  if (from === 'tricky') {
+    const tricky = nowTricky();
+    const ids = group.words.filter((w) => tricky.has(w.id)).map((w) => w.id);
+    if (ids.length >= 3) return `/write?group=${groupId}&scope=tricky:course&ids=${ids.join(',')}`;
+  }
+  if (set && from === 'set' && group.words.some((w) => w.setId === set.id)) return `/write?group=${groupId}&set=${set.id}`;
+  if (group.words.some((w) => (unitId === 'none' ? !w.unitId : w.unitId === unitId))) return `/write?group=${groupId}&unit=${unitId}`;
+  return null;
+}
+
+// A course's newest Write: the pile you did homework on last, else its newest set
+export function courseWriteHref(groupId: string): string | null {
+  const sessions = db.getAllSync<{ unit_id: string }>(
+    `SELECT unit_id FROM homework_sessions WHERE group_id = ? AND kind = 'unit' ORDER BY updated_at DESC LIMIT 20`, [groupId],
   );
   for (const s of sessions) {
-    const group = groups.find((g) => g.id === s.group_id);
-    if (!group || !isUserGroup(group.id)) continue;
-    const set = getSet(s.unit_id);
-    const unitId = set ? set.unitId : s.unit_id;
-    const from = getCourseSettings(group.id).writingWords;
-    if (from === 'tricky') {
-      const tricky = nowTricky();
-      const ids = group.words.filter((w) => tricky.has(w.id)).map((w) => w.id);
-      if (ids.length >= 3) return `/write?group=${group.id}&scope=tricky:${group.id}&ids=${ids.join(',')}`;
-    }
-    if (from === 'unit' || !set) {
-      if (group.words.some((w) => (unitId === 'none' ? !w.unitId : w.unitId === unitId))) return `/write?group=${group.id}&unit=${unitId}`;
-      continue;
-    }
-    if (group.words.some((w) => w.setId === set.id)) return `/write?group=${group.id}&set=${set.id}`;
+    const href = writeHref(groupId, s.unit_id);
+    if (href) return href;
   }
-  // No homework yet: the newest set of the most recently made course
-  for (const g of [...groups].reverse()) {
-    if (!isUserGroup(g.id)) continue;
-    const w = [...g.words].reverse().find((x) => x.setId);
-    if (w) return `/write?group=${g.id}&set=${w.setId}`;
-  }
-  return null;
+  const g = getGroups().find((x) => x.id === groupId);
+  const w = g && [...g.words].reverse().find((x) => x.setId);
+  return w?.setId ? writeHref(groupId, w.setId) : g?.words.length ? writeHref(groupId, 'none') : null;
+}
+
+// The course Home's Writing tile opens: the last one you wrote in or did homework for
+export function latestWritingGroup(): string | null {
+  const ids = new Set(getGroups().filter((g) => isUserGroup(g.id)).map((g) => g.id));
+  const recent = db.getAllSync<{ group_id: string }>(
+    `SELECT group_id FROM (
+       SELECT group_id, updated_at AS t FROM writing_entries
+       UNION ALL SELECT group_id, updated_at AS t FROM homework_sessions WHERE kind = 'unit'
+     ) ORDER BY t DESC LIMIT 50`,
+  );
+  return recent.find((r) => ids.has(r.group_id))?.group_id ?? [...ids].pop() ?? null;
 }

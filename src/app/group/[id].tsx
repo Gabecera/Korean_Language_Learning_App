@@ -23,6 +23,7 @@ import { allTricky } from '../../lib/tricky';
 import { masteredWords } from '../../lib/mastery';
 import { dismissUndo, offerUndo } from '../../lib/undo';
 import { UndoToast } from '../../components/undo-toast';
+import { writingCount } from '../../lib/writing';
 import { examPrep, forecastLine, prepExams } from '../../lib/prep';
 
 // A section of the word list: one unit, or "No unit" (unit = null).
@@ -39,12 +40,13 @@ export default function GroupScreen() {
   const [units, setUnits] = useState(() => listUnits(id));
   const [sets, setSets] = useState(() => listGroupSets(id));
   const [finished, setFinished] = useState(() => finishedHomework()); // words that have been through homework
+  const [writingN, setWritingN] = useState(() => writingCount(id));
   const [exams, setExams] = useState(() => listExams(id));
   const [tricky, setTricky] = useState(() => allTricky()); // tricky word history (status per word)
   const [mastered, setMastered] = useState(() => masteredWords()); // passed a real-speech check
   const [today, setToday] = useState(() => dayStart(Date.now())); // updated each time the screen shows
   const refresh = useCallback(() => {
-    setGroups(getGroups()); setUnits(listUnits(id)); setSets(listGroupSets(id)); setFinished(finishedHomework()); setExams(listExams(id)); setTricky(allTricky()); setMastered(masteredWords()); setToday(dayStart(Date.now()));
+    setGroups(getGroups()); setUnits(listUnits(id)); setSets(listGroupSets(id)); setFinished(finishedHomework()); setExams(listExams(id)); setTricky(allTricky()); setMastered(masteredWords()); setToday(dayStart(Date.now())); setWritingN(writingCount(id));
   }, [id]);
   useFocusEffect(refresh);
   const group = groups.find((g) => g.id === id);
@@ -208,11 +210,11 @@ export default function GroupScreen() {
   function setMenu(x: HomeworkSet) {
     const own = sets.filter((y) => y.unitId === x.unitId);
     const i = own.findIndex((y) => y.id === x.id);
-    const options = ['Rename', 'Move up', 'Move down', 'Delete set', 'Mark all as…', 'Cancel'];
+    const options = ['Rename', 'Move up', 'Move down', 'Delete set', 'Mark all as…', 'Write with this set', 'Cancel'];
     const disabled = [i === 0 ? 1 : -1, i === own.length - 1 ? 2 : -1, own.length === 1 ? 3 : -1].filter((n) => n >= 0);
     ActionSheetIOS.showActionSheetWithOptions(
       {
-        title: x.name, options, destructiveButtonIndex: 3, cancelButtonIndex: 5, disabledButtonIndices: disabled,
+        title: x.name, options, destructiveButtonIndex: 3, cancelButtonIndex: 6, disabledButtonIndices: disabled,
         message: own.length === 1 ? 'A unit always has at least one set. Delete the unit instead.' : undefined,
       },
       (n) => {
@@ -236,6 +238,8 @@ export default function GroupScreen() {
           ]);
         } else if (n === 4) {
           trackMenu(group!.words.filter((w) => w.setId === x.id).map((w) => w.id), `Mark all of ${x.name} as…`);
+        } else if (n === 5) {
+          nav.push({ pathname: '/write', params: { group: group!.id, set: x.id } });
         }
       },
     );
@@ -487,7 +491,7 @@ export default function GroupScreen() {
           const key = u ? u.id : 'none';
           const name = u ? u.name : 'No unit';
           return (
-            <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {!u && homeworkButton('none', 'No unit', section.words, true)}
               {/* Whole-unit homework started before sets existed: can still be finished */}
               {u && (openSession(group.id, u.id)?.state.queue.length ?? 0) > 0 && homeworkButton(u.id, name, section.words, true)}
@@ -497,6 +501,14 @@ export default function GroupScreen() {
                 <SymbolView name="play.fill" size={11} tintColor={c.ink} />
                 <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Study</Text>
               </Pressable>
+              {userGroup && (
+                <Pressable onPress={() => nav.push({ pathname: '/write', params: { group: group.id, unit: key } })}
+                  accessibilityLabel={`Write with ${name}`}
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
+                  <SymbolView name="pencil" size={12} tintColor={c.ink} />
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Write</Text>
+                </Pressable>
+              )}
               {/* Tricky words of this unit (only once it has some history) */}
               {(() => {
                 const ever = section.words.filter((w) => tricky.has(w.id));
@@ -697,6 +709,16 @@ export default function GroupScreen() {
                 </Pressable>
               );
             })()}
+            {/* Writing practice pieces */}
+            {userGroup && !selecting && writingN > 0 && (
+              <Pressable onPress={() => nav.push({ pathname: '/writing', params: { group: group.id } })} accessibilityRole="button"
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 14, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
+                <SymbolView name="pencil" size={16} tintColor={c.ink} />
+                <Text style={{ flex: 1, fontSize: 15, fontWeight: '600', color: c.ink }}>Writing</Text>
+                <Text style={{ fontSize: 14, color: c.textSecondary, fontVariant: ['tabular-nums'] }}>{writingN}</Text>
+                <SymbolView name="chevron.right" size={12} tintColor={c.textSecondary} />
+              </Pressable>
+            )}
             {/* Exams: quizzes, midterm, final */}
             {userGroup && !selecting && (
               <View style={{ gap: 8 }}>

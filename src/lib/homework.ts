@@ -280,6 +280,8 @@ export type DoneToday = {
   words: number;      // words finished today (all units)
   minutes: number;
   tricky: string[];   // tricky word ids (all of today's sessions, tricky-word sessions included)
+  groupId: string;    // the most recent one's course and pile (for Write)
+  pileKey: string;
 };
 
 // Homework finished since midnight (shown on Home until the day ends)
@@ -308,5 +310,7 @@ export function homeworkDoneToday(): DoneToday | null {
     words: units.reduce((n, s) => n + s.state.done.length, 0),
     minutes: Math.max(1, Math.round(sessions.reduce((n, s) => n + s.state.activeMs, 0) / 60000)),
     tricky: [...tricky].filter((id) => exists.has(id)),
+    groupId: latest.groupId,
+    pileKey: latest.unitId,
   };
 }
