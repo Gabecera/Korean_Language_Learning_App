@@ -56,7 +56,6 @@ export default function HomeScreen() {
     if (exam) reviewWords(exam.exam, exam.extra.ids);
   }
 
-  const today = s.due + s.fresh;
   // Courses (groups with units or exams) come first, in their own section; then the other groups.
   // Both lists are most recent first. Each shows up to HOME_GROUPS (all of them if only 1–2 more).
   const courses = s.perGroup.filter((g) => g.course);
@@ -256,27 +255,42 @@ export default function HomeScreen() {
         );
       })()}
 
-      {/* Today's review: the one main action */}
+      {/* Today's review: the required waves 1–3 (lib/waves.ts); then the optional bonus. New words are their own session. */}
       <View style={{ backgroundColor: c.ink, borderRadius: 20, borderCurve: 'continuous', padding: 20, gap: 6 }}>
         <Text style={{ fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.onInkMuted }}>TODAY’S REVIEW</Text>
         <Text style={{ fontSize: 30, fontWeight: '700', color: c.onInk, fontVariant: ['tabular-nums'] }}>
-          {today > 0 ? `${s.due} due · ${s.fresh} new` : 'All caught up'}
+          {s.due > 0 ? `${s.due} to review` : s.reviewedToday.length > 0 ? 'Done for today ✓' : 'All caught up'}
         </Text>
         <Text style={{ fontSize: 15, color: c.onInkMuted }}>
-          {today > 0 ? `About ${s.minutes} min` : 'More cards come due later. You can still practice.'}
+          {s.due > 0 ? `About ${s.minutes} min` : s.bonus > 0 ? 'Bonus available: easy words, only if you have time.' : 'More cards come due later.'}
         </Text>
-        <Pressable
-          onPress={() =>
-            nav.push({ pathname: '/review', params: today > 0 ? { group: 'all' } : { group: 'all', mode: 'practice' } })
-          }
-          style={({ pressed }) => ({ marginTop: 10, backgroundColor: c.onInk, borderRadius: 14, paddingVertical: 15, alignItems: 'center', opacity: pressed ? 0.8 : 1 })}
-        >
-          <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{today > 0 ? 'Start review' : 'Practice anyway'}</Text>
-        </Pressable>
+        {s.due > 0 ? (
+          <Pressable onPress={() => nav.push({ pathname: '/review', params: { group: 'all' } })}
+            style={({ pressed }) => ({ marginTop: 10, backgroundColor: c.onInk, borderRadius: 14, paddingVertical: 15, alignItems: 'center', opacity: pressed ? 0.8 : 1 })}>
+            <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>Start review</Text>
+          </Pressable>
+        ) : s.bonus > 0 ? (
+          <Pressable onPress={() => nav.push({ pathname: '/review', params: { group: 'all', start: 'bonus' } })}
+            style={({ pressed }) => ({ marginTop: 10, borderWidth: 1.5, borderColor: c.onInkMuted, borderRadius: 14, paddingVertical: 13, alignItems: 'center', opacity: pressed ? 0.7 : 1 })}>
+            <Text style={{ fontSize: 16, fontWeight: '600', color: c.onInk }}>Bonus: {s.bonus} easy word{s.bonus === 1 ? '' : 's'} · about {s.bonusMinutes} min</Text>
+          </Pressable>
+        ) : null}
+        {s.due === 0 && s.reviewedToday.length > 0 && (
+          <Pressable onPress={() => nav.push({ pathname: '/review', params: { group: 'all', mode: 'practice', ids: s.reviewedToday.join(',') } })} hitSlop={6}
+            style={({ pressed }) => ({ alignItems: 'center', paddingVertical: 8, opacity: pressed ? 0.6 : 1 })}>
+            <Text style={{ fontSize: 14, fontWeight: '600', color: c.onInkMuted }}>Go over today’s {s.reviewedToday.length} again</Text>
+          </Pressable>
+        )}
+        {s.fresh > 0 && (
+          <Pressable onPress={() => nav.push({ pathname: '/review', params: { group: 'all', mode: 'new' } })}
+            style={({ pressed }) => ({ marginTop: 4, borderWidth: 1.5, borderColor: c.onInkMuted, borderRadius: 14, paddingVertical: 13, alignItems: 'center', opacity: pressed ? 0.7 : 1 })}>
+            <Text style={{ fontSize: 16, fontWeight: '600', color: c.onInk }}>Learn {s.fresh} new word{s.fresh === 1 ? '' : 's'} · about {s.newMinutes} min</Text>
+          </Pressable>
+        )}
       </View>
 
       {/* Once today's review is done: the optional real-speech checks */}
-      {today === 0 && <MasteryStep />}
+      {s.due === 0 && <MasteryStep />}
 
       {/* Adding words faster than learning them? Say so, with a way to change it */}
       {backlog.message && (

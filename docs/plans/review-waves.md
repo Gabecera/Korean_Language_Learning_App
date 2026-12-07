@@ -1,6 +1,6 @@
 # Plan: Review in waves (required vs bonus), progress bars, smarter exam prep
 
-Status: **Part 1 built** (prep fixes 1–3; Dec 2026). Parts 2–5 not started. Build **one part at a time**. Show the plan first, then wait for Gabe to test on his iPhone and commit before the next part.
+Status: **Parts 1–2 built** (prep fixes; waves in Today's review; Dec 2026). Parts 3–5 not started. Build **one part at a time**. Show the plan first, then wait for Gabe to test on his iPhone and commit before the next part.
 
 This plan **replaces Phase 5 (Essentials)** in `docs/plans/units-homework-finals.md`: instead of choosing between "Essentials" and "Full review", every session is split into required waves and an optional bonus wave.
 
@@ -46,6 +46,14 @@ Tonight's homework (new words) stays separate and comes first, as now. Then Toda
 - "Always include" = `activeTricky()` (tricky or improving) in `src/lib/tricky.ts`. Solid once-tricky words only join if at risk; their quick check waits for Part 2.
 - "I know this ✓" under the rating buttons in prep mode: rates Easy and saves SQLite `prep_known (exam_id, word_id)` (phone only); `examPrep` leaves those words out for that exam.
 - Unchanged: the daily set (`todaysPrep`), 2 prep reviews per still-at-risk word, Night before pass, Home's prep card.
+
+### Part 2 as built
+- `src/lib/waves.ts` (`buildWaves`, `newWordsSession`, `requiredReviewedToday`, `wavesToday`); `review_log.wave` (phone only, no Supabase change).
+- Gabe's choices: **new words are a separate session** (`/review?mode=new`, own Home button), not part of the waves; **Start prep stays separate** until a later part.
+- Between waves: a "Wave n done ✓ · Next: …" pause with **Keep going** (Gabe's request). The bonus button says Keep going too.
+- **Go over today's N again** (done screen and Home once done): practice mode, nothing saved, today's wave 1–3 words in today's waves, then the bonus is offered again.
+- At-risk line: 85%, or Target recall − 5 if Target recall is set below 90%.
+- Time estimates still use the old fixed numbers (15 s a showing); real per-card time and the vocab budget are Part 3.
 
 ## Quiz misses
 - **Mark the words I missed** on a quiz's exam page (the app can't know what was wrong on a paper quiz): tap the missed words; they become `tricky` (source `quiz`) and go into tomorrow's wave 1.

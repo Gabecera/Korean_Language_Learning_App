@@ -3,7 +3,8 @@ import { getGroups } from './groups';
 import { db, loadSavedCards } from './db';
 import { examWhen, listExams, dayStart } from './exams';
 import { isUserGroup, listUnits } from './user-words';
-import { buildSession, startOfToday } from './scheduler';
+import { startOfToday } from './scheduler';
+import { buildWaves, newWordsSession, requiredReviewedToday } from './waves';
 import { getNewPerDay } from './settings';
 import { masteredWords } from './mastery';
 
@@ -86,10 +87,15 @@ export function homeStats() {
   const now = Date.now();
   const groups = getGroups();
 
-  // Today's session across every group (same limits as the review screen)
-  const session = buildSession(groups.flatMap((g) => g.words));
-  const due = session.filter((w) => saved.has(w.id)).length;
-  const fresh = session.length - due;
+  // Today's review across every group, in waves (lib/waves.ts): due = the required waves 1–3,
+  // bonus = the optional easy ones; new words are their own session
+  const all = groups.flatMap((g) => g.words);
+  const waves = buildWaves(all);
+  const due = waves.required.length;
+  const bonus = waves.bonus.length;
+  const fresh = newWordsSession(all).length;
+  const reviewedToday = requiredReviewedToday(all); // word ids, for Go over today's N again
+  const mins = (showings: number) => Math.max(1, Math.round((showings * SECONDS_PER_SHOWING) / 60));
 
   const perGroup = groupSummaries(saved);
 
@@ -120,8 +126,12 @@ export function homeStats() {
 
   return {
     due,
+    bonus,
     fresh,
-    minutes: Math.max(1, Math.round(((due * SHOWINGS_PER_REVIEW + fresh * SHOWINGS_PER_NEW) * SECONDS_PER_SHOWING) / 60)),
+    reviewedToday,
+    minutes: mins(due * SHOWINGS_PER_REVIEW),
+    bonusMinutes: mins(bonus * SHOWINGS_PER_REVIEW),
+    newMinutes: mins(fresh * SHOWINGS_PER_NEW),
     perGroup,
     learning: saved.size,
     mastered,
