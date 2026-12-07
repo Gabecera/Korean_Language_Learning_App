@@ -4,7 +4,8 @@ import { db, loadSavedCards } from './db';
 import { examWhen, listExams, dayStart } from './exams';
 import { isUserGroup, listUnits } from './user-words';
 import { startOfToday } from './scheduler';
-import { buildWaves, newWordsSession, requiredReviewedToday } from './waves';
+import { newWordsSession, requiredReviewedToday } from './waves';
+import { todaysWaves } from './budget';
 import { getNewPerDay } from './settings';
 import { masteredWords } from './mastery';
 
@@ -90,9 +91,9 @@ export function homeStats() {
   // Today's review across every group, in waves (lib/waves.ts): due = the required waves 1–3,
   // bonus = the optional easy ones; new words are their own session
   const all = groups.flatMap((g) => g.words);
-  const waves = buildWaves(all);
+  const waves = todaysWaves(all); // with tonight's vocab budget (lib/budget.ts)
   const due = waves.required.length;
-  const bonus = waves.bonus.length;
+  const bonus = waves.leftover.length + waves.bonus.length; // didn't fit tonight + easy words
   const fresh = newWordsSession(all).length;
   const reviewedToday = requiredReviewedToday(all); // word ids, for Go over today's N again
   const mins = (showings: number) => Math.max(1, Math.round((showings * SECONDS_PER_SHOWING) / 60));

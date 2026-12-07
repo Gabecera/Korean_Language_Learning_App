@@ -20,6 +20,7 @@ import { examSessionSettings, getCourseSettings } from '../lib/course-settings';
 import { getExam } from '../lib/exams';
 import { forgetTricky, noteAnswer } from '../lib/tricky';
 import { examPrep, forecastLine, markKnownForPrep, prepExams, prepLeftToday } from '../lib/prep';
+import { todaysWaves } from '../lib/budget';
 import { buildWaves, newWordsSession, requiredReviewedToday, wavesToday, WAVE_NAMES, type Wave, type WaveCard } from '../lib/waves';
 import { RELEARN_WINDOW_MS, SUPPORT_EMAIL } from '../lib/settings';
 import { cachedSource, prefetchAll } from '../lib/audio-cache';
@@ -96,8 +97,14 @@ export default function ReviewScreen() {
 
   // Today's review in waves
   const wavesMode = !practice && !pile && !prepMode && !newMode;
+  // Home's review (every group) uses tonight's vocab budget (lib/budget.ts): required words that
+  // don't fit go to the front of the bonus. Study on a group or unit has no budget.
+  const wavesFor = () => {
+    const w = group.id === 'all' && !unitId ? todaysWaves(words) : { ...buildWaves(words), budget: null };
+    return { required: w.required, bonus: [...w.leftover, ...w.bonus], leftover: w.leftover.length, budget: w.budget };
+  };
   const [waves] = useState(() => {
-    if (wavesMode) return buildWaves(words);
+    if (wavesMode) return wavesFor();
     // Going over today's reviews again (practice): the same waves as today, nothing saved
     if (practice && idsParam) {
       const ids = idsParam.split(',');
@@ -109,7 +116,7 @@ export default function ReviewScreen() {
         .filter((w): w is Word => !!w)
         .map((word) => ({ word, wave: waveToday.get(word.id) ?? 3, recall: 0 }));
       required.sort((a, b) => a.wave - b.wave); // stable: keeps today's order within a wave
-      return { required, bonus: [] as WaveCard[] };
+      return { required, bonus: [] as WaveCard[], leftover: 0, budget: null };
     }
     return null;
   });
@@ -569,7 +576,7 @@ export default function ReviewScreen() {
     const newLeft = wavesMode ? newWordsSession(words).length : 0;
     const againIds = practice && idsParam ? idsParam.split(',') : wavesMode ? requiredReviewedToday(words) : newMode ? reviewedIds : [];
     const bonus = !bonusOffered ? []
-      : practice && idsParam ? buildWaves(words).bonus // after going over today's words again
+      : practice && idsParam ? wavesFor().bonus // after going over today's words again
       : waves && phase === 'required' ? waves.bonus
       : [];
     const startBonus = () => {
@@ -609,6 +616,11 @@ export default function ReviewScreen() {
                 ? `You finished today's ${total} cards in ${group.name}.`
                 : `Nothing is due in ${group.name} right now.`}
           </Text>
+          {wavesMode && phase === 'required' && !!waves?.leftover && waves.budget && (
+            <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
+              {waves.leftover} at-risk word{waves.leftover === 1 ? '' : 's'} didn’t fit tonight’s {waves.budget.budgetMin} min. They’re first in the bonus, or back tomorrow.
+            </Text>
+          )}
           {/* The words of this session again, in the same order (practice: nothing is saved) */}
           {againIds.length > 0 && (
             <Pressable style={[styles.primary, { alignSelf: 'stretch', borderWidth: 1.5, borderColor: c.ink }]}
@@ -620,7 +632,13 @@ export default function ReviewScreen() {
           {bonus.length > 0 && (
             <View style={{ alignSelf: 'stretch', backgroundColor: c.surface, borderRadius: 16, padding: 16, gap: 10 }}>
               <Text style={{ color: c.ink, fontSize: 17, fontWeight: '700' }}>
-                Got time? {bonus.length} easy word{bonus.length === 1 ? '' : 's'} · about {Math.max(1, Math.round((bonus.length * 15) / 60))} min
+                {(() => {
+                  const risk = bonus.filter((w) => w.wave < 4).length;
+                  const easy = bonus.length - risk;
+                  const sec = waves?.budget?.secPerCard ?? 18;
+                  const parts = [risk ? `${risk} at-risk` : null, easy ? `${easy} easy` : null].filter(Boolean).join(' + ');
+                  return `Got time? ${parts} word${bonus.length === 1 ? '' : 's'} · about ${Math.max(1, Math.round((bonus.length * sec) / 60))} min`;
+                })()}
               </Text>
               <Text style={{ color: c.textSecondary, fontSize: 14 }}>Optional. Words you still remember well; if they start to slip, they move into tomorrow’s required reviews.</Text>
               <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -752,7 +770,7 @@ export default function ReviewScreen() {
           const left = queue.filter((x) => (waveOf.get(x.id) ?? 4) === w).length;
           return (
             <Text style={{ color: phase === 'bonus' ? c.textSecondary : waveColor(w), fontSize: 12, fontWeight: '600' }}>
-              {phase === 'bonus' ? `Bonus · optional · ${left} left` : `Wave ${w} · ${WAVE_NAMES[w]}${w === 2 ? ' · one answer each' : ''} · ${left} left`}
+              {phase === 'bonus' ? (w < 4 ? `Bonus · at risk, didn’t fit tonight · ${left} left` : `Bonus · optional · ${left} left`) : `Wave ${w} · ${WAVE_NAMES[w]}${w === 2 ? ' · one answer each' : ''} · ${left} left`}
             </Text>
           );
         })()}

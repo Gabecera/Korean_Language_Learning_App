@@ -1,0 +1,59 @@
+import type { Word } from '../data/words';
+import { getCourseSettings } from './course-settings';
+import { db } from './db';
+import { homeworkDoneToday, tonight } from './homework';
+import { getGroups } from './groups';
+import { reviewSecondsPerCard, spentTodaySec } from './timing';
+import { isUserGroup } from './user-words';
+import { buildWaves } from './waves';
+
+// Vocab time budget (review waves Part 3): each course's "Vocab time a day" (default 45 min)
+// covers tonight's homework + Today's review waves 1–3. Today's review uses the budget of the
+// course you're working on tonight: the one with homework done today, else Tonight's homework,
+// else the course you studied last. Built-in groups use the default.
+
+export type TonightBudget = {
+  groupId: string | null;   // whose budget (null = default)
+  courseName: string | null;
+  budgetMin: number;
+  spentMin: number;         // homework + review already done today
+  homeworkLeftMin: number;  // Tonight's homework still to do
+  leftSec: number;          // time left for review (never below 0)
+  secPerCard: number;       // your real seconds per review card
+};
+
+function budgetCourse(): string | null {
+  const done = homeworkDoneToday();
+  if (done && isUserGroup(done.groupId)) return done.groupId;
+  const t = tonight();
+  if (t) return t.groupId;
+  const last = db.getFirstSync<{ group_id: string }>(
+    `SELECT group_id FROM homework_sessions WHERE kind IN ('unit', 'tricky') ORDER BY updated_at DESC LIMIT 1`,
+  );
+  return last && isUserGroup(last.group_id) ? last.group_id : null;
+}
+
+export function tonightBudget(): TonightBudget {
+  const groupId = budgetCourse();
+  const budgetMin = getCourseSettings(groupId ?? '').vocabBudget;
+  const spent = spentTodaySec();
+  const t = tonight();
+  // Homework you'll still do tonight (not counted if it was started on an earlier day and is left over)
+  const homeworkLeftMin = t && t.groupId === groupId ? t.minutes : 0;
+  const leftSec = Math.max(0, budgetMin * 60 - spent - homeworkLeftMin * 60);
+  return {
+    groupId,
+    courseName: groupId ? (getGroups().find((g) => g.id === groupId)?.name ?? null) : null,
+    budgetMin,
+    spentMin: Math.round(spent / 60),
+    homeworkLeftMin,
+    leftSec,
+    secPerCard: reviewSecondsPerCard(),
+  };
+}
+
+// Today's review across every group (Home), with the budget applied
+export function todaysWaves(allWords: Word[]) {
+  const b = tonightBudget();
+  return { ...buildWaves(allWords, b.leftSec, b.secPerCard), budget: b };
+}

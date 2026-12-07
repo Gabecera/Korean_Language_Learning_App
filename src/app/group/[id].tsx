@@ -3,7 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionSheetIOS, Alert, Pressable, SectionList, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { DatePicker, Host } from '@expo/ui/swift-ui';
+import { Button as UIButton, DatePicker, Host, Image as UIImage, Menu } from '@expo/ui/swift-ui';
 import { nav } from '../../lib/nav';
 import { useTheme } from '../../constants/colors';
 import type { Track, Word } from '../../data/words';
@@ -12,7 +12,7 @@ import { keepCost } from '../../lib/stats';
 import { variantsFor } from '../../lib/server-audio';
 import { getGroups, originalWord } from '../../lib/groups';
 import {
-  addSet, addUnit, deleteSet, deleteUnit, deleteUserGroup, examsOnlyFor, isUserGroup, listBooks, listGroupSets, listUnits, moveSet,
+  addSet, addUnit, deleteGroupSoon, deleteSet, deleteUnit, undoDeleteGroup, examsOnlyFor, isUserGroup, listBooks, listGroupSets, listUnits, moveSet,
   moveUnit, moveWordsToUnit, renameSet, renameUnit, setTrack, setUnitBook, type HomeworkSet, type Unit,
 } from '../../lib/user-words';
 import { finishedHomework, openSession, startSession } from '../../lib/homework';
@@ -126,20 +126,16 @@ export default function GroupScreen() {
     ]);
   }
 
-  function groupMenu() {
-    ActionSheetIOS.showActionSheetWithOptions(
-      { title: group!.name, options: ['Course settings', 'Delete group', 'Cancel'], destructiveButtonIndex: 1, cancelButtonIndex: 2 },
-      (i) => {
-        if (i === 0) nav.push({ pathname: '/course-settings', params: { group: group!.id } });
-        else if (i === 1) confirmDeleteGroup();
-      },
-    );
-  }
-
   function confirmDeleteGroup() {
-    Alert.alert('Delete group?', `Delete ${group!.name}, its ${group!.words.length} words and their progress? This can't be undone.`, [
+    Alert.alert('Delete group?', `Delete ${group!.name}, its ${group!.words.length} words and their progress? You can undo for a few seconds.`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => { deleteUserGroup(group!.id); nav.back(); } },
+      { text: 'Delete', style: 'destructive', onPress: () => {
+        // Hidden now, really deleted after the Undo time (lib/user-words.ts deleteGroupSoon)
+        const id = group!.id;
+        deleteGroupSoon(id);
+        offerUndo(`Deleted ${group!.name}`, () => undoDeleteGroup(id));
+        nav.back();
+      } },
     ]);
   }
 
@@ -674,9 +670,14 @@ export default function GroupScreen() {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 <Text style={{ flex: 1, fontSize: 28, fontWeight: '700', color: c.ink }}>{group.name}</Text>
                 {userGroup && (
-                  <Pressable onPress={groupMenu} hitSlop={10} accessibilityLabel="Group options: course settings, delete">
-                    <SymbolView name="ellipsis.circle" size={24} tintColor={c.ink} />
-                  </Pressable>
+                  // A small iOS pull-down menu (not the full-width action sheet)
+                  <Host matchContents>
+                    <Menu label={<UIImage systemName="ellipsis.circle" size={24} color={c.ink} />}>
+                      <UIButton label="Course settings" systemImage="slider.horizontal.3"
+                        onPress={() => nav.push({ pathname: '/course-settings', params: { group: group.id } })} />
+                      <UIButton label="Delete group" systemImage="trash" role="destructive" onPress={confirmDeleteGroup} />
+                    </Menu>
+                  </Host>
                 )}
               </View>
               <Text style={{ fontSize: 14, color: c.textSecondary }}>

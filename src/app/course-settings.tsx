@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useNavigation, usePreventRemove } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { nav } from '../lib/nav';
 import { useTheme } from '../constants/colors';
 import { getGroups } from '../lib/groups';
 import {
-  COURSE_DEFAULTS, COURSE_LEVELS, LIMITS, getCourseSettings, resetCourseSettings, setCourseSetting,
+  COURSE_DEFAULTS, COURSE_LEVELS, LIMITS, getCourseSettings, setCourseSetting,
   type CourseSettings, type FinalCovers, type TonightCard, type WritingTimer, type WritingWords,
 } from '../lib/course-settings';
 import { TRACKS, TrackPicker } from '../components/track-picker';
+import { UndoToast } from '../components/undo-toast';
+import { offerUndo } from '../lib/undo';
 
 // Course settings for one group you made (⋯ on the group page → Course settings).
 // Phase 2: the homework rules. Every value has a default; only changed ones are saved.
@@ -48,12 +50,43 @@ export default function CourseSettingsScreen() {
   const c = useTheme();
   const { group: groupId } = useLocalSearchParams<{ group: string }>();
   const [groupName] = useState(() => getGroups().find((g) => g.id === groupId)?.name ?? 'Course');
-  const [s, setS] = useState(() => getCourseSettings(groupId));
+  // Changes stay on this screen until Save settings (s = what's shown, saved = what's stored)
+  const [saved, setSaved] = useState(() => getCourseSettings(groupId));
+  const [s, setS] = useState(saved);
+  const keys = Object.keys(COURSE_DEFAULTS) as (keyof CourseSettings)[];
+  const dirty = keys.some((k) => s[k] !== saved[k]);
 
   function change<K extends keyof CourseSettings>(key: K, value: CourseSettings[K]) {
-    setCourseSetting(groupId, key, value);
-    setS(getCourseSettings(groupId));
+    setS((prev) => ({ ...prev, [key]: value }));
   }
+
+  function save() {
+    const before = saved;
+    const changed = keys.filter((k) => s[k] !== before[k]);
+    for (const k of changed) setCourseSetting(groupId, k, s[k]);
+    reload();
+    // Undo (8 s): put back the values from before this save
+    offerUndo(`Saved ${changed.length} setting${changed.length === 1 ? '' : 's'}`, () => {
+      for (const k of changed) setCourseSetting(groupId, k, before[k]);
+    });
+  }
+
+  // Show what's stored (after Save or Undo)
+  function reload() {
+    const fresh = getCourseSettings(groupId);
+    setSaved(fresh);
+    setS(fresh);
+  }
+
+  // Leaving with unsaved changes (✕ or swiping the screen down): ask first
+  const navigation = useNavigation();
+  usePreventRemove(dirty, ({ data }) => {
+    Alert.alert('Save your changes?', 'You changed some settings for this course.', [
+      { text: 'Keep editing', style: 'cancel' },
+      { text: 'Discard', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+      { text: 'Save', onPress: () => { save(); navigation.dispatch(data.action); } },
+    ]);
+  });
 
   // A row of choice chips for one setting
   function choices<K extends keyof CourseSettings>(key: K, options: { value: CourseSettings[K]; label: string }[]) {
@@ -107,7 +140,8 @@ export default function CourseSettingsScreen() {
   const line = <View style={{ height: 1, backgroundColor: c.border, marginVertical: 2 }} />;
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.background }} contentInsetAdjustmentBehavior="automatic"
+    <View style={{ flex: 1, backgroundColor: c.background }}>
+    <ScrollView style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
@@ -170,6 +204,15 @@ export default function CourseSettingsScreen() {
           })}
         </View>
         <Text style={note}>Words the dictionary marks easier than this get an “Already know?” hint when you add them; harder ones get “Quiz only?”.</Text>
+      </View>
+
+      <Text style={label}>VOCAB TIME</Text>
+      <View style={card}>
+        <View style={row}>
+          <Text style={name}>Vocab time a day</Text>
+          {stepper('vocabBudget', 'minutes of vocab a day', '', (v) => `${v} min`)}
+        </View>
+        <Text style={note}>Covers tonight’s homework and the required review (waves 1–3). Tricky-now words always fit; at-risk words that don’t are offered first in the bonus, or come back tomorrow. Times are based on how fast you really go.</Text>
       </View>
 
       <Text style={label}>TONIGHT CARD ON HOME</Text>
@@ -334,12 +377,28 @@ export default function CourseSettingsScreen() {
       </View>
 
       <Pressable disabled={isDefault} style={{ alignItems: 'center', paddingVertical: 12, opacity: isDefault ? 0.4 : 1 }}
-        onPress={() => Alert.alert('Reset to defaults?', 'All of this course’s settings go back to the defaults.', [
+        onPress={() => Alert.alert('Reset to defaults?', 'All of this course’s settings go back to the defaults (tap Save settings to keep them).', [
           { text: 'Cancel', style: 'cancel' },
-          { text: 'Reset', style: 'destructive', onPress: () => { resetCourseSettings(groupId); setS(getCourseSettings(groupId)); } },
+          { text: 'Reset', style: 'destructive', onPress: () => setS({ ...COURSE_DEFAULTS }) },
         ])}>
         <Text style={{ fontSize: 15, fontWeight: '600', color: c.error }}>Reset to defaults</Text>
       </Pressable>
     </ScrollView>
+
+    {/* Save bar, always visible at the bottom: Discard changes | Save settings */}
+    <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 28, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.background }}>
+      {dirty && (
+        <Pressable onPress={() => setS(saved)} accessibilityLabel="Discard changes"
+          style={({ pressed }) => ({ flex: 1, alignItems: 'center', paddingVertical: 15, borderRadius: 14, borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
+          <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>Discard changes</Text>
+        </Pressable>
+      )}
+      <Pressable onPress={save} disabled={!dirty} accessibilityLabel="Save settings"
+        style={({ pressed }) => ({ flex: 1, alignItems: 'center', paddingVertical: 15, borderRadius: 14, backgroundColor: c.ink, opacity: !dirty ? 0.35 : pressed ? 0.8 : 1 })}>
+        <Text style={{ fontSize: 17, fontWeight: '600', color: c.onInk }}>{dirty ? 'Save settings' : 'Saved ✓'}</Text>
+      </Pressable>
+    </View>
+    <UndoToast onUndo={reload} />
+    </View>
   );
 }

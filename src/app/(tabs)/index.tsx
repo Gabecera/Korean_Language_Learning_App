@@ -8,6 +8,7 @@ import { useTheme } from '../../constants/colors';
 import { homeStats, newWordBacklog } from '../../lib/stats';
 import { GroupCard } from '../../components/group-card';
 import { MasteryStep } from '../../components/mastery-step';
+import { UndoToast } from '../../components/undo-toast';
 import { prefetchHanja } from '../../lib/hanja';
 import { prepareMasteryClips } from '../../lib/mastery';
 import { latestWritingGroup, writeHref } from '../../lib/writing';
@@ -31,7 +32,8 @@ export default function HomeScreen() {
   const [scrolled, setScrolled] = useState(false); // shows a line under the pinned top bar
 
   // Refresh the numbers every time you come back to Home (e.g. after a review or Settings)
-  useFocusEffect(useCallback(() => { setS(homeStats()); setBacklog(newWordBacklog()); setHw(tonight()); setHwDone(homeworkDoneToday()); setExam(examCountdown()); setPrep(prepCard()); void prefetchHanja(); void prepareMasteryClips(); }, []));
+  const refresh = useCallback(() => { setS(homeStats()); setBacklog(newWordBacklog()); setHw(tonight()); setHwDone(homeworkDoneToday()); setExam(examCountdown()); setPrep(prepCard()); }, []);
+  useFocusEffect(useCallback(() => { refresh(); void prefetchHanja(); void prepareMasteryClips(); }, [refresh]));
 
   // Tonight's homework: resume it, or start the unit
   function startHomework() {
@@ -375,6 +377,8 @@ export default function HomeScreen() {
         ))}
       </View>
       </ScrollView>
+      {/* e.g. "Deleted Korean 201 · Undo" after deleting a group */}
+      <UndoToast onUndo={refresh} />
     </View>
   );
 }

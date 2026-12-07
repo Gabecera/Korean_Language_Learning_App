@@ -22,7 +22,10 @@ export function atRiskLine(): number {
   return Math.min(0.85, getTargetRecall() / 100 - 0.05);
 }
 
-export function buildWaves(allWords: Word[]): { required: WaveCard[]; bonus: WaveCard[] } {
+// budgetSec: time left tonight for review (lib/budget.ts; null = no budget, e.g. Study on a group).
+// Wave 1 always fits; then wave 2 and 3 cards are taken in order while they fit (secPerCard each).
+// The ones that don't fit are `leftover`: offered first in the bonus, otherwise back in tomorrow's waves.
+export function buildWaves(allWords: Word[], budgetSec: number | null = null, secPerCard = 0): { required: WaveCard[]; leftover: WaveCard[]; bonus: WaveCard[] } {
   const { saved, reviews, counts } = sessionPieces(allWords);
   const tricky = allTricky();
   const line = atRiskLine();
@@ -37,7 +40,16 @@ export function buildWaves(allWords: Word[]): { required: WaveCard[]; bonus: Wav
   // Settings' review limit (off by default): the bonus is cut first, then wave 3 from the end
   const room = reviewRoom(counts.reviewCount);
   const kept = cards.slice(0, room);
-  return { required: kept.filter((c) => c.wave < 4), bonus: kept.filter((c) => c.wave === 4) };
+  const required: WaveCard[] = [];
+  const leftover: WaveCard[] = [];
+  let used = 0;
+  for (const c of kept.filter((x) => x.wave < 4)) {
+    if (c.wave === 1 || budgetSec === null || used + secPerCard <= budgetSec) {
+      required.push(c);
+      used += secPerCard;
+    } else leftover.push(c);
+  }
+  return { required, leftover, bonus: kept.filter((c) => c.wave === 4) };
 }
 
 // The New words session (/review?mode=new): today's new words that are due again (learning
@@ -78,8 +90,8 @@ export function wavesToday(wordIds: string[]): Map<string, Wave> {
 }
 
 // "1: 5 · 2: 3 · 3: 8 · bonus: 21" (Settings → Testing)
-export function waveSummary(allWords: Word[]): string {
-  const { required, bonus } = buildWaves(allWords);
+export function waveSummary(allWords: Word[], budgetSec: number | null = null, secPerCard = 0): string {
+  const { required, leftover, bonus } = buildWaves(allWords, budgetSec, secPerCard);
   const n = (w: Wave) => required.filter((c) => c.wave === w).length;
-  return `1 tricky now: ${n(1)} · 2 once tricky: ${n(2)} · 3 at risk: ${n(3)} · bonus: ${bonus.length}`;
+  return `1 tricky now: ${n(1)} · 2 once tricky: ${n(2)} · 3 at risk: ${n(3)} · didn't fit: ${leftover.length} · bonus: ${bonus.length}`;
 }

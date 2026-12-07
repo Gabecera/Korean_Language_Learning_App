@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { UndoToast } from '../components/undo-toast';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
@@ -14,7 +15,8 @@ export default function AllGroupsScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const [groups, setGroups] = useState(() => groupSummaries());
-  useFocusEffect(useCallback(() => setGroups(groupSummaries()), []));
+  const refresh = useCallback(() => setGroups(groupSummaries()), []);
+  useFocusEffect(refresh);
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const shown = q ? groups.filter((g) => g.name.toLowerCase().includes(q)) : groups;
@@ -44,6 +46,7 @@ export default function AllGroupsScreen() {
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 24 + insets.bottom }}
         ListEmptyComponent={<Text style={{ fontSize: 15, color: c.textSecondary }}>No group matches “{query.trim()}”.</Text>}
       />
+      <UndoToast onUndo={refresh} />
     </View>
   );
 }

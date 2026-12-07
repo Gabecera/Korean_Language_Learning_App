@@ -1,4 +1,5 @@
 import type { Word } from '../data/words';
+import { homeworkSecondsPerWord } from './timing';
 import { getCourseSettings, type CourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
 import { dayStart, examWhen, nextExamFor } from './exams';
@@ -210,7 +211,8 @@ export type Tonight = {
 // Exam review sessions (kind 'exam…', same table) aren't homework and are skipped.
 export function tonight(): Tonight | null {
   const groups = new Map(getGroups().map((g) => [g.id, g]));
-  const minutes = (n: number, s: CourseSettings) => Math.max(1, Math.round((n * s.secondsPerWord) / 60));
+  // Your real time per homework word (lib/timing.ts), or the course's Time per word until there's enough history
+  const minutes = (n: number, s: CourseSettings) => Math.max(1, Math.round((n * homeworkSecondsPerWord(s.secondsPerWord)) / 60));
 
   // 1. Unfinished homework
   const open = db.getAllSync<Row>(`SELECT * FROM homework_sessions WHERE finished_at IS NULL AND kind IN ('unit', 'tricky') ORDER BY updated_at DESC`);

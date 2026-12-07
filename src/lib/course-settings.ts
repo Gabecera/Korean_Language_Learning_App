@@ -46,6 +46,8 @@ export type CourseSettings = {
   writingStyle: 'haeyo' | 'handa'; // style a new piece starts in (the screen can switch it)
   writingFormat: 'paragraph' | 'sentences'; // 3–5 sentences, or one sentence per word
   writingTimer: WritingTimer;      // off, counting up, or a 10-minute countdown
+  // Vocab time budget (review waves Part 3): homework + Today's review waves 1–3, minutes a day
+  vocabBudget: number;
 };
 
 export const COURSE_DEFAULTS: CourseSettings = {
@@ -74,6 +76,7 @@ export const COURSE_DEFAULTS: CourseSettings = {
   writingStyle: 'haeyo',
   writingFormat: 'paragraph',
   writingTimer: 'off',
+  vocabBudget: 45,
 };
 
 // Allowed ranges (the settings screen's steppers use them too)
@@ -88,6 +91,7 @@ export const LIMITS = {
   prepDays: { min: 0, max: 30, step: 1 },
   prepTarget: { min: 70, max: 95, step: 5 },
   writingChips: { min: 3, max: 12, step: 1 },
+  vocabBudget: { min: 10, max: 120, step: 5 },
 } as const;
 
 type NumberKey = keyof typeof LIMITS;

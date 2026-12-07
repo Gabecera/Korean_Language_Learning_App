@@ -9,6 +9,7 @@ import { clearTestWords, clipState, masteryDue, masteryReady, masteryToday, prep
 import { addTestGroups, removeTestGroups, testGroupCount } from '../lib/test-data';
 import { getGroups } from '../lib/groups';
 import { atRiskLine, waveSummary } from '../lib/waves';
+import { tonightBudget } from '../lib/budget';
 import {
   DEFAULT_REVIEW_LIMIT, DEFAULT_TARGET_RECALL, NEW_PER_DAY_MAX, NEW_PER_DAY_STEP, REVIEW_LIMIT_MAX, REVIEW_LIMIT_STEP,
   TARGET_RECALL_MAX, TARGET_RECALL_MIN, getNewPerDay, getReviewsPerDay, getTargetRecall, setNewPerDay, setReviewsPerDay,
@@ -234,7 +235,11 @@ export default function SettingsScreen() {
               </Pressable>
             </View>
             <Text style={{ fontSize: 14, color: c.textSecondary }}>
-              Today’s review waves (at risk under {Math.round(atRiskLine() * 100)}%): {waveSummary(getGroups().flatMap((g) => g.words))}
+              {(() => {
+                const b = tonightBudget();
+                return `Vocab budget: ${b.budgetMin} min (${b.courseName ?? 'default'}) · spent today ${b.spentMin} min · homework left ${b.homeworkLeftMin} min · left for review ${Math.round(b.leftSec / 60)} min · ${Math.round(b.secPerCard)} s a card\n`
+                  + `Today’s review waves (at risk under ${Math.round(atRiskLine() * 100)}%): ${waveSummary(getGroups().flatMap((g) => g.words), b.leftSec, b.secPerCard)}`;
+              })()}
             </Text>
             <Pressable onPress={() => nav.push('/youglish-test')}>
               <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>YouGlish test (video clips)</Text>

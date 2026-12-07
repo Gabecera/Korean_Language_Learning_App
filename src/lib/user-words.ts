@@ -99,8 +99,9 @@ type Row = {
   sentence_ko: string; sentence_en: string; sentence_en_auto: string | null; unit_id: string | null; set_id: string | null; track: Track;
 };
 
+// (A group waiting to be deleted, with Undo still possible, is left out)
 export function listUserGroups(): { id: string; name: string }[] {
-  return db.getAllSync('SELECT id, name FROM user_groups ORDER BY created_at');
+  return db.getAllSync('SELECT id, name FROM user_groups WHERE id NOT IN (SELECT group_id FROM pending_group_deletes) ORDER BY created_at');
 }
 
 export function listUserWords(): (Word & { groupId: string })[] {
@@ -507,6 +508,10 @@ db.execSync(`
     word_id TEXT PRIMARY KEY NOT NULL,
     at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS pending_group_deletes (
+    group_id TEXT PRIMARY KEY NOT NULL,
+    at INTEGER NOT NULL
+  );
 `);
 const DELETE_AFTER_MS = 10_000; // a little longer than the Undo bar shows
 
@@ -525,8 +530,28 @@ export function undoDeleteWord(id: string) {
   dataChanged();
 }
 
-// Really deletes the words whose Undo time has passed
+// Groups work the same way: deleteGroupSoon hides the group (listUserGroups / getGroups leave it
+// out), undoDeleteGroup brings it back, and it's really deleted (deleteUserGroup) after the Undo time.
+export function deleteGroupSoon(id: string) {
+  db.runSync('INSERT OR REPLACE INTO pending_group_deletes (group_id, at) VALUES (?, ?)', [id, Date.now()]);
+  dataChanged();
+  setTimeout(finishDeletes, DELETE_AFTER_MS + 100);
+}
+
+export function undoDeleteGroup(id: string) {
+  db.runSync('DELETE FROM pending_group_deletes WHERE group_id = ?', [id]);
+  dataChanged();
+}
+
+// Really deletes the words and groups whose Undo time has passed
 function finishDeletes(all = false) {
+  const groupsDue = db.getAllSync<{ group_id: string }>(
+    'SELECT group_id FROM pending_group_deletes WHERE at <= ?', [all ? Number.MAX_SAFE_INTEGER : Date.now() - DELETE_AFTER_MS],
+  );
+  for (const { group_id } of groupsDue) {
+    db.runSync('DELETE FROM pending_group_deletes WHERE group_id = ?', [group_id]);
+    deleteUserGroup(group_id);
+  }
   const due = db.getAllSync<{ word_id: string }>(
     'SELECT word_id FROM pending_deletes WHERE at <= ?', [all ? Number.MAX_SAFE_INTEGER : Date.now() - DELETE_AFTER_MS],
   );
