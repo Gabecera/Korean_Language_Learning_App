@@ -1,6 +1,6 @@
 # Plan: Review in waves (required vs bonus), progress bars, smarter exam prep
 
-Status: **Parts 1–2 built** (prep fixes; waves in Today's review; Dec 2026). Parts 3–5 not started. Build **one part at a time**. Show the plan first, then wait for Gabe to test on his iPhone and commit before the next part.
+Status: **Parts 1–3 built** (prep fixes; waves in Today's review; vocab time budget + readiness bar; Dec 2026). Parts 4–5 not started. Build **one part at a time**. Show the plan first, then wait for Gabe to test on his iPhone and commit before the next part.
 
 This plan **replaces Phase 5 (Essentials)** in `docs/plans/units-homework-finals.md`: instead of choosing between "Essentials" and "Full review", every session is split into required waves and an optional bonus wave.
 
@@ -54,6 +54,14 @@ Tonight's homework (new words) stays separate and comes first, as now. Then Toda
 - **Go over today's N again** (done screen and Home once done): practice mode, nothing saved, today's wave 1–3 words in today's waves, then the bonus is offered again.
 - At-risk line: 85%, or Target recall − 5 if Target recall is set below 90%.
 - Time estimates still use the old fixed numbers (15 s a showing); real per-card time and the vocab budget are Part 3.
+
+### Part 3 as built
+- Gabe's choices: the vocab budget is **per course** (course setting `vocabBudget`, default 45 min, 10–120); required words that don't fit are **offered first in the bonus** ("Bonus · at risk, didn't fit tonight"), or come back tomorrow.
+- Real times (`src/lib/timing.ts`): seconds per review card = median gap between review answers (gaps of 2 min or less) × 1.2, else 15 s × 1.2; seconds per homework word = active time ÷ words done, else the course's `secondsPerWord` until 20 words; `spentTodaySec()` = today's homework + review time.
+- `src/lib/budget.ts`: `tonightBudget()` uses the course of today's homework done, else Tonight's homework, else the last homework session's course (built-in groups = default 45). Review time left = budget − spent today − Tonight's homework still to do. `todaysWaves()` = `buildWaves(words, leftSec, secPerCard)`: wave 1 always fits, waves 2–3 while they fit, the rest = `leftover`. Only Home's review (group `all`, no unit) has a budget.
+- Home's Today's review card: minutes from your own times, a "Tonight: homework X + review Y of Z min · N min done" line, Bonus "6 at-risk + 33 easy words".
+- Readiness bar (`readiness()` in `src/lib/prep.ts`, `components/readiness-bar.tsx`): the nearest dated exam within its prep window or 21 days. Bar = words predicted at or above the prep target on exam day ÷ the exam's Keep words (never studied = not ready). At-risk words = the prep pool (`examPrep`). Each day's count is saved in SQLite `exam_readiness` (phone only); the label compares with the first day shown ("68 → 31"). If the count went up since the best day: "Back on track in N days at this pace" (pace = words cleared a day so far, else what's needed a day). Shown on Home (above Today's review), at the top of Today's review and prep cards, and on their done screens (updated after the session).
+- Also in this part (Gabe's requests): Course settings has Save settings / Discard changes (unsaved changes prompt when leaving, Undo after saving, Reset to defaults only changes the draft); the group page ⋯ is a small pull-down menu; Delete group has Undo (`deleteGroupSoon`, SQLite `pending_group_deletes`, deleted after 10 s or at next launch).
 
 ## Quiz misses
 - **Mark the words I missed** on a quiz's exam page (the app can't know what was wrong on a paper quiz): tap the missed words; they become `tricky` (source `quiz`) and go into tomorrow's wave 1.

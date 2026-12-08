@@ -1,7 +1,7 @@
 import { isKept, type Word } from '../data/words';
 import { getCourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
-import { dayStart, daysUntil, examWords, getExam, trickyInExam, type Exam } from './exams';
+import { COUNTDOWN_DAYS, dayStart, daysUntil, examWords, getExam, trickyInExam, type Exam } from './exams';
 import { getGroups } from './groups';
 import { examDayRecall } from './scheduler';
 import { activeTricky, nowTricky } from './tricky';
@@ -35,6 +35,12 @@ db.execSync(`
   CREATE TABLE IF NOT EXISTS prep_days (
     day INTEGER PRIMARY KEY NOT NULL,   -- local midnight
     items TEXT NOT NULL                 -- JSON { exams: "id@date,…", items: [{ id: word id, exam: exam id }] }
+  );
+  CREATE TABLE IF NOT EXISTS exam_readiness (
+    exam_id TEXT NOT NULL,
+    day INTEGER NOT NULL,               -- local midnight
+    at_risk INTEGER NOT NULL,           -- at-risk words that day (the latest count of the day)
+    PRIMARY KEY (exam_id, day)
   );
   CREATE TABLE IF NOT EXISTS prep_known (
     exam_id TEXT NOT NULL,
@@ -236,4 +242,73 @@ export function forecastLine(p: ExamPrep): string {
   if (p.notStudied > 0) parts.push(`${p.notStudied} not studied yet → Homework`);
   if (p.notKept > 0) parts.push(`${p.notKept} quiz-only/known → exam review`);
   return parts.join(' · ');
+}
+
+// Readiness bar (review waves Part 3): for the nearest dated exam within its prep window (or
+// COUNTDOWN_DAYS), the share of its words predicted at or above the prep target on exam day
+// (never-studied words count as not ready yet), and the at-risk count (= the prep pool) since
+// the first day it was shown. Each day's count is kept in SQLite exam_readiness (phone only).
+// If the count goes up (skipped days), there's no bad news: "Back on track in N days at this pace".
+
+export type Readiness = {
+  exam: Exam;
+  days: number;              // days until the exam (0 = today)
+  share: number;             // 0–1, words ready on exam day
+  total: number;
+  atRisk: number;            // now
+  first: number | null;      // the first count shown for this exam (null = today is the first day)
+  backInDays: number | null; // set when at-risk words went up since the best day
+};
+
+export function readinessExam(): Exam | null {
+  const today = dayStart(Date.now());
+  for (const r of db.getAllSync<{ id: string }>('SELECT id FROM exams WHERE exam_date >= ? ORDER BY exam_date, created_at', [today])) {
+    const e = getExam(r.id);
+    if (!e || e.date === null) continue;
+    const s = getCourseSettings(e.groupId);
+    if (daysUntil(e.date) > Math.max(COUNTDOWN_DAYS, s.prepDays)) return null; // sorted: the rest are later
+    if (examWords(e).some(isKept)) return e;
+  }
+  return null;
+}
+
+export function readiness(e: Exam | null = readinessExam()): Readiness | null {
+  if (!e || e.date === null) return null;
+  const p = examPrep(e);
+  if (!p.total) return null;
+  const today = dayStart(Date.now());
+  const atRisk = p.pool.length;
+  db.runSync('INSERT OR REPLACE INTO exam_readiness (exam_id, day, at_risk) VALUES (?, ?, ?)', [e.id, today, atRisk]);
+  db.runSync('DELETE FROM exam_readiness WHERE day < ?', [today - 90 * DAY]);
+  const earlier = db.getAllSync<{ day: number; at_risk: number }>(
+    'SELECT day, at_risk FROM exam_readiness WHERE exam_id = ? AND day < ? ORDER BY day', [e.id, today],
+  );
+  const first = earlier.length ? earlier[0].at_risk : null;
+  let backInDays: number | null = null;
+  if (earlier.length) {
+    const best = Math.min(...earlier.map((r) => r.at_risk));
+    if (atRisk > best) {
+      // Pace = at-risk words cleared a day so far, else what's needed a day to clear them by exam day
+      const sinceFirst = Math.max(1, Math.round((today - earlier[0].day) / DAY));
+      const cleared = (earlier[0].at_risk - best) / sinceFirst;
+      const pace = cleared > 0 ? cleared : atRisk / Math.max(1, daysUntil(e.date));
+      backInDays = Math.max(1, Math.ceil((atRisk - best) / Math.max(0.5, pace)));
+    }
+  }
+  return {
+    exam: e, days: Math.max(0, daysUntil(e.date)),
+    share: (p.total - p.notStudied - atRisk) / p.total,
+    total: p.total, atRisk, first, backInDays,
+  };
+}
+
+// "Midterm readiness · 9 days · at-risk words 68 → 31"
+export function readinessLabel(r: Readiness): string {
+  const when = r.days === 0 ? 'today' : r.days === 1 ? 'tomorrow' : `${r.days} days`;
+  const risk = r.backInDays !== null
+    ? `Back on track in ${r.backInDays} day${r.backInDays === 1 ? '' : 's'} at this pace`
+    : r.first !== null && r.first !== r.atRisk
+      ? `at-risk words ${r.first} → ${r.atRisk}`
+      : `at-risk words ${r.atRisk}`;
+  return `${r.exam.name} readiness · ${when} · ${risk}`;
 }

@@ -14,7 +14,8 @@ import { prepareMasteryClips } from '../../lib/mastery';
 import { latestWritingGroup, writeHref } from '../../lib/writing';
 import { homeworkDoneToday, startSession, tonight, unitWords } from '../../lib/homework';
 import { EXAM_KINDS, daysUntil, examCountdown, examExtra, relativeDay, type Exam } from '../../lib/exams';
-import { forecastLine, prepCard } from '../../lib/prep';
+import { forecastLine, prepCard, readiness } from '../../lib/prep';
+import { ReadinessBar } from '../../components/readiness-bar';
 
 // Home lists this many groups (the busiest first); the rest are on the All groups screen.
 // With one or two more than this, they're all shown.
@@ -29,10 +30,11 @@ export default function HomeScreen() {
   const [hwDone, setHwDone] = useState(() => homeworkDoneToday());
   const [exam, setExam] = useState(() => examCountdown());
   const [prep, setPrep] = useState(() => prepCard());
+  const [ready, setReady] = useState(() => readiness());
   const [scrolled, setScrolled] = useState(false); // shows a line under the pinned top bar
 
   // Refresh the numbers every time you come back to Home (e.g. after a review or Settings)
-  const refresh = useCallback(() => { setS(homeStats()); setBacklog(newWordBacklog()); setHw(tonight()); setHwDone(homeworkDoneToday()); setExam(examCountdown()); setPrep(prepCard()); }, []);
+  const refresh = useCallback(() => { setS(homeStats()); setBacklog(newWordBacklog()); setHw(tonight()); setHwDone(homeworkDoneToday()); setExam(examCountdown()); setPrep(prepCard()); setReady(readiness()); }, []);
   useFocusEffect(useCallback(() => { refresh(); void prefetchHanja(); void prepareMasteryClips(); }, [refresh]));
 
   // Tonight's homework: resume it, or start the unit
@@ -256,6 +258,13 @@ export default function HomeScreen() {
           </View>
         );
       })()}
+
+      {/* Readiness for the nearest exam (prep window or 3 weeks): words ready on exam day, at-risk count going down */}
+      {ready && (
+        <View style={{ borderRadius: 16, borderCurve: 'continuous', backgroundColor: c.surface, paddingHorizontal: 16, paddingVertical: 12 }}>
+          <ReadinessBar r={ready} />
+        </View>
+      )}
 
       {/* Today's review: the required waves 1–3 (lib/waves.ts); then the optional bonus. New words are their own session. */}
       <View style={{ backgroundColor: c.ink, borderRadius: 20, borderCurve: 'continuous', padding: 20, gap: 6 }}>

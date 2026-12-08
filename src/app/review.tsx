@@ -19,7 +19,8 @@ import { answer, getSession, markHomeworkDone, pileName, saveSession, shakyWords
 import { examSessionSettings, getCourseSettings } from '../lib/course-settings';
 import { getExam } from '../lib/exams';
 import { forgetTricky, noteAnswer } from '../lib/tricky';
-import { examPrep, forecastLine, markKnownForPrep, prepExams, prepLeftToday } from '../lib/prep';
+import { examPrep, forecastLine, markKnownForPrep, prepExams, prepLeftToday, readiness } from '../lib/prep';
+import { ReadinessBar } from '../components/readiness-bar';
 import { todaysWaves } from '../lib/budget';
 import { buildWaves, newWordsSession, requiredReviewedToday, wavesToday, WAVE_NAMES, type Wave, type WaveCard } from '../lib/waves';
 import { RELEARN_WINDOW_MS, SUPPORT_EMAIL } from '../lib/settings';
@@ -125,6 +126,8 @@ export default function ReviewScreen() {
   const [bonusOffered, setBonusOffered] = useState(true); // "Not tonight" hides it (nothing is saved)
   const [doneByWave, setDoneByWave] = useState<Partial<Record<Wave, number>>>({});
   const [checkpoint, setCheckpoint] = useState<Wave | null>(null); // a wave just finished: "Keep going"
+  // Readiness bar at the top (Today's review and prep), worked out when the session starts
+  const [ready] = useState(() => (wavesMode || prepMode ? readiness() : null));
   const [reviewedIds, setReviewedIds] = useState<string[]>([]); // answered in this session, for "Go over today's N again"
 
   // Today's cards: due reviews + new words, within the daily limits.
@@ -548,6 +551,7 @@ export default function ReviewScreen() {
   if (!card && prepMode) {
     const nearest = prepExams()[0];
     const p = nearest ? examPrep(nearest) : null;
+    const r = readiness(); // after this session's answers
     return (
       <View style={[styles.screen, { backgroundColor: c.background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
@@ -560,6 +564,7 @@ export default function ReviewScreen() {
             <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>{p.exam.name}: {forecastLine(p)}</Text>
           )}
           <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>A little every day: come back tomorrow for the next few.</Text>
+          {r && <View style={{ alignSelf: 'stretch', marginTop: 8 }}><ReadinessBar r={r} /></View>}
         </View>
         <Pressable style={[styles.primary, { backgroundColor: c.ink }]} onPress={() => nav.back()}>
           <Text style={[styles.primaryText, { color: c.onInk }]}>Back to home</Text>
@@ -574,6 +579,7 @@ export default function ReviewScreen() {
     const fresh = newWordStatus(words);
     const blockedByLimit = newMode && fresh.waiting > 0 && fresh.limitReached;
     const newLeft = wavesMode ? newWordsSession(words).length : 0;
+    const r = wavesMode && total > 0 ? readiness() : null; // after this session's answers
     const againIds = practice && idsParam ? idsParam.split(',') : wavesMode ? requiredReviewedToday(words) : newMode ? reviewedIds : [];
     const bonus = !bonusOffered ? []
       : practice && idsParam ? wavesFor().bonus // after going over today's words again
@@ -616,6 +622,7 @@ export default function ReviewScreen() {
                 ? `You finished today's ${total} cards in ${group.name}.`
                 : `Nothing is due in ${group.name} right now.`}
           </Text>
+          {r && <View style={{ alignSelf: 'stretch', marginTop: 4 }}><ReadinessBar r={r} /></View>}
           {wavesMode && phase === 'required' && !!waves?.leftover && waves.budget && (
             <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
               {waves.leftover} at-risk word{waves.leftover === 1 ? '' : 's'} didn’t fit tonight’s {waves.budget.budgetMin} min. They’re first in the bonus, or back tomorrow.
@@ -740,6 +747,7 @@ export default function ReviewScreen() {
 
       {/* Deck header: group name + progress */}
       <View style={styles.header}>
+        {ready && <View style={{ alignSelf: 'stretch', marginBottom: 6 }}><ReadinessBar r={ready} compact /></View>}
         <Text style={[styles.groupLabel, { color: c.textSecondary }]}>GROUP</Text>
         <View style={[styles.pill, { borderColor: c.ink }]}>
           <Text style={{ color: c.ink, fontSize: 15, fontWeight: '500' }}>{group.name}</Text>
