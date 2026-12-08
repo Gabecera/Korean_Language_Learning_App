@@ -3,22 +3,17 @@ import { getGroups } from './groups';
 import { db, loadSavedCards } from './db';
 import { examWhen, listExams, dayStart } from './exams';
 import { isUserGroup, listUnits } from './user-words';
-import { startOfToday } from './scheduler';
 import { newWordsSession, requiredReviewedToday } from './waves';
 import { todaysWaves } from './budget';
 import { getNewPerDay } from './settings';
 import { masteredWords } from './mastery';
+import { studyStreak } from './progress';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // For the "About N min" estimates: your real seconds per review card (lib/timing.ts, counts
 // the ~1.2 showings a review gets); a new word is shown ~3 times (learning steps, Repeat).
 const SHOWINGS_PER_REVIEW = 1.2;
 const SHOWINGS_PER_NEW = 3;
-
-// "2026-12-03" for a date in the phone's time zone (same format as SQLite's date())
-function dayKey(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 
 // A course = a group you made that has units or exams. Home shows courses first, bigger.
 export type CourseInfo = {
@@ -84,7 +79,6 @@ function courseInfo(groupId: string, words: { unitId?: string | null }[]): Cours
 
 export function homeStats() {
   const saved = loadSavedCards();
-  const now = Date.now();
   const groups = getGroups();
 
   // Today's review across every group, in waves (lib/waves.ts): due = the required waves 1–3,
@@ -107,22 +101,7 @@ export function homeStats() {
   // "Mastered" = passed a real-speech check (the latest one was Got it), mastery test Part 3
   const mastered = masteredWords().size;
 
-  // Streak = days in a row with at least one review, ending today (or yesterday).
-  // SQLite lists the days (phone's time zone) for the last 400 days, so this stays fast
-  // however many answers you've given.
-  const days = new Set(
-    db.getAllSync<{ day: string }>(
-      `SELECT DISTINCT date(reviewed_at / 1000, 'unixepoch', 'localtime') AS day FROM review_log WHERE reviewed_at >= ?`,
-      [now - 400 * DAY_MS],
-    ).map((r) => r.day),
-  );
-  let streak = 0;
-  const d = new Date(startOfToday());
-  if (!days.has(dayKey(d))) d.setDate(d.getDate() - 1);
-  while (days.has(dayKey(d))) {
-    streak++;
-    d.setDate(d.getDate() - 1);
-  }
+  const streak = studyStreak(); // lib/progress.ts
 
   // Different speakers you've heard (voice ids look like "banjjak-zephyr")
   const speakers = new Set(

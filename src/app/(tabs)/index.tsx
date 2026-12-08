@@ -8,7 +8,7 @@ import { useTheme } from '../../constants/colors';
 import { homeStats, newWordBacklog } from '../../lib/stats';
 import { GroupCard } from '../../components/group-card';
 import { MasteryStep } from '../../components/mastery-step';
-import { UndoToast } from '../../components/undo-toast';
+import { TAB_BAR_SPACE, UndoToast } from '../../components/undo-toast';
 import { prefetchHanja } from '../../lib/hanja';
 import { prepareMasteryClips } from '../../lib/mastery';
 import { latestWritingGroup, writeHref } from '../../lib/writing';
@@ -104,7 +104,7 @@ export default function HomeScreen() {
       <ScrollView
         style={{ flex: 1 }}
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{ padding: 20, paddingTop: 4, paddingBottom: 20 + insets.bottom, gap: 16 }}
+        contentContainerStyle={{ padding: 20, paddingTop: 4, paddingBottom: TAB_BAR_SPACE + insets.bottom, gap: 16 }}
         scrollEventThrottle={16}
         onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.y > 2)}
       >
@@ -400,8 +400,9 @@ export default function HomeScreen() {
         <SymbolView name="chevron.right" size={12} tintColor={c.textSecondary} />
       </Pressable>
 
-      {/* Stats */}
-      <View style={{ flexDirection: 'row', paddingTop: 4 }}>
+      {/* Stats (tap = the Progress tab) */}
+      <Pressable onPress={() => nav.push('/progress')} accessibilityRole="button" accessibilityLabel="Open Progress"
+        style={({ pressed }) => ({ flexDirection: 'row', paddingTop: 4, opacity: pressed ? 0.6 : 1 })}>
         {[
           [s.learning, 'Learning'],
           [s.mastered, 'Mastered'],
@@ -412,10 +413,10 @@ export default function HomeScreen() {
             <Text style={{ fontSize: 12, color: c.textSecondary }}>{label}</Text>
           </View>
         ))}
-      </View>
+      </Pressable>
       </ScrollView>
       {/* e.g. "Deleted Korean 201 · Undo" after deleting a group */}
-      <UndoToast onUndo={refresh} />
+      <UndoToast onUndo={refresh} aboveTabBar />
     </View>
   );
 }

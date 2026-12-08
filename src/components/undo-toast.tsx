@@ -5,14 +5,16 @@ import { runUndo, useUndo } from '../lib/undo';
 
 // The bar at the bottom with "Deleted 사과 · Undo" (lib/undo.ts). Put it last in a screen.
 // onUndo: refresh the screen after undoing. at: 'top' where the bottom has buttons (review).
-export function UndoToast({ onUndo, hidden = false, at = 'bottom' }: { onUndo?: () => void; hidden?: boolean; at?: 'top' | 'bottom' }) {
+// aboveTabBar: on a tab screen (Home, Groups, Progress), sits above the tab bar.
+export const TAB_BAR_SPACE = 64; // the tab bar's height can't be measured; this clears it
+export function UndoToast({ onUndo, hidden = false, at = 'bottom', aboveTabBar = false }: { onUndo?: () => void; hidden?: boolean; at?: 'top' | 'bottom'; aboveTabBar?: boolean }) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const offer = useUndo();
   if (!offer || hidden) return null;
   return (
     <View style={{
-      position: 'absolute', left: 16, right: 16, ...(at === 'top' ? { top: insets.top + 56 } : { bottom: insets.bottom + 12 }),
+      position: 'absolute', left: 16, right: 16, ...(at === 'top' ? { top: insets.top + 56 } : { bottom: insets.bottom + 12 + (aboveTabBar ? TAB_BAR_SPACE : 0) }),
       flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14,
       borderRadius: 14, borderCurve: 'continuous', backgroundColor: c.ink,
     }}>
