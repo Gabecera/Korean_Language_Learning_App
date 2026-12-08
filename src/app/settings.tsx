@@ -174,6 +174,13 @@ export default function SettingsScreen() {
         <Text style={{ fontSize: 13, color: c.textSecondary }}>How many times you can play a clip again after the first time.</Text>
       </View>
 
+      <Text style={label}>WRITING CHECKS</Text>
+      <View style={card}>
+        <Text style={{ fontSize: 13, color: c.textSecondary }}>
+          When you tap Check my writing, that piece (with its word list, style and course level) is sent to an AI service (Claude, by Anthropic) for feedback. Up to 10 checks a day. Nothing is sent if you finish without checking.
+        </Text>
+      </View>
+
       <Text style={label}>RECORDINGS ON THIS PHONE</Text>
       <View style={card}>
         <Text style={{ fontSize: 16, color: c.ink, fontVariant: ['tabular-nums'] }}>

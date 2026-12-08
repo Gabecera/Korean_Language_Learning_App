@@ -116,6 +116,11 @@ db.execSync(`
   );
 `);
 
+// Added in writing practice Part 2: why the last AI check didn't work (null = fine)
+const writingColumns = db.getAllSync<{ name: string }>('PRAGMA table_info(writing_entries)').map((c) => c.name);
+if (!writingColumns.includes('check_error')) db.execSync('ALTER TABLE writing_entries ADD COLUMN check_error TEXT');
+
+
 // Words still waiting in a homework session you haven't finished (they're studied there, not in Today's review).
 // Exam review sessions (Phase 3) are saved in the same table, but don't hold words back.
 export function wordsInOpenHomework(): Set<string> {

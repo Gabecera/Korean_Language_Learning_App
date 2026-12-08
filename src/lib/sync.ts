@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import { dataChanged } from './data-version';
 import { db } from './db';
 import { clipsWaiting, pullClips } from './clip-audio';
+import { checkWaiting } from './writing-ai';
 import { audioToDownload, ensureAudio, pullAudio, trimAudio, wordsWaitingForVoices } from './server-audio';
 import { supabase } from './supabase';
 
@@ -333,6 +334,13 @@ async function pushOnce() {
     await pullClips(client, userId);
   } catch (e) {
     log('Downloading mastery clips failed, will retry', e instanceof Error ? e.message : e);
+  }
+
+  // Writing pieces waiting for their AI check (writing practice Part 2)
+  try {
+    await checkWaiting(client);
+  } catch (e) {
+    log('Writing check failed, will retry', e instanceof Error ? e.message : e);
   }
 }
 

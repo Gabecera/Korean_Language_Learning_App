@@ -10,7 +10,7 @@ import { runChecks, type OfflineChecks, type WritingFormat, type WritingStyle } 
 // SQLite writing_entries, backed up to Supabase user_writing (outbox kind 'writing').
 // One draft per scope (a homework set, unit, 'none' or 'tricky:…'); the word chips are fixed
 // when the draft starts. Drafts are backed up when you leave the screen, finished pieces right away.
-// ai_feedback is for Part 2 (AI check) and is never sent from the phone.
+// ai_feedback (Part 2, lib/writing-ai.ts) is never sent from the phone; the check-writing function saves its own copy.
 
 // The table writing_entries is made in db.ts (sync.ts reads it before this file may load).
 

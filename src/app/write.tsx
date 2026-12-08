@@ -16,6 +16,7 @@ import { usesWord } from '../lib/korean-match';
 import { nav } from '../lib/nav';
 import { variantsFor } from '../lib/server-audio';
 import { pushQueue } from '../lib/sync';
+import { checkError, feedbackFor, markCorrections, requestCheck, type Feedback } from '../lib/writing-ai';
 import { runChecks, type WritingStyle } from '../lib/writing-check';
 import {
   finishEntry, getEntry, leaveDraft, saveDraft, startOrResume, writeAgain, type ChipWord, type WritingEntry,
@@ -26,6 +27,9 @@ import {
 // saved piece (a draft to continue, or a finished one to read).
 // Word chips turn green once the text uses the word (any form, lib/korean-match.ts). The checks
 // under the box are offline rules (lib/writing-check.ts). Saved 0.5 s after you stop typing.
+// Check my writing (Part 2, lib/writing-ai.ts): the piece waits for its AI check (sent when
+// online), then shows the feedback: corrections in the text, word results, a natural version,
+// level and next steps. Finish without checking keeps Part 1's offline-only finish.
 
 const COUNTDOWN = 10 * 60;
 
@@ -72,6 +76,11 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
   const [text, setText] = useState(start.text);
   const [style, setStyle] = useState<WritingStyle>(start.style);
   const [finished, setFinished] = useState(start.status !== 'draft');
+  const [status, setStatus] = useState(start.status);
+  const [feedback, setFeedback] = useState<Feedback | null>(() => feedbackFor(start.id));
+  const [problem, setProblem] = useState<string | null>(() => checkError(start.id));
+  const [fix, setFix] = useState<number | null>(null); // correction whose details are showing
+  const [showNatural, setShowNatural] = useState(false);
   const [open, setOpen] = useState<string | null>(null); // chip whose details are showing
   const [timer] = useState(() => getCourseSettings(start.groupId).writingTimer);
   const [seconds, setSeconds] = useState(start.secondsSpent);
@@ -118,6 +127,21 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
     };
   }, [start.id]);
 
+  // While waiting for the AI check: look every 2 s (sync saves the result in SQLite)
+  useEffect(() => {
+    if (status !== 'waiting') return;
+    const t = setInterval(() => {
+      const e = getEntry(start.id);
+      if (!e) return;
+      setProblem(checkError(start.id));
+      if (e.status !== 'waiting') {
+        setStatus(e.status);
+        setFeedback(feedbackFor(start.id));
+      }
+    }, 2000);
+    return () => clearInterval(t);
+  }, [status, start.id]);
+
   // ---------- Listening to a chip's word / sentence ----------
   const player = useRef<AudioPlayer | null>(null);
   function stopAudio() {
@@ -157,22 +181,38 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
   }
 
   // ---------- Finishing ----------
-  function finish() {
+  // check = send it for the AI check; otherwise just finish (offline checks only)
+  function finish(check: boolean) {
     if (!text.trim()) return;
     saveDraft(start.id, { text, style, seconds });
     const used = words.filter((x) => usesWord(text, x.chip.word)).length;
     const go = () => {
-      finishEntry(start.id);
+      if (check) {
+        requestCheck(start.id);
+        setStatus('waiting');
+        setProblem(null);
+      } else {
+        finishEntry(start.id);
+        setStatus('finished');
+      }
       void pushQueue();
       setFinished(true);
       setOpen(null);
     };
     if (used < words.length) {
-      Alert.alert('Finish anyway?', `You used ${used} of ${words.length} words.`, [
+      Alert.alert(check ? 'Check it anyway?' : 'Finish anyway?', `You used ${used} of ${words.length} words.`, [
         { text: 'Keep writing', style: 'cancel' },
-        { text: 'Finish', onPress: go },
+        { text: check ? 'Check' : 'Finish', onPress: go },
       ]);
     } else go();
+  }
+
+  // A finished piece (no check yet, or a check that didn't work): check it now
+  function checkNow() {
+    requestCheck(start.id);
+    setStatus('waiting');
+    setProblem(null);
+    void pushQueue();
   }
 
   function again() {
@@ -234,19 +274,23 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
 
           {/* Word chips */}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {words.map(({ chip }) => {
-              const used = usesWord(text, chip.word);
+            {words.map(({ chip }, i) => {
+              // After the AI check: green = used correctly, red = used but something's off
+              const ai = feedback?.words.find((w) => w.word === chip.word) ?? feedback?.words[i] ?? null;
+              const used = ai ? ai.used : usesWord(text, chip.word);
+              const wrong = !!ai && ai.used && !ai.correct;
+              const tint = wrong ? c.error : used ? c.success : c.ink;
               const isOpen = open === chip.id;
               return (
                 <Pressable key={chip.id} onPress={() => setOpen(isOpen ? null : chip.id)}
-                  accessibilityLabel={`${chip.word}${used ? ', used' : ''}`}
+                  accessibilityLabel={`${chip.word}${wrong ? ', used but something’s off' : used ? ', used' : ''}`}
                   style={{
                     flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999,
-                    borderWidth: 1.5, borderColor: isOpen ? c.ink : used ? c.success : c.border,
-                    backgroundColor: used ? c.success + '22' : c.surface,
+                    borderWidth: 1.5, borderColor: isOpen ? c.ink : wrong ? c.error : used ? c.success : c.border,
+                    backgroundColor: wrong ? c.error + '22' : used ? c.success + '22' : c.surface,
                   }}>
-                  {used && <SymbolView name="checkmark" size={12} tintColor={c.success} />}
-                  <Text style={{ fontSize: 16, color: used ? c.success : c.ink, fontWeight: '600' }}>{chip.word}</Text>
+                  {(used || wrong) && <SymbolView name={wrong ? 'exclamationmark' : 'checkmark'} size={12} tintColor={tint} />}
+                  <Text style={{ fontSize: 16, color: used || wrong ? tint : c.ink, fontWeight: '600' }}>{chip.word}</Text>
                 </Pressable>
               );
             })}
@@ -264,6 +308,12 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
                     </Pressable>
                     <Text style={{ flex: 1, fontSize: 15, color: c.textSecondary }} numberOfLines={2}>{opened.word.meaning}</Text>
                   </View>
+                  {(() => {
+                    const ai = feedback?.words.find((w) => w.word === opened.chip.word);
+                    return ai && !!ai.note ? (
+                      <Text style={{ fontSize: 14, color: ai.used && !ai.correct ? c.error : c.textSecondary }}>{ai.note}</Text>
+                    ) : null;
+                  })()}
                   {!!opened.word.sentenceKo && (
                     <Pressable onPress={() => listen(opened.word!, 'sentence')} style={{ flexDirection: 'row', gap: 8 }} accessibilityLabel="Play the example sentence">
                       <SymbolView name="play.circle" size={18} tintColor={c.textSecondary} />
@@ -278,7 +328,23 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
           )}
 
           {/* The writing box */}
-          {finished ? (
+          {finished && feedback ? (
+            <View style={{ gap: 8 }}>
+              <Text style={{ fontSize: 18, lineHeight: 30, color: c.ink }}>
+                {markCorrections(text, feedback.corrections).map((part, i) => part.fix === null ? (
+                  <Text key={i}>{part.text}</Text>
+                ) : (
+                  <Text key={i} onPress={() => setFix(fix === part.fix ? null : part.fix)}
+                    style={{ color: c.error, textDecorationLine: 'underline', backgroundColor: fix === part.fix ? c.error + '22' : 'transparent' }}>
+                    {part.text}
+                  </Text>
+                ))}
+              </Text>
+              {feedback.corrections.length > 0 && (
+                <Text style={{ fontSize: 13, color: c.textSecondary }}>Tap an underlined part to see the fix.</Text>
+              )}
+            </View>
+          ) : finished ? (
             <Text style={{ fontSize: 18, lineHeight: 28, color: c.ink }} selectable>{text}</Text>
           ) : (
             <TextInput
@@ -316,10 +382,29 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
             </View>
           )}
 
+          {/* AI feedback (Part 2) */}
+          {finished && feedback && <FeedbackView feedback={feedback} fix={fix} setFix={setFix} showNatural={showNatural} setShowNatural={setShowNatural} />}
+          {finished && status === 'waiting' && (
+            <View style={{ backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 6 }}>
+              <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Waiting for the AI check…</Text>
+              <Text style={{ fontSize: 14, color: c.textSecondary }}>
+                {problem ?? 'Usually a few seconds. You can close this; the feedback will be here when you come back.'}
+              </Text>
+            </View>
+          )}
+
           {/* Buttons */}
           {finished ? (
             <View style={{ gap: 10, marginTop: 8 }}>
               <Text style={{ fontSize: 15, color: c.success, fontWeight: '600' }}>Saved ✓</Text>
+              {status === 'finished' && (
+                <>
+                  {!!problem && <Text style={{ fontSize: 14, color: c.error }}>{problem}</Text>}
+                  <Pressable onPress={checkNow} style={{ alignItems: 'center', paddingVertical: 14, borderRadius: 14, borderWidth: 1.5, borderColor: c.ink }}>
+                    <Text style={{ color: c.ink, fontSize: 17, fontWeight: '600' }}>Check my writing</Text>
+                  </Pressable>
+                </>
+              )}
               <Pressable onPress={again} style={{ alignItems: 'center', paddingVertical: 14, borderRadius: 14, backgroundColor: c.ink }}>
                 <Text style={{ color: c.onInk, fontSize: 17, fontWeight: '600' }}>Write again with these words</Text>
               </Pressable>
@@ -328,14 +413,86 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
               </Pressable>
             </View>
           ) : (
-            <Pressable onPress={finish} disabled={!text.trim()}
-              style={{ alignItems: 'center', paddingVertical: 14, borderRadius: 14, backgroundColor: c.ink, opacity: text.trim() ? 1 : 0.4, marginTop: 8 }}>
-              <Text style={{ color: c.onInk, fontSize: 17, fontWeight: '600' }}>Finish</Text>
-            </Pressable>
+            <View style={{ gap: 4, marginTop: 8 }}>
+              <Pressable onPress={() => finish(true)} disabled={!text.trim()}
+                style={{ alignItems: 'center', paddingVertical: 14, borderRadius: 14, backgroundColor: c.ink, opacity: text.trim() ? 1 : 0.4 }}>
+                <Text style={{ color: c.onInk, fontSize: 17, fontWeight: '600' }}>Check my writing</Text>
+              </Pressable>
+              <Pressable onPress={() => finish(false)} disabled={!text.trim()} hitSlop={6} style={{ alignItems: 'center', paddingVertical: 10 }}>
+                <Text style={{ color: c.textSecondary, fontSize: 15, fontWeight: '600' }}>Finish without checking</Text>
+              </Pressable>
+            </View>
           )}
           {!finished && <Text style={{ fontSize: 13, color: c.textSecondary, textAlign: 'center' }}>Your draft saves as you type. Close it any time.</Text>}
         </ScrollView>
       </KeyboardAvoidingView>
+    </View>
+  );
+}
+
+// The AI check's feedback: overall note, the tapped correction, all corrections, natural
+// version (▶ = iPhone Korean voice), level and next steps
+function FeedbackView({ feedback: f, fix, setFix, showNatural, setShowNatural }: {
+  feedback: Feedback; fix: number | null; setFix: (i: number | null) => void; showNatural: boolean; setShowNatural: (v: boolean) => void;
+}) {
+  const c = useTheme();
+  const label = { fontSize: 12, fontWeight: '700', letterSpacing: 0.5, color: c.textSecondary } as const;
+  const TYPE: Record<string, string> = { grammar: 'Grammar', 'word choice': 'Word choice', spacing: 'Spacing', style: 'Style', spelling: 'Spelling' };
+  const item = (i: number) => {
+    const x = f.corrections[i];
+    const on = fix === i;
+    return (
+      <Pressable key={i} onPress={() => setFix(on ? null : i)}
+        style={{ borderLeftWidth: 3, borderLeftColor: on ? c.error : c.border, paddingLeft: 10, gap: 2 }}>
+        <Text style={{ fontSize: 16, color: c.ink }}>
+          <Text style={{ color: c.error, textDecorationLine: 'line-through' }}>{x.original}</Text>
+          {'  →  '}
+          <Text style={{ color: c.success, fontWeight: '600' }}>{x.fixed}</Text>
+        </Text>
+        <Text style={{ fontSize: 13, color: c.textSecondary }}>{TYPE[x.type] ?? x.type} · {x.reason}</Text>
+      </Pressable>
+    );
+  };
+  return (
+    <View style={{ gap: 14 }}>
+      {fix !== null && f.corrections[fix] && (
+        <View style={{ backgroundColor: c.surface, borderRadius: 14, padding: 14 }}>{item(fix)}</View>
+      )}
+      {!!f.summary && <Text style={{ fontSize: 15, color: c.ink, lineHeight: 22 }}>{f.summary}</Text>}
+
+      <Text style={label}>CORRECTIONS ({f.corrections.length})</Text>
+      {f.corrections.length ? <View style={{ gap: 10 }}>{f.corrections.map((_, i) => item(i))}</View>
+        : <Text style={{ fontSize: 15, color: c.success }}>No mistakes found ✓</Text>}
+
+      <Pressable onPress={() => setShowNatural(!showNatural)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <SymbolView name={showNatural ? 'chevron.down' : 'chevron.right'} size={11} tintColor={c.textSecondary} />
+        <Text style={label}>MORE NATURAL VERSION</Text>
+      </Pressable>
+      {showNatural && (
+        <View style={{ backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 8 }}>
+          <Text style={{ fontSize: 17, lineHeight: 27, color: c.ink }} selectable>{f.natural}</Text>
+          <Pressable onPress={() => { Speech.stop(); Speech.speak(f.natural, { language: 'ko-KR' }); }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} accessibilityLabel="Listen to the natural version">
+            <SymbolView name="play.circle.fill" size={20} tintColor={c.ink} />
+            <Text style={{ fontSize: 14, color: c.ink, fontWeight: '600' }}>Listen</Text>
+          </Pressable>
+        </View>
+      )}
+
+      <Text style={label}>LEVEL</Text>
+      <View style={{ gap: 2 }}>
+        <Text style={{ fontSize: 17, fontWeight: '700', color: c.ink }}>{f.level.topik} · {f.level.sogang}</Text>
+        <Text style={{ fontSize: 14, color: c.textSecondary }}>{f.level.comment}</Text>
+      </View>
+
+      {f.next_steps.length > 0 && (
+        <>
+          <Text style={label}>NEXT STEP</Text>
+          {f.next_steps.map((t, i) => (
+            <Text key={i} style={{ fontSize: 15, color: c.ink, lineHeight: 22 }}>• {t}</Text>
+          ))}
+        </>
+      )}
     </View>
   );
 }

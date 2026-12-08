@@ -1,6 +1,6 @@
 # Plan: Writing practice
 
-Status: **Part 1 built** (Dec 2026, see "Part 1 as built" below). Parts 2–4 not started. Build **one part at a time**. Show the plan (and any SQL) first, then wait for Gabe to test on his iPhone and commit before the next part.
+Status: **Parts 1–2 built** (Dec 2026, see "Part 1 as built" and "Part 2 as built" below). Parts 3–4 not started. Build **one part at a time**. Show the plan (and any SQL) first, then wait for Gabe to test on his iPhone and commit before the next part.
 
 ## Why
 The app trains listening. Writing is where the words have to come back out. Gabe's writing loop (from his study notes): **write → get graded → see how to improve → add the new words and grammar to his cards → reuse them in new writing.** His placement test also showed a specific weak spot: mixing styles (using -요 or the wrong endings in an essay). Writing practice should catch that every time, offline, and give deeper feedback when online.
@@ -97,6 +97,15 @@ An optional mode where the learner writes with a list of target words shown as *
 - Autosave 0.5 s after typing stops and when the app goes to the background. Drafts are backed up when you leave the screen (an empty draft is deleted), finished pieces right away. `ai_feedback` is never sent from the phone.
 - Course settings: `writingWords` (set / unit / tricky; "pick words" not built), `writingChips` 3–12, `writingStyle`, `writingFormat` (paragraph / sentences; TOPIK 54 is Part 4), `writingTimer` (off / up / 10-min countdown). AI checks per day and "needs a fix → tricky" come with Parts 2–3.
 - Entry points: Home's Writing tile → the list for the course you last wrote in or did homework for; Home's Homework-done card → Write with tonight's words; group page → unit Write, set ⋯ Write with this set, Writing (n) row; Tricky words → Write.
+
+## Part 2 as built (AI check)
+- Model: Claude Opus 5.5 (`claude-opus-5-5`, effort `medium`, structured JSON output, server-side refusal fallback on). About 5–7¢ a check (Gabe's choice).
+- Edge Function `supabase/functions/check-writing/index.ts` (deploy: `npx supabase@latest functions deploy check-writing --no-verify-jwt --use-api`; secret `ANTHROPIC_API_KEY` via `npx supabase@latest secrets set`). It checks the user's token, enforces 10 checks per user per rolling 24 h and 200 for the whole project, max 2,000 characters, max 12 target words. Each check is logged in `user_writing_checks` (SQL 16, users can only read their own rows) and the feedback is copied to `user_writing.ai_feedback`.
+- Feedback shape: summary, one result per target word (used / correct / note), corrections (original copied exactly from the text, fixed, type, reason), a more natural version, level (TOPIK + Sogang + comment), 1–2 next steps.
+- App (`src/lib/writing-ai.ts`): Check my writing → status `waiting` (`requestCheck`); sync runs `checkWaiting()` after every push, so a piece checked offline is sent later by itself. Success → `checked` + `ai_feedback`. Limit / offline / busy → stays waiting with `check_error` shown; declined or too long → back to `finished` with the reason.
+- Write screen: "Check my writing" + "Finish without checking"; finished pieces get "Check my writing". Checked pieces: chips green (correct) / red (used but wrong, note in the chip details), corrections underlined in the text (tap = details), summary, CORRECTIONS list, MORE NATURAL VERSION (folded, 🔊 iPhone voice), LEVEL, NEXT STEP. The writing list shows Waiting for AI check / Checked · TOPIK n.
+- Settings → WRITING CHECKS explains what's sent and the daily limit.
+- Not done: "needs a fix → tricky" and saving a sentence as an example (Part 3).
 
 ## Decisions already made (don't re-ask)
 - Offline checks always; AI feedback only on "Check my writing", online, capped per day.

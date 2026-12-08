@@ -13,6 +13,7 @@ import { nav } from '../lib/nav';
 import { pushQueue } from '../lib/sync';
 import { offerUndo } from '../lib/undo';
 import { listUnits } from '../lib/user-words';
+import { feedbackFor } from '../lib/writing-ai';
 import { courseWriteHref, deleteEntry, listEntries, writeAgain, writeHref, type WritingEntry } from '../lib/writing';
 
 // Your writing pieces for a course (/writing?group=) or one unit (&unit=): drafts first, then
@@ -68,7 +69,9 @@ export default function WritingListScreen() {
     const used = e.words.filter((w) => usesWord(e.text, w.word)).length;
     const notes = e.checks?.notes.filter((n) => n.level === 'error').length ?? 0;
     const firstLine = e.text.trim().split('\n')[0] || '(empty)';
+    const level = e.status === 'checked' ? feedbackFor(e.id)?.level.topik : null;
     const details = [
+      e.status === 'waiting' ? 'Waiting for AI check' : e.status === 'checked' ? `Checked${level ? ` · ${level}` : ''}` : null,
       `${used}/${e.words.length} words`,
       notes ? `${notes} style note${notes === 1 ? '' : 's'}` : null,
       `${Math.max(1, Math.round(e.secondsSpent / 60))} min`,
