@@ -42,7 +42,7 @@ if (!logColumns.includes('exam_id')) db.execSync('ALTER TABLE review_log ADD COL
 // Added in review waves Part 2: which wave a Today's review answer was in (1–4; null otherwise)
 if (!logColumns.includes('wave')) db.execSync('ALTER TABLE review_log ADD COLUMN wave INTEGER');
 
-export type LogMode = 'review' | 'homework' | 'exam' | 'prep' | 'mastery' | 'quiz'; // quiz = marked missed on a paper quiz (lib/quiz-misses.ts)
+export type LogMode = 'review' | 'homework' | 'exam' | 'prep' | 'mastery' | 'quiz' | 'writing'; // quiz = marked missed on a paper quiz (lib/quiz-misses.ts); writing = used wrongly in an AI-checked piece (tricky only, never logged)
 
 // Homework sessions (Phase 2). The whole state of a session (the pile, right-in-a-row counts,
 // finished words…) is one JSON column, saved after every card so closing the app never loses it.
@@ -119,6 +119,10 @@ db.execSync(`
 // Added in writing practice Part 2: why the last AI check didn't work (null = fine)
 const writingColumns = db.getAllSync<{ name: string }>('PRAGMA table_info(writing_entries)').map((c) => c.name);
 if (!writingColumns.includes('check_error')) db.execSync('ALTER TABLE writing_entries ADD COLUMN check_error TEXT');
+// Writing Part 3: Write again remembers the piece it's another try of (phone only, for the comparison)
+if (!writingColumns.includes('again_of')) db.execSync('ALTER TABLE writing_entries ADD COLUMN again_of TEXT');
+// Words already sent to tricky history for this piece's check (JSON ids), so it happens once
+if (!writingColumns.includes('tricky_done')) db.execSync('ALTER TABLE writing_entries ADD COLUMN tricky_done TEXT');
 
 
 // Words still waiting in a homework session you haven't finished (they're studied there, not in Today's review).

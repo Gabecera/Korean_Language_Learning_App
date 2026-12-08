@@ -46,6 +46,7 @@ export type CourseSettings = {
   writingStyle: 'haeyo' | 'handa'; // style a new piece starts in (the screen can switch it)
   writingFormat: 'paragraph' | 'sentences'; // 3–5 sentences, or one sentence per word
   writingTimer: WritingTimer;      // off, counting up, or a 10-minute countdown
+  writingTricky: boolean;          // words the AI check marks as used wrongly join tricky words
   // Vocab time budget (review waves Part 3): homework + Today's review waves 1–3, minutes a day
   vocabBudget: number;
   // Busy nights (review waves Part 5): the nights before a project or presentation
@@ -81,6 +82,7 @@ export const COURSE_DEFAULTS: CourseSettings = {
   writingStyle: 'haeyo',
   writingFormat: 'paragraph',
   writingTimer: 'off',
+  writingTricky: true,
   vocabBudget: 45,
   busyBudget: 20,
   busyNights: 2,
@@ -127,7 +129,7 @@ function clean<K extends keyof CourseSettings>(key: K, value: unknown): CourseSe
     return (Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback) as CourseSettings[K];
   }
   if (key === 'easyFirstFinishes' || key === 'examWeakestFirst' || key === 'examChangesSchedule'
-    || key === 'prepQuizzes' || key === 'prepNightBefore' || key === 'masteryLearned' || key === 'masteryPrep' || key === 'weekendCatchUp') return (typeof value === 'boolean' ? value : fallback) as CourseSettings[K];
+    || key === 'prepQuizzes' || key === 'prepNightBefore' || key === 'masteryLearned' || key === 'masteryPrep' || key === 'weekendCatchUp' || key === 'writingTricky') return (typeof value === 'boolean' ? value : fallback) as CourseSettings[K];
   if (key === 'tonightCard') return (['any', 'quiz', 'off'].includes(value as string) ? value : fallback) as CourseSettings[K];
   if (key === 'finalCovers') return (['all', 'last'].includes(value as string) ? value : fallback) as CourseSettings[K];
   if (key === 'defaultTrack') return (['keep', 'quiz', 'known'].includes(value as string) ? value : fallback) as CourseSettings[K];

@@ -19,7 +19,7 @@ import { queueChange } from './sync';
 // SQLite tricky_words (made in db.ts), backed up to Supabase user_tricky_words (outbox kind 'tricky').
 
 export type TrickyStatus = 'tricky' | 'improving' | 'solid';
-type Source = 'homework' | 'review' | 'exam' | 'prep' | 'mastery' | 'quiz';
+type Source = 'homework' | 'review' | 'exam' | 'prep' | 'mastery' | 'quiz' | 'writing';
 
 export type TrickyRow = {
   word_id: string;
@@ -54,7 +54,7 @@ function applyAnswer(
   const miss =
     mode === 'homework' ? weak && sessionMisses === 2
     : mode === 'exam' ? weak
-    : mode === 'quiz' ? true
+    : mode === 'quiz' || mode === 'writing' ? true
     : choice === 'repeat' && !learning; // review, prep, mastery: a lapse
   if (miss) {
     return row

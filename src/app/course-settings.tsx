@@ -367,6 +367,12 @@ export default function CourseSettingsScreen() {
         {line}
         <Text style={name}>Timer</Text>
         {choices('writingTimer', WRITING_TIMER)}
+        {line}
+        <View style={row}>
+          <Text style={name}>Wrong words → tricky words</Text>
+          <Switch value={s.writingTricky} onValueChange={(v) => change('writingTricky', v)} accessibilityLabel="Words used wrongly become tricky words" />
+        </View>
+        <Text style={note}>When the AI check says you used a word wrongly, it joins your tricky words (wave 1 of Today’s review). Its review schedule doesn’t change.</Text>
       </View>
 
       <Text style={label}>EXAM PREP</Text>

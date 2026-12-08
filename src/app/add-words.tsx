@@ -10,6 +10,7 @@ import {
 } from '../lib/user-words';
 import type { Track, Word } from '../data/words';
 import { examplesFor, searchWord, type Sense } from '../lib/krdict';
+import { explainWord } from '../lib/explain-word';
 import { PasteList } from '../components/paste-list';
 import { groupSummaries, newWordBacklog } from '../lib/stats';
 import { COURSE_DEFAULTS, getCourseSettings, suggestTrack } from '../lib/course-settings';
@@ -21,13 +22,18 @@ const CHIP_GROUPS = 5;
 
 export default function AddWordsScreen() {
   const c = useTheme();
-  const params = useLocalSearchParams<{ group?: string }>();
+  // word (+ unit): opened from a writing check's WORDS TO ADD, looked up straight away
+  const params = useLocalSearchParams<{ group?: string; unit?: string; word?: string; meaning?: string }>();
   const [groups, setGroups] = useState(() => getGroups());
   // New words go into a new group unless you tap an existing one
   // (or opened this screen from a group's page)
   const [groupId, setGroupId] = useState(params.group ?? NEW);
   // The unit inside that group (null = "No unit"); starts at the group's newest unit
-  const [unitId, setUnitId] = useState<string | null>(() => (params.group ? latestUnitId(params.group) : null));
+  const [unitId, setUnitId] = useState<string | null>(() => {
+    if (!params.group) return null;
+    if (params.unit && listUnits(params.group).some((u) => u.id === params.unit)) return params.unit;
+    return latestUnitId(params.group);
+  });
   // The homework set inside that unit: 'today' = the set started today (made with the first word)
   const [setChoice, setSetChoice] = useState<string>('today');
   function chooseGroup(id: string) {
@@ -42,7 +48,9 @@ export default function AddWordsScreen() {
   const setIdForAdd = setChoice === 'today' ? undefined : setChoice;
   const [newGroupName, setNewGroupName] = useState('');
 
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(params.word ?? '');
+  // Not in the dictionary: the AI filled in the meaning + example (shown with its note)
+  const [aiNote, setAiNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [senses, setSenses] = useState<Sense[]>([]);
@@ -86,17 +94,37 @@ export default function AddWordsScreen() {
     }
   }
 
-  async function lookUp() {
-    const q = query.trim();
+  // Opened with a word: look it up once
+  const lookedUpParam = useRef(false);
+  useEffect(() => {
+    if (!params.word || lookedUpParam.current) return;
+    lookedUpParam.current = true;
+    void lookUp(params.word);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.word]);
+
+  async function lookUp(word?: string) {
+    const q = (word ?? query).trim();
     if (!q) return;
-    setProblem(null); setSenses([]); setPicked(null); setExamples([]); setShowAll(false);
+    setProblem(null); setAiNote(null); setSenses([]); setPicked(null); setExamples([]); setShowAll(false);
     setWord(q); setMeaning(''); setSentenceKo(''); setSentenceEn(''); setLevel(undefined);
     const already = findWord(q);
     if (already) { setProblem(`${q} is already in ${already}.`); return; }
     setBusy(true);
     try {
       const found = await searchWord(q);
-      if (!found.length) setProblem('Not in 한국어기초사전. You can still fill it in yourself below.');
+      if (!found.length) {
+        // Phrases and grammar patterns (경력을 쌓다, -(으)ㄹ 일이 없다): ask the AI instead
+        const ai = await explainWord(q, course.courseLevel);
+        if ('error' in ai) {
+          setProblem(`Not in 한국어기초사전. ${ai.error} You can still fill it in yourself below.`);
+          if (word && params.meaning) setMeaning(params.meaning); // from a writing check's suggestion
+        } else {
+          setMeaning(ai.meaning);
+          setSentenceKo(ai.example);
+          setAiNote(`Not in 한국어기초사전, so the AI filled this in. Check it before adding.${ai.note ? `\n${ai.note}` : ''}`);
+        }
+      }
       setSenses(found);
       if (found[0]) await choose(found[0]);
     } catch (e) {
@@ -125,7 +153,7 @@ export default function AddWordsScreen() {
     setBacklog(newWordBacklog());
     // Clear for the next word
     setQuery(''); setWord(''); setMeaning(''); setSentenceKo(''); setSentenceEn('');
-    setSenses([]); setPicked(null); setExamples([]); setProblem(null); setLevel(undefined);
+    setSenses([]); setPicked(null); setExamples([]); setProblem(null); setAiNote(null); setLevel(undefined);
   }
 
   // For list mode: the group and unit to add to (creates the new group if needed)
@@ -359,16 +387,22 @@ export default function AddWordsScreen() {
 
       {/* Word + lookup */}
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-        <TextInput value={query} onChangeText={setQuery} onSubmitEditing={lookUp} returnKeyType="search"
+        <TextInput value={query} onChangeText={setQuery} onSubmitEditing={() => lookUp()} returnKeyType="search"
           placeholder="한국어 단어" placeholderTextColor={c.textSecondary} autoCorrect={false} autoCapitalize="none"
           style={[input, { flex: 1, borderColor: c.ink, fontSize: 18 }]} />
-        <Pressable onPress={lookUp} disabled={busy}
+        <Pressable onPress={() => lookUp()} disabled={busy}
           style={{ backgroundColor: c.ink, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14 }}>
           {busy ? <ActivityIndicator color={c.onInk} /> : <Text style={{ color: c.onInk, fontWeight: '600', fontSize: 15 }}>Look up</Text>}
         </Pressable>
       </View>
 
       {problem && <Text selectable style={{ fontSize: 14, color: c.error }}>{problem}</Text>}
+      {aiNote && (
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
+          <SymbolView name="sparkles" size={16} tintColor={c.textSecondary} />
+          <Text selectable style={{ flex: 1, fontSize: 14, color: c.textSecondary }}>{aiNote}</Text>
+        </View>
+      )}
 
       {/* Meanings */}
       {senses.length > 0 && (

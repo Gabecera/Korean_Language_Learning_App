@@ -7,6 +7,7 @@ import * as Speech from 'expo-speech';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '../constants/colors';
+import { UndoToast } from '../components/undo-toast';
 import type { Word } from '../data/words';
 import { cachedSource } from '../lib/audio-cache';
 import { getCourseSettings } from '../lib/course-settings';
@@ -16,7 +17,11 @@ import { usesWord } from '../lib/korean-match';
 import { nav } from '../lib/nav';
 import { variantsFor } from '../lib/server-audio';
 import { pushQueue } from '../lib/sync';
-import { checkError, feedbackFor, markCorrections, requestCheck, type Feedback } from '../lib/writing-ai';
+import { offerUndo } from '../lib/undo';
+import { isUserWord } from '../lib/user-words';
+import {
+  addSuggestedWord, alreadyHave, checkError, compareWithLast, exampleFromWriting, feedbackFor, markCorrections, requestCheck, sentenceWith, trickyFromCheck, type Feedback, type SuggestedWord,
+} from '../lib/writing-ai';
 import { runChecks, type WritingStyle } from '../lib/writing-check';
 import {
   finishEntry, getEntry, leaveDraft, saveDraft, startOrResume, writeAgain, type ChipWord, type WritingEntry,
@@ -30,6 +35,9 @@ import {
 // Check my writing (Part 2, lib/writing-ai.ts): the piece waits for its AI check (sent when
 // online), then shows the feedback: corrections in the text, word results, a natural version,
 // level and next steps. Finish without checking keeps Part 1's offline-only finish.
+// Learning loop (Part 3): a chip's details offer your corrected sentence as the word's example
+// (words added in the app), wrong words joined tricky words (lib/writing-ai.ts), WORDS TO ADD opens
+// Add words, and a Write again try is compared with the one before.
 
 const COUNTDOWN = 10 * 60;
 
@@ -85,10 +93,11 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
   const [timer] = useState(() => getCourseSettings(start.groupId).writingTimer);
   const [seconds, setSeconds] = useState(start.secondsSpent);
   const [title] = useState(() => pileName(start.groupId, start.scope) ?? 'Writing');
-  const [words] = useState(() => {
+  const loadWords = () => {
     const all = new Map(getGroups().flatMap((g) => g.words).map((w) => [w.id, w] as const));
     return start.words.map((chip) => ({ chip, word: all.get(chip.id) ?? null }));
-  });
+  };
+  const [words, setWords] = useState(loadWords);
 
   // Latest values for saving from timers / leaving
   const latest = useRef({ text, style, seconds });
@@ -215,6 +224,22 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
     void pushQueue();
   }
 
+  // Your corrected sentence becomes the word's example (asks first; Undo for 8 s)
+  function makeExample(w: Word, sentence: string) {
+    Alert.alert('Use as the example sentence?', `Now: ${w.sentenceKo}\n\nNew: ${sentence}\n\nNew voices and an English translation are made when you’re online (the iPhone voice until then).`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Use it', onPress: () => {
+          const undo = exampleFromWriting(w.id, sentence);
+          if (!undo) return;
+          void pushQueue();
+          setWords(loadWords());
+          offerUndo('Example sentence changed', () => { undo(); void pushQueue(); setWords(loadWords()); });
+        },
+      },
+    ]);
+  }
+
   function again() {
     const next = writeAgain(start.id);
     if (next) onAgain(next);
@@ -320,6 +345,27 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
                       <Text style={{ flex: 1, fontSize: 15, color: c.ink }}>{opened.word.sentenceKo}</Text>
                     </Pressable>
                   )}
+                  {(() => {
+                    // After the check: your sentence with the fixes, as this word's new example
+                    if (!feedback || !opened.word) return null;
+                    const mine = sentenceWith(text, feedback.corrections, opened.chip.word);
+                    if (!mine || mine === opened.word.sentenceKo.trim()) return null;
+                    const canUse = isUserWord(opened.word.id);
+                    return (
+                      <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 8 }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', letterSpacing: 0.5, color: c.textSecondary }}>YOUR SENTENCE (CORRECTED)</Text>
+                        <Text style={{ fontSize: 15, color: c.ink }} selectable>{mine}</Text>
+                        {canUse ? (
+                          <Pressable onPress={() => makeExample(opened.word!, mine)}
+                            style={{ alignSelf: 'flex-start', paddingVertical: 7, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1.5, borderColor: c.ink }}>
+                            <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Use as this word’s example</Text>
+                          </Pressable>
+                        ) : (
+                          <Text style={{ fontSize: 13, color: c.textSecondary }}>Built-in words keep their example for now.</Text>
+                        )}
+                      </View>
+                    );
+                  })()}
                 </>
               ) : (
                 <Text style={{ fontSize: 15, color: c.textSecondary }}>{opened.chip.word}: this word was deleted.</Text>
@@ -383,7 +429,7 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
           )}
 
           {/* AI feedback (Part 2) */}
-          {finished && feedback && <FeedbackView feedback={feedback} fix={fix} setFix={setFix} showNatural={showNatural} setShowNatural={setShowNatural} />}
+          {finished && feedback && <FeedbackView entry={start} feedback={feedback} fix={fix} setFix={setFix} showNatural={showNatural} setShowNatural={setShowNatural} />}
           {finished && status === 'waiting' && (
             <View style={{ backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 6 }}>
               <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Waiting for the AI check…</Text>
@@ -408,6 +454,7 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
               <Pressable onPress={again} style={{ alignItems: 'center', paddingVertical: 14, borderRadius: 14, backgroundColor: c.ink }}>
                 <Text style={{ color: c.onInk, fontSize: 17, fontWeight: '600' }}>Write again with these words</Text>
               </Pressable>
+              {!!feedback && <Text style={{ fontSize: 13, color: c.textSecondary, textAlign: 'center' }}>The feedback stays hidden while you write. After its check, you’ll see how the two tries compare.</Text>}
               <Pressable onPress={() => nav.back()} style={{ alignItems: 'center', paddingVertical: 14, borderRadius: 14, borderWidth: 1.5, borderColor: c.border }}>
                 <Text style={{ color: c.ink, fontSize: 17, fontWeight: '600' }}>Done</Text>
               </Pressable>
@@ -426,16 +473,34 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
           {!finished && <Text style={{ fontSize: 13, color: c.textSecondary, textAlign: 'center' }}>Your draft saves as you type. Close it any time.</Text>}
         </ScrollView>
       </KeyboardAvoidingView>
+      <UndoToast at="top" />
     </View>
   );
 }
 
 // The AI check's feedback: overall note, the tapped correction, all corrections, natural
 // version (▶ = iPhone Korean voice), level and next steps
-function FeedbackView({ feedback: f, fix, setFix, showNatural, setShowNatural }: {
-  feedback: Feedback; fix: number | null; setFix: (i: number | null) => void; showNatural: boolean; setShowNatural: (v: boolean) => void;
+function FeedbackView({ entry, feedback: f, fix, setFix, showNatural, setShowNatural }: {
+  entry: WritingEntry; feedback: Feedback; fix: number | null; setFix: (i: number | null) => void; showNatural: boolean; setShowNatural: (v: boolean) => void;
 }) {
   const c = useTheme();
+  const [tricky] = useState(() => trickyFromCheck(entry.id));
+  const [compare] = useState(() => compareWithLast(entry.id));
+  // WORDS TO ADD: where each suggestion already is (group name), refreshed after Add / Undo
+  const haveNow = () => new Map((f.new_words ?? []).map((w) => [w.word, alreadyHave(w.word)] as const));
+  const [have, setHave] = useState(haveNow);
+
+  function addWord(w: SuggestedWord) {
+    const undo = addSuggestedWord(entry.groupId, entry.unitId, w);
+    if (!undo) {
+      // An older check without an example sentence: finish it on Add words
+      nav.push({ pathname: '/add-words', params: { group: entry.groupId, word: w.word, meaning: w.meaning, ...(entry.unitId ? { unit: entry.unitId } : {}) } });
+      return;
+    }
+    void pushQueue();
+    setHave(haveNow());
+    offerUndo(`Added ${w.word}`, () => { undo(); void pushQueue(); setHave(haveNow()); });
+  }
   const label = { fontSize: 12, fontWeight: '700', letterSpacing: 0.5, color: c.textSecondary } as const;
   const TYPE: Record<string, string> = { grammar: 'Grammar', 'word choice': 'Word choice', spacing: 'Spacing', style: 'Style', spelling: 'Spelling' };
   const item = (i: number) => {
@@ -458,7 +523,25 @@ function FeedbackView({ feedback: f, fix, setFix, showNatural, setShowNatural }:
       {fix !== null && f.corrections[fix] && (
         <View style={{ backgroundColor: c.surface, borderRadius: 14, padding: 14 }}>{item(fix)}</View>
       )}
+      {compare && (
+        <View style={{ backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 6 }}>
+          <Text style={label}>LAST TRY → THIS TRY</Text>
+          {([
+            ['Corrections', compare.before.corrections, compare.after.corrections, compare.after.corrections < compare.before.corrections],
+            ['Words used right', `${compare.before.right}/${compare.before.total}`, `${compare.after.right}/${compare.after.total}`, compare.after.right > compare.before.right],
+            ['Level', compare.before.topik, compare.after.topik, false],
+          ] as const).map(([name, a, b, better]) => (
+            <View key={name} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+              <Text style={{ fontSize: 15, color: c.textSecondary }}>{name}</Text>
+              <Text style={{ fontSize: 15, color: better ? c.success : c.ink, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{a} → {b}</Text>
+            </View>
+          ))}
+        </View>
+      )}
       {!!f.summary && <Text style={{ fontSize: 15, color: c.ink, lineHeight: 22 }}>{f.summary}</Text>}
+      {tricky.length > 0 && (
+        <Text style={{ fontSize: 14, color: c.error }}>Added to tricky words: {tricky.join(', ')}</Text>
+      )}
 
       <Text style={label}>CORRECTIONS ({f.corrections.length})</Text>
       {f.corrections.length ? <View style={{ gap: 10 }}>{f.corrections.map((_, i) => item(i))}</View>
@@ -484,6 +567,33 @@ function FeedbackView({ feedback: f, fix, setFix, showNatural, setShowNatural }:
         <Text style={{ fontSize: 17, fontWeight: '700', color: c.ink }}>{f.level.topik} · {f.level.sogang}</Text>
         <Text style={{ fontSize: 14, color: c.textSecondary }}>{f.level.comment}</Text>
       </View>
+
+      {!!f.new_words?.length && (
+        <>
+          <Text style={label}>WORDS TO ADD</Text>
+          {f.new_words.map((w) => {
+            const where = have.get(w.word);
+            return (
+              <View key={w.word} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={{ fontSize: 16, color: c.ink }}><Text style={{ fontWeight: '700' }}>{w.word}</Text> · {w.meaning}</Text>
+                  {!!w.example && <Text style={{ fontSize: 14, color: c.ink }}>{w.example}</Text>}
+                  <Text style={{ fontSize: 13, color: c.textSecondary }}>{w.why}</Text>
+                </View>
+                {where ? (
+                  <Text style={{ fontSize: 13, color: c.success, fontWeight: '600', maxWidth: 110 }} numberOfLines={2}>In {where} ✓</Text>
+                ) : (
+                  <Pressable onPress={() => addWord(w)} hitSlop={6} accessibilityLabel={`Add ${w.word} to my words`}
+                    style={{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1.5, borderColor: c.ink }}>
+                    <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Add</Text>
+                  </Pressable>
+                )}
+              </View>
+            );
+          })}
+          <Text style={{ fontSize: 13, color: c.textSecondary }}>Add puts the word in this course{entry.unitId ? ' and unit (today’s set)' : ''}, with this example. Voices and the English come a few minutes later.</Text>
+        </>
+      )}
 
       {f.next_steps.length > 0 && (
         <>

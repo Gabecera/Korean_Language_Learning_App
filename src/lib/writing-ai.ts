@@ -3,7 +3,12 @@ import { FunctionsHttpError } from '@supabase/supabase-js';
 
 import { getCourseSettings } from './course-settings';
 import { db } from './db';
+import { usesWord } from './korean-match';
 import { queueChange } from './sync';
+import { findWord } from './groups';
+import { addUserWord, deleteWord, saveWordEdit } from './user-words';
+import { noteAnswer } from './tricky';
+import { splitSentences } from './writing-check';
 
 // Writing practice Part 2: the AI check (docs/plans/writing-practice.md).
 // "Check my writing" marks a piece `waiting`; sync sends waiting pieces to the check-writing
@@ -14,6 +19,7 @@ import { queueChange } from './sync';
 
 export type Correction = { original: string; fixed: string; type: 'grammar' | 'word choice' | 'spacing' | 'style' | 'spelling'; reason: string };
 export type WordResult = { word: string; used: boolean; correct: boolean; note: string };
+export type SuggestedWord = { word: string; meaning: string; why: string; example?: string }; // example: checks from Dec 2026 on
 export type Feedback = {
   summary: string;
   words: WordResult[];
@@ -21,6 +27,7 @@ export type Feedback = {
   natural: string;
   level: { topik: string; sogang: string; comment: string };
   next_steps: string[];
+  new_words?: SuggestedWord[]; // Part 3; older checks don't have it
 };
 
 export function feedbackFor(entryId: string): Feedback | null {
@@ -64,6 +71,7 @@ export async function checkWaiting(client: SupabaseClient) {
         db.runSync(`UPDATE writing_entries SET status = 'checked', ai_feedback = ?, check_error = NULL, updated_at = ? WHERE id = ?`,
           [JSON.stringify(data.feedback), Date.now(), e.id]);
         queueChange('writing', e.id, 'upsert');
+        markWrongWordsTricky(e.id);
         continue;
       }
       const why = await reason(error);
@@ -127,3 +135,85 @@ export function markCorrections(text: string, corrections: Correction[]): { text
   if (pos < text.length) out.push({ text: text.slice(pos), fix: null });
   return out;
 }
+
+// ---------- Part 3: the learning loop ----------
+
+// The chip words (id + word) of a piece and the AI's result for each
+function wordResults(entryId: string): { id: string; word: string; result: WordResult | null }[] {
+  const r = db.getFirstSync<{ words: string }>('SELECT words FROM writing_entries WHERE id = ?', [entryId]);
+  let chips: { id: string; word: string }[] = [];
+  try { chips = JSON.parse(r?.words ?? '[]'); } catch {}
+  const f = feedbackFor(entryId);
+  return chips.map((c, i) => ({ ...c, result: f?.words.find((w) => w.word === c.word) ?? f?.words[i] ?? null }));
+}
+
+// Words the check says were used wrongly join tricky words (source 'writing'), once per piece,
+// if the course setting is on. FSRS isn't touched: it's not a listening miss.
+export function markWrongWordsTricky(entryId: string) {
+  const r = db.getFirstSync<{ group_id: string; tricky_done: string | null }>('SELECT group_id, tricky_done FROM writing_entries WHERE id = ?', [entryId]);
+  if (!r || r.tricky_done !== null) return;
+  const wrong = getCourseSettings(r.group_id).writingTricky
+    ? wordResults(entryId).filter((w) => w.result?.used && !w.result.correct)
+    : [];
+  for (const w of wrong) noteAnswer(w.id, 'repeat', 'writing');
+  db.runSync('UPDATE writing_entries SET tricky_done = ? WHERE id = ?', [JSON.stringify(wrong.map((w) => w.id)), entryId]);
+}
+
+// The words this piece added to tricky words (for the feedback line)
+export function trickyFromCheck(entryId: string): string[] {
+  const r = db.getFirstSync<{ tricky_done: string | null }>('SELECT tricky_done FROM writing_entries WHERE id = ?', [entryId]);
+  let ids: string[] = [];
+  try { ids = JSON.parse(r?.tricky_done ?? '[]'); } catch {}
+  return wordResults(entryId).filter((w) => ids.includes(w.id)).map((w) => w.word);
+}
+
+// The learner's text with every correction applied
+export function correctedText(text: string, corrections: Correction[]): string {
+  return markCorrections(text, corrections).map((p) => (p.fix === null ? p.text : corrections[p.fix].fixed)).join('');
+}
+
+// The (corrected) sentence of the piece that uses this word, for "Use as this word's example"
+export function sentenceWith(text: string, corrections: Correction[], word: string): string | null {
+  return splitSentences(correctedText(text, corrections)).map((s) => s.trim()).find((s) => usesWord(s, word)) ?? null;
+}
+
+export type TryStats = { corrections: number; right: number; total: number; topik: string };
+function tryStats(f: Feedback, total: number): TryStats {
+  return { corrections: f.corrections.length, right: f.words.filter((w) => w.used && w.correct).length, total, topik: f.level.topik };
+}
+
+// Write again: this try next to the one before it (both checked), else null
+export function compareWithLast(entryId: string): { before: TryStats; after: TryStats } | null {
+  const r = db.getFirstSync<{ again_of: string | null }>('SELECT again_of FROM writing_entries WHERE id = ?', [entryId]);
+  if (!r?.again_of) return null;
+  const now = feedbackFor(entryId);
+  const last = feedbackFor(r.again_of);
+  if (!now || !last) return null;
+  const total = wordResults(entryId).length;
+  return { before: tryStats(last, total), after: tryStats(now, total) };
+}
+
+// "Use as this word’s example": the sentence replaces the example of a word added in the app
+// (saveWordEdit: Supabase makes new voices and a new translation). Returns an undo.
+export function exampleFromWriting(wordId: string, sentence: string): (() => void) | null {
+  const old = db.getFirstSync<{ word: string; meaning: string; sentence_ko: string; sentence_en: string | null }>(
+    'SELECT word, meaning, sentence_ko, sentence_en FROM user_words WHERE id = ?', [wordId],
+  );
+  if (!old) return null;
+  saveWordEdit(wordId, { word: old.word, meaning: old.meaning, sentenceKo: sentence, sentenceEn: '' });
+  return () => saveWordEdit(wordId, { word: old.word, meaning: old.meaning, sentenceKo: old.sentence_ko, sentenceEn: old.sentence_en ?? '' });
+}
+
+// WORDS TO ADD → one tap: the suggestion (with the AI's meaning and example) joins the piece's
+// course and unit (today's set), with the course's default track. Supabase makes its voices and
+// translation. Returns an undo, or null when the suggestion has no example (older checks).
+export function addSuggestedWord(groupId: string, unitId: string | null, w: SuggestedWord): (() => void) | null {
+  if (!w.example?.trim()) return null;
+  const added = addUserWord(groupId, {
+    word: w.word, meaning: w.meaning, sentenceKo: w.example, sentenceEn: '', track: getCourseSettings(groupId).defaultTrack,
+  }, unitId);
+  return () => deleteWord(added.id);
+}
+
+// Where a suggested word already is (a group name), or null
+export const alreadyHave = (word: string) => findWord(word);

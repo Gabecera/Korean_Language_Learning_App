@@ -96,6 +96,29 @@ function matchesForm(text: string, form: Form): boolean {
 const ENDINGS = new Set('요고서세셔시면니는나지게기도러려자다라야죠네던든'.split(''));
 const endingNext = (ch: string | undefined) => !ch || !isSyllable(ch) || ENDINGS.has(ch);
 
+// Particles a phrase's noun may carry (경력을 쌓다 → 경력이/경력도 …)
+const PARTICLE = /(에서|으로|을|를|이|가|은|는|에|로|과|와|도|의)$/;
+
+// A phrase (경력을 쌓다, 스트레스를 받다) or grammar pattern (-는 반면에): its parts in order
+// within one sentence, other words allowed in between (경력을 많이 쌓고). The noun's particle may
+// change; the last part matches like a single word (쌓았어요, 받아요). A pattern's attaching first
+// part (-는, -(으)ㄹ) is skipped, since it merges into the verb (큰 반면에).
+function phraseUsed(text: string, rawWord: string): boolean {
+  let parts = rawWord.trim().split(/\s+/);
+  if (rawWord.trim().startsWith('-') && parts.length > 1) parts = parts.slice(1);
+  if (parts.length < 2) return parts.length === 1 && usesWord(text, parts[0]);
+  return text.split(/[.!?\n]+/).some((sentence) => {
+    let rest = sentence;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const core = parts[i].replace(PARTICLE, '') || parts[i];
+      const at = rest.indexOf(core);
+      if (at < 0) return false;
+      rest = rest.slice(at + core.length);
+    }
+    return usesWord(rest, parts[parts.length - 1]);
+  });
+}
+
 export function usesWord(text: string, rawWord: string): boolean {
   const word = rawWord.replace(/^-|-$/g, '').trim();
   if (!word) return false;
@@ -104,8 +127,9 @@ export function usesWord(text: string, rawWord: string): boolean {
   const t = spaced ? text.replace(/\s/g, '') : text;
   const w = spaced ? word.replace(/\s/g, '') : word;
   if (!spaced && w.length >= 2 && t.includes(w)) return true;
-  if (!w.endsWith('다') || w.length < 2) return t.includes(w);
+  if (!w.endsWith('다') || w.length < 2) return t.includes(w) || (spaced && phraseUsed(text, rawWord));
   // A 하다 verb: its noun part alone counts (퇴근하다 → 퇴근)
   if (w.endsWith('하다') && w.length >= 4 && t.includes(w.slice(0, -2))) return true;
-  return stemForms(w).some((form) => matchesForm(t, { ...form, startOfWord: form.startOfWord && !spaced }));
+  if (stemForms(w).some((form) => matchesForm(t, { ...form, startOfWord: form.startOfWord && !spaced }))) return true;
+  return spaced && phraseUsed(text, rawWord);
 }

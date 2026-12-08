@@ -33,7 +33,7 @@ type Body = {
 const FEEDBACK_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['summary', 'words', 'corrections', 'natural', 'level', 'next_steps'],
+  required: ['summary', 'words', 'corrections', 'natural', 'level', 'next_steps', 'new_words'],
   properties: {
     summary: { type: 'string', description: 'One or two encouraging sentences in English about the piece overall.' },
     words: {
@@ -81,6 +81,21 @@ const FEEDBACK_SCHEMA = {
       description: '1 or 2 concrete upgrades one level up: a grammar pattern or connector, with a short Korean example.',
       items: { type: 'string' },
     },
+    new_words: {
+      type: 'array',
+      description: '0 to 2 words or expressions (not among the target words) that would have made this piece better and are worth learning at this level. Dictionary form.',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['word', 'meaning', 'why', 'example'],
+        properties: {
+          word: { type: 'string', description: 'Korean, dictionary form (e.g. 결정하다, -는 반면에).' },
+          meaning: { type: 'string', description: 'Short English meaning.' },
+          why: { type: 'string', description: 'One short English sentence: where it fits in this piece.' },
+          example: { type: 'string', description: 'One natural Korean example sentence in 해요체 that uses it, ideally on the learner\'s topic. No romanization.' },
+        },
+      },
+    },
   },
 } as const;
 
@@ -94,6 +109,7 @@ Give honest, specific feedback:
 - For each target word, judge whether it's used, and used correctly and naturally.
 - The natural version keeps the learner's meaning, the required style and the target words.
 - Explanations are short and in English; Korean examples are fine.
+- "new_words": suggest at most 2, only if they'd clearly help; an empty list is fine.
 - Be encouraging but don't inflate the level estimate.
 Never use romanization.`;
 

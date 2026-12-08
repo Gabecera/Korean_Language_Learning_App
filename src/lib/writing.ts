@@ -30,6 +30,7 @@ export type WritingEntry = {
   checks: OfflineChecks | null;
   status: WritingStatus;
   secondsSpent: number;
+  againOf: string | null; // Write again: the piece this is another try of (phone only)
   createdAt: number;
   updatedAt: number;
 };
@@ -37,7 +38,7 @@ export type WritingEntry = {
 type Row = {
   id: string; group_id: string; unit_id: string | null; set_id: string | null; scope: string; format: string;
   style: string; prompt: string; words: string; text: string; offline_checks: string | null; ai_feedback: string | null;
-  status: string; seconds_spent: number; created_at: number; updated_at: number;
+  status: string; seconds_spent: number; created_at: number; updated_at: number; again_of: string | null;
 };
 
 function parse<T>(text: string | null, fallback: T): T {
@@ -63,6 +64,7 @@ const toEntry = (r: Row): WritingEntry => ({
   checks: parse<OfflineChecks | null>(r.offline_checks, null),
   status: r.status as WritingStatus,
   secondsSpent: r.seconds_spent,
+  againOf: r.again_of ?? null,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
@@ -139,7 +141,9 @@ export function writeAgain(id: string): WritingEntry | null {
   if (!old) return null;
   const draft = draftFor(old.groupId, old.scope);
   if (draft) return draft;
-  return create(old, old.words, old.style, old.format);
+  const next = create(old, old.words, old.style, old.format);
+  db.runSync('UPDATE writing_entries SET again_of = ? WHERE id = ?', [id, next.id]);
+  return { ...next, againOf: id };
 }
 
 function create(s: WritingScope, words: ChipWord[], style: WritingStyle, format: WritingFormat): WritingEntry {

@@ -1,6 +1,6 @@
 # Plan: Writing practice
 
-Status: **Parts 1–2 built** (Dec 2026, see "Part 1 as built" and "Part 2 as built" below). Parts 3–4 not started. Build **one part at a time**. Show the plan (and any SQL) first, then wait for Gabe to test on his iPhone and commit before the next part.
+Status: **Parts 1–3 built** (Dec 2026, see the "as built" sections below). Part 4 not started. Build **one part at a time**. Show the plan (and any SQL) first, then wait for Gabe to test on his iPhone and commit before the next part.
 
 ## Why
 The app trains listening. Writing is where the words have to come back out. Gabe's writing loop (from his study notes): **write → get graded → see how to improve → add the new words and grammar to his cards → reuse them in new writing.** His placement test also showed a specific weak spot: mixing styles (using -요 or the wrong endings in an essay). Writing practice should catch that every time, offline, and give deeper feedback when online.
@@ -106,6 +106,13 @@ An optional mode where the learner writes with a list of target words shown as *
 - Write screen: "Check my writing" + "Finish without checking"; finished pieces get "Check my writing". Checked pieces: chips green (correct) / red (used but wrong, note in the chip details), corrections underlined in the text (tap = details), summary, CORRECTIONS list, MORE NATURAL VERSION (folded, 🔊 iPhone voice), LEVEL, NEXT STEP. The writing list shows Waiting for AI check / Checked · TOPIK n.
 - Settings → WRITING CHECKS explains what's sent and the daily limit.
 - Not done: "needs a fix → tricky" and saving a sentence as an example (Part 3).
+
+## Part 3 as built (learning loop)
+- Wrong words → tricky: when a check arrives, `markWrongWordsTricky` (lib/writing-ai.ts) sends every word marked used-but-wrong to tricky history with source `writing` (= `noteAnswer(id, 'repeat', 'writing')`; FSRS untouched), once per piece (`writing_entries.tricky_done`, phone only). Course setting `writingTricky` (on). The feedback shows "Added to tricky words: …". SQL 17 lets Supabase accept the source.
+- Your sentence as the example: a chip's details show YOUR SENTENCE (CORRECTED) (`sentenceWith` = the sentence using the word after all corrections are applied) and Use as this word's example (confirm, then `exampleFromWriting` → `saveWordEdit` with English cleared, so the server remakes voices + translation; Undo). Words added in the app only; built-in words keep theirs.
+- WORDS TO ADD: the function returns `new_words` (0–2: word, meaning, why, example in 해요체). Add = one tap (`addSuggestedWord`: the piece's course + unit, today's set, course default track, AI meaning + example; Undo); shows "In <group> ✓" once you have it. Older checks without an example open `/add-words?group=&unit=&word=&meaning=` (looked up straight away; the AI meaning fills in if krdict doesn't have it).
+- Try again: Write again stores `again_of` (phone only); once the new try is checked, LAST TRY → THIS TRY compares corrections, words used right and level.
+- Not built: "AI checks per day" course setting (the server limit stays 10).
 
 ## Decisions already made (don't re-ask)
 - Offline checks always; AI feedback only on "Check my writing", online, capped per day.
