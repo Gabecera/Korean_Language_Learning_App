@@ -1,0 +1,66 @@
+import { isKept } from '../data/words';
+import { db, loadSavedCard, saveCard } from './db';
+import { daysUntil, examWords, getExam, type Exam } from './exams';
+import { applyRating, cardFor } from './scheduler';
+import { noteAnswer, restoreTricky, trickySnapshot } from './tricky';
+
+// Quiz misses (review waves Part 4): after a paper quiz, tap the words you got wrong.
+// Each one becomes tricky (source 'quiz') and, if it's a studied Keep word, counts as a Repeat
+// in FSRS (review_log mode 'quiz'): it's due right away, so it's in wave 1 tonight or tomorrow.
+// Never-studied words only become tricky (homework teaches them first). Quiz-only / Already-know
+// words keep their schedule paused, as everywhere. Saving again only acts on newly ticked words;
+// unticking only removes the mark. SQLite quiz_misses remembers the marks (phone only).
+
+db.execSync(`
+  CREATE TABLE IF NOT EXISTS quiz_misses (
+    exam_id TEXT NOT NULL,
+    word_id TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (exam_id, word_id)
+  );
+`);
+
+// The button shows from the exam's day on (or always if it has no date)
+export function canMarkMisses(e: Exam): boolean {
+  return e.date === null || daysUntil(e.date) <= 0;
+}
+
+export function markedMisses(examId: string): Set<string> {
+  return new Set(db.getAllSync<{ word_id: string }>('SELECT word_id FROM quiz_misses WHERE exam_id = ?', [examId]).map((r) => r.word_id));
+}
+
+// Saves the ticked words; returns how many are new and a function that undoes this save
+export function saveMisses(examId: string, ids: string[]): { added: number; undo: () => void } {
+  const e = getExam(examId);
+  const keepIds = new Set(e ? examWords(e).filter(isKept).map((w) => w.id) : []);
+  const before = markedMisses(examId);
+  const now = Date.now();
+  const tick = new Set(ids);
+  const added = ids.filter((id) => !before.has(id));
+  const removed = [...before].filter((id) => !tick.has(id));
+  const restore: (() => void)[] = [];
+
+  for (const id of added) {
+    const tricky = trickySnapshot(id);
+    const saved = loadSavedCard(id);
+    db.runSync('INSERT OR REPLACE INTO quiz_misses (exam_id, word_id, at) VALUES (?, ?, ?)', [examId, id, now]);
+    if (saved && keepIds.has(id)) {
+      const { card } = cardFor(id);
+      applyRating(id, card, false, 'repeat', null, null, 'quiz', examId);
+    }
+    noteAnswer(id, 'repeat', 'quiz');
+    restore.push(() => {
+      db.runSync('DELETE FROM quiz_misses WHERE exam_id = ? AND word_id = ?', [examId, id]);
+      if (saved) saveCard(id, saved.fsrs, saved.due);
+      db.runSync(`DELETE FROM review_log WHERE word_id = ? AND mode = 'quiz' AND reviewed_at >= ?`, [id, now]);
+      restoreTricky(id, tricky);
+    });
+  }
+  for (const id of removed) {
+    const at = db.getFirstSync<{ at: number }>('SELECT at FROM quiz_misses WHERE exam_id = ? AND word_id = ?', [examId, id])?.at ?? now;
+    db.runSync('DELETE FROM quiz_misses WHERE exam_id = ? AND word_id = ?', [examId, id]);
+    restore.push(() => db.runSync('INSERT OR REPLACE INTO quiz_misses (exam_id, word_id, at) VALUES (?, ?, ?)', [examId, id, at]));
+  }
+  return { added: added.length, undo: () => restore.reverse().forEach((r) => r()) };
+}
+

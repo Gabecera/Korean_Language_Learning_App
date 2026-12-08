@@ -10,6 +10,7 @@ import { queueChange } from './sync';
 //   while a new word is still in its first learning steps is normal and doesn't count). Hard doesn't count.
 // - Repeat or Hard in an exam review
 // - Missed in a real-speech check (lib/mastery.ts; Partly counts like Hard)
+// - Marked as missed on a paper quiz (lib/quiz-misses.ts)
 // Improving: right (Okay/Easy) on 3 different days in a row since the last miss. Answers on the
 //   day of a miss don't count, so a tricky-words round right after homework can't do it.
 // Solid: an improving word you get right 21+ days after you last saw it.
@@ -18,7 +19,7 @@ import { queueChange } from './sync';
 // SQLite tricky_words (made in db.ts), backed up to Supabase user_tricky_words (outbox kind 'tricky').
 
 export type TrickyStatus = 'tricky' | 'improving' | 'solid';
-type Source = 'homework' | 'review' | 'exam' | 'prep' | 'mastery';
+type Source = 'homework' | 'review' | 'exam' | 'prep' | 'mastery' | 'quiz';
 
 export type TrickyRow = {
   word_id: string;
@@ -53,6 +54,7 @@ function applyAnswer(
   const miss =
     mode === 'homework' ? weak && sessionMisses === 2
     : mode === 'exam' ? weak
+    : mode === 'quiz' ? true
     : choice === 'repeat' && !learning; // review, prep, mastery: a lapse
   if (miss) {
     return row
@@ -94,6 +96,21 @@ export function noteAnswer(wordId: string, choice: Choice, mode: LogMode, sessio
   if (!next) return;
   saveRow(next);
   queueChange('tricky', wordId, 'upsert');
+}
+
+// For Undo: a word's tricky row as it is now, and putting it back (null = it wasn't tricky)
+export function trickySnapshot(wordId: string): TrickyRow | null {
+  return getRow(wordId);
+}
+
+export function restoreTricky(wordId: string, row: TrickyRow | null) {
+  if (row) {
+    saveRow(row);
+    queueChange('tricky', wordId, 'upsert');
+  } else {
+    db.runSync('DELETE FROM tricky_words WHERE word_id = ?', [wordId]);
+    queueChange('tricky', wordId, 'delete');
+  }
 }
 
 // After "Reset progress" (resetWords already removed the rows): remove the Supabase copies too

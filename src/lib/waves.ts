@@ -11,7 +11,8 @@ import { allTricky } from './tricky';
 //   4 · Bonus        everything else that's due                  optional
 // A word is in the first wave it qualifies for; within a wave, the least likely to be remembered
 // comes first. Only reviews: today's new words and their learning steps are a separate session.
-// Not yet: prep words (Start prep stays separate) and quiz misses (Part 4).
+// Quiz misses (Part 4, lib/quiz-misses.ts) arrive here as tricky words due now, so they're in wave 1.
+// Not yet: prep words (Start prep stays separate).
 
 export type Wave = 1 | 2 | 3 | 4;
 export const WAVE_NAMES: Record<Wave, string> = { 1: 'Tricky now', 2: 'Once tricky', 3: 'At risk', 4: 'Bonus' };

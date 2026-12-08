@@ -6,6 +6,7 @@ import { DatePicker, Host } from '@expo/ui/swift-ui';
 import { nav } from '../lib/nav';
 import { useTheme } from '../constants/colors';
 import { listUnits, type Unit } from '../lib/user-words';
+import { canMarkMisses, markedMisses } from '../lib/quiz-misses';
 import {
   EXAM_KINDS, addExam, coversAll, dayStart, deleteExam, examWords, getExam, scopeLabel, suggestExam, updateExam,
   type ExamInput, type ExamKind,
@@ -166,6 +167,14 @@ export default function ExamScreen() {
         style={({ pressed }) => ({ backgroundColor: c.ink, borderRadius: 14, paddingVertical: 16, alignItems: 'center', opacity: !draft.name.trim() ? 0.4 : pressed ? 0.8 : 1 })}>
         <Text style={{ fontSize: 17, fontWeight: '600', color: c.onInk }}>{existing ? 'Save' : 'Add exam'}</Text>
       </Pressable>
+      {existing && canMarkMisses(existing) && (
+        <Pressable onPress={() => nav.push({ pathname: '/quiz-misses', params: { exam: existing.id } })}
+          style={({ pressed }) => ({ borderWidth: 1.5, borderColor: c.ink, borderRadius: 14, paddingVertical: 14, alignItems: 'center', opacity: pressed ? 0.7 : 1 })}>
+          <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>
+            Mark missed words{markedMisses(existing.id).size ? ` (${markedMisses(existing.id).size})` : ''}
+          </Text>
+        </Pressable>
+      )}
       {existing && (
         <Pressable onPress={remove} style={{ alignItems: 'center', paddingVertical: 12 }}>
           <Text style={{ fontSize: 15, fontWeight: '600', color: c.error }}>Delete exam</Text>

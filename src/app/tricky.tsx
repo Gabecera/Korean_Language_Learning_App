@@ -19,7 +19,7 @@ import { masteredWords } from '../lib/mastery';
 type Scope = string; // 'course' | 'book:<name>' | 'unit:<id>'
 
 const STATUS: Record<TrickyStatus, string> = { tricky: 'Tricky', improving: 'Improving', solid: 'Solid' };
-const SOURCE: Record<string, string> = { homework: 'homework', review: 'Today’s review', exam: 'an exam review', prep: 'exam prep', mastery: 'a real-speech check' };
+const SOURCE: Record<string, string> = { homework: 'homework', review: 'Today’s review', exam: 'an exam review', prep: 'exam prep', mastery: 'a real-speech check', quiz: 'a quiz' };
 
 export default function TrickyScreen() {
   const c = useTheme();

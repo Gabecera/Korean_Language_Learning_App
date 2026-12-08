@@ -1,6 +1,6 @@
 # Plan: Review in waves (required vs bonus), progress bars, smarter exam prep
 
-Status: **Parts 1–3 built** (prep fixes; waves in Today's review; vocab time budget + readiness bar; Dec 2026). Parts 4–5 not started. Build **one part at a time**. Show the plan first, then wait for Gabe to test on his iPhone and commit before the next part.
+Status: **Parts 1–4 built** (prep fixes; waves in Today's review; vocab time budget + readiness bar; quiz misses; Dec 2026). Part 5 not started. Build **one part at a time**. Show the plan first, then wait for Gabe to test on his iPhone and commit before the next part.
 
 This plan **replaces Phase 5 (Essentials)** in `docs/plans/units-homework-finals.md`: instead of choosing between "Essentials" and "Full review", every session is split into required waves and an optional bonus wave.
 
@@ -66,6 +66,13 @@ Tonight's homework (new words) stays separate and comes first, as now. Then Toda
 ## Quiz misses
 - **Mark the words I missed** on a quiz's exam page (the app can't know what was wrong on a paper quiz): tap the missed words; they become `tricky` (source `quiz`) and go into tomorrow's wave 1.
 - No separate 13-minute "quiz misses" session and no separate quiz-eve pass: wave 1 handles misses, and the existing Night before option covers the night before an exam. Keep a "Practice these now" button on the quiz page for anyone who wants to drill them right away.
+
+### Part 4 as built
+- There was no separate quiz-miss session or quiz-eve pass in the code, so nothing was removed.
+- `src/lib/quiz-misses.ts` + `src/app/quiz-misses.tsx` (`/quiz-misses?exam=`): words of the exam by unit, tap the missed ones, Save (N missed). Buttons: group page exam row ("Mark missed" / "Missed n") and the exam edit screen, from the exam's day on (or always without a date). Any exam kind.
+- Gabe's choice: a marked word **counts as a Repeat** in FSRS (studied Keep words; review_log mode `quiz`), so it's due right away and lands in wave 1 tonight or tomorrow; it also becomes tricky (source `quiz`, "Missed in a quiz"). Never-studied words only become tricky; Quiz-only / Already-know words keep their schedule paused.
+- SQLite `quiz_misses (exam_id, word_id, at)` (phone only) remembers the marks; opening again shows them ticked. Saving again only acts on newly ticked words; unticking only removes the mark. Undo after saving restores the schedule, the review log and the tricky row.
+- After saving: Practice these now (practice mode with `ids`, nothing saved) or Done.
 
 ## Readiness bar
 - Shown on Home and at the top of the review screen while an exam is within its prep window (or within 21 days).

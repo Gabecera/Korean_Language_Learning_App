@@ -5,6 +5,7 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { Button as UIButton, DatePicker, Host, Image as UIImage, Menu } from '@expo/ui/swift-ui';
 import { nav } from '../../lib/nav';
+import { canMarkMisses, markedMisses } from '../../lib/quiz-misses';
 import { useTheme } from '../../constants/colors';
 import type { Track, Word } from '../../data/words';
 import { TRACKS } from '../../components/track-picker';
@@ -424,6 +425,15 @@ export default function GroupScreen() {
                   {resume ? `Resume ${open!.state.done.length}/${open!.state.words.length}` : 'Review'}
                 </Text>
               </Pressable>
+              {canMarkMisses(e) && (
+                <Pressable onPress={() => nav.push({ pathname: '/quiz-misses', params: { exam: e.id } })}
+                  accessibilityLabel={`Mark the words you missed on ${e.name}`} style={pill(false)}>
+                  <SymbolView name="xmark.circle" size={12} tintColor={c.ink} />
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>
+                    {(() => { const m = markedMisses(e.id).size; return m ? `Missed ${m}` : 'Mark missed'; })()}
+                  </Text>
+                </Pressable>
+              )}
               {shaky.length > 0 && (
                 <Pressable onPress={studyShaky} accessibilityLabel={`Review ${shaky.length} ${extra.label.toLowerCase()} words for ${e.name}`} style={pill(false)}>
                   <SymbolView name="exclamationmark.triangle" size={12} tintColor={c.ink} />
