@@ -48,6 +48,11 @@ export type CourseSettings = {
   writingTimer: WritingTimer;      // off, counting up, or a 10-minute countdown
   // Vocab time budget (review waves Part 3): homework + Today's review waves 1–3, minutes a day
   vocabBudget: number;
+  // Busy nights (review waves Part 5): the nights before a project or presentation
+  busyBudget: number;        // vocab minutes on a busy night (homework + wave 1 only)
+  busyNights: number;        // how many nights before (0 = off)
+  weekendCatchUp: boolean;   // the weekend after a busy night: offer a Catch-up
+  catchUpMin: number;        // its length
 };
 
 export const COURSE_DEFAULTS: CourseSettings = {
@@ -77,6 +82,10 @@ export const COURSE_DEFAULTS: CourseSettings = {
   writingFormat: 'paragraph',
   writingTimer: 'off',
   vocabBudget: 45,
+  busyBudget: 20,
+  busyNights: 2,
+  weekendCatchUp: true,
+  catchUpMin: 60,
 };
 
 // Allowed ranges (the settings screen's steppers use them too)
@@ -92,6 +101,9 @@ export const LIMITS = {
   prepTarget: { min: 70, max: 95, step: 5 },
   writingChips: { min: 3, max: 12, step: 1 },
   vocabBudget: { min: 10, max: 120, step: 5 },
+  busyBudget: { min: 10, max: 45, step: 5 },
+  busyNights: { min: 0, max: 3, step: 1 },
+  catchUpMin: { min: 15, max: 120, step: 15 },
 } as const;
 
 type NumberKey = keyof typeof LIMITS;
@@ -115,7 +127,7 @@ function clean<K extends keyof CourseSettings>(key: K, value: unknown): CourseSe
     return (Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback) as CourseSettings[K];
   }
   if (key === 'easyFirstFinishes' || key === 'examWeakestFirst' || key === 'examChangesSchedule'
-    || key === 'prepQuizzes' || key === 'prepNightBefore' || key === 'masteryLearned' || key === 'masteryPrep') return (typeof value === 'boolean' ? value : fallback) as CourseSettings[K];
+    || key === 'prepQuizzes' || key === 'prepNightBefore' || key === 'masteryLearned' || key === 'masteryPrep' || key === 'weekendCatchUp') return (typeof value === 'boolean' ? value : fallback) as CourseSettings[K];
   if (key === 'tonightCard') return (['any', 'quiz', 'off'].includes(value as string) ? value : fallback) as CourseSettings[K];
   if (key === 'finalCovers') return (['all', 'last'].includes(value as string) ? value : fallback) as CourseSettings[K];
   if (key === 'defaultTrack') return (['keep', 'quiz', 'known'].includes(value as string) ? value : fallback) as CourseSettings[K];

@@ -16,6 +16,7 @@ import { homeworkDoneToday, startSession, tonight, unitWords } from '../../lib/h
 import { EXAM_KINDS, daysUntil, examCountdown, examExtra, relativeDay, type Exam } from '../../lib/exams';
 import { forecastLine, prepCard, readiness } from '../../lib/prep';
 import { ReadinessBar } from '../../components/readiness-bar';
+import { eventLabel, eventWhen, skipCatchUpToday } from '../../lib/events';
 
 // Home lists this many groups (the busiest first); the rest are on the All groups screen.
 // With one or two more than this, they're all shown.
@@ -134,7 +135,7 @@ export default function HomeScreen() {
           </View>
           {(() => {
             const href = writeHref(hwDone.groupId, hwDone.pileKey);
-            if (!href) return null;
+            if (!href || s.budget.busy) return null; // busy night: no vocab writing
             return (
               <Pressable onPress={() => nav.push(href as Href)}
                 style={({ pressed }) => ({ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, borderRadius: 14, backgroundColor: c.ink, paddingVertical: 12, opacity: pressed ? 0.7 : 1 })}>
@@ -276,7 +277,9 @@ export default function HomeScreen() {
           {s.due > 0 ? `About ${s.minutes} min` : s.leftover > 0 ? 'Bonus: at-risk words that didn’t fit tonight come first.' : s.bonus > 0 ? 'Bonus available: easy words, only if you have time.' : 'More cards come due later.'}
         </Text>
         <Text style={{ fontSize: 13, color: c.onInkMuted }}>
-          Tonight: {s.budget.homeworkLeftMin > 0 ? `homework ${s.budget.homeworkLeftMin} + ` : ''}review {s.due > 0 ? s.minutes : 0} of {s.budget.budgetMin} min{s.budget.spentMin > 0 ? ` · ${s.budget.spentMin} min done` : ''}
+          {s.budget.busy ? `${eventLabel(s.budget.busy.kind)} ${eventWhen(s.budget.busy)} · vocab light tonight (${s.budget.budgetMin} min)` : 'Tonight: '}
+          {s.budget.busy ? '' : `${s.budget.homeworkLeftMin > 0 ? `homework ${s.budget.homeworkLeftMin} + ` : ''}review ${s.due > 0 ? s.minutes : 0} of ${s.budget.budgetMin} min`}
+          {s.budget.spentMin > 0 ? ` · ${s.budget.spentMin} min done` : ''}
         </Text>
         {s.due > 0 ? (
           <Pressable onPress={() => nav.push({ pathname: '/review', params: { group: 'all' } })}
@@ -302,6 +305,28 @@ export default function HomeScreen() {
           </Pressable>
         )}
       </View>
+
+      {/* Weekend Catch-up (review waves Part 5): after a week with busy nights, once today's required review is done; optional */}
+      {s.catchUp && s.due === 0 && (
+        <View style={{ borderRadius: 20, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.ink, padding: 18, gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <SymbolView name="arrow.triangle.2.circlepath" size={13} tintColor={c.textSecondary} />
+            <Text style={{ fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.textSecondary }}>WEEKEND CATCH-UP</Text>
+          </View>
+          <Text style={{ fontSize: 20, fontWeight: '700', color: c.ink }}>Catch-up: {s.catchUp.cards} word{s.catchUp.cards === 1 ? '' : 's'} · about {s.catchUp.minutes} min</Text>
+          <Text style={{ fontSize: 13, color: c.textSecondary }}>Words that waited during busy nights come first, then easy ones. Optional.</Text>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+            <Pressable onPress={() => nav.push({ pathname: '/review', params: { group: 'all', start: 'bonus', catchup: '1' } })}
+              style={({ pressed }) => ({ flex: 1, backgroundColor: c.ink, borderRadius: 14, paddingVertical: 13, alignItems: 'center', opacity: pressed ? 0.8 : 1 })}>
+              <Text style={{ fontSize: 16, fontWeight: '600', color: c.onInk }}>Start catch-up</Text>
+            </Pressable>
+            <Pressable onPress={() => { skipCatchUpToday(); refresh(); }}
+              style={({ pressed }) => ({ paddingHorizontal: 16, borderRadius: 14, borderWidth: 1.5, borderColor: c.ink, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+              <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Not today</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
 
       {/* Once today's review is done: the optional real-speech checks */}
       {s.due === 0 && <MasteryStep />}

@@ -238,7 +238,7 @@ export default function SettingsScreen() {
               {(() => {
                 const b = tonightBudget();
                 return `Vocab budget: ${b.budgetMin} min (${b.courseName ?? 'default'}) · spent today ${b.spentMin} min · homework left ${b.homeworkLeftMin} min · left for review ${Math.round(b.leftSec / 60)} min · ${Math.round(b.secPerCard)} s a card\n`
-                  + `Today’s review waves (at risk under ${Math.round(atRiskLine() * 100)}%): ${waveSummary(getGroups().flatMap((g) => g.words), b.leftSec, b.secPerCard)}`;
+                  + `Today’s review waves (at risk under ${Math.round(atRiskLine() * 100)}%): ${waveSummary(getGroups().flatMap((g) => g.words), b.leftSec, b.secPerCard, !!b.busy)}${b.busy ? ` · busy night (${b.busy.name})` : ''}${b.catchUp ? ' · catch-up day' : ''}`;
               })()}
             </Text>
             <Pressable onPress={() => nav.push('/youglish-test')}>

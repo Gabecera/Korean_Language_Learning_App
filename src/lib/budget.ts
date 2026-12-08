@@ -1,6 +1,7 @@
 import type { Word } from '../data/words';
 import { getCourseSettings } from './course-settings';
 import { db } from './db';
+import { busyTonight, catchUpDay, catchUpSkipped, type CourseEvent } from './events';
 import { homeworkDoneToday, tonight } from './homework';
 import { getGroups } from './groups';
 import { reviewSecondsPerCard, spentTodaySec } from './timing';
@@ -11,6 +12,7 @@ import { buildWaves } from './waves';
 // covers tonight's homework + Today's review waves 1–3. Today's review uses the budget of the
 // course you're working on tonight: the one with homework done today, else Tonight's homework,
 // else the course you studied last. Built-in groups use the default.
+// Busy nights (Part 5, lib/events.ts): the course's busyBudget, and only wave 1 is required.
 
 export type TonightBudget = {
   groupId: string | null;   // whose budget (null = default)
@@ -20,6 +22,9 @@ export type TonightBudget = {
   homeworkLeftMin: number;  // Tonight's homework still to do
   leftSec: number;          // time left for review (never below 0)
   secPerCard: number;       // your real seconds per review card
+  busy: CourseEvent | null; // tonight is a busy night before this project / presentation (Part 5)
+  catchUp: boolean;         // a weekend Catch-up is offered today
+  catchUpMin: number;
 };
 
 function budgetCourse(): string | null {
@@ -35,7 +40,9 @@ function budgetCourse(): string | null {
 
 export function tonightBudget(): TonightBudget {
   const groupId = budgetCourse();
-  const budgetMin = getCourseSettings(groupId ?? '').vocabBudget;
+  const s = getCourseSettings(groupId ?? '');
+  const busy = busyTonight();
+  const budgetMin = busy ? getCourseSettings(busy.groupId).busyBudget : s.vocabBudget; // the busy class's setting
   const spent = spentTodaySec();
   const t = tonight();
   // Homework you'll still do tonight (not counted if it was started on an earlier day and is left over)
@@ -49,11 +56,14 @@ export function tonightBudget(): TonightBudget {
     homeworkLeftMin,
     leftSec,
     secPerCard: reviewSecondsPerCard(),
+    busy,
+    catchUp: catchUpDay() && !catchUpSkipped(),
+    catchUpMin: s.catchUpMin,
   };
 }
 
 // Today's review across every group (Home), with the budget applied
 export function todaysWaves(allWords: Word[]) {
   const b = tonightBudget();
-  return { ...buildWaves(allWords, b.leftSec, b.secPerCard), budget: b };
+  return { ...buildWaves(allWords, b.leftSec, b.secPerCard, !!b.busy), budget: b };
 }

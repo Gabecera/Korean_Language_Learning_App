@@ -1,6 +1,6 @@
 # Plan: Review in waves (required vs bonus), progress bars, smarter exam prep
 
-Status: **Parts 1–4 built** (prep fixes; waves in Today's review; vocab time budget + readiness bar; quiz misses; Dec 2026). Part 5 not started. Build **one part at a time**. Show the plan first, then wait for Gabe to test on his iPhone and commit before the next part.
+Status: **Parts 1–5 built** (prep fixes; waves in Today's review; vocab time budget + readiness bar; quiz misses; busy nights; Dec 2026). Build **one part at a time**. Show the plan first, then wait for Gabe to test on his iPhone and commit before the next part.
 
 This plan **replaces Phase 5 (Essentials)** in `docs/plans/units-homework-finals.md`: instead of choosing between "Essentials" and "Full review", every session is split into required waves and an optional bonus wave.
 
@@ -70,7 +70,7 @@ Tonight's homework (new words) stays separate and comes first, as now. Then Toda
 ### Part 4 as built
 - There was no separate quiz-miss session or quiz-eve pass in the code, so nothing was removed.
 - `src/lib/quiz-misses.ts` + `src/app/quiz-misses.tsx` (`/quiz-misses?exam=`): words of the exam by unit, tap the missed ones, Save (N missed). Buttons: group page exam row ("Mark missed" / "Missed n") and the exam edit screen, from the exam's day on (or always without a date). Any exam kind.
-- Gabe's choice: a marked word **counts as a Repeat** in FSRS (studied Keep words; review_log mode `quiz`), so it's due right away and lands in wave 1 tonight or tomorrow; it also becomes tricky (source `quiz`, "Missed in a quiz"). Never-studied words only become tricky; Quiz-only / Already-know words keep their schedule paused.
+- Gabe's choice: a marked word **counts as a Repeat** in FSRS (studied Keep words; review_log mode `quiz`), so it's due right away and lands in wave 1 tonight or tomorrow; it also becomes tricky (source `quiz`, "Missed in a quiz"). Supabase needed `supabase/sql/15-tricky-quiz-source.sql` (the source check on `user_tricky_words`). Never-studied words only become tricky; Quiz-only / Already-know words keep their schedule paused.
 - SQLite `quiz_misses (exam_id, word_id, at)` (phone only) remembers the marks; opening again shows them ticked. Saving again only acts on newly ticked words; unticking only removes the mark. Undo after saving restores the schedule, the review log and the tricky row.
 - After saving: Practice these now (practice mode with `ids`, nothing saved) or Done.
 
@@ -85,6 +85,12 @@ Tonight's homework (new words) stays separate and comes first, as now. Then Toda
 - The 2 nights before one are **busy nights**: the vocab budget drops to 20 minutes (homework + wave 1 only; waves 2–3 move to the next day), no vocab writing. Home: "Presentation Thursday · vocab light tonight (20 min)".
 - The next Saturday or Sunday offers an optional **Catch-up** (waves 2–4 that waited, about 30–60 min).
 - Simulation: two busy nights a week through 4A gives 88% recall at the midterm; with a 60-minute Saturday catch-up, 90% (91% with no busy nights).
+
+### Part 5 as built
+- `src/lib/events.ts` + `src/app/event.tsx` (`/event?group=&kind=` or `&id=`): projects and presentations (name, kind, day). SQLite `course_events` (made in db.ts), outbox kind `event` → Supabase `user_course_events` (`supabase/sql/13-course-events.sql`, key fixed by `14-course-events-key.sql`). Group page: "+ Add exam or event" (the kind sheet lists Project and Presentation too), event rows in the Exams section (past ones under Past exams).
+- Busy night = an event in **any** course 1..`busyNights` days ahead (that course's setting; `busyTonight()`). `tonightBudget()` then uses that course's `busyBudget` and `todaysWaves` builds wave 1 only (`buildWaves(..., wave1Only)`): waves 2–3 go to leftover (first in the bonus). Home's line: "Presentation Thu · vocab light tonight (20 min)"; the Homework done card hides Write with tonight's words.
+- Weekend Catch-up (`catchUpDay`): Saturday/Sunday, an event in any course in the last 7 days (its course has busy nights + catch-up on), not a busy night itself. Home shows a WEEKEND CATCH-UP card once the required waves are done: leftover + easy words up to `catchUpMin` (60) → `/review?group=all&start=bonus&catchup=1` ("Catch-up · n left"); Not today hides it for the day (localStorage).
+- Course settings BUSY NIGHTS: nights before (2, 0–3, 0 = off), vocab time on a busy night (20 min, 10–45), weekend catch-up (on) and its length (60 min, 15–120). Quick check and Show bonus wave settings from the table below weren't added (the quick check and bonus already work as described).
 
 ## Course settings added
 | Setting | Default |

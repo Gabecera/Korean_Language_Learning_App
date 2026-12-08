@@ -104,6 +104,16 @@ db.execSync(`
     updated_at INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS writing_entries_group ON writing_entries (group_id, created_at);
+  -- Projects and presentations (review waves Part 5, lib/events.ts); made here because sync.ts reads it
+  CREATE TABLE IF NOT EXISTS course_events (
+    id TEXT PRIMARY KEY NOT NULL,
+    group_id TEXT NOT NULL,
+    kind TEXT NOT NULL,                 -- project | presentation
+    name TEXT NOT NULL,
+    event_date INTEGER NOT NULL,        -- local midnight of the day
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
 `);
 
 // Words still waiting in a homework session you haven't finished (they're studied there, not in Today's review).

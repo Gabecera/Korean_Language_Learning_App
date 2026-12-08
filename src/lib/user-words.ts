@@ -581,10 +581,12 @@ export function deleteUserGroup(id: string) {
   const unitIds = db.getAllSync<{ id: string }>('SELECT id FROM units WHERE group_id = ?', [id]).map((r) => r.id);
   const examIds = db.getAllSync<{ id: string }>('SELECT id FROM exams WHERE group_id = ?', [id]).map((r) => r.id);
   const setIds = db.getAllSync<{ id: string }>('SELECT id FROM homework_sets WHERE group_id = ?', [id]).map((r) => r.id);
+  const eventIds = db.getAllSync<{ id: string }>('SELECT id FROM course_events WHERE group_id = ?', [id]).map((r) => r.id);
   db.runSync('DELETE FROM user_words WHERE group_id = ?', [id]);
   db.runSync('DELETE FROM homework_sets WHERE group_id = ?', [id]);
   db.runSync('DELETE FROM units WHERE group_id = ?', [id]);
   db.runSync('DELETE FROM exams WHERE group_id = ?', [id]);
+  db.runSync('DELETE FROM course_events WHERE group_id = ?', [id]);
   db.runSync('DELETE FROM homework_sessions WHERE group_id = ?', [id]);
   const hadSettings = !!db.getFirstSync('SELECT 1 FROM course_settings WHERE group_id = ?', [id]);
   db.runSync('DELETE FROM course_settings WHERE group_id = ?', [id]);
@@ -595,6 +597,7 @@ export function deleteUserGroup(id: string) {
     queueChange('tricky', wordId, 'delete');
   }
   for (const examId of examIds) queueChange('exam', examId, 'delete');
+  for (const eventId of eventIds) queueChange('event', eventId, 'delete');
   for (const setId of setIds) queueChange('set', setId, 'delete');
   for (const unitId of unitIds) queueChange('unit', unitId, 'delete');
   if (hadSettings) queueChange('course', id, 'delete');

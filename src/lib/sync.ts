@@ -12,7 +12,7 @@ import { supabase } from './supabase';
 // what was accepted. Offline or on errors the lines just wait for the next try
 // (next change, app back in the foreground, or next launch).
 
-export type SyncKind = 'group' | 'unit' | 'set' | 'word' | 'edit' | 'course' | 'exam' | 'tricky' | 'clip' | 'mastery' | 'writing';
+export type SyncKind = 'group' | 'unit' | 'set' | 'word' | 'edit' | 'course' | 'exam' | 'tricky' | 'clip' | 'mastery' | 'writing' | 'event';
 type Op = 'upsert' | 'delete';
 type Line = { kind: SyncKind; row_id: string; op: Op; queued_at: number };
 
@@ -211,6 +211,17 @@ const TABLES = {
           },
         })),
   },
+  event: {
+    table: 'user_course_events',
+    key: 'id',
+    read: (ids: string[]) =>
+      db
+        .getAllSync<{ id: string; group_id: string; kind: string; name: string; event_date: number; created_at: number }>(
+          `SELECT id, group_id, kind, name, event_date, created_at FROM course_events WHERE id IN (${marks(ids)})`,
+          ids,
+        )
+        .map((r) => ({ key: r.id, row: { ...r } })),
+  },
   tricky: {
     table: 'user_tricky_words',
     key: 'word_id',
@@ -368,6 +379,7 @@ async function pushLines(client: NonNullable<typeof supabase>, userId: string) {
     ['unit', 'upsert'],
     ['set', 'upsert'],
     ['exam', 'upsert'],
+    ['event', 'upsert'],
     ['word', 'upsert'],
     ['edit', 'upsert'],
     ['tricky', 'upsert'],
@@ -378,6 +390,7 @@ async function pushLines(client: NonNullable<typeof supabase>, userId: string) {
     ['tricky', 'delete'],
     ['word', 'delete'],
     ['exam', 'delete'],
+    ['event', 'delete'],
     ['set', 'delete'],
     ['unit', 'delete'],
     ['course', 'delete'],
@@ -425,6 +438,7 @@ function queueEverything() {
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'unit', id, 'upsert', ? FROM units`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'set', id, 'upsert', ? FROM homework_sets`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'exam', id, 'upsert', ? FROM exams`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'event', id, 'upsert', ? FROM course_events`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'word', id, 'upsert', ? FROM user_words`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'edit', word_id, 'upsert', ? FROM word_overrides`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'tricky', word_id, 'upsert', ? FROM tricky_words`, [t]);

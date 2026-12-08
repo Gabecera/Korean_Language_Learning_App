@@ -215,6 +215,30 @@ export default function CourseSettingsScreen() {
         <Text style={note}>Covers tonight’s homework and the required review (waves 1–3). Tricky-now words always fit; at-risk words that don’t are offered first in the bonus, or come back tomorrow. Times are based on how fast you really go.</Text>
       </View>
 
+      <Text style={label}>BUSY NIGHTS</Text>
+      <View style={card}>
+        <View style={row}>
+          <Text style={name}>Nights before a project or presentation</Text>
+          {stepper('busyNights', 'busy nights before a project or presentation', '', (v) => (v === 0 ? 'Off' : String(v)))}
+        </View>
+        <View style={row}>
+          <Text style={name}>Vocab time on a busy night</Text>
+          {stepper('busyBudget', 'minutes of vocab on a busy night', '', (v) => `${v} min`)}
+        </View>
+        <Text style={note}>Add projects and presentations on the course page (+ Add exam or event). On the nights before one, only tricky-now words are required and there’s no writing; the rest waits.</Text>
+        <View style={row}>
+          <Text style={name}>Weekend catch-up</Text>
+          <Switch value={s.weekendCatchUp} onValueChange={(v) => change('weekendCatchUp', v)} accessibilityLabel="Weekend catch-up" />
+        </View>
+        {s.weekendCatchUp && (
+          <View style={row}>
+            <Text style={name}>Catch-up length</Text>
+            {stepper('catchUpMin', 'minutes of catch-up', '', (v) => `${v} min`)}
+          </View>
+        )}
+        <Text style={note}>The Saturday or Sunday after a busy night, Home offers an optional catch-up: the words that waited, then easy ones.</Text>
+      </View>
+
       <Text style={label}>TONIGHT CARD ON HOME</Text>
       <View style={card}>
         <View style={{ flexDirection: 'row', gap: 8 }}>

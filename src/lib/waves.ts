@@ -26,7 +26,8 @@ export function atRiskLine(): number {
 // budgetSec: time left tonight for review (lib/budget.ts; null = no budget, e.g. Study on a group).
 // Wave 1 always fits; then wave 2 and 3 cards are taken in order while they fit (secPerCard each).
 // The ones that don't fit are `leftover`: offered first in the bonus, otherwise back in tomorrow's waves.
-export function buildWaves(allWords: Word[], budgetSec: number | null = null, secPerCard = 0): { required: WaveCard[]; leftover: WaveCard[]; bonus: WaveCard[] } {
+// wave1Only (busy nights, lib/events.ts): waves 2–3 all go to leftover.
+export function buildWaves(allWords: Word[], budgetSec: number | null = null, secPerCard = 0, wave1Only = false): { required: WaveCard[]; leftover: WaveCard[]; bonus: WaveCard[] } {
   const { saved, reviews, counts } = sessionPieces(allWords);
   const tricky = allTricky();
   const line = atRiskLine();
@@ -45,7 +46,7 @@ export function buildWaves(allWords: Word[], budgetSec: number | null = null, se
   const leftover: WaveCard[] = [];
   let used = 0;
   for (const c of kept.filter((x) => x.wave < 4)) {
-    if (c.wave === 1 || budgetSec === null || used + secPerCard <= budgetSec) {
+    if (c.wave === 1 || (!wave1Only && (budgetSec === null || used + secPerCard <= budgetSec))) {
       required.push(c);
       used += secPerCard;
     } else leftover.push(c);
@@ -91,8 +92,8 @@ export function wavesToday(wordIds: string[]): Map<string, Wave> {
 }
 
 // "1: 5 · 2: 3 · 3: 8 · bonus: 21" (Settings → Testing)
-export function waveSummary(allWords: Word[], budgetSec: number | null = null, secPerCard = 0): string {
-  const { required, leftover, bonus } = buildWaves(allWords, budgetSec, secPerCard);
+export function waveSummary(allWords: Word[], budgetSec: number | null = null, secPerCard = 0, wave1Only = false): string {
+  const { required, leftover, bonus } = buildWaves(allWords, budgetSec, secPerCard, wave1Only);
   const n = (w: Wave) => required.filter((c) => c.wave === w).length;
   return `1 tricky now: ${n(1)} · 2 once tricky: ${n(2)} · 3 at risk: ${n(3)} · didn't fit: ${leftover.length} · bonus: ${bonus.length}`;
 }

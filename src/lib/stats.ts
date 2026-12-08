@@ -99,6 +99,8 @@ export function homeStats() {
   const b = waves.budget;
   const mins = (cards: number, secEach: number) => Math.max(1, Math.round((cards * secEach) / 60));
   const perShowing = b.secPerCard / SHOWINGS_PER_REVIEW;
+  // Weekend Catch-up (Part 5): the words that waited, then easy ones, up to the course's catch-up time
+  const catchUpCards = b.catchUp ? Math.min(bonus, Math.max(1, Math.floor((b.catchUpMin * 60) / Math.max(1, b.secPerCard)))) : 0;
 
   const perGroup = groupSummaries(saved);
 
@@ -137,6 +139,7 @@ export function homeStats() {
     bonusMinutes: mins(bonus, b.secPerCard),
     newMinutes: mins(fresh * SHOWINGS_PER_NEW, perShowing),
     budget: b, // tonight's vocab time (lib/budget.ts)
+    catchUp: catchUpCards ? { cards: catchUpCards, minutes: mins(catchUpCards, b.secPerCard) } : null,
     perGroup,
     learning: saved.size,
     mastered,

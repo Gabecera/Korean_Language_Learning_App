@@ -57,8 +57,8 @@ export default function ReviewScreen() {
   // New words (&mode=new): today's new words and their learning steps, within the daily limit.
   // &ids=a,b,c with practice: go over just these words again (Go over today's N again)
   // &start=bonus: Today's review that starts straight on the bonus wave (after going over the words again)
-  const { mode, group: groupId, unit: unitId, extraNew, session: sessionId, exam: examId, ids: idsParam, start: startAt } =
-    useLocalSearchParams<{ mode?: string; group?: string; unit?: string; extraNew?: string; session?: string; exam?: string; ids?: string; start?: string }>();
+  const { mode, group: groupId, unit: unitId, extraNew, session: sessionId, exam: examId, ids: idsParam, start: startAt, catchup } =
+    useLocalSearchParams<{ mode?: string; group?: string; unit?: string; extraNew?: string; session?: string; exam?: string; ids?: string; start?: string; catchup?: string }>();
   const practice = mode === 'practice';
   const homework = mode === 'homework';
   const examMode = mode === 'exam';
@@ -98,11 +98,15 @@ export default function ReviewScreen() {
 
   // Today's review in waves
   const wavesMode = !practice && !pile && !prepMode && !newMode;
+  const catchUp = catchup === '1';
   // Home's review (every group) uses tonight's vocab budget (lib/budget.ts): required words that
   // don't fit go to the front of the bonus. Study on a group or unit has no budget.
   const wavesFor = () => {
     const w = group.id === 'all' && !unitId ? todaysWaves(words) : { ...buildWaves(words), budget: null };
-    return { required: w.required, bonus: [...w.leftover, ...w.bonus], leftover: w.leftover.length, budget: w.budget };
+    let bonus = [...w.leftover, ...w.bonus];
+    // Weekend Catch-up (Part 5): the bonus, up to the course's catch-up time
+    if (catchUp && w.budget) bonus = bonus.slice(0, Math.max(1, Math.floor((w.budget.catchUpMin * 60) / Math.max(1, w.budget.secPerCard))));
+    return { required: w.required, bonus, leftover: w.leftover.length, budget: w.budget };
   };
   const [waves] = useState(() => {
     if (wavesMode) return wavesFor();
@@ -604,7 +608,7 @@ export default function ReviewScreen() {
           <Text style={[styles.word, { color: c.ink }]}>{total > 0 ? '수고했어요!' : '다 했어요!'}</Text>
           {wavesMode && (
             <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>
-              {phase === 'bonus' ? 'Bonus done ✓' : 'Done for today ✓'}
+              {phase === 'bonus' ? (catchUp ? 'Catch-up done ✓' : 'Bonus done ✓') : 'Done for today ✓'}
             </Text>
           )}
           <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
@@ -778,7 +782,7 @@ export default function ReviewScreen() {
           const left = queue.filter((x) => (waveOf.get(x.id) ?? 4) === w).length;
           return (
             <Text style={{ color: phase === 'bonus' ? c.textSecondary : waveColor(w), fontSize: 12, fontWeight: '600' }}>
-              {phase === 'bonus' ? (w < 4 ? `Bonus · at risk, didn’t fit tonight · ${left} left` : `Bonus · optional · ${left} left`) : `Wave ${w} · ${WAVE_NAMES[w]}${w === 2 ? ' · one answer each' : ''} · ${left} left`}
+              {phase === 'bonus' ? catchUp ? `Catch-up · ${left} left` : (w < 4 ? `Bonus · at risk, didn’t fit tonight · ${left} left` : `Bonus · optional · ${left} left`) : `Wave ${w} · ${WAVE_NAMES[w]}${w === 2 ? ' · one answer each' : ''} · ${left} left`}
             </Text>
           );
         })()}

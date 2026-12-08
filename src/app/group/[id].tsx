@@ -6,6 +6,8 @@ import { SymbolView } from 'expo-symbols';
 import { Button as UIButton, DatePicker, Host, Image as UIImage, Menu } from '@expo/ui/swift-ui';
 import { nav } from '../../lib/nav';
 import { canMarkMisses, markedMisses } from '../../lib/quiz-misses';
+import { EVENT_KINDS, eventLabel, listEvents, type CourseEvent } from '../../lib/events';
+import { getCourseSettings } from '../../lib/course-settings';
 import { useTheme } from '../../constants/colors';
 import type { Track, Word } from '../../data/words';
 import { TRACKS } from '../../components/track-picker';
@@ -43,11 +45,12 @@ export default function GroupScreen() {
   const [finished, setFinished] = useState(() => finishedHomework()); // words that have been through homework
   const [writingN, setWritingN] = useState(() => writingCount(id));
   const [exams, setExams] = useState(() => listExams(id));
+  const [events, setEvents] = useState(() => listEvents(id));
   const [tricky, setTricky] = useState(() => allTricky()); // tricky word history (status per word)
   const [mastered, setMastered] = useState(() => masteredWords()); // passed a real-speech check
   const [today, setToday] = useState(() => dayStart(Date.now())); // updated each time the screen shows
   const refresh = useCallback(() => {
-    setGroups(getGroups()); setUnits(listUnits(id)); setSets(listGroupSets(id)); setFinished(finishedHomework()); setExams(listExams(id)); setTricky(allTricky()); setMastered(masteredWords()); setToday(dayStart(Date.now())); setWritingN(writingCount(id));
+    setGroups(getGroups()); setUnits(listUnits(id)); setSets(listGroupSets(id)); setFinished(finishedHomework()); setExams(listExams(id)); setEvents(listEvents(id)); setTricky(allTricky()); setMastered(masteredWords()); setToday(dayStart(Date.now())); setWritingN(writingCount(id));
   }, [id]);
   useFocusEffect(refresh);
   const group = groups.find((g) => g.id === id);
@@ -372,11 +375,14 @@ export default function GroupScreen() {
   // ---------- Exams ----------
 
   function addExamMenu() {
-    const options = [...EXAM_KINDS.map((k) => k.label), 'Cancel'];
+    const options = [...EXAM_KINDS.map((k) => k.label), ...EVENT_KINDS.map((k) => k.label), 'Cancel'];
     ActionSheetIOS.showActionSheetWithOptions(
-      { title: 'Add exam', message: 'You can change the name, date and units next.', options, cancelButtonIndex: options.length - 1 },
+      { title: 'Add exam or event', message: 'Projects and presentations make the nights before them lighter.', options, cancelButtonIndex: options.length - 1 },
       (i) => {
         if (i < EXAM_KINDS.length) nav.push({ pathname: '/exam', params: { group: group!.id, kind: EXAM_KINDS[i].value } });
+        else if (i < EXAM_KINDS.length + EVENT_KINDS.length) {
+          nav.push({ pathname: '/event', params: { group: group!.id, kind: EVENT_KINDS[i - EXAM_KINDS.length].value } });
+        }
       },
     );
   }
@@ -447,6 +453,29 @@ export default function GroupScreen() {
       </Pressable>
     );
   };
+
+  // Projects and presentations (review waves Part 5): name, day, "busy nights" note
+  const eventRow = (ev: CourseEvent) => {
+    const d = Math.round((ev.date - today) / 86_400_000);
+    return (
+      <Pressable key={ev.id} onPress={() => nav.push({ pathname: '/event', params: { group: group!.id, id: ev.id } })}
+        accessibilityLabel={`${ev.name}, ${relativeDay(ev.date)}. Tap to edit.`}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
+        <SymbolView name={ev.kind === 'project' ? 'folder' : 'person.wave.2'} size={20} tintColor={c.ink} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }} numberOfLines={1}>{ev.name}</Text>
+          <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={1}>
+            {eventLabel(ev.kind)} · {d === 0 ? 'today' : d === 1 ? 'tomorrow' : new Date(ev.date).toLocaleDateString(undefined, { weekday: 'short', month: 'numeric', day: 'numeric' })}
+            {d >= 1 && d <= busyNights ? ' · vocab light tonight' : ''}
+          </Text>
+        </View>
+        <SymbolView name="chevron.right" size={12} tintColor={c.textSecondary} />
+      </Pressable>
+    );
+  };
+  const busyNights = userGroup ? getCourseSettings(group!.id).busyNights : 0;
+  const upcomingEvents = events.filter((ev) => ev.date >= today);
+  const pastEvents = events.filter((ev) => ev.date < today).reverse();
 
   const inPrep = new Set(userGroup ? prepExams().map((e) => e.id) : []);
   const upcoming = exams.filter((e) => e.date === null || e.date >= today);
@@ -735,26 +764,28 @@ export default function GroupScreen() {
               <View style={{ gap: 8 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
                   <Text style={{ fontSize: 18, fontWeight: '700', color: c.ink }}>Exams</Text>
-                  <Pressable onPress={addExamMenu} hitSlop={8} accessibilityLabel="Add exam"
+                  <Pressable onPress={addExamMenu} hitSlop={8} accessibilityLabel="Add exam or event"
                     style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}>
                     <SymbolView name="plus" size={14} tintColor={c.ink} />
-                    <Text style={{ fontSize: 15, fontWeight: '500', color: c.ink }}>Add exam</Text>
+                    <Text style={{ fontSize: 15, fontWeight: '500', color: c.ink }}>Add exam or event</Text>
                   </Pressable>
                 </View>
                 {upcoming.map(examRow)}
-                {upcoming.length === 0 && (
+                {upcomingEvents.map(eventRow)}
+                {upcoming.length === 0 && upcomingEvents.length === 0 && (
                   <Text style={{ fontSize: 13, color: c.textSecondary }}>
                     No exams coming up. Add a quiz, midterm or final to review its units before the day.
                   </Text>
                 )}
-                {past.length > 0 && (
+                {past.length + pastEvents.length > 0 && (
                   <Pressable onPress={() => setShowPast((v) => !v)} hitSlop={6}
                     style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 }}>
                     <SymbolView name={showPast ? 'chevron.down' : 'chevron.right'} size={11} tintColor={c.textSecondary} />
-                    <Text style={{ fontSize: 14, color: c.textSecondary }}>Past exams ({past.length})</Text>
+                    <Text style={{ fontSize: 14, color: c.textSecondary }}>Past exams ({past.length + pastEvents.length})</Text>
                   </Pressable>
                 )}
                 {showPast && past.map(examRow)}
+                {showPast && pastEvents.map(eventRow)}
               </View>
             )}
             {userGroup && (
