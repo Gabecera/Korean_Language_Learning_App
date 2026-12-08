@@ -264,7 +264,10 @@ export default function HomeScreen() {
           {s.due > 0 ? `${s.due} to review` : s.reviewedToday.length > 0 ? 'Done for today ✓' : 'All caught up'}
         </Text>
         <Text style={{ fontSize: 15, color: c.onInkMuted }}>
-          {s.due > 0 ? `About ${s.minutes} min` : s.bonus > 0 ? 'Bonus available: easy words, only if you have time.' : 'More cards come due later.'}
+          {s.due > 0 ? `About ${s.minutes} min` : s.leftover > 0 ? 'Bonus: at-risk words that didn’t fit tonight come first.' : s.bonus > 0 ? 'Bonus available: easy words, only if you have time.' : 'More cards come due later.'}
+        </Text>
+        <Text style={{ fontSize: 13, color: c.onInkMuted }}>
+          Tonight: {s.budget.homeworkLeftMin > 0 ? `homework ${s.budget.homeworkLeftMin} + ` : ''}review {s.due > 0 ? s.minutes : 0} of {s.budget.budgetMin} min{s.budget.spentMin > 0 ? ` · ${s.budget.spentMin} min done` : ''}
         </Text>
         {s.due > 0 ? (
           <Pressable onPress={() => nav.push({ pathname: '/review', params: { group: 'all' } })}
@@ -274,7 +277,7 @@ export default function HomeScreen() {
         ) : s.bonus > 0 ? (
           <Pressable onPress={() => nav.push({ pathname: '/review', params: { group: 'all', start: 'bonus' } })}
             style={({ pressed }) => ({ marginTop: 10, borderWidth: 1.5, borderColor: c.onInkMuted, borderRadius: 14, paddingVertical: 13, alignItems: 'center', opacity: pressed ? 0.7 : 1 })}>
-            <Text style={{ fontSize: 16, fontWeight: '600', color: c.onInk }}>Bonus: {s.bonus} easy word{s.bonus === 1 ? '' : 's'} · about {s.bonusMinutes} min</Text>
+            <Text style={{ fontSize: 16, fontWeight: '600', color: c.onInk }}>Bonus: {s.leftover > 0 ? `${s.leftover} at-risk + ${s.bonus - s.leftover} easy` : `${s.bonus} easy`} word{s.bonus === 1 ? '' : 's'} · about {s.bonusMinutes} min</Text>
           </Pressable>
         ) : null}
         {s.due === 0 && s.reviewedToday.length > 0 && (

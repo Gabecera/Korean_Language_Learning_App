@@ -10,9 +10,8 @@ import { getNewPerDay } from './settings';
 import { masteredWords } from './mastery';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-// For the "About N min" estimate: one showing of a card takes ~15 s. In a session a review
-// is shown ~1.2 times on average and a new word ~3 times (learning steps, Repeat).
-const SECONDS_PER_SHOWING = 15;
+// For the "About N min" estimates: your real seconds per review card (lib/timing.ts, counts
+// the ~1.2 showings a review gets); a new word is shown ~3 times (learning steps, Repeat).
 const SHOWINGS_PER_REVIEW = 1.2;
 const SHOWINGS_PER_NEW = 3;
 
@@ -93,10 +92,13 @@ export function homeStats() {
   const all = groups.flatMap((g) => g.words);
   const waves = todaysWaves(all); // with tonight's vocab budget (lib/budget.ts)
   const due = waves.required.length;
-  const bonus = waves.leftover.length + waves.bonus.length; // didn't fit tonight + easy words
+  const leftover = waves.leftover.length; // at-risk words that didn't fit tonight's budget
+  const bonus = leftover + waves.bonus.length; // offered first in the bonus, then the easy words
   const fresh = newWordsSession(all).length;
   const reviewedToday = requiredReviewedToday(all); // word ids, for Go over today's N again
-  const mins = (showings: number) => Math.max(1, Math.round((showings * SECONDS_PER_SHOWING) / 60));
+  const b = waves.budget;
+  const mins = (cards: number, secEach: number) => Math.max(1, Math.round((cards * secEach) / 60));
+  const perShowing = b.secPerCard / SHOWINGS_PER_REVIEW;
 
   const perGroup = groupSummaries(saved);
 
@@ -130,9 +132,11 @@ export function homeStats() {
     bonus,
     fresh,
     reviewedToday,
-    minutes: mins(due * SHOWINGS_PER_REVIEW),
-    bonusMinutes: mins(bonus * SHOWINGS_PER_REVIEW),
-    newMinutes: mins(fresh * SHOWINGS_PER_NEW),
+    leftover,
+    minutes: mins(due, b.secPerCard),
+    bonusMinutes: mins(bonus, b.secPerCard),
+    newMinutes: mins(fresh * SHOWINGS_PER_NEW, perShowing),
+    budget: b, // tonight's vocab time (lib/budget.ts)
     perGroup,
     learning: saved.size,
     mastered,
