@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { audio } from '../data/audio-manifest';
 import { dataChanged } from './data-version';
-import { db } from './db';
+import { db, wordsInOpenHomework } from './db';
 import { getNewPerDay } from './settings';
 import type { AudioVariant } from './voice-picker';
 import { VOICES } from './voices';
@@ -62,6 +62,16 @@ export function variantsFor(wordId: string): AudioVariant[] {
   }));
 }
 
+// Screens showing "Ready offline" listen for changes to which recordings are ready / on the phone
+const listeners = new Set<() => void>();
+export function onAudioChange(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+}
+function audioChanged() {
+  for (const fn of listeners) fn();
+}
+
 // Deletes the phone's copy (Supabase still has them, so they can be downloaded again)
 function removeLocal(wordId: string) {
   db.runSync('DELETE FROM server_audio WHERE word_id = ?', [wordId]);
@@ -69,6 +79,7 @@ function removeLocal(wordId: string) {
     const dir = wordFolder(wordId);
     if (dir.exists) dir.delete();
   } catch {}
+  audioChanged();
 }
 
 // The word or sentence changed, or the word was deleted: these recordings are no use any more
@@ -88,10 +99,11 @@ export function holdAudio(wordIds: string[]): () => void {
 
 const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
 
-// Learned words due within the next `days` days that have recordings on Supabase
-function dueWithin(days: number): string[] {
+// Learned words due within the next `days` days (only those with recordings on Supabase,
+// unless `all`: "Ready offline" also counts words still waiting for their voices)
+function dueWithin(days: number, all = false): string[] {
   return ids(db.getAllSync<{ id: string }>(
-    `SELECT c.word_id AS id FROM cards c JOIN ready_audio r ON r.word_id = c.word_id WHERE c.due <= ?`,
+    `SELECT c.word_id AS id FROM cards c ${all ? '' : 'JOIN ready_audio r ON r.word_id = c.word_id'} WHERE c.due <= ?`,
     [Date.now() + days * DAY_MS],
   ));
 }
@@ -105,6 +117,37 @@ function nextNewWords(): string[] {
   ));
 }
 
+// Words you added in the last AHEAD_DAYS days and haven't studied yet: they come up in homework or
+// as new words soon, wherever they are in the new-word line
+function addedRecently(): string[] {
+  return ids(db.getAllSync<{ id: string }>(
+    `SELECT id FROM user_words WHERE created_at >= ? AND track != 'known' AND id NOT IN (SELECT word_id FROM cards)`,
+    [Date.now() - AHEAD_DAYS * DAY_MS],
+  ));
+}
+
+// Homework you're likely to do soon: unfinished homework sessions, plus in each course the set
+// Tonight would suggest (the newest set of the last unit that still has words never studied and
+// never through homework). Plain SQL like examWordsSoon (homework.ts would make an import loop).
+function homeworkWordsSoon(): string[] {
+  const out = new Set(wordsInOpenHomework());
+  const rows = db.getAllSync<{ id: string; set_id: string; group_id: string; pos: number; todo: number }>(
+    `SELECT w.id, w.set_id, s.group_id, u.position * 10000 + s.position AS pos,
+            (w.id NOT IN (SELECT word_id FROM cards) AND w.id NOT IN (SELECT word_id FROM homework_done)) AS todo
+     FROM user_words w JOIN homework_sets s ON s.id = w.set_id JOIN units u ON u.id = s.unit_id
+     WHERE w.track != 'known'`,
+  );
+  const best = new Map<string, { set: string; pos: number }>(); // group → its Tonight set
+  for (const r of rows) {
+    if (!r.todo) continue;
+    const b = best.get(r.group_id);
+    if (!b || r.pos > b.pos) best.set(r.group_id, { set: r.set_id, pos: r.pos });
+  }
+  const sets = new Set([...best.values()].map((b) => b.set));
+  for (const r of rows) if (sets.has(r.set_id)) out.add(r.id);
+  return [...out];
+}
+
 // Any word you added that Supabase hasn't finished voices for yet?
 export function wordsWaitingForVoices(): boolean {
   return !!db.getFirstSync(
@@ -112,9 +155,44 @@ export function wordsWaitingForVoices(): boolean {
   );
 }
 
-// What to download now: due in the next few days, plus the next new words
+// What to download now: due in the next few days, the next new words, exams soon and homework soon.
+// (Words without recordings on Supabase are skipped by ensureAudio.)
 export function audioToDownload(): string[] {
-  return [...new Set([...dueWithin(AHEAD_DAYS), ...nextNewWords(), ...examWordsSoon()])];
+  return [...new Set([...dueWithin(AHEAD_DAYS), ...nextNewWords(), ...examWordsSoon(), ...homeworkWordsSoon(), ...addedRecently()])];
+}
+
+// ---------- Ready offline ----------
+// A group or unit is ready offline when every word you'll probably study from it soon (the
+// download list above) has recorded voices on the phone. Built-in words always do.
+
+export type OfflineSnapshot = { soon: Set<string>; onPhone: Set<string>; ready: Set<string> };
+export type OfflineStatus = {
+  soon: number;      // words coming up in the next few days
+  missing: string[]; // recordings on Supabase, not on the phone yet
+  waiting: number;   // Supabase hasn't made the recordings yet (the iPhone voice for now)
+};
+
+export function offlineSnapshot(): OfflineSnapshot {
+  const col = (sql: string) => new Set(db.getAllSync<{ id: string }>(sql).map((r) => r.id));
+  return {
+    // Same lists as audioToDownload, except due words still waiting for voices count too.
+    // (Words that will never get voices, like Settings' test words, don't push new words out.)
+    soon: new Set([...dueWithin(AHEAD_DAYS, true), ...nextNewWords(), ...examWordsSoon(), ...homeworkWordsSoon(), ...addedRecently()]),
+    onPhone: col('SELECT word_id AS id FROM server_audio'),
+    ready: col('SELECT word_id AS id FROM ready_audio'),
+  };
+}
+
+export function offlineStatus(wordIds: string[], snap: OfflineSnapshot): OfflineStatus {
+  const out: OfflineStatus = { soon: 0, missing: [], waiting: 0 };
+  for (const id of wordIds) {
+    if (!snap.soon.has(id)) continue;
+    out.soon++;
+    if (audio[id]?.length || snap.onPhone.has(id)) continue;
+    if (snap.ready.has(id)) out.missing.push(id);
+    else out.waiting++;
+  }
+  return out;
 }
 
 // Words (added in the app) of exams from today to EXAM_AHEAD_DAYS days ahead.
@@ -152,9 +230,10 @@ function examWordsSoon(): string[] {
   return [...out];
 }
 
-// Deletes the phone's copy of words that aren't due for KEEP_DAYS (and aren't up next, in an exam soon, or in use)
+// Deletes the phone's copy of words that aren't due for KEEP_DAYS (and aren't up next, in an exam
+// or homework soon, or in use)
 export function trimAudio() {
-  const keep = new Set([...dueWithin(KEEP_DAYS), ...nextNewWords(), ...examWordsSoon(), ...inUse]);
+  const keep = new Set([...dueWithin(KEEP_DAYS), ...nextNewWords(), ...examWordsSoon(), ...homeworkWordsSoon(), ...addedRecently(), ...inUse]);
   for (const { word_id } of db.getAllSync<{ word_id: string }>('SELECT word_id FROM server_audio')) {
     if (!keep.has(word_id)) removeLocal(word_id);
   }
@@ -238,6 +317,7 @@ function noteReadyWord(r: ReadyRow) {
   // An older version on the phone is out of date
   const have = db.getFirstSync<{ version: string }>('SELECT version FROM server_audio WHERE word_id = ?', [r.id]);
   if (have && have.version !== version) removeLocal(r.id);
+  audioChanged();
 }
 
 // ---------- Downloading ----------
@@ -301,6 +381,7 @@ async function download(
      ON CONFLICT(word_id) DO UPDATE SET version = excluded.version`,
     [wordId, version],
   );
+  audioChanged();
   for (const entry of wordFolder(wordId).list()) {
     if (entry instanceof Directory && entry.name !== version) {
       try { entry.delete(); } catch {}

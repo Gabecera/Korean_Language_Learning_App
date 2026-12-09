@@ -3,7 +3,6 @@ import { AppState } from 'react-native';
 import { dataChanged } from './data-version';
 import { db } from './db';
 import { clipsWaiting, pullClips } from './clip-audio';
-import { checkWaiting } from './writing-ai';
 import { audioToDownload, ensureAudio, pullAudio, trimAudio, wordsWaitingForVoices } from './server-audio';
 import { supabase } from './supabase';
 
@@ -338,6 +337,8 @@ async function pushOnce() {
 
   // Writing pieces waiting for their AI check (writing practice Part 2)
   try {
+    // Loaded here, not at the top: writing-ai.ts uses files that use this one (a require cycle)
+    const { checkWaiting } = await import('./writing-ai');
     await checkWaiting(client);
   } catch (e) {
     log('Writing check failed, will retry', e instanceof Error ? e.message : e);
@@ -352,6 +353,20 @@ export async function fetchAudioFor(wordIds: string[]) {
     if (userId) await ensureAudio(supabase, userId, wordIds);
   } catch (e) {
     log('Downloading recordings for this session failed', e instanceof Error ? e.message : e);
+  }
+}
+
+// "Ready offline" → Download now: true when every word's recordings arrived
+export async function downloadVoices(wordIds: string[]): Promise<boolean> {
+  if (!supabase) return false;
+  try {
+    const userId = await ensureUserId();
+    if (!userId) return false;
+    await ensureAudio(supabase, userId, wordIds);
+    return true;
+  } catch (e) {
+    log('Downloading voices failed', e instanceof Error ? e.message : e);
+    return false;
   }
 }
 

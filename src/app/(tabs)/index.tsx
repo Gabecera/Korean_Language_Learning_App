@@ -7,6 +7,7 @@ import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../../constants/colors';
 import { homeStats, newWordBacklog } from '../../lib/stats';
 import { GroupCard } from '../../components/group-card';
+import { groupOffline, useOfflineSnapshot } from '../../components/offline-status';
 import { MasteryStep } from '../../components/mastery-step';
 import { TAB_BAR_SPACE, UndoToast } from '../../components/undo-toast';
 import { prefetchHanja } from '../../lib/hanja';
@@ -33,6 +34,7 @@ export default function HomeScreen() {
   const [prep, setPrep] = useState(() => prepCard());
   const [ready, setReady] = useState(() => readiness());
   const [scrolled, setScrolled] = useState(false); // shows a line under the pinned top bar
+  const offline = useOfflineSnapshot(); // Ready offline lines on the group cards
 
   // Refresh the numbers every time you come back to Home (e.g. after a review or Settings)
   const refresh = useCallback(() => { setS(homeStats()); setBacklog(newWordBacklog()); setHw(tonight()); setHwDone(homeworkDoneToday()); setExam(examCountdown()); setPrep(prepCard()); setReady(readiness()); }, []);
@@ -349,7 +351,7 @@ export default function HomeScreen() {
         <>
           <Text style={{ fontSize: 20, fontWeight: '700', color: c.ink, marginTop: 4 }}>My courses</Text>
           <View style={{ gap: 12 }}>
-            {courses.slice(0, fit(courses.length)).map((g) => <GroupCard key={g.id} g={g} c={c} />)}
+            {courses.slice(0, fit(courses.length)).map((g) => <GroupCard key={g.id} g={g} c={c} offline={groupOffline(g.id, offline)} />)}
           </View>
         </>
       )}
@@ -364,7 +366,7 @@ export default function HomeScreen() {
       </View>
       )}
       <View style={{ gap: 10 }}>
-        {others.slice(0, fit(others.length)).map((g) => <GroupCard key={g.id} g={g} c={c} />)}
+        {others.slice(0, fit(others.length)).map((g) => <GroupCard key={g.id} g={g} c={c} offline={groupOffline(g.id, offline)} />)}
         {s.perGroup.length > shown && (
           <Pressable onPress={() => nav.push('/groups')} accessibilityRole="button"
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderRadius: 14, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>

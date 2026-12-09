@@ -7,6 +7,7 @@ import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../../constants/colors';
 import { groupSummaries } from '../../lib/stats';
 import { GroupCard } from '../../components/group-card';
+import { groupOffline, useOfflineSnapshot } from '../../components/offline-status';
 
 // The Groups tab: every group, with search (Home only shows the top few). Same order as Home:
 // groups with due words first, then the most recently studied or added.
@@ -16,6 +17,7 @@ export default function AllGroupsScreen() {
   const [groups, setGroups] = useState(() => groupSummaries());
   const refresh = useCallback(() => setGroups(groupSummaries()), []);
   useFocusEffect(refresh);
+  const offline = useOfflineSnapshot();
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const shown = q ? groups.filter((g) => g.name.toLowerCase().includes(q)) : groups;
@@ -34,7 +36,8 @@ export default function AllGroupsScreen() {
       <FlatList
         data={shown}
         keyExtractor={(g) => g.id}
-        renderItem={({ item }) => <GroupCard g={item} c={c} />}
+        renderItem={({ item }) => <GroupCard g={item} c={c} offline={groupOffline(item.id, offline)} />}
+        extraData={offline}
         ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"

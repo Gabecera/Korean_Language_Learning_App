@@ -1,6 +1,6 @@
 # Plan: Writing practice
 
-Status: **Parts 1–3 built** (Dec 2026, see the "as built" sections below). Part 4 not started. Build **one part at a time**. Show the plan (and any SQL) first, then wait for Gabe to test on his iPhone and commit before the next part.
+Status: **Parts 1–3 built** (Dec 2026, see the "as built" sections below). Part 4 (TOPIK 54) dropped by Gabe, Dec 2026. Build **one part at a time**. Show the plan (and any SQL) first, then wait for Gabe to test on his iPhone and commit before the next part.
 
 ## Why
 The app trains listening. Writing is where the words have to come back out. Gabe's writing loop (from his study notes): **write → get graded → see how to improve → add the new words and grammar to his cards → reuse them in new writing.** His placement test also showed a specific weak spot: mixing styles (using -요 or the wrong endings in an essay). Writing practice should catch that every time, offline, and give deeper feedback when online.

@@ -26,6 +26,7 @@ import { allTricky } from '../../lib/tricky';
 import { masteredWords } from '../../lib/mastery';
 import { dismissUndo, offerUndo } from '../../lib/undo';
 import { UndoToast } from '../../components/undo-toast';
+import { OfflineLine, useOfflineSnapshot, wordsOffline } from '../../components/offline-status';
 import { writingCount } from '../../lib/writing';
 import { examPrep, forecastLine, prepExams } from '../../lib/prep';
 
@@ -49,6 +50,7 @@ export default function GroupScreen() {
   const [tricky, setTricky] = useState(() => allTricky()); // tricky word history (status per word)
   const [mastered, setMastered] = useState(() => masteredWords()); // passed a real-speech check
   const [today, setToday] = useState(() => dayStart(Date.now())); // updated each time the screen shows
+  const offline = useOfflineSnapshot(); // Ready offline lines (group and each unit)
   const refresh = useCallback(() => {
     setGroups(getGroups()); setUnits(listUnits(id)); setSets(listGroupSets(id)); setFinished(finishedHomework()); setExams(listExams(id)); setEvents(listEvents(id)); setTricky(allTricky()); setMastered(masteredWords()); setToday(dayStart(Date.now())); setWritingN(writingCount(id));
   }, [id]);
@@ -505,6 +507,7 @@ export default function GroupScreen() {
               })()}
               {exam ? ` · ${examWhen(exam)}` : ''}
             </Text>
+            {!selecting && <OfflineLine status={wordsOffline(section.words.map((w) => w.id), offline)} c={c} />}
           </View>
           {u && !selecting && (
             <Pressable onPress={() => unitMenu(u, index)} hitSlop={10} accessibilityLabel={`${u.name} options`}>
@@ -722,6 +725,11 @@ export default function GroupScreen() {
               <Text style={{ fontSize: 14, color: c.textSecondary }}>
                 {group.words.length} words · {userGroup ? 'tap to edit, hold to move to another unit or set' : 'tap a word to edit or delete it'}
               </Text>
+              {!selecting && (
+                <View style={{ marginTop: 4 }}>
+                  <OfflineLine status={wordsOffline(group.words.map((w) => w.id), offline)} c={c} />
+                </View>
+              )}
             </View>
             {/* The main action: big and filled */}
             <Pressable onPress={() => nav.push({ pathname: '/review', params: { group: group.id } })}

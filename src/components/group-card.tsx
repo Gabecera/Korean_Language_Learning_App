@@ -2,12 +2,14 @@ import { Pressable, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import type { Theme } from '../constants/colors';
 import { nav } from '../lib/nav';
+import type { OfflineStatus } from '../lib/server-audio';
 import type { GroupSummary } from '../lib/stats';
+import { OfflineLine } from './offline-status';
 
 // One group in a list (Home and the All groups screen): name, due badge, learned / total and a
 // progress bar. A course (a group with units or exams) is a bigger card that also shows its
-// books and next exam. Tap to open the group.
-export function GroupCard({ g, c }: { g: GroupSummary; c: Theme }) {
+// books and next exam. Tap to open the group. `offline` = its Ready offline line (if words come up soon).
+export function GroupCard({ g, c, offline }: { g: GroupSummary; c: Theme; offline?: OfflineStatus | null }) {
   const course = g.course;
   return (
     <Pressable
@@ -52,6 +54,7 @@ export function GroupCard({ g, c }: { g: GroupSummary; c: Theme }) {
           </Text>
         </View>
       )}
+      <OfflineLine status={offline ?? null} c={c} compact />
       <View style={{ height: 5, borderRadius: 3, backgroundColor: c.border, overflow: 'hidden' }}>
         <View style={{ height: 5, width: `${(g.learned / Math.max(1, g.total)) * 100}%`, backgroundColor: c.ink }} />
       </View>
