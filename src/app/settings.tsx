@@ -5,6 +5,7 @@ import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../constants/colors';
 import { clearReports, hiddenVoiceCount, listReports, restoreHiddenVoices } from '../lib/db';
 import { audioStorage } from '../lib/server-audio';
+import { AccountCard } from '../components/account-card';
 import { clearTestWords, clipState, masteryDue, masteryReady, masteryToday, prepareMasteryClips, queueTestWords } from '../lib/mastery';
 import { addTestGroups, removeTestGroups, testGroupCount } from '../lib/test-data';
 import { getGroups } from '../lib/groups';
@@ -99,6 +100,8 @@ export default function SettingsScreen() {
           <SymbolView name="xmark.circle" size={26} tintColor={c.ink} />
         </Pressable>
       </View>
+
+      <AccountCard c={c} />
 
       <Text style={label}>DAILY LIMITS</Text>
       <View style={[card, { gap: 10 }]}>

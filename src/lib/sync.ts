@@ -432,6 +432,8 @@ async function pushOnce() {
   }
 
   await pushLines(client, userId);
+  // Everything sent: Settings shows this as "last backup"
+  if (!db.getFirstSync('SELECT 1 FROM sync_queue LIMIT 1')) localStorage.setItem('sync.lastBackupAt', String(Date.now()));
 
   // Download recordings and translations Supabase has finished (step 3).
   // The first check after the app starts reads every finished word; later ones only new ones.
@@ -476,6 +478,13 @@ export async function fetchAudioFor(wordIds: string[]) {
   } catch (e) {
     log('Downloading recordings for this session failed', e instanceof Error ? e.message : e);
   }
+}
+
+// When everything on the phone was last backed up (null = never), and how many changes are waiting
+export function backupState(): { at: number | null; waiting: number } {
+  const at = Number(localStorage.getItem('sync.lastBackupAt'));
+  const waiting = db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM sync_queue')?.n ?? 0;
+  return { at: at > 0 ? at : null, waiting };
 }
 
 // "Ready offline" → Download now: true when every word's recordings arrived
