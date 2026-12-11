@@ -12,7 +12,8 @@ import { supabase } from './supabase';
 // what was accepted. Offline or on errors the lines just wait for the next try
 // (next change, app back in the foreground, or next launch).
 
-export type SyncKind = 'group' | 'unit' | 'set' | 'word' | 'edit' | 'course' | 'exam' | 'tricky' | 'clip' | 'mastery' | 'writing' | 'event';
+export type SyncKind = 'group' | 'unit' | 'set' | 'word' | 'edit' | 'course' | 'exam' | 'tricky' | 'clip' | 'mastery' | 'writing' | 'event'
+  | 'card' | 'log' | 'hwsession' | 'hwdone' | 'setting'; // study progress: queued by the triggers below
 type Op = 'upsert' | 'delete';
 type Line = { kind: SyncKind; row_id: string; op: Op; queued_at: number };
 
@@ -25,6 +26,54 @@ db.execSync(`
     PRIMARY KEY (kind, row_id)
   );
 `);
+
+// ---------- Study progress (SQL 19) ----------
+// Progress is written from many places (reviews, homework, exams, quiz misses, deletes…), so
+// instead of a queueChange() call in each, the database itself notes every change in the outbox
+// (SQLite triggers). Each stamp is above every stamp in the queue, so a change made while a push
+// is running is never mistaken for the one that was sent. Settings' test words are left out.
+db.execSync('CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)'); // also made in settings.ts
+const STAMP_SQL = `MAX(CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER), COALESCE((SELECT MAX(queued_at) FROM sync_queue), 0) + 1)`;
+const PROGRESS_TRIGGERS: { table: string; kind: SyncKind; key: string; skip: string }[] = [
+  { table: 'cards', kind: 'card', key: 'word_id', skip: "word_id LIKE 'utest%'" },
+  { table: 'review_log', kind: 'log', key: 'id', skip: "word_id LIKE 'utest%'" },
+  { table: 'homework_sessions', kind: 'hwsession', key: 'id', skip: "group_id LIKE 'ugtest%'" },
+  { table: 'homework_done', kind: 'hwdone', key: 'word_id', skip: "word_id LIKE 'utest%'" },
+  { table: 'app_settings', kind: 'setting', key: 'key', skip: '0' },
+];
+// Update the waiting line, or add one. (Not INSERT OR REPLACE: when the change itself is an upsert,
+// SQLite applies that statement's conflict rule inside the trigger too, and it fails.)
+const noteSql = (kind: SyncKind, id: string, op: Op) => `
+  UPDATE sync_queue SET op = '${op}', queued_at = ${STAMP_SQL} WHERE kind = '${kind}' AND row_id = ${id};
+  INSERT INTO sync_queue (kind, row_id, op, queued_at) SELECT '${kind}', ${id}, '${op}', ${STAMP_SQL}
+    WHERE NOT EXISTS (SELECT 1 FROM sync_queue WHERE kind = '${kind}' AND row_id = ${id});`;
+for (const t of PROGRESS_TRIGGERS) {
+  const skipNew = t.skip.replace(/(word_id|group_id)/g, 'NEW.$1');
+  const skipOld = t.skip.replace(/(word_id|group_id)/g, 'OLD.$1');
+  // v2: the first version used INSERT OR REPLACE
+  for (const old of ['ins', 'upd', 'del']) db.execSync(`DROP TRIGGER IF EXISTS sync_${t.table}_${old}`);
+  db.execSync(`
+    CREATE TRIGGER IF NOT EXISTS sync2_${t.table}_ins AFTER INSERT ON ${t.table} WHEN NOT (${skipNew}) BEGIN
+      ${noteSql(t.kind, `NEW.${t.key}`, 'upsert')}
+    END;
+    CREATE TRIGGER IF NOT EXISTS sync2_${t.table}_upd AFTER UPDATE ON ${t.table} WHEN NOT (${skipNew}) BEGIN
+      ${noteSql(t.kind, `NEW.${t.key}`, 'upsert')}
+    END;
+    CREATE TRIGGER IF NOT EXISTS sync2_${t.table}_del AFTER DELETE ON ${t.table} WHEN NOT (${skipOld}) BEGIN
+      ${noteSql(t.kind, `OLD.${t.key}`, 'delete')}
+    END;
+  `);
+}
+
+// This phone's id: review_log ids start at 1 on every phone, so Supabase keys answers by (phone, id)
+function deviceId(): string {
+  let id = localStorage.getItem('sync.device');
+  if (!id) {
+    id = `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    localStorage.setItem('sync.device', id);
+  }
+  return id;
+}
 
 // Always increasing, so a change made while a push is running gets a new stamp
 let lastStamp = 0;
@@ -58,9 +107,14 @@ export function startSync() {
   if (!supabase || started) return;
   started = true;
   AppState.addEventListener('change', (state) => {
-    if (state === 'active') void pushQueue();
+    // Going to the background too: sends the answers of a session that just ended
+    if (state === 'active' || state === 'background') void pushQueue();
   });
   void pushQueue();
+  // Study progress is queued by the database (no pushSoon), so send it every 2 minutes if there's any
+  setInterval(() => {
+    if (AppState.currentState === 'active' && db.getFirstSync('SELECT 1 FROM sync_queue LIMIT 1')) void pushQueue();
+  }, 2 * 60_000);
   // Words still waiting for voices from last time? Keep an eye out for them
   if (wordsWaitingForVoices() || clipsWaiting()) checkBackLater();
 }
@@ -294,6 +348,68 @@ const TABLES = {
           },
         })),
   },
+  // ---------- Study progress (SQL 19) ----------
+  card: {
+    table: 'user_cards',
+    key: 'word_id',
+    read: (ids: string[]) =>
+      db
+        .getAllSync<{ word_id: string; fsrs: string; due: number }>(`SELECT word_id, fsrs, due FROM cards WHERE word_id IN (${marks(ids)})`, ids)
+        .map((r) => ({ key: r.word_id, row: { word_id: r.word_id, fsrs: parseJson(r.fsrs), due: iso(r.due), updated_at: iso(Date.now()) } })),
+  },
+  log: {
+    table: 'user_review_log',
+    key: 'local_id', // with device (see pushLines)
+    read: (ids: string[]) =>
+      db
+        .getAllSync<{
+          id: number; word_id: string; rating: number; was_new: number; voice_id: string | null; guess_off: number | null;
+          reviewed_at: number; mode: string; exam_id: string | null; wave: number | null;
+        }>(
+          `SELECT id, word_id, rating, was_new, voice_id, guess_off, reviewed_at, mode, exam_id, wave FROM review_log WHERE id IN (${marks(ids)})`,
+          ids,
+        )
+        .map((r) => ({
+          key: String(r.id),
+          row: {
+            device: deviceId(), local_id: r.id, word_id: r.word_id, rating: r.rating, was_new: !!r.was_new, voice_id: r.voice_id,
+            guess_off: r.guess_off, mode: r.mode, exam_id: r.exam_id, wave: r.wave, reviewed_at: iso(r.reviewed_at),
+          },
+        })),
+  },
+  hwsession: {
+    table: 'user_homework_sessions',
+    key: 'id',
+    read: (ids: string[]) =>
+      db
+        .getAllSync<{ id: string; group_id: string; unit_id: string; kind: string; state: string; started_at: number; updated_at: number; finished_at: number | null }>(
+          `SELECT id, group_id, unit_id, kind, state, started_at, updated_at, finished_at FROM homework_sessions WHERE id IN (${marks(ids)})`,
+          ids,
+        )
+        .map((r) => ({
+          key: r.id,
+          row: {
+            ...r, state: parseJson(r.state), started_at: iso(r.started_at), updated_at: iso(r.updated_at),
+            finished_at: r.finished_at === null ? null : iso(r.finished_at),
+          },
+        })),
+  },
+  hwdone: {
+    table: 'user_homework_done',
+    key: 'word_id',
+    read: (ids: string[]) =>
+      db
+        .getAllSync<{ word_id: string; finished_at: number }>(`SELECT word_id, finished_at FROM homework_done WHERE word_id IN (${marks(ids)})`, ids)
+        .map((r) => ({ key: r.word_id, row: { word_id: r.word_id, finished_at: iso(r.finished_at) } })),
+  },
+  setting: {
+    table: 'user_app_settings',
+    key: 'key',
+    read: (ids: string[]) =>
+      db
+        .getAllSync<{ key: string; value: string }>(`SELECT key, value FROM app_settings WHERE key IN (${marks(ids)})`, ids)
+        .map((r) => ({ key: r.key, row: { key: r.key, value: r.value } })),
+  },
 } as const;
 
 async function pushOnce() {
@@ -307,6 +423,12 @@ async function pushOnce() {
   if (localStorage.getItem('sync.uploadedFor') !== userId) {
     queueEverything();
     localStorage.setItem('sync.uploadedFor', userId);
+    localStorage.setItem('sync.progressFor', userId);
+  }
+  // Study progress (added later): queued once for accounts that uploaded their words before
+  if (localStorage.getItem('sync.progressFor') !== userId) {
+    queueProgress();
+    localStorage.setItem('sync.progressFor', userId);
   }
 
   await pushLines(client, userId);
@@ -409,6 +531,16 @@ async function pushLines(client: NonNullable<typeof supabase>, userId: string) {
     ['clip', 'upsert'],
     ['mastery', 'upsert'],
     ['writing', 'upsert'],
+    ['card', 'upsert'],
+    ['log', 'upsert'],
+    ['hwsession', 'upsert'],
+    ['hwdone', 'upsert'],
+    ['setting', 'upsert'],
+    ['setting', 'delete'],
+    ['hwdone', 'delete'],
+    ['hwsession', 'delete'],
+    ['log', 'delete'],
+    ['card', 'delete'],
     ['writing', 'delete'],
     ['tricky', 'delete'],
     ['word', 'delete'],
@@ -428,8 +560,10 @@ async function pushLines(client: NonNullable<typeof supabase>, userId: string) {
         const rows = read(ids).map((r) => ({ ...r.row, user_id: userId }));
         // Rows deleted on the phone since they were queued are simply skipped
         if (rows.length) {
-          ({ error } = await client.from(table).upsert(rows, { onConflict: `user_id,${key}` }));
+          ({ error } = await client.from(table).upsert(rows, { onConflict: kind === 'log' ? 'user_id,device,local_id' : `user_id,${key}` }));
         }
+      } else if (kind === 'log') {
+        ({ error } = await client.from(table).delete().eq('user_id', userId).eq('device', deviceId()).in(key, ids));
       } else {
         ({ error } = await client.from(table).delete().eq('user_id', userId).in(key, ids));
       }
@@ -468,6 +602,19 @@ function queueEverything() {
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'clip', id, 'upsert', ? FROM mastery_clips WHERE status = 'waiting'`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'mastery', id, 'upsert', ? FROM mastery_checks`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'writing', id, 'upsert', ? FROM writing_entries`, [t]);
+  });
+  queueProgress();
+}
+
+// Study progress already on the phone (the triggers only see changes from now on)
+function queueProgress() {
+  const t = stamp();
+  db.withTransactionSync(() => {
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'card', word_id, 'upsert', ? FROM cards WHERE word_id NOT LIKE 'utest%'`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'log', id, 'upsert', ? FROM review_log WHERE word_id NOT LIKE 'utest%'`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'hwsession', id, 'upsert', ? FROM homework_sessions WHERE group_id NOT LIKE 'ugtest%'`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'hwdone', word_id, 'upsert', ? FROM homework_done WHERE word_id NOT LIKE 'utest%'`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'setting', key, 'upsert', ? FROM app_settings`, [t]);
   });
 }
 
