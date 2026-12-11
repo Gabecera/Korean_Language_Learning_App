@@ -1,8 +1,10 @@
 // Looks words up in 한국어기초사전 (Korean Learners' Dictionary).
-// The key comes from EXPO_PUBLIC_KRDICT_API_KEY in .env.local. "EXPO_PUBLIC_" means it is
-// bundled into the app: fine for this free, rate-limited key while you test, but move the
-// lookup to a backend before sharing the app with others.
-const KEY = process.env.EXPO_PUBLIC_KRDICT_API_KEY ?? '';
+// The app asks the krdict Edge Function (supabase/functions/krdict), which adds the dictionary key
+// (a Supabase secret, never in the app) and sends back the dictionary's XML. Needs a sign-in
+// (the anonymous one counts) and internet; 3,000 lookups per user per day.
+import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js';
+
+import { supabase } from './supabase';
 
 // origin = 원어: hanja for Sino-Korean words (e.g. 學校), the source word for loanwords, '' for native words
 export type Sense = { code: string; word: string; order: string; en: string; enDef: string; ko: string; pron: string; level: string; origin: string };
@@ -18,24 +20,34 @@ const blocks = (xml: string, tag: string) => [...xml.matchAll(new RegExp(`<${tag
 const field = (xml: string, tag: string) => { const b = blocks(xml, tag)[0]; return b === undefined ? '' : decode(b); };
 
 async function call(kind: 'search' | 'view', params: Record<string, string>) {
-  if (!KEY) throw new Error('No dictionary key. Add EXPO_PUBLIC_KRDICT_API_KEY to .env.local and restart Expo.');
-  const qs = new URLSearchParams({ key: KEY, translated: 'y', trans_lang: '1', ...params });
+  if (!supabase) throw new Error('The dictionary needs the backup service (Supabase keys missing in .env.local).');
+  const { data: session } = await supabase.auth.getSession();
+  if (!session.session) throw new Error('Not signed in yet. Try again in a moment.');
   // Give up after 8 s, so a weak connection can't leave a screen waiting for a minute
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), 8000);
-  let res: Response;
-  let xml: string;
-  try {
-    res = await fetch(`https://krdict.korean.go.kr/api/${kind}?${qs}`, { signal: abort.signal });
-    xml = await res.text();
-  } catch (e) {
-    throw abort.signal.aborted ? new Error('The dictionary took too long to answer.') : e;
-  } finally {
-    clearTimeout(timer);
+  const { data, error } = await supabase.functions.invoke('krdict', { body: { kind, params }, timeout: 8000 });
+  if (error) {
+    if (error instanceof FunctionsHttpError) {
+      const res = error.context as Response;
+      let reason = '';
+      try {
+        const body = await res.clone().json();
+        reason = body.error === 'limit' ? `You’ve used today’s ${body.limit} dictionary lookups.`
+          : body.error === 'timeout' ? 'The dictionary took too long to answer.'
+          : String(body.error ?? '');
+      } catch {
+        try { reason = field(await res.text(), 'message'); } catch {}
+      }
+      throw new Error(reason.startsWith('You’ve') || reason.startsWith('The dictionary') ? reason : `Dictionary error: ${reason || res.status}`);
+    }
+    if (error instanceof FunctionsFetchError || error.name === 'AbortError' || /abort|timeout/i.test(error.message)) {
+      throw new Error(/abort|timeout/i.test(error.message) ? 'The dictionary took too long to answer.' : 'No internet connection.');
+    }
+    throw error;
   }
+  const xml = typeof data === 'string' ? data : '';
   if (!xml.includes('<item>')) {
     const msg = field(xml, 'message');
-    if (msg || !res.ok) throw new Error(`Dictionary error: ${msg || res.status}`);
+    if (msg) throw new Error(`Dictionary error: ${msg}`);
   }
   return xml;
 }
