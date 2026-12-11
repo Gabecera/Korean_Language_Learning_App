@@ -121,8 +121,18 @@ export function startSync() {
 
 let pushing = false;
 let again = false;
+// Restore (lib/restore.ts) pauses backups while it switches accounts and replaces the phone's data
+let paused = false;
+export async function pauseSync() {
+  paused = true;
+  while (pushing) await new Promise((r) => setTimeout(r, 100)); // let a running push finish
+}
+export function resumeSync() {
+  paused = false;
+  void pushQueue();
+}
 export async function pushQueue() {
-  if (!supabase) return;
+  if (!supabase || paused) return;
   if (pushing) {
     again = true; // a change came in during the push: go round once more
     return;

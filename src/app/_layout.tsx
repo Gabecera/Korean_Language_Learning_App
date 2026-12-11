@@ -7,6 +7,7 @@ import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { setCurrentPath } from '@/lib/nav';
 import { startHanjaPrefetch } from '@/lib/hanja';
 import { startSync } from '@/lib/sync';
+import { recoverInterruptedRestore } from '@/lib/restore';
 import { startMasteryPrep } from '@/lib/mastery';
 
 SplashScreen.preventAutoHideAsync();
@@ -15,7 +16,7 @@ export default function RootLayout() {
   const colorScheme = useColorScheme();
   // Signs in (anonymously the first time) and backs up your words in the background
   useEffect(() => {
-    startSync();
+    void recoverInterruptedRestore().finally(startSync); // a restore cut short goes back to this phone's login first
     startHanjaPrefetch(); // looks up hanja for hints in the background, so they work offline
     startMasteryPrep(); // makes clips for today's real-speech checks ahead of time
   }, []);

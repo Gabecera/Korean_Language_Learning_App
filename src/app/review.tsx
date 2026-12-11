@@ -602,10 +602,13 @@ export default function ReviewScreen() {
       setTurn((t) => t + 1);
     };
     return (
-      <View style={[styles.screen, { backgroundColor: c.background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      <View style={[styles.screen, { backgroundColor: c.background, paddingTop: insets.top }]}>
         <Stack.Screen options={{ headerShown: false }} />
-        <View style={styles.center}>
-          <Text style={[styles.word, { color: c.ink }]}>{total > 0 ? '수고했어요!' : '다 했어요!'}</Text>
+        {/* Scrolls when the optional cards don't fit; centered when they do */}
+        <ScrollView style={{ marginHorizontal: -24 }} showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ flexGrow: 1, gap: 14, paddingHorizontal: 24, paddingTop: 12, paddingBottom: insets.bottom + 12 }}>
+        <View style={[styles.center, { flex: undefined, flexGrow: 1 }]}>
+          <Text style={[styles.word, { color: c.ink, fontSize: 40 }]}>{total > 0 ? '수고했어요!' : '다 했어요!'}</Text>
           {wavesMode && (
             <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>
               {phase === 'bonus' ? (catchUp ? 'Catch-up done ✓' : 'Bonus done ✓') : 'Done for today ✓'}
@@ -709,6 +712,7 @@ export default function ReviewScreen() {
             <Text style={{ color: c.error, fontWeight: '600' }}>Reset this group's progress</Text>
           </Pressable>
         </View>
+        </ScrollView>
       </View>
     );
   }
