@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { getPreviewDone, setPreviewDone } from '../lib/today';
+import { getPreviewStage, setPreviewStage, STAGES } from '../lib/growth';
 import { getPretendShort, getPreviewGain, setPretendShort, setPreviewGain } from '../lib/exam-projection';
 import { nav } from '../lib/nav';
 import { SymbolView } from 'expo-symbols';
@@ -45,6 +46,7 @@ export default function SettingsScreen() {
   const [name, setName] = useState(() => getUserName());
   const [nameKo, setNameKo] = useState(() => getUserNameKo());
   const [previewGain, setPreviewGainState] = useState(() => getPreviewGain());
+  const [previewStage, setPreviewStageState] = useState(() => getPreviewStage());
   const [testGroups, setTestGroups] = useState(() => (__DEV__ ? testGroupCount() : 0));
   const [captchaResult, setCaptchaResult] = useState<string | null>(null);
   const [newPerDay, setNew] = useState(() => getNewPerDay());
@@ -138,6 +140,23 @@ export default function SettingsScreen() {
               <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: c.ink }}>Show exam “+6% tonight” after the last wave</Text>
               <Switch value={previewGain} accessibilityLabel="Always show the exam readiness gain after the last wave"
                 onValueChange={(on) => { setPreviewGain(on); setPreviewGainState(on); }} />
+            </View>
+            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+            <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Preview plant stage</Text>
+            <Text style={{ fontSize: 12, color: c.textSecondary }}>Shows that stage on Home and after each wave. Nothing is saved.</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+              {[null, ...STAGES.map((_, i) => i + 1)].map((n) => {
+                const on = previewStage === n;
+                return (
+                  <Pressable key={String(n)} onPress={() => { setPreviewStage(n); setPreviewStageState(n); }}
+                    accessibilityRole="button" accessibilityState={{ selected: on }}
+                    style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: on ? c.ink : c.chipBg }}>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: on ? c.background : c.chipText }}>
+                      {n ? STAGES[n - 1].plant[0] : 'Real'}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
             <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
             <Pressable onPress={() => nav.push('/glass-test')} accessibilityRole="button">

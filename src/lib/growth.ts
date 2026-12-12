@@ -53,6 +53,19 @@ export type Growth = {
   stageUp: boolean;       // the stage went up just now (celebrate once)
 };
 
+// Dev only (Settings → Testing → Preview plant stage): show this stage (1–5) instead of the real
+// one. Nothing is saved: the real highest stage and the "stage up" moment are left alone.
+const PREVIEW_STAGE_KEY = 'dev.growthStage';
+export const getPreviewStage = (): number | null => {
+  if (!__DEV__) return null;
+  const n = Number(localStorage.getItem(PREVIEW_STAGE_KEY));
+  return n >= 1 && n <= STAGES.length ? n : null;
+};
+export function setPreviewStage(stage: number | null) {
+  if (stage) localStorage.setItem(PREVIEW_STAGE_KEY, String(stage));
+  else localStorage.removeItem(PREVIEW_STAGE_KEY);
+}
+
 export function growth(): Growth {
   const companion = getCompanion();
   const remembered = rememberedCount();
@@ -67,6 +80,11 @@ export function growth(): Growth {
   const base = getGrowthBaseline();
   if (!base || base.day !== day) setGrowthBaseline(day, remembered);
   const gained = base && base.day === day ? Math.max(0, remembered - base.count) : 0;
+  const preview = getPreviewStage();
+  if (preview) {
+    const p = STAGES[preview - 1];
+    return { companion, stage: preview, name: p[companion], art: PLACEHOLDER[companion][preview - 1], remembered, today: gained, stageUp: false };
+  }
   const here = STAGES[stage - 1];
   return { companion, stage, name: here[companion], art: PLACEHOLDER[companion][stage - 1], remembered, today: gained, stageUp: stage > before };
 }
