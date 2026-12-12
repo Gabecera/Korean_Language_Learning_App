@@ -224,6 +224,10 @@ export default function SettingsScreen() {
                 onValueChange={(on) => { setPreviewDone(on); setPreviewDoneState(on); }} />
             </View>
             <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+            <Pressable onPress={() => nav.push('/glass-test')} accessibilityRole="button">
+              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Glass components (redesign test)</Text>
+            </Pressable>
+            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
             <Pressable onPress={() => { setCaptchaResult('Testing…'); void testCaptcha().then(setCaptchaResult); }}>
               <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Test CAPTCHA</Text>
             </Pressable>

@@ -50,6 +50,14 @@ UPPERCASE with +0.4 tracking at muted color ("NEXT · WAVE 2"). Big numbers 46 b
 Cards radius 22–34 (`borderCurve: 'continuous'`). Buttons are capsules (height 54, radius 27). Round icon buttons
 40 (header) and 64 (+ button, tab bar height).
 
+### Decisions in Part 1 (the design files win over the table above)
+- Dark aurora: 3rd blob is winter blue `rgba(44,100,151,0.45)` at 50% 100% (not pink). Light aurora has 3 blobs: white .65 (18% 8%), mint `rgba(111,242,214,0.22)` (88% 34%), blue `rgba(31,78,121,0.20)` (50% 100%).
+- Light glass: edge `rgba(255,255,255,0.75)`, top highlight .9, shadow `0 8 24 rgba(20,40,30,0.12)`.
+- Dark text: secondary `rgba(235,235,255,0.64)`, labels `0.5`.
+- Orb: `#D6FFE8` → `#7CE3A6` 30% → `#2C6497` 74% → `#0E1C3A` at 34% 28%, glow `0 0 50 rgba(124,227,166,0.45)`.
+- Light-mode button stays `#1F4E79` (the file shows `#2C6497`).
+- `Halo` not built (optional, unused for now).
+
 ## Shared components (build these first, then reuse everywhere)
 1. **`AuroraBackground`**: full-screen base color + the 3 blobs. Use `experimental_backgroundImage` radial
    gradients (New Arch) or absolutely positioned large circles with heavy blur. Static, no animation (optional:

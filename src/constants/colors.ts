@@ -1,8 +1,14 @@
 import { useColorScheme } from 'react-native';
 
-// The app's colors (docs/plans/simple-home-and-add.md, "Look"). Dark is the design's main look;
-// light is "warm paper" (plan doc, Light mode) on a sage background: light-sage cards with soft shadows
-// instead of borders, a coral-peach button, a dark + button.
+// The app's colors (docs/plans/simple-home-and-add.md, "Look"; glass tokens from
+// docs/plans/futuristic-glass-redesign.md and the HTML files in docs/design/glass/).
+// Dark is the main look: near-black with an aurora behind frosted glass. Light keeps the sage page,
+// winter-blue button and text colors, with whitish glass on top.
+// Older solid keys (surface, border, raised…) stay until each screen moves to glass.
+
+// One aurora blob: a radial fade from `color` at (x%, y%) to transparent at `fade`%
+export type AuroraBlob = { x: number; y: number; color: string; fade: number };
+
 export const palette = {
   light: {
     ink: '#1F1B16',          // main text (and old-style dark buttons)
@@ -28,16 +34,35 @@ export const palette = {
     success: '#1E9E62',
     error: '#C93434',
     warning: '#9A5B00',      // review wave 2 (once tricky)
+    // Glass (redesign): whitish frosted surfaces over the sage page
+    glassFill: 'rgba(255,255,255,0.45)',
+    glassEdge: 'rgba(255,255,255,0.75)',
+    glassShadow: 'inset 0 1px 0 rgba(255,255,255,0.9), 0 8px 24px rgba(20,40,30,0.12)',
+    glassSolid: '#F2F6F2',   // Reduce Transparency: no blur, solid surface
+    glassChip: 'rgba(255,255,255,0.75)', // selected pill / tab
+    auroraBase: '#C9DECD',
+    aurora: [
+      { x: 18, y: 8, color: 'rgba(255,255,255,0.65)', fade: 46 },
+      { x: 88, y: 34, color: 'rgba(111,242,214,0.22)', fade: 42 },
+      { x: 50, y: 100, color: 'rgba(31,78,121,0.20)', fade: 50 },
+    ] as AuroraBlob[],
+    glow: '0 8px 24px rgba(31,78,121,0.35)', // under the GlowButton
+    flame: '#F08A2C',
+    flameInner: '#FFC46B',
+    amberText: '#9A5B00',
+    amberBg: '#FFF1D6',
+    foe: '#E04A5C',
+    drop: '#4AA8F0',
   },
   dark: {
-    ink: '#F4F4F5',
-    background: '#121316',
-    textSecondary: '#A1A1AA',
-    muted: '#6B6B73',
+    ink: '#F5F6FF',
+    background: '#05060F',
+    textSecondary: 'rgba(235,235,255,0.64)',
+    muted: 'rgba(235,235,255,0.5)',
     border: '#34353A',
     surface: '#1D1E22',
     raised: '#26272C',
-    onInk: '#121316',
+    onInk: '#05060F',
     onInkMuted: '#6B6B73',
     hairline: '#34353A',
     accent: '#7CE3A6',
@@ -53,6 +78,25 @@ export const palette = {
     success: '#3DD07A',
     error: '#FF6B6B',
     warning: '#F2B33D',
+    // Glass (redesign, YourHome2.dc.html): frosted surfaces over the aurora
+    glassFill: 'rgba(255,255,255,0.07)',
+    glassEdge: 'rgba(255,255,255,0.14)',
+    glassShadow: 'inset 0 1px 0 rgba(255,255,255,0.18), 0 12px 32px rgba(0,0,0,0.35)',
+    glassSolid: '#171A2C',   // Reduce Transparency: no blur, solid surface
+    glassChip: 'rgba(255,255,255,0.14)', // selected pill / tab
+    auroraBase: '#05060F',
+    aurora: [
+      { x: 18, y: 8, color: 'rgba(94,92,230,0.55)', fade: 46 },   // indigo, top left
+      { x: 88, y: 34, color: 'rgba(48,209,188,0.30)', fade: 42 },  // teal, right
+      { x: 50, y: 100, color: 'rgba(44,100,151,0.45)', fade: 50 }, // winter blue, bottom
+    ] as AuroraBlob[],
+    glow: '0 8px 28px rgba(64,140,220,0.45)',
+    flame: '#FFB86B',
+    flameInner: '#FFE2A8',
+    amberText: '#FFD08A',
+    amberBg: 'rgba(255,184,107,0.16)',
+    foe: '#FF7A8A',
+    drop: '#7CC4F2',
   },
 };
 
@@ -73,8 +117,16 @@ export function cardStyle(c: Theme) {
 }
 export const BAR_SHADOW_LIGHT = '0 2px 10px rgba(60,40,20,0.10)';
 
-// Corner radii from the design
-export const radius = { button: 18, card: 24, pill: 34 } as const;
+// Corner radii from the design (glass: cards 30, capsule buttons 27, round 40pt buttons 20)
+export const radius = { button: 18, card: 24, pill: 34, glassCard: 30, capsule: 27, round: 20 } as const;
+
+// Type scale (redesign): system font (SF Pro; Korean in Apple SD Gothic Neo)
+export const typography = {
+  title: { fontSize: 34, fontWeight: '700', letterSpacing: -0.5 },
+  greeting: { fontSize: 30, fontWeight: '700', letterSpacing: -0.5 },
+  label: { fontSize: 12, fontWeight: '600', letterSpacing: 0.4, textTransform: 'uppercase' }, // + color: c.muted
+  bigNumber: { fontSize: 46, fontWeight: '700', letterSpacing: -1 },
+} as const;
 
 // The one filled button on a screen: deep winter blue, 56pt tall. Use with a Pressable; text style = primaryText.
 export function primaryButton(c: Theme, disabled = false) {
