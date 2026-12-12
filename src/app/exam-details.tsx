@@ -8,13 +8,18 @@ import { typography, useTheme } from '../constants/colors';
 import { ExamChart, ExamStatusCard } from '../components/exam-chart';
 import { AuroraBackground } from '../components/glass/aurora-background';
 import { Glass } from '../components/glass/glass';
-import { examHeading, examSubtitle, projection, type Projection } from '../lib/exam-projection';
-import { getExam } from '../lib/exams';
+import { GlowButton } from '../components/glass/glow-button';
+import { UndoToast } from '../components/undo-toast';
+import { examHeading, examSubtitle, projection, startBoost, stopBoost, type Projection } from '../lib/exam-projection';
+import { forgetExamStatus } from '../lib/exam-status';
+import { getExam, type Exam } from '../lib/exams';
 import { nav } from '../lib/nav';
+import { offerUndo } from '../lib/undo';
 
 // Exam details (docs/design/glass/YourExam.dc.html, screens 25/26): status, the goal-vs-you chart,
 // ready now and the still-shaky words. Opened from the Exams tab and Home's exam pill.
-// Gear (shield/helmet/sword) is 3c-4 and "Add 5 min tonight" is 3c-3: not here yet.
+// "Add 5 min tonight" (3c-3, docs/plans/exam-boost.md) shows under the status card while short.
+// Gear (shield/helmet/sword) is 3c-4: not here yet.
 const SHAKY_SHOWN = 5;
 
 export default function ExamDetails() {
@@ -31,6 +36,22 @@ export default function ExamDetails() {
     const t = setTimeout(() => setP(e ? projection(e) : null), 0);
     return () => clearTimeout(t);
   }, [id]));
+
+  // After turning the extra minutes on/off: fresh numbers here and on Home's pill
+  function redraw(e: Exam) {
+    forgetExamStatus();
+    setP(projection(e));
+  }
+  function addMinutes(e: Exam, minutes: number) {
+    startBoost(e, minutes);
+    redraw(e);
+    offerUndo(`Added ${minutes} min a night`, () => stopBoost(e));
+  }
+  function turnOff(e: Exam, minutes: number) {
+    stopBoost(e);
+    redraw(e);
+    offerUndo('Extra minutes off', () => startBoost(e, minutes));
+  }
 
   const top = (
     <Glass radius={20} onPress={() => nav.back()} accessibilityRole="button" accessibilityLabel="Back"
@@ -77,6 +98,16 @@ export default function ExamDetails() {
         ) : (
           <>
             <ExamStatusCard p={p} />
+            {p.boost && !p.boost.on && p.short && (
+              <GlowButton label={`Add ${p.boost.minutes} min tonight`} icon="plus"
+                accessibilityHint={`Adds about ${p.boost.tonight} of your shakiest words to Keep fresh each night until you're back on track`}
+                onPress={() => addMinutes(exam, p.boost!.minutes)} />
+            )}
+            {p.boost?.on && (
+              <View style={{ flexDirection: 'row' }}>
+                <Pill icon="xmark" label="Turn off extra minutes" onPress={() => turnOff(exam, p.boost!.minutes)} />
+              </View>
+            )}
 
             <Glass radius={26} style={{ padding: 16, gap: 10 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -130,6 +161,7 @@ export default function ExamDetails() {
           <Pill icon="pencil" label="Edit exam" onPress={() => nav.push({ pathname: '/exam', params: { group: exam.groupId, id: exam.id } })} />
         </View>
       </ScrollView>
+      <UndoToast onUndo={() => redraw(exam)} />
     </AuroraBackground>
   );
 }

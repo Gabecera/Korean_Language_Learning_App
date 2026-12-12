@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { getPreviewDone, setPreviewDone } from '../lib/today';
+import { getPretendShort, setPretendShort } from '../lib/exam-projection';
 import { nav } from '../lib/nav';
 import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../constants/colors';
@@ -39,6 +40,7 @@ export default function SettingsScreen() {
     return () => clearTimeout(t);
   }, []);
   const [previewDone, setPreviewDoneState] = useState(() => getPreviewDone());
+  const [pretendShort, setPretendShortState] = useState(() => getPretendShort());
   const [testGroups, setTestGroups] = useState(() => (__DEV__ ? testGroupCount() : 0));
   const [captchaResult, setCaptchaResult] = useState<string | null>(null);
   const [newPerDay, setNew] = useState(() => getNewPerDay());
@@ -222,6 +224,12 @@ export default function SettingsScreen() {
               <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: c.ink }}>Preview Home: done for today</Text>
               <Switch value={previewDone} accessibilityLabel="Preview Home done state"
                 onValueChange={(on) => { setPreviewDone(on); setPreviewDoneState(on); }} />
+            </View>
+            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: c.ink }}>Pretend exams are a little short</Text>
+              <Switch value={pretendShort} accessibilityLabel="Pretend exams are a little short"
+                onValueChange={(on) => { setPretendShort(on); setPretendShortState(on); }} />
             </View>
             <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
             <Pressable onPress={() => nav.push('/glass-test')} accessibilityRole="button">

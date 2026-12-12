@@ -1,6 +1,7 @@
 import type { Word } from '../data/words';
 import { getCourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
+import { boostLeftToday } from './exam-projection';
 import { busyTonight, catchUpDay, catchUpSkipped, type CourseEvent } from './events';
 import { homeworkDoneToday, tonight } from './homework';
 import { getGroups } from './groups';
@@ -73,10 +74,12 @@ export function todaysWaves(allWords: Word[]) {
   const w = buildWaves(allWords, b.leftSec, b.secPerCard, !!b.busy);
   if (b.busy) return { ...w, budget: b };
   const byId = new Map(allWords.map((x) => [x.id, x] as const));
-  const prep = prepLeftToday().filter((i) => byId.has(i.id));
-  if (!prep.length) return { ...w, budget: b };
   const inRequired = new Set(w.required.map((c) => c.word.id));
-  const prepIds = new Set(prep.map((i) => i.id).filter((id) => !inRequired.has(id)));
+  const prep = prepLeftToday().filter((i) => byId.has(i.id));
+  // "Add 5 min tonight" (exam-projection.ts): the night's extra shaky exam words join wave 3 too
+  const boost = boostLeftToday(inRequired).filter((i) => byId.has(i.id));
+  if (!prep.length && !boost.length) return { ...w, budget: b };
+  const prepIds = new Set([...prep, ...boost].map((i) => i.id).filter((id) => !inRequired.has(id)));
   const saved = loadSavedCards();
   const now = Date.now();
   const added: WaveCard[] = [...prepIds].map((id) => ({

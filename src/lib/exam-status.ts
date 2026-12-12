@@ -23,6 +23,7 @@ export type ExamStatus = {
   forecast: number;
   ready: number;         // ready on exam day with only what's already scheduled
   short: boolean;        // forecast under the goal
+  boost: { on: boolean; minutes: number } | null; // "Add 5 min tonight" (exam-projection.ts)
 };
 
 const KIND: Record<string, string> = { midterm: 'Midterm', final: 'Final' };
@@ -48,6 +49,9 @@ export function windowExam(): Exam | null {
 // Home asks for this a few times as it appears; predicting every exam word is slow-ish, so the
 // answer is kept for a few seconds
 let cache: { at: number; value: ExamStatus | null } | null = null;
+export function forgetExamStatus() {
+  cache = null;
+}
 export function examStatus(): ExamStatus | null {
   if (cache && Date.now() - cache.at < 3000) return cache.value;
   const value = statusOf(windowExam());
@@ -59,7 +63,10 @@ function statusOf(e: Exam | null): ExamStatus | null {
   if (!e) return null;
   const p = projection(e);
   if (!p) return null;
-  return { exam: e, days: Math.max(0, p.days), total: p.total, goal: p.goal, forecast: p.forecast, ready: p.ready, short: p.short };
+  return {
+    exam: e, days: Math.max(0, p.days), total: p.total, goal: p.goal, forecast: p.forecast, ready: p.ready, short: p.short,
+    boost: p.boost && { on: p.boost.on, minutes: p.boost.minutes },
+  };
 }
 
 // The pill: "Midterm in 9 days · on track ✓" (gray), amber 3 days out or when short, green on exam day
@@ -68,7 +75,8 @@ export function examPill(s: ExamStatus): { text: string; tone: PillTone } {
   const name = examTitle(s.exam);
   if (s.days === 0) return { text: `${name} today · 화이팅!`, tone: 'green' };
   const when = s.days === 1 ? `${name} tomorrow` : `${name} in ${s.days} days`;
-  if (s.short) return { text: `${when} · +5 min tonight`, tone: 'amber' };
+  if (s.boost?.on) return { text: `${when} · +${s.boost.minutes} min a night ✓`, tone: s.days <= 3 ? 'amber' : 'gray' };
+  if (s.short) return { text: s.boost ? `${when} · +${s.boost.minutes} min tonight` : `${when} · a little short`, tone: 'amber' };
   return { text: `${when} · on track ✓`, tone: s.days <= 3 ? 'amber' : 'gray' };
 }
 

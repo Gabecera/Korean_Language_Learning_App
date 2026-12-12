@@ -1,0 +1,45 @@
+import { PREP } from './prep';
+
+// "Add 5 min tonight" (Part 3c-3, docs/plans/exam-boost.md): which exams have extra minutes on.
+// Phone only (localStorage `examBoost`): { [examId]: Boost }. The math and the night's words are in
+// exam-projection.ts; this file only stores the choice.
+
+export type Boost = {
+  minutes: number;   // 5 or 10
+  since: number;
+  day?: number;      // the day `ids` were picked (local midnight)
+  ids?: string[];    // that night's words, fixed for the day
+  offDay?: number;   // switched itself off that day (back on track): the card says so, then it's gone
+};
+
+const KEY = 'examBoost';
+export const BOOST_STEPS = [5, 10] as const; // never more than 10 min a night
+
+export const wordsPerNight = (minutes: number) => Math.round((minutes * 60) / PREP.secondsPerWord);
+
+export function allBoosts(): Record<string, Boost> {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, Boost>;
+  } catch {
+    return {};
+  }
+}
+
+function save(all: Record<string, Boost>) {
+  if (Object.keys(all).length) localStorage.setItem(KEY, JSON.stringify(all));
+  else localStorage.removeItem(KEY);
+}
+
+export function getBoost(examId: string): Boost | null {
+  return allBoosts()[examId] ?? null;
+}
+
+export function putBoost(examId: string, b: Boost) {
+  save({ ...allBoosts(), [examId]: b });
+}
+
+export function removeBoost(examId: string) {
+  const all = allBoosts();
+  delete all[examId];
+  save(all);
+}

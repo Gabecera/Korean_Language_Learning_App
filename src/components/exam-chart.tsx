@@ -18,7 +18,9 @@ export function ExamChart({ p, height = 120, compact = false }: { p: Projection;
   const end = p.exam.date!;
   const lineColor = p.short ? c.amberLine : c.good;
 
-  const all = [...p.history, ...p.forecastLine, ...p.goalLine];
+  // "With +5 min": shown while short or while the extra minutes are on
+  const boostLine = p.boost && (p.short || p.boost.on) ? p.boost.line : null;
+  const all = [...p.history, ...p.forecastLine, ...p.goalLine, ...(boostLine ?? [])];
   const lo = Math.min(...all.map((x) => x.value));
   const hi = Math.max(...all.map((x) => x.value), p.goal);
   const pad = Math.max(1, (hi - lo) * 0.12);
@@ -43,6 +45,7 @@ export function ExamChart({ p, height = 120, compact = false }: { p: Projection;
         <View style={{ flexDirection: 'row', gap: 14, flexWrap: 'wrap' }}>
           <Legend color={c.good} kind="solid" text={`You ${p.ready}`} />
           {p.days >= 0 && <Legend color={lineColor} kind="dotted" text={`${p.short ? 'Current pace' : 'Forecast'} ${p.forecast}`} />}
+          {boostLine && <Legend color={c.good} kind="dashed" text={`With +${p.boost!.minutes} min ${p.boost!.forecast}`} />}
           <Legend color={c.muted} kind="dashed" text="Goal path" />
         </View>
       )}
@@ -62,6 +65,9 @@ export function ExamChart({ p, height = 120, compact = false }: { p: Projection;
             <Path d={path(p.goalLine)} fill="none" stroke={c.muted} strokeWidth={1.5} strokeDasharray="6 4" />
             {p.forecastLine.length > 1 && (
               <Path d={path(p.forecastLine)} fill="none" stroke={lineColor} strokeWidth={2} strokeDasharray="2 4" strokeLinecap="round" />
+            )}
+            {boostLine && boostLine.length > 1 && (
+              <Path d={path(boostLine)} fill="none" stroke={c.good} strokeWidth={2} strokeDasharray="8 5" strokeLinecap="round" />
             )}
             {you.length > 1 && (
               <Path d={path(you)} fill="none" stroke={c.good} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
@@ -96,7 +102,7 @@ function Legend({ color, kind, text }: { color: string; kind: 'solid' | 'dotted'
 
 // Status colors: green on track (or done), amber a little short. Never red.
 function tone(p: Projection, c: ReturnType<typeof useTheme>) {
-  return p.short
+  return p.amber
     ? { fg: c.amberText, bg: c.amberBg, edge: c.amberEdge, icon: c.amberLine, glow: undefined }
     : { fg: c.goodText, bg: c.goodBg, edge: c.goodEdge, icon: c.good, glow: `0 0 30px ${c.goodBg}` };
 }
@@ -107,7 +113,7 @@ export function ExamStatusLine({ p }: { p: Projection }) {
   const t = tone(p, c);
   return (
     <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 13, backgroundColor: t.bg }}>
-      <SymbolView name={p.short ? 'arrow.up.right' : 'checkmark'} size={12} weight="bold" tintColor={t.icon} />
+      <SymbolView name={p.amber ? 'arrow.up.right' : 'checkmark'} size={12} weight="bold" tintColor={t.icon} />
       <Text style={{ fontSize: 13, fontWeight: '600', color: t.fg }}>{statusText(p).title}</Text>
     </View>
   );
@@ -123,7 +129,7 @@ export function ExamStatusCard({ p }: { p: Projection }) {
       borderRadius: 22, borderCurve: 'continuous', paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 12,
       backgroundColor: t.bg, borderWidth: 1, borderColor: t.edge, boxShadow: t.glow,
     }}>
-      <SymbolView name={p.short ? 'arrow.up.right' : 'chart.line.uptrend.xyaxis'} size={24} weight="semibold" tintColor={t.icon} />
+      <SymbolView name={p.amber ? 'arrow.up.right' : 'chart.line.uptrend.xyaxis'} size={24} weight="semibold" tintColor={t.icon} />
       <View style={{ flex: 1 }}>
         <Text style={{ fontSize: 16, fontWeight: '700', color: t.fg }}>{title}</Text>
         <Text style={{ fontSize: 13, color: t.fg, opacity: 0.8, marginTop: 1 }}>{detail}</Text>
