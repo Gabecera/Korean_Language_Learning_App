@@ -135,17 +135,6 @@ export function useTheme(): Theme {
   return useReduceTransparency() ? (dark ? solid.dark : solid.light) : dark ? palette.dark : palette.light;
 }
 
-// A card: bordered in dark mode, white with a soft warm shadow (no border) in light mode
-export function cardStyle(c: Theme) {
-  const light = c === palette.light;
-  return {
-    backgroundColor: c.surface, borderRadius: radius.card, borderCurve: 'continuous',
-    borderWidth: light ? 0 : 1, borderColor: c.border,
-    boxShadow: light ? '0 1px 2px rgba(60,40,20,0.06), 0 6px 16px rgba(60,40,20,0.07)' : undefined,
-  } as const;
-}
-export const BAR_SHADOW_LIGHT = '0 2px 10px rgba(60,40,20,0.10)';
-
 // Corner radii from the design (glass: cards 30, capsule buttons 27, round 40pt buttons 20)
 export const radius = { button: 18, card: 24, pill: 34, glassCard: 30, capsule: 27, round: 20 } as const;
 
@@ -156,14 +145,3 @@ export const typography = {
   label: { fontSize: 12, fontWeight: '600', letterSpacing: 0.4, textTransform: 'uppercase' }, // + color: c.muted
   bigNumber: { fontSize: 46, fontWeight: '700', letterSpacing: -1 },
 } as const;
-
-// The one filled button on a screen: deep winter blue, 56pt tall. Use with a Pressable; text style = primaryText.
-export function primaryButton(c: Theme, disabled = false) {
-  return {
-    height: 56, borderRadius: radius.button, borderCurve: 'continuous', backgroundColor: c.primary,
-    alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, opacity: disabled ? 0.45 : 1,
-  } as const;
-}
-export function primaryText(c: Theme) {
-  return { fontSize: 17, fontWeight: '600', color: c.onPrimary } as const;
-}

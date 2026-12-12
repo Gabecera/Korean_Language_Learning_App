@@ -1,7 +1,7 @@
 import { isKept, type Word } from '../data/words';
 import { getCourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
-import { COUNTDOWN_DAYS, dayStart, daysUntil, examWords, getExam, trickyInExam, type Exam } from './exams';
+import { COUNTDOWN_DAYS, dayStart, daysUntil, examWords, getExam, type Exam } from './exams';
 import { getGroups } from './groups';
 import { examDayRecall } from './scheduler';
 import { activeTricky, nowTricky } from './tricky';
@@ -209,25 +209,6 @@ export type PrepCard = {
   minutes: number;
   nightBefore: string[]; // the day before an exam (setting on): its words tricky now
 };
-
-export function prepCard(): PrepCard | null {
-  const exams = prepExams();
-  if (!exams.length) return null;
-  const items = todaysPrep();
-  const answered = answeredSince(dayStart(Date.now()));
-  const left = items.filter((i) => !answered.has(i.id)).length;
-  const nearest = examPrep(exams[0]);
-  const night = exams[0].date !== null && daysUntil(exams[0].date) === 1 && getCourseSettings(exams[0].groupId).prepNightBefore
-    ? trickyInExam(exams[0]).now
-    : [];
-  const inSet = new Set(items.map((i) => i.exam));
-  return {
-    exams: exams.filter((e) => inSet.has(e.id)).length ? exams.filter((e) => inSet.has(e.id)) : [exams[0]],
-    nearest, total: items.length, left,
-    minutes: Math.max(1, Math.round((left * PREP.secondsPerWord) / 60)),
-    nightBefore: night,
-  };
-}
 
 // "Dec 22: about 88% of 420 words remembered · 31 at risk · 9 days of prep left"
 export function forecastLine(p: ExamPrep): string {

@@ -8,7 +8,7 @@ import { ForceSolidGlass } from '../components/glass/accessibility';
 import { AuroraBackground } from '../components/glass/aurora-background';
 import { Glass } from '../components/glass/glass';
 import { GlowButton } from '../components/glass/glow-button';
-import { Orb } from '../components/glass/orb';
+import { PlayButton } from '../components/glass/play-button';
 import { nav } from '../lib/nav';
 
 // Development only (Settings → Testing → Glass components): the glass redesign's shared pieces
@@ -17,7 +17,7 @@ export default function GlassTest() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const [solid, setSolid] = useState(false);
-  const [breathing, setBreathing] = useState(false);
+  const [playing, setPlaying] = useState(false);
   const [pill, setPill] = useState('1×');
   const [taps, setTaps] = useState(0);
 
@@ -73,11 +73,11 @@ export default function GlassTest() {
           <GlowButton label={taps ? `Continue (${taps})` : 'Continue'} icon="play.fill" onPress={() => setTaps((n) => n + 1)} />
           <GlowButton label="Disabled" onPress={() => {}} disabled />
 
-          {/* Orb: tap to start/stop breathing (as while audio plays) */}
+          {/* Play button: tap to start/stop the ripples (as while audio plays) */}
           <Glass style={{ padding: 24, alignItems: 'center', gap: 14 }}>
-            <Orb icon="speaker.wave.2.fill" breathing={breathing} onPress={() => setBreathing((b) => !b)}
-              accessibilityLabel={breathing ? 'Stop breathing glow' : 'Start breathing glow'} />
-            <Text style={{ fontSize: 14, color: c.textSecondary }}>{breathing ? 'Breathing (tap to stop)' : 'Tap the orb'}</Text>
+            <PlayButton size={104} playing={playing} onPress={() => setPlaying((p) => !p)}
+              accessibilityLabel={playing ? 'Stop the ripples' : 'Start the ripples'} />
+            <Text style={{ fontSize: 14, color: c.textSecondary }}>{playing ? 'Playing (tap to stop)' : 'Tap the play button'}</Text>
           </Glass>
 
           <Glass style={{ padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>

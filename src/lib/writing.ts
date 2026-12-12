@@ -234,15 +234,3 @@ export function courseWriteHref(groupId: string): string | null {
   const w = g && [...g.words].reverse().find((x) => x.setId);
   return w?.setId ? writeHref(groupId, w.setId) : g?.words.length ? writeHref(groupId, 'none') : null;
 }
-
-// The course Home's Writing tile opens: the last one you wrote in or did homework for
-export function latestWritingGroup(): string | null {
-  const ids = new Set(getGroups().filter((g) => isUserGroup(g.id)).map((g) => g.id));
-  const recent = db.getAllSync<{ group_id: string }>(
-    `SELECT group_id FROM (
-       SELECT group_id, updated_at AS t FROM writing_entries
-       UNION ALL SELECT group_id, updated_at AS t FROM homework_sessions WHERE kind = 'unit'
-     ) ORDER BY t DESC LIMIT 50`,
-  );
-  return recent.find((r) => ids.has(r.group_id))?.group_id ?? [...ids].pop() ?? null;
-}

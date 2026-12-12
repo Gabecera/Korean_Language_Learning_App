@@ -297,12 +297,6 @@ export function examProgress(e: Exam, words: Word[] = examWords(e)): ExamProgres
   return { total: words.length, left, daysLeft, perDay: Math.ceil(left / daysLeft) };
 }
 
-// The group's nearest exam from today on (any units)
-export function nextExamIn(groupId: string): Exam | null {
-  const today = dayStart(Date.now());
-  return listExams(groupId).find((e) => e.date !== null && e.date >= today) ?? null;
-}
-
 // Shaky words: Repeat or Hard at least once in an exam review (finished or not), until a later
 // review of that word goes smoothly (done with no Repeat/Hard). This is tracked per word across
 // every exam review in the group, so getting a word right in the midterm's review also clears it
@@ -357,51 +351,8 @@ export function examExtra(e: Exam): { label: 'Tricky' | 'Shaky'; ids: string[] }
     : { label: 'Shaky', ids: shakyForExam(e.id) };
 }
 
-// ---------- Home's countdown card ----------
-
-export const COUNTDOWN_DAYS = 21; // Home shows exams this many days ahead (or closer)
-
-export type Countdown = {
-  exam: Exam;
-  groupName: string;
-  progress: ExamProgress;
-  extra: { label: 'Tricky' | 'Shaky'; ids: string[] }; // see examExtra
-  sessionId: string | null; // an unfinished review to resume
-  doneCount: number;      // in that review
-  sessionWords: number;
-};
-
-// The nearest dated exam from today to COUNTDOWN_DAYS ahead, across your courses
-export function examCountdown(): Countdown | null {
-  const today = dayStart(Date.now());
-  const r = db.getFirstSync<Row>(
-    'SELECT * FROM exams WHERE exam_date >= ? AND exam_date <= ? ORDER BY exam_date, created_at LIMIT 1',
-    [today, today + COUNTDOWN_DAYS * 86_400_000],
-  );
-  if (!r) return null;
-  const exam = toExam(r);
-  const group = getGroups().find((g) => g.id === exam.groupId);
-  if (!group) return null;
-  const words = examWords(exam);
-  if (words.length === 0) return null;
-  const open = db.getFirstSync<{ id: string; state: string }>(
-    `SELECT id, state FROM homework_sessions WHERE unit_id = ? AND finished_at IS NULL AND kind IN ('exam', 'exam-shaky')
-     ORDER BY updated_at DESC LIMIT 1`,
-    [exam.id],
-  );
-  let session: { id: string; done: number; words: number } | null = null;
-  if (open) {
-    try {
-      const st = JSON.parse(open.state) as { words: string[]; queue: string[]; done: string[] };
-      if (st.queue.length > 0) session = { id: open.id, done: st.done.length, words: st.words.length };
-    } catch {}
-  }
-  return {
-    exam, groupName: group.name, progress: examProgress(exam, words),
-    extra: examExtra(exam),
-    sessionId: session?.id ?? null, doneCount: session?.done ?? 0, sessionWords: session?.words ?? 0,
-  };
-}
+// How far ahead the readiness bar looks for an exam when the course's prep window is shorter (lib/prep.ts)
+export const COUNTDOWN_DAYS = 21;
 
 export type BatchSize = 'shaky' | 'tricky-now' | 'tricky-ever' | 'today' | 'small' | 'large' | 'all';
 

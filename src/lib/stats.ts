@@ -4,17 +4,9 @@ import { getGroups } from './groups';
 import { db, loadSavedCards } from './db';
 import { examWhen, listExams, dayStart } from './exams';
 import { isUserGroup, listUnits } from './user-words';
-import { newWordsSession, requiredReviewedToday } from './waves';
-import { todaysWaves } from './budget';
 import { getNewPerDay } from './settings';
-import { masteredWords } from './mastery';
-import { studyStreak } from './progress';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-// For the "About N min" estimates: your real seconds per review card (lib/timing.ts, counts
-// the ~1.2 showings a review gets); a new word is shown ~3 times (learning steps, Repeat).
-const SHOWINGS_PER_REVIEW = 1.2;
-const SHOWINGS_PER_NEW = 3;
 
 // A course = a group you made that has units or exams. Home shows courses first, bigger.
 export type CourseInfo = {
@@ -82,56 +74,6 @@ function courseInfo(groupId: string, words: Word[], finished: Set<string>): Cour
     return hw.length ? hw.filter((w) => finished.has(w.id)).length / hw.length : 0;
   });
   return { books, units: units.length, nextExam: next ? examWhen(next) : null, unitShares };
-}
-
-export function homeStats() {
-  const saved = loadSavedCards();
-  const groups = getGroups();
-
-  // Today's review across every group, in waves (lib/waves.ts): due = the required waves 1–3,
-  // bonus = the optional easy ones; new words are their own session
-  const all = groups.flatMap((g) => g.words);
-  const waves = todaysWaves(all); // with tonight's vocab budget (lib/budget.ts)
-  const due = waves.required.length;
-  const leftover = waves.leftover.length; // at-risk words that didn't fit tonight's budget
-  const bonus = leftover + waves.bonus.length; // offered first in the bonus, then the easy words
-  const fresh = newWordsSession(all).length;
-  const reviewedToday = requiredReviewedToday(all); // word ids, for Go over today's N again
-  const b = waves.budget;
-  const mins = (cards: number, secEach: number) => Math.max(1, Math.round((cards * secEach) / 60));
-  const perShowing = b.secPerCard / SHOWINGS_PER_REVIEW;
-  // Weekend Catch-up (Part 5): the words that waited, then easy ones, up to the course's catch-up time
-  const catchUpCards = b.catchUp ? Math.min(bonus, Math.max(1, Math.floor((b.catchUpMin * 60) / Math.max(1, b.secPerCard)))) : 0;
-
-  const perGroup = groupSummaries(saved);
-
-  // "Mastered" = passed a real-speech check (the latest one was Got it), mastery test Part 3
-  const mastered = masteredWords().size;
-
-  const streak = studyStreak(); // lib/progress.ts
-
-  // Different speakers you've heard (voice ids look like "banjjak-zephyr")
-  const speakers = new Set(
-    db.getAllSync<{ v: string }>('SELECT DISTINCT voice_id AS v FROM heard').map((r) => r.v.slice(r.v.lastIndexOf('-') + 1)),
-  ).size;
-
-  return {
-    due,
-    bonus,
-    fresh,
-    reviewedToday,
-    leftover,
-    minutes: mins(due, b.secPerCard),
-    bonusMinutes: mins(bonus, b.secPerCard),
-    newMinutes: mins(fresh * SHOWINGS_PER_NEW, perShowing),
-    budget: b, // tonight's vocab time (lib/budget.ts)
-    catchUp: catchUpCards ? { cards: catchUpCards, minutes: mins(catchUpCards, b.secPerCard) } : null,
-    perGroup,
-    learning: saved.size,
-    mastered,
-    streak,
-    speakers,
-  };
 }
 
 // Are words being added faster than they're learned? Shown on Home and Add words.

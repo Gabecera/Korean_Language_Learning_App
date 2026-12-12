@@ -1,6 +1,6 @@
 import { getCourseSettings } from './course-settings';
 import { db } from './db';
-import { dayStart, daysUntil } from './exams';
+import { dayStart } from './exams';
 import { queueChange } from './sync';
 
 // Course calendar items (review waves Part 5): projects and presentations, a name and a day.
@@ -84,14 +84,6 @@ export function catchUpDay(): boolean {
       const s = getCourseSettings(r.group_id);
       return s.weekendCatchUp && s.busyNights > 0;
     });
-}
-
-// "Presentation Thu" / "Project tomorrow"
-export function eventWhen(e: CourseEvent): string {
-  const d = daysUntil(e.date);
-  if (d === 0) return 'today';
-  if (d === 1) return 'tomorrow';
-  return new Date(e.date).toLocaleDateString(undefined, { weekday: 'short' });
 }
 
 // Catch-up "Not today" (localStorage, set up in supabase.ts)

@@ -169,10 +169,6 @@ export function setCourseSetting<K extends keyof CourseSettings>(groupId: string
   write(groupId, mine);
 }
 
-export function resetCourseSettings(groupId: string) {
-  if (isUserGroup(groupId)) write(groupId, {});
-}
-
 // The settings an exam review session uses: the homework ones, with the exam's "right in a row"
 export function examSessionSettings(groupId: string): CourseSettings {
   const s = getCourseSettings(groupId);
