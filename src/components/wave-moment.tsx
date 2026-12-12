@@ -4,9 +4,11 @@ import { SymbolView } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { primaryButton, primaryText, useTheme } from '../constants/colors';
+import { CHECKPOINTS, earnedGear, type TonightGain } from '../lib/exam-projection';
 import type { Growth } from '../lib/growth';
 import type { MeterPart } from '../lib/today';
 import { PlantWatering } from './home/watering';
+import { ReadyGain } from './ready-gain';
 
 // The end-of-wave moment (screen 16, docs/plans/simple-home-and-add.md "End-of-wave moment").
 // After each required wave of Today's review: title, the can pouring this wave's drop into the
@@ -22,6 +24,7 @@ export type WaveMomentInfo = {
   gained: number;             // words remembered gained during this wave
   minutesLeft: number;        // required waves still to go
   next: string | null;        // the next wave's name ("Quick check")
+  exam: TonightGain | null;   // last wave in an exam window: tonight's readiness gain, once a night (3c-4)
 };
 
 const TITLES: Record<1 | 2 | 3, string> = { 1: 'Hardest part done ✓', 2: 'Quick check done ✓', 3: 'Keep fresh done ✓' };
@@ -82,6 +85,7 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
 
         <View style={{ marginTop: 16 }} accessible accessibilityLabel={isBonus ? 'The plant in the sun' : `${done} of ${info.parts.length} waves watered`}>
           <PlantWatering parts={info.parts} done={done} art={info.growth.art} pop={pop} scale={1.3}
+            buds={info.exam ? earnedGear(info.exam.after) : null}
             from={isBonus ? done : Math.max(0, done - 1)} skip={skip} onLanded={() => setLanded(true)} />
           {showSparkle && (
             <Animated.Text style={{
@@ -103,11 +107,18 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
             ))}
           </View>
         )}
+        {info.exam && <ReadyGain g={info.exam} />}
         {under && <Text style={{ fontSize: 15, color: c.textSecondary, marginTop: 10 }}>{under}</Text>}
 
         {/* Progress chips: hidden when 0 */}
-        {!isBonus && (info.rescued > 0 || info.gained > 0) && (
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+        {!isBonus && (info.rescued > 0 || info.gained > 0 || !!info.exam?.earned.length) && (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 8 }}>
+            {/* A gear checkpoint crossed tonight (announced once) */}
+            {info.exam?.earned.map((k) => (
+              <View key={k} style={{ backgroundColor: c.chipBg, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 }}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: c.chipText }}>{CHECKPOINTS.find((cp) => cp.key === k)!.label} earned ✓</Text>
+              </View>
+            ))}
             {info.rescued > 0 && (
               <View style={{ backgroundColor: c.chipBg, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 }}>
                 <Text style={{ fontSize: 13, fontWeight: '600', color: c.chipText }}>{info.rescued} {info.rescued === 1 ? 'word' : 'words'} rescued</Text>

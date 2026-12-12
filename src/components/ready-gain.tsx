@@ -1,0 +1,73 @@
+import { useEffect, useState } from 'react';
+import { AccessibilityInfo, Animated, Text, View } from 'react-native';
+
+import { useTheme } from '../constants/colors';
+import { CHECKPOINTS, type TonightGain } from '../lib/exam-projection';
+
+// Once a night on "Watered today ✓" during an exam window (Part 3c-4, screen 23): "Midterm ready",
+// the bar with tonight's gain in light green, "+6% tonight" popping above it, "78% → 84%" counting up.
+// Bar + number move over 0.7 s, the pop fades after 2 s. Reduce Motion = the final state.
+const MOVE_MS = 700;
+const POP_MS = 2000;
+
+const KIND: Record<string, string> = { midterm: 'Midterm', final: 'Final', quiz: 'Quiz' };
+
+export function ReadyGain({ g }: { g: TonightGain }) {
+  const c = useTheme();
+  const from = Math.round(g.before * 100);
+  const to = Math.round(g.after * 100);
+  const [move] = useState(() => new Animated.Value(0));
+  const [pop] = useState(() => new Animated.Value(0));
+  const [shown, setShown] = useState(from);
+
+  useEffect(() => {
+    const id = move.addListener(({ value }) => setShown(Math.round(from + (to - from) * value)));
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (reduce) {
+        move.setValue(1);
+        pop.setValue(1);
+        return;
+      }
+      Animated.sequence([
+        Animated.delay(300),
+        Animated.parallel([
+          Animated.timing(move, { toValue: 1, duration: MOVE_MS, useNativeDriver: false }),
+          Animated.timing(pop, { toValue: 1, duration: 200, useNativeDriver: false }),
+        ]),
+        Animated.delay(POP_MS),
+        Animated.timing(pop, { toValue: 0, duration: 400, useNativeDriver: false }),
+      ]).start();
+    });
+    return () => move.removeListener(id);
+  }, [move, pop, from, to]);
+
+  const name = KIND[g.exam.kind] ?? g.exam.name;
+  const gainLeft = `${g.before * 100}%` as const;
+  const gainWidth = move.interpolate({ inputRange: [0, 1], outputRange: ['0%', `${(g.after - g.before) * 100}%`] });
+
+  return (
+    <View style={{ alignSelf: 'stretch', gap: 6, marginTop: 14 }} accessible
+      accessibilityLabel={`${name} ready: ${from}% to ${to}%, plus ${to - from}% tonight`}>
+      {/* "+6% tonight" pops above the gain */}
+      <View style={{ height: 18 }}>
+        <Animated.Text style={{
+          position: 'absolute', left: `${Math.min(80, g.before * 100)}%`, fontSize: 14, fontWeight: '700', color: c.good,
+          opacity: pop, transform: [{ translateY: pop.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }],
+        }}>
+          +{to - from}% tonight
+        </Animated.Text>
+      </View>
+      <View style={{ height: 10, borderRadius: 5, backgroundColor: c.chartGrid, overflow: 'hidden' }}>
+        <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: gainLeft, backgroundColor: c.good }} />
+        <Animated.View style={{ position: 'absolute', left: gainLeft, top: 0, bottom: 0, width: gainWidth, backgroundColor: c.good, opacity: 0.45 }} />
+        {CHECKPOINTS.map((cp) => (
+          <View key={cp.key} style={{ position: 'absolute', left: `${cp.at * 100}%`, top: 0, bottom: 0, width: 2, marginLeft: -1, backgroundColor: c.background, opacity: 0.6 }} />
+        ))}
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Text style={{ fontSize: 13, color: c.textSecondary }}>{name} ready</Text>
+        <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'] }}>{from}% → {shown}%</Text>
+      </View>
+    </View>
+  );
+}

@@ -6,11 +6,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { typography, useTheme } from '../constants/colors';
 import { ExamChart, ExamStatusCard } from '../components/exam-chart';
+import { GearRow, nextGearLine } from '../components/exam-gear';
 import { AuroraBackground } from '../components/glass/aurora-background';
 import { Glass } from '../components/glass/glass';
 import { GlowButton } from '../components/glass/glow-button';
 import { UndoToast } from '../components/undo-toast';
-import { examHeading, examSubtitle, projection, startBoost, stopBoost, type Projection } from '../lib/exam-projection';
+import { CHECKPOINTS, examHeading, examSubtitle, projection, readyShare, startBoost, stopBoost, type Projection } from '../lib/exam-projection';
 import { forgetExamStatus } from '../lib/exam-status';
 import { getExam, type Exam } from '../lib/exams';
 import { nav } from '../lib/nav';
@@ -19,7 +20,7 @@ import { offerUndo } from '../lib/undo';
 // Exam details (docs/design/glass/YourExam.dc.html, screens 25/26): status, the goal-vs-you chart,
 // ready now and the still-shaky words. Opened from the Exams tab and Home's exam pill.
 // "Add 5 min tonight" (3c-3, docs/plans/exam-boost.md) shows under the status card while short.
-// Gear (shield/helmet/sword) is 3c-4: not here yet.
+// Gear checkpoints (Shield 70 · Helmet 85 · Sword 95, 3c-4) on the Ready now card.
 const SHAKY_SHOWN = 5;
 
 export default function ExamDetails() {
@@ -117,16 +118,21 @@ export default function ExamDetails() {
               <ExamChart p={p} />
             </Glass>
 
-            <Glass radius={24} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 10 }}>
+            <Glass radius={24} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 12 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{p.days < 0 ? 'Ready on exam day' : 'Ready now'}</Text>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{Math.round((p.ready / p.total) * 100)}%</Text>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{Math.round(readyShare(p) * 100)}%</Text>
               </View>
-              <View style={{ height: 8, borderRadius: 4, backgroundColor: c.chartGrid, overflow: 'hidden' }}>
-                <View style={{ width: `${(p.ready / p.total) * 100}%`, height: 8, borderRadius: 4, backgroundColor: c.good }} />
+              {/* The bar, with a small mark at each gear checkpoint */}
+              <View style={{ height: 8, borderRadius: 4, backgroundColor: c.chartGrid }}>
+                <View style={{ width: `${readyShare(p) * 100}%`, height: 8, borderRadius: 4, backgroundColor: c.good }} />
+                {CHECKPOINTS.map((cp) => (
+                  <View key={cp.key} style={{ position: 'absolute', left: `${cp.at * 100}%`, top: -2, width: 2, height: 12, marginLeft: -1, borderRadius: 1, backgroundColor: c.textSecondary }} />
+                ))}
               </View>
+              <GearRow share={readyShare(p)} />
               <Text style={{ fontSize: 12, color: c.textSecondary }}>
-                {p.ready} of {p.total} studied words would be remembered on exam day with the reviews already planned.
+                {nextGearLine(readyShare(p))} · {p.ready} of {p.total} studied words would be remembered on exam day with the reviews already planned.
                 {p.notStudied > 0 ? ` ${p.notStudied} not studied yet (homework).` : ''}
               </Text>
             </Glass>

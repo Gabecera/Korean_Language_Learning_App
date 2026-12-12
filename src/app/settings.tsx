@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { getPreviewDone, setPreviewDone } from '../lib/today';
-import { getPretendShort, setPretendShort } from '../lib/exam-projection';
+import { getPretendShort, getPreviewGain, setPretendShort, setPreviewGain } from '../lib/exam-projection';
 import { nav } from '../lib/nav';
 import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../constants/colors';
@@ -41,6 +41,7 @@ export default function SettingsScreen() {
   }, []);
   const [previewDone, setPreviewDoneState] = useState(() => getPreviewDone());
   const [pretendShort, setPretendShortState] = useState(() => getPretendShort());
+  const [previewGain, setPreviewGainState] = useState(() => getPreviewGain());
   const [testGroups, setTestGroups] = useState(() => (__DEV__ ? testGroupCount() : 0));
   const [captchaResult, setCaptchaResult] = useState<string | null>(null);
   const [newPerDay, setNew] = useState(() => getNewPerDay());
@@ -106,6 +107,91 @@ export default function SettingsScreen() {
           <SymbolView name="xmark.circle" size={26} tintColor={c.ink} />
         </Pressable>
       </View>
+
+      {/* Development builds only, at the top so it's quick to reach: switches and test tools */}
+      {__DEV__ && (
+        <>
+          <Text style={label}>TESTING (DEVELOPMENT ONLY)</Text>
+          <View style={card}>
+            <Pressable onPress={() => nav.push({ pathname: '/review', params: { mode: 'test-waves', group: 'all' } })} accessibilityRole="button"
+              accessibilityHint="Today's waves again, up to 3 words each, with the end-of-wave screens. Nothing is saved.">
+              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Test today’s waves again</Text>
+              <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>Up to 3 words a wave, with the end-of-wave screens. Nothing is saved.</Text>
+            </Pressable>
+            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: c.ink }}>Preview Home: done for today</Text>
+              <Switch value={previewDone} accessibilityLabel="Preview Home done state"
+                onValueChange={(on) => { setPreviewDone(on); setPreviewDoneState(on); }} />
+            </View>
+            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: c.ink }}>Pretend exams are a little short</Text>
+              <Switch value={pretendShort} accessibilityLabel="Pretend exams are a little short"
+                onValueChange={(on) => { setPretendShort(on); setPretendShortState(on); }} />
+            </View>
+            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: c.ink }}>Show exam “+6% tonight” after the last wave</Text>
+              <Switch value={previewGain} accessibilityLabel="Always show the exam readiness gain after the last wave"
+                onValueChange={(on) => { setPreviewGain(on); setPreviewGainState(on); }} />
+            </View>
+            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+            <Pressable onPress={() => nav.push('/glass-test')} accessibilityRole="button">
+              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Glass components (redesign test)</Text>
+            </Pressable>
+            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+            <Pressable onPress={() => { setCaptchaResult('Testing…'); void testCaptcha().then(setCaptchaResult); }}>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Test CAPTCHA</Text>
+            </Pressable>
+            {captchaResult && <Text style={{ fontSize: 13, color: c.textSecondary }}>{captchaResult}</Text>}
+            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+            <Text style={{ fontSize: 14, color: c.textSecondary }}>
+              50 groups × 40 words, on this phone only (not uploaded). {testGroups > 0 ? `${testGroups} test groups now.` : ''}
+            </Text>
+            <Pressable onPress={() => { addTestGroups(); setTestGroups(testGroupCount()); }}>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Add 50 test groups</Text>
+            </Pressable>
+            {testGroups > 0 && (
+              <Pressable onPress={() => { removeTestGroups(); setTestGroups(testGroupCount()); }}>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: c.error }}>Remove test groups</Text>
+              </Pressable>
+            )}
+            <Text style={{ fontSize: 14, color: c.textSecondary }}>
+              {(() => {
+                const due = masteryDue();
+                const today = masteryToday();
+                const ready = new Set(masteryReady().map((d) => d.word.id));
+                return `Real-speech queue: ${due.length} due, ${today.length} today, ${ready.size} ready.` +
+                  today.map((d) => `\n• ${d.word.word} (${d.reason}): ${({ none: 'no clip yet', making: 'clip being made', downloading: 'made, not downloaded yet', ready: '✓ clip ready' })[clipState(d.word.id)]}`).join('');
+              })()}
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 20 }}>
+              <Pressable onPress={() => {
+                const n = queueTestWords(3);
+                void prepareMasteryClips();
+                redrawQueue((n) => n + 1);
+                Alert.alert(n ? `Queued ${n} words` : 'No studied words to queue', n ? 'Their clips are being made now. Come back in 1–2 minutes.' : undefined);
+              }}>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Queue 3 words for testing</Text>
+              </Pressable>
+              <Pressable onPress={() => { clearTestWords(); redrawQueue((n) => n + 1); Alert.alert('Test words cleared'); }}>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: c.error }}>Clear</Text>
+              </Pressable>
+            </View>
+            <Text style={{ fontSize: 14, color: c.textSecondary }}>
+              {(() => {
+                const b = tonightBudget();
+                return `Vocab budget: ${b.budgetMin} min (${b.courseName ?? 'default'}) · spent today ${b.spentMin} min · homework left ${b.homeworkLeftMin} min · left for review ${Math.round(b.leftSec / 60)} min · ${Math.round(b.secPerCard)} s a card\n`
+                  + `Today’s review waves (at risk under ${Math.round(atRiskLine() * 100)}%): ${waveSummary(getGroups().flatMap((g) => g.words), b.leftSec, b.secPerCard, !!b.busy)}${b.busy ? ` · busy night (${b.busy.name})` : ''}${b.catchUp ? ' · catch-up day' : ''}`;
+              })()}
+            </Text>
+            <Pressable onPress={() => nav.push('/youglish-test')}>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>YouGlish test (video clips)</Text>
+            </Pressable>
+          </View>
+        </>
+      )}
 
       <AccountCard c={c} />
 
@@ -214,79 +300,6 @@ export default function SettingsScreen() {
           </Pressable>
         )}
       </View>
-
-      {/* Development builds only: fill the app with test groups to see how it copes */}
-      {__DEV__ && (
-        <>
-          <Text style={label}>TESTING (DEVELOPMENT ONLY)</Text>
-          <View style={card}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-              <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: c.ink }}>Preview Home: done for today</Text>
-              <Switch value={previewDone} accessibilityLabel="Preview Home done state"
-                onValueChange={(on) => { setPreviewDone(on); setPreviewDoneState(on); }} />
-            </View>
-            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-              <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: c.ink }}>Pretend exams are a little short</Text>
-              <Switch value={pretendShort} accessibilityLabel="Pretend exams are a little short"
-                onValueChange={(on) => { setPretendShort(on); setPretendShortState(on); }} />
-            </View>
-            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
-            <Pressable onPress={() => nav.push('/glass-test')} accessibilityRole="button">
-              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Glass components (redesign test)</Text>
-            </Pressable>
-            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
-            <Pressable onPress={() => { setCaptchaResult('Testing…'); void testCaptcha().then(setCaptchaResult); }}>
-              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Test CAPTCHA</Text>
-            </Pressable>
-            {captchaResult && <Text style={{ fontSize: 13, color: c.textSecondary }}>{captchaResult}</Text>}
-            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
-            <Text style={{ fontSize: 14, color: c.textSecondary }}>
-              50 groups × 40 words, on this phone only (not uploaded). {testGroups > 0 ? `${testGroups} test groups now.` : ''}
-            </Text>
-            <Pressable onPress={() => { addTestGroups(); setTestGroups(testGroupCount()); }}>
-              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Add 50 test groups</Text>
-            </Pressable>
-            {testGroups > 0 && (
-              <Pressable onPress={() => { removeTestGroups(); setTestGroups(testGroupCount()); }}>
-                <Text style={{ fontSize: 14, fontWeight: '600', color: c.error }}>Remove test groups</Text>
-              </Pressable>
-            )}
-            <Text style={{ fontSize: 14, color: c.textSecondary }}>
-              {(() => {
-                const due = masteryDue();
-                const today = masteryToday();
-                const ready = new Set(masteryReady().map((d) => d.word.id));
-                return `Real-speech queue: ${due.length} due, ${today.length} today, ${ready.size} ready.` +
-                  today.map((d) => `\n• ${d.word.word} (${d.reason}): ${({ none: 'no clip yet', making: 'clip being made', downloading: 'made, not downloaded yet', ready: '✓ clip ready' })[clipState(d.word.id)]}`).join('');
-              })()}
-            </Text>
-            <View style={{ flexDirection: 'row', gap: 20 }}>
-              <Pressable onPress={() => {
-                const n = queueTestWords(3);
-                void prepareMasteryClips();
-                redrawQueue((n) => n + 1);
-                Alert.alert(n ? `Queued ${n} words` : 'No studied words to queue', n ? 'Their clips are being made now. Come back in 1–2 minutes.' : undefined);
-              }}>
-                <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Queue 3 words for testing</Text>
-              </Pressable>
-              <Pressable onPress={() => { clearTestWords(); redrawQueue((n) => n + 1); Alert.alert('Test words cleared'); }}>
-                <Text style={{ fontSize: 14, fontWeight: '600', color: c.error }}>Clear</Text>
-              </Pressable>
-            </View>
-            <Text style={{ fontSize: 14, color: c.textSecondary }}>
-              {(() => {
-                const b = tonightBudget();
-                return `Vocab budget: ${b.budgetMin} min (${b.courseName ?? 'default'}) · spent today ${b.spentMin} min · homework left ${b.homeworkLeftMin} min · left for review ${Math.round(b.leftSec / 60)} min · ${Math.round(b.secPerCard)} s a card\n`
-                  + `Today’s review waves (at risk under ${Math.round(atRiskLine() * 100)}%): ${waveSummary(getGroups().flatMap((g) => g.words), b.leftSec, b.secPerCard, !!b.busy)}${b.busy ? ` · busy night (${b.busy.name})` : ''}${b.catchUp ? ' · catch-up day' : ''}`;
-              })()}
-            </Text>
-            <Pressable onPress={() => nav.push('/youglish-test')}>
-              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>YouGlish test (video clips)</Text>
-            </Pressable>
-          </View>
-        </>
-      )}
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={label}>PROBLEM REPORTS ({reports.length})</Text>

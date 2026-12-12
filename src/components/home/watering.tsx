@@ -18,6 +18,7 @@ const H = 200;
 const POT = { w: 124, h: 58 };
 const SOIL_H = 12;
 const SPOUT = { x: 104, y: 48 }; // where drops leave the can (tilted)
+const BUDS = [{ x: 156, y: 84 }, { x: 96, y: 108 }, { x: 162, y: 122 }]; // around the plant emoji
 const DROP = { min: 12, max: 24 };
 const FALL_MS = 600;
 const SEEN_KEY = 'home.wateredSeen'; // "day:count", so the pour plays once per finished wave
@@ -39,8 +40,9 @@ export function wateredLine(parts: MeterPart[], done: number): string {
 // The pour: the can tilts in, the drop falls into the pot, its soil band turns wet, the plant bounces.
 // Used on Home (plays once per finished wave, remembered in localStorage) and, bigger, on the
 // end-of-wave screen (components/wave-moment.tsx), which starts from `from` and can `skip` to the end.
-export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = false, onLanded }: {
+export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = false, onLanded, buds }: {
   parts: MeterPart[]; done: number; art: string; pop: Animated.Value;
+  buds?: boolean[] | null;  // exam window (3c-4): one bud per gear checkpoint, open when earned
   scale?: number;          // 1 = Home size
   from?: number;           // finished waves already wet at the start (default: what Home last showed)
   skip?: boolean;          // jump to the end (tap to skip on the end-of-wave screen)
@@ -138,6 +140,15 @@ export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = f
       <Animated.Text style={{ position: 'absolute', left: 0, right: 0, bottom: POT.h - 14, textAlign: 'center', fontSize: 78, transform: [{ scale: pop }] }}>
         {art}
       </Animated.Text>
+
+      {/* Exam buds (placeholder art): closed pink bud until its checkpoint is earned, then a flower */}
+      {buds?.map((open, i) => (
+        <View key={i} pointerEvents="none" style={{ position: 'absolute', left: BUDS[i].x - 11, top: BUDS[i].y - 11, width: 22, height: 22, alignItems: 'center', justifyContent: 'center' }}>
+          {open
+            ? <Text style={{ fontSize: 18 }}>🌸</Text>
+            : <View style={{ width: 10, height: 12, borderRadius: 6, backgroundColor: '#F2A5C0', borderWidth: 1.5, borderColor: '#D9709A' }} />}
+        </View>
+      ))}
 
       {/* Pot with soil: one band per wave, width by minutes; dark = watered */}
       <View style={{ position: 'absolute', bottom: 0, left: (W - POT.w) / 2, width: POT.w, height: POT.h }}>

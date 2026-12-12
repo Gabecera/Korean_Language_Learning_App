@@ -96,10 +96,10 @@ export function setPretendShort(on: boolean) {
   cache.clear();
 }
 
-// null = no date, or none of its words studied yet
-export function projection(e: Exam, saved = loadSavedCards()): Projection | null {
+// null = no date, or none of its words studied yet. fresh = skip the 3-second cache (right after answers)
+export function projection(e: Exam, saved = loadSavedCards(), fresh = false): Projection | null {
   const hit = cache.get(e.id);
-  if (hit && hit.date === e.date && Date.now() - hit.at < 3000) return hit.value;
+  if (!fresh && hit && hit.date === e.date && Date.now() - hit.at < 3000) return hit.value;
   const value = build(e, saved);
   cache.set(e.id, { at: Date.now(), date: e.date, value });
   return value;
@@ -139,6 +139,7 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
     ? Math.min(ready + planned, goal - Math.max(1, Math.round(total * 0.04))) // (can be under today's count: test only)
     : Math.min(total, ready + planned);
   saveToday(e, ready, total);
+  noteDayStart(e.id, ready, total);
 
   const h = history(e.id, today).filter((pt) => pt.day >= examDay - CHART_DAYS * DAY);
   const start = Math.min(h[0]?.day ?? today, today);
@@ -192,6 +193,81 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
     forecastLine, goalLine: [{ day: first.day, value: first.value }, { day: examDay, value: goal }], start,
     boost, amber: short && !(boost?.on && boost.reachable),
   };
+}
+
+// ---------- Gear checkpoints and tonight's gain (Part 3c-4, docs/plans/exam-gear-buds.md) ----------
+
+// Ready now = ready ÷ studied words (the details page's bar). Each checkpoint reached = one piece of
+// gear (plant: a bud opens). It can drop back if words slip: then it's just not earned, no message.
+export const CHECKPOINTS = [
+  { key: 'shield', label: 'Shield', at: 0.7 },
+  { key: 'helmet', label: 'Helmet', at: 0.85 },
+  { key: 'sword', label: 'Sword', at: 0.95 },
+] as const;
+export type GearKey = (typeof CHECKPOINTS)[number]['key'];
+
+export const readyShare = (p: Pick<Projection, 'ready' | 'total'>) => (p.total > 0 ? p.ready / p.total : 0);
+export const earnedGear = (share: number) => CHECKPOINTS.map((cp) => share >= cp.at);
+
+// The first count of each day, per exam (localStorage, phone only): "tonight" starts there
+type DayStart = { day: number; ready: number; total: number };
+const START_KEY = 'examReady.start';
+function dayStarts(): Record<string, DayStart> {
+  try {
+    return JSON.parse(localStorage.getItem(START_KEY) ?? '{}') as Record<string, DayStart>;
+  } catch {
+    return {};
+  }
+}
+function noteDayStart(examId: string, ready: number, total: number) {
+  const today = dayStart(Date.now());
+  const all = dayStarts();
+  if (all[examId]?.day === today) return;
+  for (const id of Object.keys(all)) if (all[id].day !== today) delete all[id]; // only today's are needed
+  all[examId] = { day: today, ready, total };
+  localStorage.setItem(START_KEY, JSON.stringify(all));
+}
+
+export type TonightGain = {
+  exam: Exam;
+  before: number;          // Ready now at the start of today (0–1)
+  after: number;           // now
+  earned: GearKey[];       // checkpoints crossed tonight, not announced before
+};
+
+const PREVIEW_GAIN_KEY = 'dev.readyGain';
+export const getPreviewGain = () => __DEV__ && localStorage.getItem(PREVIEW_GAIN_KEY) === '1';
+export function setPreviewGain(on: boolean) {
+  if (on) localStorage.setItem(PREVIEW_GAIN_KEY, '1');
+  else localStorage.removeItem(PREVIEW_GAIN_KEY);
+}
+
+const SHOWN_KEY = 'examReady.shown'; // the day the bar was last shown: once a night
+const gearKey = (examId: string) => `examGear.${examId}`;
+
+// For the last wave's "Watered today ✓": tonight's gain for the Home pill's exam, at most once a
+// day, and only when it went up by a word and +1% or more. Nothing negative, ever.
+export function tonightGain(e: Exam | null): TonightGain | null {
+  if (!e) return null;
+  const today = dayStart(Date.now());
+  const p = projection(e, loadSavedCards(), true);
+  // Development only (Settings → Testing): show it every time, as if tonight added 6%
+  if (getPreviewGain() && p && p.days >= 0) {
+    const after = readyShare(p);
+    const before = Math.max(0, after - 0.06);
+    return { exam: e, before, after, earned: CHECKPOINTS.filter((cp) => before < cp.at && after >= cp.at).map((cp) => cp.key) };
+  }
+  if (Number(localStorage.getItem(SHOWN_KEY)) === today) return null;
+  const start = dayStarts()[e.id];
+  if (!p || p.days < 0 || !start || start.day !== today || start.total <= 0) return null;
+  const before = start.ready / start.total;
+  const after = readyShare(p);
+  if (p.ready - start.ready < 1 || Math.round(after * 100) - Math.round(before * 100) < 1) return null;
+  const announced = new Set((localStorage.getItem(gearKey(e.id)) ?? '').split(',').filter(Boolean));
+  const earned = CHECKPOINTS.filter((cp) => before < cp.at && after >= cp.at && !announced.has(cp.key)).map((cp) => cp.key);
+  localStorage.setItem(SHOWN_KEY, String(today));
+  if (earned.length) localStorage.setItem(gearKey(e.id), [...announced, ...earned].join(','));
+  return { exam: e, before, after, earned };
 }
 
 // Turn the extra minutes on/off (the details page). The cached projection is dropped so the page redraws.

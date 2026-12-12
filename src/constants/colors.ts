@@ -58,6 +58,7 @@ export const palette = {
     goodBg: 'rgba(30,138,82,0.12)',
     goodEdge: 'rgba(30,138,82,0.35)',
     goodText: '#155C37',
+    onGood: '#FFFFFF',       // icon on a filled `good` circle (earned gear)
     amberLine: '#D9771F',
     amberEdge: 'rgba(154,91,0,0.30)',
     chartGrid: 'rgba(31,40,34,0.10)',
@@ -110,6 +111,7 @@ export const palette = {
     goodBg: 'rgba(124,227,166,0.14)',
     goodEdge: 'rgba(124,227,166,0.38)',
     goodText: '#C9FFE0',
+    onGood: '#04201A',
     amberLine: '#FFB86B',
     amberEdge: 'rgba(255,184,107,0.40)',
     chartGrid: 'rgba(255,255,255,0.08)',

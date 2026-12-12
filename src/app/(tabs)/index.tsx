@@ -13,6 +13,7 @@ import { prefetchHanja } from '../../lib/hanja';
 import { prepareMasteryClips } from '../../lib/mastery';
 import { nav } from '../../lib/nav';
 import { skipQuizMisses, skipWarmup, startHomeworkHref, startWarmupHref, today } from '../../lib/today';
+import { earnedGear } from '../../lib/exam-projection';
 import { examStatus } from '../../lib/exam-status';
 import { streak } from '../../lib/streak';
 import { ExamPill, StreakPill } from '../../components/home/header-pills';
@@ -66,7 +67,8 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        <GrowthSection g={g} meter={t.meter} wavesDone={t.wavesDone} />
+        <GrowthSection g={g} meter={t.meter} wavesDone={t.wavesDone}
+          buds={exam && exam.total > 0 ? earnedGear(exam.ready / exam.total) : null} />
 
         {/* Hugs the plant: no big empty gap (plan doc, Light mode). Today's waves are the can's drops above. */}
         <View style={{ gap: 16 }}>

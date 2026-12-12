@@ -10,7 +10,8 @@ import { PlantWatering, WateringLabel } from './watering';
 // Home's growth section (screen 14): the companion at its stage being watered by today's waves
 // (watering.tsx), "묘목 Sapling", "312 words remembered" (+ "+3 today"), "1 of 3 waves watered".
 // Art is a placeholder emoji until the Figma PNGs are in assets/growth/.
-export function GrowthSection({ g, meter, wavesDone }: { g: Growth; meter: MeterPart[]; wavesDone: number }) {
+// During an exam window (3c-4): one bud per gear checkpoint, open when earned (`buds`).
+export function GrowthSection({ g, meter, wavesDone, buds }: { g: Growth; meter: MeterPart[]; wavesDone: number; buds?: boolean[] | null }) {
   const c = useTheme();
   const dark = useColorScheme() === 'dark';
   const [pop] = useState(() => new Animated.Value(1));
@@ -31,8 +32,8 @@ export function GrowthSection({ g, meter, wavesDone }: { g: Growth; meter: Meter
   const panel = dark ? 'transparent' : g.companion === 'warrior' ? '#F6EBDD' : c.stage;
   return (
     <View style={{ alignItems: 'center', gap: 10, backgroundColor: panel, borderRadius: 24, borderCurve: 'continuous', paddingVertical: dark ? 0 : 16 }}>
-      <View accessible accessibilityLabel={g.name[1]}>
-        <PlantWatering parts={meter} done={wavesDone} art={g.art} pop={pop} />
+      <View accessible accessibilityLabel={buds ? `${g.name[1]}, ${buds.filter(Boolean).length} of ${buds.length} buds open` : g.name[1]}>
+        <PlantWatering parts={meter} done={wavesDone} art={g.art} pop={pop} buds={buds} />
       </View>
 
       {/* Just the stage's name: no "3 of 5" (Gabe: users don't need to know how many stages there are) */}

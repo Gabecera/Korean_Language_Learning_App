@@ -13,10 +13,12 @@ import { getGroups, originalWord } from '../lib/groups';
 import { dictionaryWordFor, holdAudio, variantsFor } from '../lib/server-audio';
 import { fetchAudioFor } from '../lib/sync';
 import { pickVariant, type AudioVariant } from '../lib/voice-picker';
-import { addReport, heardVoices, hiddenVoices, hideVoice, lastHeardGender, recordHeard, resetWords } from '../lib/db';
+import { addReport, heardVoices, hiddenVoices, hideVoice, lastHeardGender, loadSavedCards, recordHeard, resetWords } from '../lib/db';
 import { applyRating, buildSession, cardFor, formatInterval, logAnswer, newWordStatus, nextDueIn, previewIntervals, stillLearning, type Choice } from '../lib/scheduler';
 import { answer, getSession, markHomeworkDone, pileName, saveSession, shakyWords, startSession, trickyWords } from '../lib/homework';
 import { examSessionSettings, getCourseSettings } from '../lib/course-settings';
+import { tonightGain } from '../lib/exam-projection';
+import { windowExam } from '../lib/exam-status';
 import { getExam } from '../lib/exams';
 import { forgetTricky, noteAnswer } from '../lib/tricky';
 import { examPrep, forecastLine, markKnownForPrep, prepExams, prepLeftToday, readiness } from '../lib/prep';
@@ -61,9 +63,12 @@ export default function ReviewScreen() {
   // New words (&mode=new): today's new words and their learning steps, within the daily limit.
   // &ids=a,b,c with practice: go over just these words again (Go over today's N again)
   // &start=bonus: Today's review that starts straight on the bonus wave (after going over the words again)
+  // Test waves (&mode=test-waves, development only, Settings → Testing): today's waves again with the
+  // end-of-wave moments (up to 3 words a wave), but nothing is saved, like practice
   const { mode, group: groupId, unit: unitId, extraNew, session: sessionId, exam: examId, ids: idsParam, start: startAt, catchup } =
     useLocalSearchParams<{ mode?: string; group?: string; unit?: string; extraNew?: string; session?: string; exam?: string; ids?: string; start?: string; catchup?: string }>();
   const practice = mode === 'practice';
+  const testWaves = __DEV__ && mode === 'test-waves';
   const homework = mode === 'homework';
   const examMode = mode === 'exam';
   const prepMode = mode === 'prep';
@@ -102,6 +107,7 @@ export default function ReviewScreen() {
 
   // Today's review in waves
   const wavesMode = !practice && !pile && !prepMode && !newMode;
+  const noSave = practice || testWaves; // ratings, tricky history: nothing saved
   const catchUp = catchup === '1';
   // Home's review (every group) uses tonight's vocab budget (lib/budget.ts): required words that
   // don't fit go to the front of the bonus. Study on a group or unit has no budget.
@@ -113,6 +119,7 @@ export default function ReviewScreen() {
     return { required: w.required, bonus, leftover: w.leftover.length, budget: w.budget };
   };
   const [waves] = useState(() => {
+    if (testWaves) return testWavesFor(words);
     if (wavesMode) return wavesFor();
     // Going over today's reviews again (practice): the same waves as today, nothing saved
     if (practice && idsParam) {
@@ -364,15 +371,17 @@ export default function ReviewScreen() {
     const gained = Math.max(0, now - rememberedAt.current);
     rememberedAt.current = now;
     const nextWave = nextQueue.length ? (waveOf.get(nextQueue[0].id) ?? null) : null;
+    const last = wave !== 4 && !nextWave;
     return {
       wave: wave === 4 ? 4 : (wave as 1 | 2 | 3),
-      last: wave !== 4 && !nextWave,
+      last,
       parts,
       growth: growth(),
       rescued,
       gained,
       minutesLeft: parts.filter((p) => !p.done).reduce((m, p) => m + p.minutes, 0),
       next: nextWave && nextWave < 4 ? WAVE_NAMES[nextWave] : null,
+      exam: last ? tonightGain(windowExam()) : null, // once a night, only when it went up
     };
   }
 
@@ -433,9 +442,9 @@ export default function ReviewScreen() {
     if (wavesMode && !firstChoice.current.has(card.id)) firstChoice.current.set(card.id, choice);
     if (!reviewedIds.includes(card.id)) setReviewedIds((ids) => [...ids, card.id]); // once-tricky words: one answer; Hard counts as a miss too
     // Tricky word history (a Repeat on a word you'd already learned marks it tricky)
-    if (!practice) noteAnswer(card.id, quickCheck && choice === 'hard' ? 'repeat' : choice, prepMode ? 'prep' : 'review', 0, sched.isNew || stillLearning(sched.card));
+    if (!noSave) noteAnswer(card.id, quickCheck && choice === 'hard' ? 'repeat' : choice, prepMode ? 'prep' : 'review', 0, sched.isNew || stillLearning(sched.card));
     // In practice mode nothing is saved: Repeat brings the card back, the rest finish it
-    const comesBackSoon = practice
+    const comesBackSoon = noSave
       ? choice === 'repeat' && !quickCheck
       : applyRating(
           card.id, sched.card, sched.isNew, choice, variant?.id ?? null, guessOff,
@@ -1039,3 +1048,23 @@ const styles = StyleSheet.create({
   example: { alignSelf: 'stretch', borderRadius: 14, padding: 16, gap: 8 },
   exampleHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
 });
+
+// Test waves (development only): today's answered words in their waves (up to 3 a wave), or, before
+// any review today, the first studied words split 3 / 3 / 3. Nothing is saved.
+const TEST_PER_WAVE = 3;
+function testWavesFor(words: Word[]) {
+  const ids = requiredReviewedToday(words);
+  const waveToday = wavesToday(ids);
+  const byId = new Map(words.map((w) => [w.id, w] as const));
+  let required: WaveCard[] = ids
+    .map((id) => byId.get(id))
+    .filter((w): w is Word => !!w)
+    .map((word) => ({ word, wave: waveToday.get(word.id) ?? 3, recall: 0 }));
+  if (!required.length) {
+    const saved = loadSavedCards();
+    required = words.filter((w) => saved.has(w.id)).slice(0, TEST_PER_WAVE * 3)
+      .map((word, i) => ({ word, wave: (Math.floor(i / TEST_PER_WAVE) + 1) as Wave, recall: 0 }));
+  }
+  const kept = ([1, 2, 3] as const).flatMap((w) => required.filter((x) => x.wave === w).slice(0, TEST_PER_WAVE));
+  return { required: kept, bonus: [] as WaveCard[], leftover: 0, budget: null };
+}
