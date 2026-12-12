@@ -4,13 +4,13 @@ import { FlatList, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useTheme } from '../../constants/colors';
+import { typography, useTheme } from '../../constants/colors';
 import { groupSummaries } from '../../lib/stats';
 import { GroupCard } from '../../components/group-card';
 import { groupOffline, useOfflineSnapshot } from '../../components/offline-status';
 
-// The Groups tab: every group, with search (Home only shows the top few). Same order as Home:
-// groups with due words first, then the most recently studied or added.
+// The Groups tab (glass Part 4a): every group as a solid glass card, with a glass search field.
+// Order: the most recently studied or added first.
 export default function AllGroupsScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
@@ -25,12 +25,15 @@ export default function AllGroupsScreen() {
   return (
     <View style={{ flex: 1 }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: 10, gap: 12 }}>
-        <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>All groups ({groups.length})</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1.5, borderColor: c.border, borderRadius: 12, paddingHorizontal: 12 }}>
-          <SymbolView name="magnifyingglass" size={16} tintColor={c.textSecondary} />
-          <TextInput value={query} onChangeText={setQuery} placeholder="Search groups" placeholderTextColor={c.textSecondary}
+        <Text accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Groups <Text style={{ color: c.muted }}>{groups.length}</Text></Text>
+        <View style={{
+          flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: c.glassEdge, borderRadius: 22,
+          borderCurve: 'continuous', backgroundColor: c.glassFill, boxShadow: c.glassShadow, paddingHorizontal: 14, height: 44,
+        }}>
+          <SymbolView name="magnifyingglass" size={16} tintColor={c.muted} />
+          <TextInput value={query} onChangeText={setQuery} placeholder="Search groups" placeholderTextColor={c.muted}
             autoCorrect={false} clearButtonMode="while-editing" returnKeyType="search"
-            style={{ flex: 1, paddingVertical: 11, fontSize: 16, color: c.ink }} />
+            style={{ flex: 1, height: 44, fontSize: 16, color: c.ink }} />
         </View>
       </View>
       <FlatList
@@ -38,7 +41,7 @@ export default function AllGroupsScreen() {
         keyExtractor={(g) => g.id}
         renderItem={({ item }) => <GroupCard g={item} c={c} offline={groupOffline(item.id, offline)} />}
         extraData={offline}
-        ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
+        ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 24 }}

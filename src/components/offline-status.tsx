@@ -56,8 +56,8 @@ export function OfflineLine({ status, c, compact = false }: { status: OfflineSta
   if (missing.length === 0 && waiting === 0) {
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }} accessibilityLabel="Ready offline">
-        <SymbolView name="checkmark.circle.fill" size={size} tintColor={c.success} />
-        <Text style={[text, { color: c.success, fontWeight: '600' }]}>Ready offline</Text>
+        <SymbolView name="checkmark.circle.fill" size={size} tintColor={c.goodText} />
+        <Text style={[text, { color: c.goodText, fontWeight: '600' }]}>Ready offline</Text>
       </View>
     );
   }
@@ -87,7 +87,7 @@ export function OfflineLine({ status, c, compact = false }: { status: OfflineSta
       </View>
       {!compact && (
         <Pressable onPress={download} disabled={busy} hitSlop={8} accessibilityRole="button" accessibilityLabel="Download voices now"
-          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 32, borderRadius: 999, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
           {busy && <ActivityIndicator size="small" color={c.ink} />}
           <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{busy ? 'Downloading…' : 'Download now'}</Text>
         </Pressable>

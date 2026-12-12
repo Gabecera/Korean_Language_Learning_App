@@ -63,7 +63,7 @@ export type Today = {
   meter: MeterPart[];
   wavesDone: number;
   next: NextStep;
-  optional: Optional[];      // done state: at most two small pills
+  optional: Optional[];      // at most two small pills (Home: done state only; Review tab: always)
   goOverAgain: Href | null;  // done state: quiet link
   note: string | null;       // small line, e.g. "Quiz tomorrow · 3과–5과" (quizzes get no pill)
 };
@@ -240,10 +240,11 @@ export function today(): Today {
     };
   }
 
-  // Done state extras: easy words (the bonus wave) and a real-speech check, if any
+  // Optional extras: easy words (the bonus wave) and a real-speech check, if any. Home shows them on
+  // the Done card only; the Review tab lists them any time
   const optional: Optional[] = [];
   const bonus = waves.leftover.length + waves.bonus.length;
-  if (next.kind === 'done' || getPreviewDone()) {
+  {
     if (bonus > 0) {
       const n = Math.min(bonus, Math.max(3, Math.round(60 / Math.max(1, sec)))); // about a minute's worth to start
       optional.push({ label: 'Easy words', minutes: mins(n * sec), icon: 'bolt.fill', href: { pathname: '/review', params: { group: 'all', start: 'bonus' } } });

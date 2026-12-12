@@ -1,46 +1,97 @@
 import { useCallback, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { cardStyle, primaryButton, primaryText, useTheme } from '../../constants/colors';
-import { startSession, tonight, unitWords } from '../../lib/homework';
+import { typography, useTheme } from '../../constants/colors';
+import { Glass } from '../../components/glass/glass';
+import { GlowButton } from '../../components/glass/glow-button';
+import { startSession, tonight, unitWords, upcomingHomework } from '../../lib/homework';
 import { nav } from '../../lib/nav';
 
-// The Homework tab (screen 3). Part 1 stub: tonight's homework with one button.
-// The full design (due day badge, progress, Coming up list) comes in Part 4.
+// The Homework tab (screen 3 of docs/plans/simple-home-and-add.md; glass Part 4a): tonight's homework in a
+// glass card (exam badge, set name, words and minutes, progress when resuming, one GlowButton), then
+// "Coming up": up to 5 next sets with homework to do, nearest exam first (`upcomingHomework`).
 export default function HomeworkTab() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const [hw, setHw] = useState(() => tonight());
-  useFocusEffect(useCallback(() => setHw(tonight()), []));
+  const [next, setNext] = useState(() => upcomingHomework());
+  useFocusEffect(useCallback(() => { setHw(tonight()); setNext(upcomingHomework()); }, []));
 
-  // Same as Home's Tonight card: resume, or start the set
+  // Same as Home's homework step: resume, or start the set
   function start() {
     if (!hw) return;
     const session = hw.sessionId ?? startSession(hw.groupId, hw.unitId, unitWords(hw.groupId, hw.unitId).map((w) => w.id));
     nav.push({ pathname: '/review', params: { mode: 'homework', group: hw.groupId, unit: hw.unitId, session } });
   }
 
+  const total = hw ? hw.doneCount + hw.words : 0;
+
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 12, paddingHorizontal: 16, gap: 20 }}>
-      <Text style={{ fontSize: 32, fontWeight: '700', color: c.ink }}>Homework</Text>
-      <View style={{ ...cardStyle(c), padding: 24, gap: 8 }}>
+    <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: 24, gap: 16 }}>
+      <Text accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Homework</Text>
+
+      <Glass style={{ padding: 20, gap: 6 }}>
+        <Text style={{ ...typography.label, color: c.muted }}>Tonight</Text>
         {hw ? (
           <>
-            {hw.examLabel && <Text style={{ fontSize: 13, fontWeight: '600', color: c.accent }}>{hw.examLabel}</Text>}
-            <Text style={{ fontSize: 24, fontWeight: '700', color: c.ink }}>{hw.title}</Text>
-            <Text style={{ fontSize: 15, color: c.textSecondary, marginBottom: 16 }}>
+            {hw.examLabel && (
+              <View style={{ alignSelf: 'flex-start', backgroundColor: c.goodBg, borderWidth: 1, borderColor: c.goodEdge, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4, marginTop: 2 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: c.goodText }}>{hw.examLabel}</Text>
+              </View>
+            )}
+            <Text style={{ fontSize: 22, fontWeight: '700', color: c.ink }}>{hw.title}</Text>
+            <Text style={{ fontSize: 15, color: c.textSecondary }}>
               {hw.sessionId ? `${hw.words} words left` : `${hw.words} new words`} · about {hw.minutes} min
             </Text>
-            <Pressable onPress={start} accessibilityRole="button" style={primaryButton(c)}>
-              <Text style={primaryText(c)}>{hw.sessionId ? 'Continue homework' : 'Start homework'}</Text>
-            </Pressable>
+            {hw.sessionId && total > 0 && (
+              <View style={{ gap: 6, marginTop: 6 }}>
+                <View style={{ height: 6, borderRadius: 3, backgroundColor: c.chartGrid, overflow: 'hidden' }}>
+                  <View style={{ height: 6, width: `${(hw.doneCount / total) * 100}%`, backgroundColor: c.good }} />
+                </View>
+                <Text style={{ fontSize: 13, color: c.textSecondary, fontVariant: ['tabular-nums'] }}>{hw.doneCount} of {total} done</Text>
+              </View>
+            )}
+            <View style={{ height: 10 }} />
+            <GlowButton label={hw.sessionId ? 'Continue homework' : 'Start homework'} icon="play.fill" onPress={start} />
           </>
         ) : (
-          <Text style={{ fontSize: 17, color: c.textSecondary }}>No homework tonight.</Text>
+          <>
+            <Text style={{ fontSize: 18, fontWeight: '600', color: c.ink }}>No homework tonight ✓</Text>
+            <Glass radius={20} blur={false} onPress={() => nav.push('/add-words')} accessibilityRole="button"
+              style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 40, marginTop: 8 }}>
+              <SymbolView name="plus" size={13} weight="semibold" tintColor={c.ink} />
+              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Add words</Text>
+            </Glass>
+          </>
         )}
-      </View>
-    </View>
+      </Glass>
+
+      {next.length > 0 && (
+        <View style={{ gap: 10 }}>
+          <Text style={{ ...typography.label, color: c.muted }}>Coming up</Text>
+          <Glass style={{ paddingVertical: 4 }}>
+            {next.map((n, i) => (
+              <Pressable key={n.unitId} onPress={() => nav.push({ pathname: '/group/[id]', params: { id: n.groupId } })}
+                accessibilityRole="button" accessibilityLabel={`${n.title}, ${n.words} words${n.examLabel ? `, ${n.examLabel}` : ''}`}
+                style={({ pressed }) => ({
+                  flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingVertical: 14, opacity: pressed ? 0.6 : 1,
+                  borderTopWidth: i ? 1 : 0, borderTopColor: c.glassEdge,
+                })}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }} numberOfLines={1}>{n.title}</Text>
+                  <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={1}>
+                    {n.words} words · about {n.minutes} min{n.examLabel ? ` · ${n.examLabel}` : ''}
+                  </Text>
+                </View>
+                <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
+              </Pressable>
+            ))}
+          </Glass>
+        </View>
+      )}
+    </ScrollView>
   );
 }

@@ -237,6 +237,26 @@ export function tonight(): Tonight | null {
   }
 
   // 2. A set with homework to do
+  const best = setCandidates()[0];
+  if (!best) return null;
+  const { position: _position, ...rest } = best;
+  return rest;
+}
+
+// The Homework tab's "Coming up": the next sets with homework to do (same order as tonight's pick),
+// without tonight's own
+export function upcomingHomework(limit = 5): Tonight[] {
+  const t = tonight();
+  return setCandidates()
+    .filter((x) => x.unitId !== t?.unitId)
+    .slice(0, limit)
+    .map(({ position: _position, ...rest }) => rest);
+}
+
+// Sets with words never studied and not through homework yet: nearest exam first, else the newest set
+function setCandidates(): (Tonight & { position: number })[] {
+  const groups = new Map(getGroups().map((g) => [g.id, g]));
+  const minutes = (n: number, s: CourseSettings) => Math.max(1, Math.round((n * homeworkSecondsPerWord(s.secondsPerWord)) / 60));
   const studied = loadSavedCards();
   const finished = finishedHomework();
   type Candidate = Tonight & { position: number };
@@ -268,10 +288,7 @@ export function tonight(): Tonight | null {
       : b.examDate !== null ? 1
       : b.position - a.position,
   );
-  const best = candidates[0];
-  if (!best) return null;
-  const { position: _position, ...rest } = best;
-  return rest;
+  return candidates;
 }
 
 // ---------- Home's "Homework done" card ----------
