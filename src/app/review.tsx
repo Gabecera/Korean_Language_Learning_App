@@ -7,7 +7,8 @@ import { UndoToast } from '../components/undo-toast';
 import { MasteryStep } from '../components/mastery-step';
 import { nav } from '../lib/nav';
 import * as Speech from 'expo-speech';
-import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
+import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
+import { audioModeReady } from '../lib/audio-mode';
 import { isKept, type Group, type Word } from '../data/words';
 import { getGroups, originalWord } from '../lib/groups';
 import { dictionaryWordFor, holdAudio, variantsFor } from '../lib/server-audio';
@@ -149,7 +150,6 @@ export default function ReviewScreen() {
   const [phase, setPhase] = useState<'required' | 'bonus'>(() => (waves && startAt === 'bonus' ? 'bonus' : 'required'));
   const [bonusOffered, setBonusOffered] = useState(true); // "Not tonight" hides it (nothing is saved)
   const [doneByWave, setDoneByWave] = useState<Partial<Record<Wave, number>>>({});
-  const [checkpoint, setCheckpoint] = useState<Wave | null>(null); // going over again (practice): a wave finished, "Keep going"
   // Today's review: the end-of-wave moment (components/wave-moment.tsx) after each required wave and the bonus
   const [moment, setMoment] = useState<WaveMomentInfo | null>(null);
   const firstChoice = useRef(new Map<string, Choice>()); // each word's first answer this session ("words rescued")
@@ -211,10 +211,6 @@ export default function ReviewScreen() {
   const sched = useMemo(() => (card ? cardFor(card.id) : null), [card?.id, turn]);
   const intervals = useMemo(() => (sched ? previewIntervals(sched.card) : null), [sched]);
 
-  // Play even when the iPhone's silent switch is on
-  useEffect(() => {
-    setAudioModeAsync({ playsInSilentMode: true });
-  }, []);
 
   // Track the keyboard so the audio side can shrink and keep the input visible
   useEffect(() => {
@@ -333,7 +329,10 @@ export default function ReviewScreen() {
       ? { word: createAudioPlayer(cachedSource(v.word)), sentence: createAudioPlayer(cachedSource(v.sentence)) }
       : null;
     if (old) { release(old.word); release(old.sentence); }
-    play('word');
+    // Play once the app's audio mode is set (lib/audio-mode.ts: set at launch, so usually already done);
+    // skipped if another card has loaded meanwhile
+    const mine = players.current;
+    void audioModeReady().then(() => { if (players.current === mine) play('word'); });
   }, [turn]);
 
   // Back from editing a word: show the new text; drop the card if it was deleted
@@ -425,10 +424,11 @@ export default function ReviewScreen() {
     // Tonight's homework is the gold part, first, as on Home (so Home's hits / drops line up)
     const hwPart = homeworkPart();
     if (hwPart) parts.unshift(hwPart);
-    const rescued = [...firstChoice.current].filter(([id, ch]) => waveOf.get(id) === wave && (ch === 'okay' || ch === 'easy')).length;
-    const now = rememberedCount();
-    const gained = Math.max(0, now - rememberedAt.current);
-    rememberedAt.current = now;
+    // Going over again (practice): nothing was saved, so no chips and no exam gain
+    const rescued = practice ? 0 : [...firstChoice.current].filter(([id, ch]) => waveOf.get(id) === wave && (ch === 'okay' || ch === 'easy')).length;
+    const now = practice ? 0 : rememberedCount();
+    const gained = practice ? 0 : Math.max(0, now - rememberedAt.current);
+    if (!practice) rememberedAt.current = now;
     const nextWave = nextQueue.length ? (waveOf.get(nextQueue[0].id) ?? null) : null;
     const last = wave !== 4 && !nextWave;
     // Warrior in an exam's window: the boss stands in for the dummy, with the gear earned so far
@@ -443,7 +443,8 @@ export default function ReviewScreen() {
       gained,
       minutesLeft: parts.filter((p) => !p.done && !p.homework).reduce((m, p) => m + p.minutes, 0),
       next: nextWave && nextWave < 4 ? WAVE_NAMES[nextWave] : null,
-      exam: last ? tonightGain(windowExam()) : null, // once a night, only when it went up
+      exam: last && !practice ? tonightGain(windowExam()) : null, // once a night, only when it went up
+      practice,
       boss: st ? { name: examTitle(st.exam), gear: CHECKPOINTS.filter((_, i) => earnedGear(share)[i]).map((cp) => cp.key) } : null,
     };
   }
@@ -528,12 +529,11 @@ export default function ReviewScreen() {
     // only loads and plays when you tap Keep going)
     if (wave && phase === 'required' && nextQueue.length > 0 && !nextQueue.some((w) => waveOf.get(w.id) === wave)) {
       stopAll();
-      if (wavesMode) setMoment(waveMoment(wave, nextQueue));
-      else setCheckpoint(wave);
+      setMoment(waveMoment(wave, nextQueue)); // going over again (practice) gets a lighter version
       return;
     }
     // Today's review: the last required wave, or the bonus, just ended
-    if (wavesMode && nextQueue.length === 0 && (phase === 'bonus' || wave)) {
+    if ((wavesMode || practice) && nextQueue.length === 0 && (phase === 'bonus' || wave)) {
       stopAll();
       setMoment(waveMoment(phase === 'bonus' ? 4 : (wave as Wave), []));
       return;
@@ -684,37 +684,6 @@ export default function ReviewScreen() {
           onDone={() => nav.back()}
           bonus={bonusMin ? { minutes: bonusMin, start: startBonusWave } : null} />
       </>
-    );
-  }
-
-  // ---------- A wave finished, going over again (practice) ----------
-  if (card && checkpoint) {
-    const next = waveOf.get(card.id) ?? 3;
-    const nextCount = queue.filter((w) => waveOf.get(w.id) === next).length;
-    const doneCount = doneByWave[checkpoint] ?? 0;
-    return (
-      <AuroraBackground variant="session">
-      <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-        <Stack.Screen options={{ headerShown: false }} />
-        <View style={[styles.center, { gap: 10 }]}>
-          <Text style={{ color: c.ink, fontSize: 28, fontWeight: '700', textAlign: 'center' }}>
-            Wave {checkpoint} done ✓
-          </Text>
-          <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
-            {WAVE_NAMES[checkpoint]} · {doneCount} word{doneCount === 1 ? '' : 's'}
-          </Text>
-          <Text style={[styles.hint, { color: c.ink, textAlign: 'center', marginTop: 12 }]}>
-            Next: Wave {next} · {WAVE_NAMES[next]} · {nextCount} word{nextCount === 1 ? '' : 's'}
-          </Text>
-        </View>
-        <View style={{ gap: 10 }}>
-          <GlowButton label="Keep going" onPress={() => { setCheckpoint(null); setTurn((t) => t + 1); }} />
-          <Pressable style={styles.textButton} onPress={() => nav.back()}>
-            <Text style={{ color: c.textSecondary, fontWeight: '600' }}>Stop for now</Text>
-          </Pressable>
-        </View>
-      </View>
-      </AuroraBackground>
     );
   }
 

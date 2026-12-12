@@ -31,6 +31,7 @@ export type WaveMomentInfo = {
   next: string | null;        // the next wave's name ("Quick check")
   exam: TonightGain | null;   // last wave in an exam window: tonight's readiness gain, once a night (3c-4)
   boss: { name: string; gear: GearKey[] } | null; // exam window: the Warrior faces this boss ("Midterm")
+  practice?: boolean;         // going over today's words again: same scene, nothing saved or marked on Home
 };
 
 const TITLES: Record<1 | 2 | 3, string> = { 1: 'Hardest part done ✓', 2: 'Quick check done ✓', 3: 'Words kept fresh ✓' };
@@ -74,11 +75,14 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
   // The last wave ends the night only if homework isn't still waiting (homework = the gold part)
   const hwLeft = info.parts.some((p) => p.homework && !p.done);
   const allDone = info.last && !hwLeft;
-  const title = isBonus ? 'Bonus done ✓'
+  const practice = !!info.practice;
+  const title = practice ? (info.last ? 'Practice done ✓' : `Wave ${info.wave} again ✓`)
+    : isBonus ? 'Bonus done ✓'
     : allDone ? (warrior ? (boss ? 'Boss down for tonight ✓' : 'Foe defeated ✓') : 'Watered today ✓')
     : TITLES[info.wave as 1 | 2 | 3];
   const n = info.parts.filter((p) => !p.homework).length; // waves
-  const sub = warrior ? (isBonus
+  const sub = practice ? `Practice round · ${info.last ? 'every wave gone over again' : 'nothing is saved'}`
+    : warrior ? (isBonus
     ? 'Bonus loot. Nothing more needed tonight.'
     : info.last && hwLeft
       ? `All ${n} ${n === 1 ? 'wave' : 'waves'}. Homework lands the last hit.`
@@ -96,7 +100,7 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
       : info.wave === 1
         ? `Wave 1 · Tricky. Your ${plant} got its first water.`
         : `Wave ${info.wave} · ${info.wave === 2 ? 'Quick check' : 'Words to keep fresh'}. More water for your ${plant}.`;
-  const under = isBonus || info.last ? null
+  const under = isBonus || info.last || practice ? null
     : info.wave === 1 ? `The rest gets easier · about ${info.minutesLeft} min left`
     : `About ${info.minutesLeft} min left`;
   const most = Math.max(1, ...info.parts.map((p) => p.minutes));
@@ -122,11 +126,11 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
           {warrior ? (
             <Training parts={info.parts} done={done} stage={info.growth.stage} pop={pop} scale={1.25}
               boss={!!boss} gear={boss?.gear ?? []}
-              from={isBonus ? done : Math.max(0, done - 1)} skip={skip} onLanded={() => setLanded(true)} />
+              from={isBonus ? done : Math.max(0, done - 1)} skip={skip} onLanded={() => setLanded(true)} test={practice} />
           ) : (
           <PlantWatering parts={info.parts} done={done} art={info.growth.art} tree={info.growth.companion === 'plant' && info.growth.stage === 5} pop={pop} scale={1.25}
             buds={info.exam ? earnedGear(info.exam.after) : null} budKind={info.growth.stage <= 2 ? 'dew' : 'bud'}
-            from={isBonus ? done : Math.max(0, done - 1)} skip={skip} onLanded={() => setLanded(true)} />
+            from={isBonus ? done : Math.max(0, done - 1)} skip={skip} onLanded={() => setLanded(true)} test={practice} />
           )}
           {showSparkle && (
             <Animated.Text style={{

@@ -1,6 +1,7 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
+import { audioModeReady } from '../lib/audio-mode';
 import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
@@ -25,6 +26,7 @@ export default function RootLayout() {
     void recoverInterruptedRestore().finally(startSync); // a restore cut short goes back to this phone's login first
     startHanjaPrefetch(); // looks up hanja for hints in the background, so they work offline
     startMasteryPrep(); // makes clips for today's real-speech checks ahead of time
+    void audioModeReady(); // play even on silent; set now so the first card's word isn't held back
   }, []);
   // Tells the double-tap guard (lib/nav.ts) which screen is showing
   const pathname = usePathname();

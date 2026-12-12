@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
+import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
+import { audioModeReady } from '../lib/audio-mode';
 import * as Speech from 'expo-speech';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -142,7 +143,7 @@ function WordCheck({ id, fromCard, queued, step, onDone }: {
   const files = clip && phase === 'listen' && !phoneVoice ? clipFiles(clip) : null;
   const filesKey = files?.join('|') ?? '';
   useEffect(() => {
-    setAudioModeAsync({ playsInSilentMode: true });
+    void audioModeReady();
     const ps = filesKey ? filesKey.split('|').map((uri) => createAudioPlayer({ uri })) : [];
     players.current = ps;
     return () => {
