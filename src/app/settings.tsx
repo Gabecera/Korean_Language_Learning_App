@@ -179,8 +179,8 @@ export default function SettingsScreen() {
             </View>
             <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
             <Pressable onPress={() => nav.push('/training-test' as Href)} accessibilityRole="button">
-              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Test the warrior’s dummy (knock it down)</Text>
-              <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>Hit it wave by wave and finish homework. Nothing is saved.</Text>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Test the warrior and plant animations</Text>
+              <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>Finish waves and homework: the dummy falls, the plant gets watered and the sun comes out. Nothing is saved.</Text>
             </Pressable>
             <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
             <Pressable onPress={() => nav.push('/glass-test')} accessibilityRole="button">

@@ -90,7 +90,7 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
     : isBonus
     ? `Extra sunshine for your ${plant}. Nothing more needed tonight.`
     : info.last && hwLeft
-      ? `All ${n} ${n === 1 ? 'wave' : 'waves'}. Homework is the last drop.`
+      ? `All ${n} ${n === 1 ? 'wave' : 'waves'} watered. Homework brings the sun.`
     : info.last
       ? `Wave ${info.wave} · Keep fresh. Your ${plant} is watered for today.`
       : info.wave === 1
@@ -142,10 +142,10 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
         {/* The day's drops, sized by effort (not after the bonus: no meter, nothing to fail) */}
         {!isBonus && !warrior && (
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 14, marginTop: 14 }}>
-            {info.parts.map((p, i) => (
+            {info.parts.filter((p) => !p.homework).map((p, i) => (
               <SymbolView key={i} name={p.done ? 'drop.fill' : 'drop'}
                 size={DROP.min + (DROP.max - DROP.min) * (p.minutes / most)}
-                tintColor={p.homework ? c.flame : p.done ? c.dropFull : c.dropEmpty} />
+                tintColor={p.done ? c.dropFull : c.dropEmpty} />
             ))}
           </View>
         )}

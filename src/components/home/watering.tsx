@@ -23,6 +23,9 @@ const BUDS = [{ x: 156, y: 84 }, { x: 96, y: 108 }, { x: 162, y: 122 }]; // arou
 const DROP = { min: 12, max: 24 };
 const FALL_MS = 600;
 const SEEN_KEY = 'home.wateredSeen'; // "day:count", so the pour plays once per finished wave
+const SUN_KEY = 'home.sunSeen';      // the day the sun last came out (homework done), so it plays once
+const SUN = { x: 184, y: 6, size: 40 };
+const sunSeenToday = () => Number(localStorage.getItem(SUN_KEY)) === startOfToday();
 
 function readSeen(): number {
   const [day, count] = (localStorage.getItem(SEEN_KEY) ?? '').split(':').map(Number);
@@ -36,11 +39,13 @@ export function wateredLine(parts: MeterPart[], done: number): string {
   if (parts.length === 0) return 'Nothing to water today';
   if (done >= parts.length) return 'Watered today ✓';
   const hw = parts.find((p) => p.homework);
-  if (hw) { // homework is the gold drop
+  if (hw) { // homework brings the sun; the waves are the water
     const waves = parts.filter((p) => !p.homework);
     const wavesDone = done - (hw.done ? 1 : 0);
-    if (!hw.done) return waves.length ? `Homework + ${waves.length - wavesDone} ${waves.length - wavesDone === 1 ? 'wave' : 'waves'} to water` : 'Homework to water';
-    return `Homework watered ✓ · ${wavesDone} of ${waves.length} ${waves.length === 1 ? 'wave' : 'waves'}`;
+    const water = waves.length === 0 ? null
+      : wavesDone >= waves.length ? 'watered ✓' : `${wavesDone} of ${waves.length} ${waves.length === 1 ? 'wave' : 'waves'} watered`;
+    if (!hw.done) return water ? `${water[0].toUpperCase()}${water.slice(1)} · homework brings the sun` : 'Homework brings the sun';
+    return water ? `Sun's out ✓ · ${water}` : 'Sun’s out ✓';
   }
   return `${done} of ${parts.length} ${parts.length === 1 ? 'wave' : 'waves'} watered`;
 }
@@ -48,7 +53,7 @@ export function wateredLine(parts: MeterPart[], done: number): string {
 // The pour: the can tilts in, the drop falls into the pot, its soil band turns wet, the plant bounces.
 // Used on Home (plays once per finished wave, remembered in localStorage) and, bigger, on the
 // end-of-wave screen (components/wave-moment.tsx), which starts from `from` and can `skip` to the end.
-export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = false, onLanded, buds, budKind = 'bud', tree = false }: {
+export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale = 1, from: fromAll, skip = false, onLanded, buds, budKind = 'bud', tree = false, test = false }: {
   parts: MeterPart[]; done: number; art: string; pop: Animated.Value;
   tree?: boolean;          // the last plant stage: the drawn blossom tree instead of the emoji
   buds?: boolean[] | null;  // exam window (3c-4): one bud per gear checkpoint, open when earned
@@ -57,9 +62,40 @@ export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = f
   from?: number;           // finished waves already wet at the start (default: what Home last showed)
   skip?: boolean;          // jump to the end (tap to skip on the end-of-wave screen)
   onLanded?: () => void;   // the drop landed (or was skipped)
+  test?: boolean;          // dev test page: never marks Home's pours or the sun as seen
 }) {
   const dark = useColorScheme() === 'dark';
   const c = useTheme();
+  // Homework is the sun, not a drop: the can, the drops and the soil are about the waves only
+  const hw = allParts.find((p) => p.homework) ?? null;
+  const hwDone = !!hw?.done;
+  const parts = allParts.filter((p) => !p.homework);
+  const done = allDone - (hwDone ? 1 : 0);
+  const from = fromAll === undefined ? undefined : Math.max(0, fromAll - (hwDone ? 1 : 0));
+
+  // The sun: behind a cloud while homework waits; when it's done the cloud slides away and the sun
+  // shines on the plant (once a day on Home; Reduce Motion / skip: just out)
+  const [sunShown, setSunShown] = useState(() => hwDone && (skip || (!test && sunSeenToday())));
+  const [sun] = useState(() => new Animated.Value(hwDone && (skip || (!test && sunSeenToday())) ? 1 : 0));
+  useEffect(() => {
+    if (!hwDone || sunShown) return;
+    if (!test) localStorage.setItem(SUN_KEY, String(startOfToday()));
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (reduce || skip) { sun.setValue(1); setSunShown(true); onLanded?.(); return; }
+      Animated.sequence([
+        Animated.delay(300),
+        Animated.timing(sun, { toValue: 1, duration: 900, useNativeDriver: true }),
+      ]).start(() => {
+        setSunShown(true);
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        pop.setValue(0.9);
+        Animated.spring(pop, { toValue: 1, useNativeDriver: true, damping: 8, stiffness: 200 }).start();
+        onLanded?.();
+      });
+    });
+  }, [hwDone, sunShown, skip, sun, pop, onLanded, test]);
+  const sunOn = hwDone ? sun : 0;
+
   // How many finished waves already show as wet soil (the newest one waits for its drop to land)
   const [landedState, setLanded] = useState(() => Math.min(done, from ?? readSeen()));
   const landed = skip ? done : Math.min(landedState, done); // a new day or fewer waves: just follow
@@ -80,7 +116,7 @@ export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = f
     if (done <= landed || pouredFor.current === done) return;
     pouredFor.current = done;
     const settle = () => { setLanded(done); setEmptied(doneKey.split('').map((x) => x === '1')); };
-    writeSeen(done); // Home won't pour this drop again
+    if (!test) writeSeen(done); // Home won't pour this drop again
     const land = () => {
       setFalling(false);
       settle();
@@ -104,14 +140,12 @@ export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = f
         if (emptyAfter) Animated.timing(tilt, { toValue: 0, duration: 260, useNativeDriver: true }).start();
       });
     });
-  }, [done, landed, fall, tilt, pop, parts, onLanded, doneKey]);
+  }, [done, landed, fall, tilt, pop, parts, onLanded, doneKey, test]);
 
   const most = Math.max(1, ...parts.map((p) => p.minutes));
   const total = parts.reduce((n, p) => n + p.minutes, 0) || 1;
   const size = (p: MeterPart) => DROP.min + (DROP.max - DROP.min) * (p.minutes / most);
   const hanging = parts.filter((p) => !p.done);
-  const dropColor = (p: MeterPart | undefined) => (p?.homework ? c.flame : c.dropFull); // homework = gold
-  const fallingPart = parts.find((p, i) => p.done && !emptied[i]); // the drop now falling
   const rotate = tilt.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '24deg'] });
   // Which bands are wet: the first `landed` finished waves
   const wet = parts.map((p, i) => p.done && (landed >= done || !!emptied[i]));
@@ -143,6 +177,28 @@ export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = f
         </Animated.Text>
       )}
 
+      {/* Homework's sun (only when there's homework tonight): warm light on the plant once it's out */}
+      {hw && (
+        <>
+          <Animated.View pointerEvents="none" style={{
+            position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: sunOn,
+            backgroundImage: `radial-gradient(circle at ${((SUN.x + SUN.size / 2) / W) * 100}% ${((SUN.y + SUN.size / 2) / H) * 100}%, ${dark ? 'rgba(255,200,110,0.30)' : 'rgba(255,190,90,0.35)'}, transparent 70%)`,
+          }} />
+          <View pointerEvents="none" style={{ position: 'absolute', left: SUN.x, top: SUN.y, width: SUN.size, height: SUN.size }}>
+            <Animated.View style={{ position: 'absolute', top: 0, left: 0, opacity: Animated.add(0.45, Animated.multiply(sunOn, 0.55)) }}>
+              <SymbolView name="sun.max.fill" size={SUN.size} tintColor={c.flame} />
+            </Animated.View>
+            <Animated.View style={{
+              position: 'absolute', top: 8, left: -10,
+              opacity: typeof sunOn === 'number' ? 1 : sun.interpolate({ inputRange: [0, 0.8, 1], outputRange: [1, 0.3, 0] }),
+              transform: [{ translateX: typeof sunOn === 'number' ? 0 : sun.interpolate({ inputRange: [0, 1], outputRange: [0, 40] }) }],
+            }}>
+              <SymbolView name="cloud.fill" size={SUN.size + 8} tintColor={dark ? '#A7B0C2' : '#FFFFFF'} />
+            </Animated.View>
+          </View>
+        </>
+      )}
+
       {/* Watering can: tilted to pour while there are drops left, upright when empty */}
       <Animated.View style={{ position: 'absolute', left: 18, top: 6, width: 84, height: 54, transform: [{ rotate: skip && parts.every((p) => p.done) ? '0deg' : rotate }] }}
         accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -157,13 +213,13 @@ export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = f
 
       {/* Drops still to pour, hanging under the spout */}
       <View style={{ position: 'absolute', left: SPOUT.x, top: SPOUT.y, flexDirection: 'row', alignItems: 'flex-start', gap: 4 }}>
-        {hanging.map((p, i) => <SymbolView key={i} name="drop.fill" size={size(p)} tintColor={dropColor(p)} />)}
+        {hanging.map((p, i) => <SymbolView key={i} name="drop.fill" size={size(p)} tintColor={c.dropFull} />)}
       </View>
 
       {/* The drop of a just-finished wave falling into the pot */}
       {falling && (
         <Animated.View style={{ position: 'absolute', left: SPOUT.x, top: SPOUT.y, opacity, transform: [{ translateY }] }}>
-          <SymbolView name="drop.fill" size={fallSize} tintColor={dropColor(fallingPart)} />
+          <SymbolView name="drop.fill" size={fallSize} tintColor={c.dropFull} />
         </Animated.View>
       )}
 

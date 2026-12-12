@@ -8,14 +8,16 @@ import { AuroraBackground } from '../components/glass/aurora-background';
 import { GlowButton } from '../components/glass/glow-button';
 import { CloseButton, capsule, chipStyle, chipText, glassCard } from '../components/glass/form';
 import { Training, TrainingLabel } from '../components/home/training';
-import { STAGES } from '../lib/growth';
+import { PlantWatering, WateringLabel } from '../components/home/watering';
+import { PLACEHOLDER, STAGES } from '../lib/growth';
 import { homeworkDoneToday } from '../lib/homework';
 import { nav } from '../lib/nav';
 import { today, type MeterPart } from '../lib/today';
 
-// Dev only (Settings → Testing → Test the warrior's dummy): the Home scene with pretend waves and
-// homework, so you can watch each hit and the dummy (or exam boss) fall without studying.
-// Nothing is saved: Home's own hits aren't marked as seen. Also shows what Home thinks of today.
+// Dev only (Settings → Testing → Test the warrior and plant): the Home scene with pretend waves and
+// homework, so you can watch each hit and the dummy (or exam boss) fall, or each drop pour and the
+// sun come out for the plant, without studying. Nothing is saved: Home's own hits, pours and sun
+// aren't marked as seen. Also shows what Home thinks of today.
 
 type Homework = 'none' | 'left' | 'done';
 
@@ -25,6 +27,7 @@ export default function TrainingTest() {
   const [waves, setWaves] = useState(3);
   const [done, setDone] = useState(0);
   const [homework, setHomework] = useState<Homework>('left');
+  const [plant, setPlant] = useState(false);
   const [boss, setBoss] = useState(false);
   const [stage, setStage] = useState(1);
   const [run, setRun] = useState(0); // remounts the scene on Reset
@@ -72,15 +75,25 @@ export default function TrainingTest() {
     <AuroraBackground>
       <ScrollView contentContainerStyle={{ padding: 20, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32, gap: 16 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }}>Dummy test</Text>
+          <Text accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }}>Growth test</Text>
           <CloseButton c={c} onPress={() => nav.back()} />
         </View>
 
         {/* The scene, as on Home */}
         <View style={[glassCard(c), { alignItems: 'center', paddingVertical: 20 }]}>
-          <Training key={run} parts={parts} done={sceneDone} stage={stage} pop={pop} scale={1.2} from={0}
-            boss={boss} finished={finished} test />
-          <TrainingLabel parts={parts} done={sceneDone} boss={boss} finished={finished} />
+          {plant ? (
+            <>
+              <PlantWatering key={`p${run}`} parts={parts} done={sceneDone} art={PLACEHOLDER.plant[stage - 1]}
+                tree={stage === 5} pop={pop} scale={1.2} from={0} test />
+              <WateringLabel parts={parts} done={sceneDone} />
+            </>
+          ) : (
+            <>
+              <Training key={run} parts={parts} done={sceneDone} stage={stage} pop={pop} scale={1.2} from={0}
+                boss={boss} finished={finished} test />
+              <TrainingLabel parts={parts} done={sceneDone} boss={boss} finished={finished} />
+            </>
+          )}
         </View>
 
         <View style={{ gap: 10 }}>
@@ -93,11 +106,16 @@ export default function TrainingTest() {
             </Text>
           </Pressable>
           <Pressable onPress={reset} accessibilityRole="button" style={capsule(c)}>
-            <Text style={{ fontSize: 16, fontWeight: '600', color: c.textSecondary }}>Reset (dummy stands up)</Text>
+            <Text style={{ fontSize: 16, fontWeight: '600', color: c.textSecondary }}>{plant ? 'Reset (dry soil, sun hidden)' : 'Reset (dummy stands up)'}</Text>
           </Pressable>
         </View>
 
         <View style={[glassCard(c), { gap: 12 }]}>
+          <Text style={label}>WHAT GROWS</Text>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {chip('Warrior', !plant, () => { setPlant(false); reset(); })}
+            {chip('Plant', plant, () => { setPlant(true); reset(); })}
+          </View>
           <Text style={label}>WAVES TONIGHT</Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {[1, 2, 3].map((n) => chip(String(n), waves === n, () => { setWaves(n); setDone(0); setRun((r) => r + 1); }))}
@@ -109,12 +127,12 @@ export default function TrainingTest() {
           </View>
           <Text style={label}>STAGE</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {STAGES.map((s, i) => chip(s.warrior[0], stage === i + 1, () => setStage(i + 1)))}
+            {STAGES.map((s, i) => chip(plant ? s.plant[0] : s.warrior[0], stage === i + 1, () => setStage(i + 1)))}
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          {!plant && <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>Exam boss instead of the dummy</Text>
             <Switch value={boss} onValueChange={(on) => { setBoss(on); setRun((r) => r + 1); setDone(0); }} accessibilityLabel="Exam boss" />
-          </View>
+          </View>}
         </View>
 
         <View style={[glassCard(c), { gap: 6 }]}>

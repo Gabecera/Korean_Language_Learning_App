@@ -119,7 +119,7 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
             fontSize: 32, fontWeight: '700', letterSpacing: -0.5, color: c.ink, textAlign: 'center', transform: [{ scale: titleIn }],
           }}>Homework done ✓</Animated.Text>
           <Text style={{ fontSize: 16, color: c.textSecondary, textAlign: 'center' }}>
-            {title} · {allDone ? (warrior ? 'that was the last hit tonight.' : 'that was the last drop tonight.') : (warrior ? 'a big hit landed.' : 'the gold drop is in.')}
+            {title} · {allDone ? (warrior ? 'that was the last hit tonight.' : 'the sun is out and everything’s watered.') : (warrior ? 'a big hit landed.' : 'the sun came out for your plant.')}
           </Text>
 
           {/* 1. The homework hit / drop */}
