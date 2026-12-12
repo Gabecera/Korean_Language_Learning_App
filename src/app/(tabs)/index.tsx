@@ -3,7 +3,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useTheme } from '../../constants/colors';
+import { typography, useTheme } from '../../constants/colors';
 import { AvatarButton } from '../../components/avatar-button';
 import { UndoToast } from '../../components/undo-toast';
 import { GrowthSection } from '../../components/home/growth-section';
@@ -15,12 +15,14 @@ import { nav } from '../../lib/nav';
 import { skipQuizMisses, skipWarmup, startHomeworkHref, startWarmupHref, today } from '../../lib/today';
 import { earnedGear } from '../../lib/exam-projection';
 import { examStatus } from '../../lib/exam-status';
+import { getUserName, getUserNameKo } from '../../lib/settings';
 import { streak } from '../../lib/streak';
 import { ExamPill, StreakPill } from '../../components/home/header-pills';
 
 // Home (screen 14, docs/plans/simple-home-and-add.md): progress and what to do, nothing else.
 // Date + avatar, the growing companion, today's waves as water drops, and the one Next thing.
 // Groups are on the Groups tab, adding is under +, stats are in Progress (avatar).
+// Glass look (Part 2, YourHome2.dc.html): the tabs' aurora behind, greeting, bigger plant, Next card at the bottom.
 export default function HomeScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
@@ -28,13 +30,18 @@ export default function HomeScreen() {
   const [t, setT] = useState(() => today());
   const [exam, setExam] = useState(() => examStatus());
   const [st, setSt] = useState(() => streak()); // after today(), which marks a finished day
+  const [name, setName] = useState(() => ({ en: getUserName(), ko: getUserNameKo() }));
 
-  // Fresh numbers every time Home appears (e.g. after a review)
-  const refresh = useCallback(() => { setG(growth()); setT(today()); setExam(examStatus()); setSt(streak()); }, []);
+  // Fresh numbers every time Home appears (e.g. after a review, or a name typed in Settings)
+  const refresh = useCallback(() => {
+    setG(growth()); setT(today()); setExam(examStatus()); setSt(streak());
+    setName({ en: getUserName(), ko: getUserNameKo() });
+  }, []);
   useFocusEffect(useCallback(() => { refresh(); void prefetchHanja(); void prepareMasteryClips(); }, [refresh]));
 
   const date = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   const next = t.next;
+  const hello = greeting(name.en, name.ko, next.kind === 'done', g.companion);
 
   function go() {
     if (next.kind === 'done') return;
@@ -53,24 +60,31 @@ export default function HomeScreen() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.background }}>
+    <View style={{ flex: 1 }}>
       <ScrollView contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 16, gap: 16 }}>
+        contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: 12, gap: 4 }}>
         {/* Date (or the exam pill inside an exam's window) · streak · avatar */}
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           {exam
             ? <ExamPill s={exam} onPress={() => nav.push({ pathname: '/exam-details', params: { id: exam.exam.id } })} />
-            : <Text style={{ fontSize: 17, fontWeight: '600', color: c.textSecondary }}>{date}</Text>}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            : <Text style={{ fontSize: 14, fontWeight: '600', color: c.textSecondary }}>{date}</Text>}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <StreakPill s={st} />
-            <AvatarButton />
+            <AvatarButton name={name.en} />
           </View>
+        </View>
+
+        {/* Greeting by time of day: "좋은 저녁이에요, 게이브" + "Good evening, Gabe. Your garden is waiting." */}
+        <View style={{ marginTop: 6 }}>
+          <Text accessibilityRole="header" style={{ ...typography.greeting, color: c.ink }}>{hello.ko}</Text>
+          <Text style={{ fontSize: 15, color: c.textSecondary, marginTop: 2 }}>{hello.en}</Text>
         </View>
 
         <GrowthSection g={g} meter={t.meter} wavesDone={t.wavesDone}
           buds={exam && exam.total > 0 ? earnedGear(exam.ready / exam.total) : null} />
 
-        {/* Hugs the plant: no big empty gap (plan doc, Light mode). Today's waves are the can's drops above. */}
+        {/* The Next card sits at the bottom, just above the tab bar (scrolls on a short phone) */}
+        <View style={{ flexGrow: 1, minHeight: 16 }} />
         <View style={{ gap: 16 }}>
           {next.kind === 'done' ? (
             <DoneCard optional={t.optional} onOpen={(o) => nav.push(o.href)} note={t.note}
@@ -83,4 +97,17 @@ export default function HomeScreen() {
       <UndoToast onUndo={refresh} aboveTabBar />
     </View>
   );
+}
+
+// "좋은 저녁이에요, 게이브" / "Good evening, Gabe. Your garden is waiting." (no name = no comma part)
+function greeting(en: string, ko: string, done: boolean, companion: 'plant' | 'warrior') {
+  const h = new Date().getHours();
+  const [koHello, enHello] = h >= 5 && h < 12 ? ['좋은 아침이에요', 'Good morning']
+    : h >= 12 && h < 17 ? ['좋은 오후예요', 'Good afternoon']
+    : ['좋은 저녁이에요', 'Good evening'];
+  const koName = ko || en;
+  const line = companion === 'warrior'
+    ? (done ? 'Training done for today.' : 'Your training is waiting.')
+    : (done ? 'Your garden is watered for today.' : 'Your garden is waiting.');
+  return { ko: koName ? `${koHello}, ${koName}` : koHello, en: `${enHello}${en ? `, ${en}` : ''}. ${line}` };
 }

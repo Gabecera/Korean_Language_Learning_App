@@ -40,9 +40,10 @@ export function wateredLine(parts: MeterPart[], done: number): string {
 // The pour: the can tilts in, the drop falls into the pot, its soil band turns wet, the plant bounces.
 // Used on Home (plays once per finished wave, remembered in localStorage) and, bigger, on the
 // end-of-wave screen (components/wave-moment.tsx), which starts from `from` and can `skip` to the end.
-export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = false, onLanded, buds }: {
+export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = false, onLanded, buds, budKind = 'bud' }: {
   parts: MeterPart[]; done: number; art: string; pop: Animated.Value;
   buds?: boolean[] | null;  // exam window (3c-4): one bud per gear checkpoint, open when earned
+  budKind?: 'bud' | 'dew';  // seed and sprout can't flower: dew drops that light up instead
   scale?: number;          // 1 = Home size
   from?: number;           // finished waves already wet at the start (default: what Home last showed)
   skip?: boolean;          // jump to the end (tap to skip on the end-of-wave screen)
@@ -141,12 +142,18 @@ export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = f
         {art}
       </Animated.Text>
 
-      {/* Exam buds (placeholder art): closed pink bud until its checkpoint is earned, then a flower */}
+      {/* Exam markers (placeholder art), one per gear checkpoint. Sapling and up: a closed pink bud until
+          it's earned, then a flower. Seed and sprout: a dim dew drop that lights up when earned. */}
       {buds?.map((open, i) => (
         <View key={i} pointerEvents="none" style={{ position: 'absolute', left: BUDS[i].x - 11, top: BUDS[i].y - 11, width: 22, height: 22, alignItems: 'center', justifyContent: 'center' }}>
-          {open
-            ? <Text style={{ fontSize: 18 }}>🌸</Text>
-            : <View style={{ width: 10, height: 12, borderRadius: 6, backgroundColor: '#F2A5C0', borderWidth: 1.5, borderColor: '#D9709A' }} />}
+          {budKind === 'dew'
+            ? <View style={{
+                width: 9, height: 9, borderRadius: 5, backgroundColor: c.drop, opacity: open ? 1 : 0.35,
+                boxShadow: open ? `0 0 10px ${c.drop}` : undefined,
+              }} />
+            : open
+              ? <Text style={{ fontSize: 18 }}>🌸</Text>
+              : <View style={{ width: 10, height: 12, borderRadius: 6, backgroundColor: '#F2A5C0', borderWidth: 1.5, borderColor: '#D9709A' }} />}
         </View>
       ))}
 

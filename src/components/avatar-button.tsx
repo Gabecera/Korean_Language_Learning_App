@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import { ActionSheetIOS, Pressable, Text } from 'react-native';
+import { ActionSheetIOS, Text } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 
 import { useTheme } from '../constants/colors';
 import { getAccount } from '../lib/account';
 import { nav } from '../lib/nav';
+import { Glass } from './glass/glass';
 
-// The round avatar at the top right of Home: opens Progress or Settings.
-// Shows the first letter of your backup email, or a person icon before you've added one.
-export function AvatarButton() {
+// The round glass avatar at the top right of Home: opens Progress or Settings.
+// Shows the first letter of your name (Settings), else of your backup email, else a person icon.
+export function AvatarButton({ name = '' }: { name?: string }) {
   const c = useTheme();
   const [letter, setLetter] = useState('');
   useEffect(() => {
@@ -25,15 +26,14 @@ export function AvatarButton() {
     );
   }
 
+  // your name from Settings first (Home passes it), else the backup email's letter
+  const shown = name ? name.charAt(0).toUpperCase() : letter;
   return (
-    <Pressable onPress={open} accessibilityRole="button" accessibilityLabel="Progress and settings" hitSlop={6}
-      style={({ pressed }) => ({
-        width: 40, height: 40, borderRadius: 20, backgroundColor: c.raised, borderWidth: 1, borderColor: c.border,
-        alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1,
-      })}>
-      {letter
-        ? <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{letter}</Text>
+    <Glass radius={20} onPress={open} accessibilityRole="button" accessibilityLabel="Progress and settings" hitSlop={6}
+      style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+      {shown
+        ? <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{shown}</Text>
         : <SymbolView name="person.fill" size={17} tintColor={c.ink} />}
-    </Pressable>
+    </Glass>
   );
 }

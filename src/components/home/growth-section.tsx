@@ -10,7 +10,7 @@ import { PlantWatering, WateringLabel } from './watering';
 // Home's growth section (screen 14): the companion at its stage being watered by today's waves
 // (watering.tsx), "묘목 Sapling", "312 words remembered" (+ "+3 today"), "1 of 3 waves watered".
 // Art is a placeholder emoji until the Figma PNGs are in assets/growth/.
-// During an exam window (3c-4): one bud per gear checkpoint, open when earned (`buds`).
+// During an exam window (3c-4): one bud per gear checkpoint, open when earned (`buds`); dew drops on a seed/sprout.
 export function GrowthSection({ g, meter, wavesDone, buds }: { g: Growth; meter: MeterPart[]; wavesDone: number; buds?: boolean[] | null }) {
   const c = useTheme();
   const dark = useColorScheme() === 'dark';
@@ -27,13 +27,23 @@ export function GrowthSection({ g, meter, wavesDone, buds }: { g: Growth; meter:
     });
   }, [g.stageUp, pop]);
 
-  // Dark: a soft green glow behind the art. Light: a tinted panel behind the whole section
-  // (mint for the plant, sand for the warrior), per the plan doc's Light mode.
-  const panel = dark ? 'transparent' : g.companion === 'warrior' ? '#F6EBDD' : c.stage;
+  // Glass redesign Part 2 (YourHome2.dc.html): a soft glow behind the scene (dark: green → winter blue,
+  // light: white) and a flat glass "platform" under the pot; the scene itself 1.38× bigger
+  const glow = dark
+    ? 'radial-gradient(circle at 50% 55%, rgba(124,227,166,0.30), rgba(44,100,151,0.12) 45%, transparent 68%)'
+    : 'radial-gradient(circle at 50% 55%, rgba(255,255,255,0.85), rgba(255,255,255,0.3) 45%, transparent 70%)';
+  const dew = g.stage <= 2; // seed and sprout can't flower: dew drops instead of buds
+  const markers = buds ? `, ${buds.filter(Boolean).length} of ${buds.length} ${dew ? 'dew drops lit' : 'buds open'}` : '';
   return (
-    <View style={{ alignItems: 'center', gap: 10, backgroundColor: panel, borderRadius: 24, borderCurve: 'continuous', paddingVertical: dark ? 0 : 16 }}>
-      <View accessible accessibilityLabel={buds ? `${g.name[1]}, ${buds.filter(Boolean).length} of ${buds.length} buds open` : g.name[1]}>
-        <PlantWatering parts={meter} done={wavesDone} art={g.art} pop={pop} buds={buds} />
+    <View style={{ alignItems: 'center', gap: 4 }}>
+      <View style={{ alignSelf: 'stretch', height: STAGE_H, alignItems: 'center' }} accessible accessibilityLabel={`${g.name[1]}${markers}`}>
+        <View pointerEvents="none" style={{ position: 'absolute', top: -10, bottom: -10, left: -20, right: -20, backgroundImage: glow }} />
+        <View pointerEvents="none" style={{
+          position: 'absolute', bottom: 2, width: 250, height: 46, borderRadius: 125,
+          backgroundColor: dark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.45)',
+          borderWidth: 1, borderColor: dark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.8)',
+        }} />
+        <PlantWatering parts={meter} done={wavesDone} art={g.art} pop={pop} scale={SCALE} buds={buds} budKind={dew ? 'dew' : 'bud'} />
       </View>
 
       {/* Just the stage's name: no "3 of 5" (Gabe: users don't need to know how many stages there are) */}
@@ -43,8 +53,12 @@ export function GrowthSection({ g, meter, wavesDone, buds }: { g: Growth; meter:
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Text style={{ fontSize: 15, color: c.textSecondary }}>{g.remembered} words remembered</Text>
         {g.today > 0 && (
-          <View style={{ backgroundColor: dark ? c.chipBg : '#FFFFFF', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 }}>
-            <Text style={{ fontSize: 13, fontWeight: '600', color: c.chipText }}>+{g.today} today</Text>
+          <View style={{
+            borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, borderWidth: 1,
+            backgroundColor: dark ? 'rgba(124,227,166,0.16)' : 'rgba(255,255,255,0.7)',
+            borderColor: dark ? 'rgba(124,227,166,0.4)' : 'rgba(255,255,255,0.9)',
+          }}>
+            <Text style={{ fontSize: 13, fontWeight: '600', color: dark ? '#B9FFD6' : '#14794A' }}>+{g.today} today</Text>
           </View>
         )}
       </View>
@@ -52,3 +66,6 @@ export function GrowthSection({ g, meter, wavesDone, buds }: { g: Growth; meter:
     </View>
   );
 }
+
+const SCALE = 1.38;
+const STAGE_H = 300;

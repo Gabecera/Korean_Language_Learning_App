@@ -10,7 +10,7 @@ export default function ReviewTab() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   return (
-    <View style={{ flex: 1, backgroundColor: c.background, paddingTop: insets.top + 12, paddingHorizontal: 16, gap: 6 }}>
+    <View style={{ flex: 1, paddingTop: insets.top + 12, paddingHorizontal: 16, gap: 6 }}>
       <Text style={{ fontSize: 32, fontWeight: '700', color: c.ink }}>Review</Text>
       <Text style={{ fontSize: 15, color: c.textSecondary, marginBottom: 20 }}>Tonight · hardest first</Text>
       <Pressable onPress={() => nav.push('/review')} accessibilityRole="button" style={primaryButton(c)}>

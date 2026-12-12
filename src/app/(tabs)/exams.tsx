@@ -6,14 +6,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { typography, useTheme } from '../../constants/colors';
 import { ExamChart, ExamStatusLine } from '../../components/exam-chart';
-import { AuroraBackground } from '../../components/glass/aurora-background';
 import { Glass } from '../../components/glass/glass';
 import { loadSavedCards } from '../../lib/db';
 import { allExams, examHeading, examSubtitle, projection, type Projection } from '../../lib/exam-projection';
 import type { Exam } from '../../lib/exams';
 import { nav } from '../../lib/nav';
 
-// The Exams tab (docs/plans/exams-tab.md): one glass card per upcoming dated exam, nearest first,
+// The Exams tab (docs/plans/exams-tab.md; the aurora behind it is the tabs layout's): one glass card per upcoming dated exam, nearest first,
 // across every course, each with its status and a small goal-vs-you chart. Tap = exam details.
 // The cards draw first; the projections (which predict every exam word) fill in right after.
 export default function ExamsTab() {
@@ -37,7 +36,7 @@ export default function ExamsTab() {
   const empty = !upcoming.length && !undated.length && !past.length;
 
   return (
-    <AuroraBackground>
+    <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: 24, gap: 14 }}>
         <Text accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Exams</Text>
 
@@ -78,7 +77,7 @@ export default function ExamsTab() {
           </Glass>
         )}
       </ScrollView>
-    </AuroraBackground>
+    </View>
   );
 }
 

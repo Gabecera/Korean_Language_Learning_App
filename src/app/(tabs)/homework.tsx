@@ -23,7 +23,7 @@ export default function HomeworkTab() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.background, paddingTop: insets.top + 12, paddingHorizontal: 16, gap: 20 }}>
+    <View style={{ flex: 1, paddingTop: insets.top + 12, paddingHorizontal: 16, gap: 20 }}>
       <Text style={{ fontSize: 32, fontWeight: '700', color: c.ink }}>Homework</Text>
       <View style={{ ...cardStyle(c), padding: 24, gap: 8 }}>
         {hw ? (

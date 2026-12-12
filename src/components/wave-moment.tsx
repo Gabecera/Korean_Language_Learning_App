@@ -85,7 +85,7 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
 
         <View style={{ marginTop: 16 }} accessible accessibilityLabel={isBonus ? 'The plant in the sun' : `${done} of ${info.parts.length} waves watered`}>
           <PlantWatering parts={info.parts} done={done} art={info.growth.art} pop={pop} scale={1.3}
-            buds={info.exam ? earnedGear(info.exam.after) : null}
+            buds={info.exam ? earnedGear(info.exam.after) : null} budKind={info.growth.stage <= 2 ? 'dew' : 'bud'}
             from={isBonus ? done : Math.max(0, done - 1)} skip={skip} onLanded={() => setLanded(true)} />
           {showSparkle && (
             <Animated.Text style={{

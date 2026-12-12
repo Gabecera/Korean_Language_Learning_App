@@ -7,6 +7,7 @@ import type { EdgeInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '../constants/colors';
 import { nav } from '../lib/nav';
+import { Glass } from './glass/glass';
 import { BAR, TabPill, barBottom } from './tab-bar';
 
 // The + menu (screen 05): the screen blurs and dims, five labeled round buttons fan out above
@@ -99,14 +100,14 @@ function MenuContent({ onClose, onChoose, focused, insets }: {
         {/* The bar again, in the same place: pill (not tappable) + ✕ */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: BAR.gap, paddingHorizontal: BAR.side, paddingTop: BAR.top, paddingBottom: bottom }}
           pointerEvents="box-none">
-          <View style={{ flex: 1, opacity: 0.6 }} pointerEvents="none"><TabPill focused={focused} /></View>
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close"
-            style={{ width: BAR.plus, height: BAR.plus, borderRadius: BAR.plus / 2, backgroundColor: dark ? '#F4F4F5' : c.ink, alignItems: 'center', justifyContent: 'center' }}>
-            {/* + rotated 45° = ✕ */}
+          <View style={{ flex: 1, opacity: 0.6 }} pointerEvents="none"><TabPill focused={focused} solid /></View>
+          {/* The glass + again (solid: the screen behind is already blurred), rotated 45° = ✕ */}
+          <Glass radius={BAR.plus / 2} blur={false} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close"
+            style={{ width: BAR.plus, height: BAR.plus, alignItems: 'center', justifyContent: 'center' }}>
             <Animated.View style={{ transform: [{ rotate }] }}>
-              <SymbolView name="plus" size={24} weight="medium" tintColor={dark ? '#121316' : c.onInk} />
+              <SymbolView name="plus" size={26} weight="medium" tintColor={c.ink} />
             </Animated.View>
-          </Pressable>
+          </Glass>
         </View>
       </View>
     </View>

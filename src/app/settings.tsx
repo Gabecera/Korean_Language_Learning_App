@@ -19,6 +19,7 @@ import {
   TARGET_RECALL_MAX, TARGET_RECALL_MIN, getNewPerDay, getReviewsPerDay, getTargetRecall, setNewPerDay, setReviewsPerDay,
   setTargetRecall, MASTERY_PER_DAY_MAX, MASTERY_REPLAYS_MAX, MASTERY_REPLAYS_MIN, getMasteryPerDay, getMasteryReplays,
   setMasteryPerDay, setMasteryReplays,
+  getUserName, getUserNameKo, setUserName, setUserNameKo,
 } from '../lib/settings';
 
 const KIND: Record<string, string> = {
@@ -41,6 +42,8 @@ export default function SettingsScreen() {
   }, []);
   const [previewDone, setPreviewDoneState] = useState(() => getPreviewDone());
   const [pretendShort, setPretendShortState] = useState(() => getPretendShort());
+  const [name, setName] = useState(() => getUserName());
+  const [nameKo, setNameKo] = useState(() => getUserNameKo());
   const [previewGain, setPreviewGainState] = useState(() => getPreviewGain());
   const [testGroups, setTestGroups] = useState(() => (__DEV__ ? testGroupCount() : 0));
   const [captchaResult, setCaptchaResult] = useState<string | null>(null);
@@ -194,6 +197,20 @@ export default function SettingsScreen() {
       )}
 
       <AccountCard c={c} />
+
+      <Text style={label}>YOUR NAME</Text>
+      <View style={card}>
+        <Text style={{ fontSize: 13, color: c.textSecondary }}>For Home’s greeting: “좋은 저녁이에요, 게이브 · Good evening, Gabe.” Leave empty for no name.</Text>
+        <TextInput value={name} onChangeText={setName} onEndEditing={() => setUserName(name)} onSubmitEditing={() => setUserName(name)}
+              placeholder="Gabe" placeholderTextColor={c.muted} returnKeyType="done" autoCorrect={false} maxLength={30}
+              accessibilityLabel="Your name"
+              style={{ fontSize: 16, color: c.ink, borderWidth: 1.5, borderColor: c.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, backgroundColor: c.background }} />
+        <TextInput value={nameKo} onChangeText={setNameKo} onEndEditing={() => setUserNameKo(nameKo)} onSubmitEditing={() => setUserNameKo(nameKo)}
+              placeholder="In Hangul (optional), e.g. 게이브" placeholderTextColor={c.muted} returnKeyType="done" autoCorrect={false} maxLength={30}
+              accessibilityLabel="Your name in Hangul"
+              style={{ fontSize: 16, color: c.ink, borderWidth: 1.5, borderColor: c.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, backgroundColor: c.background }} />
+      </View>
+
 
       <Text style={label}>DAILY LIMITS</Text>
       <View style={[card, { gap: 10 }]}>

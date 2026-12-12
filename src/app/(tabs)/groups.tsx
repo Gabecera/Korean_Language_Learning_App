@@ -23,8 +23,8 @@ export default function AllGroupsScreen() {
   const shown = q ? groups.filter((g) => g.name.toLowerCase().includes(q)) : groups;
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.background }}>
-      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: 10, gap: 12, backgroundColor: c.background }}>
+    <View style={{ flex: 1 }}>
+      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: 10, gap: 12 }}>
         <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>All groups ({groups.length})</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1.5, borderColor: c.border, borderRadius: 12, paddingHorizontal: 12 }}>
           <SymbolView name="magnifyingglass" size={16} tintColor={c.textSecondary} />

@@ -92,6 +92,21 @@ export const RELEARN_WINDOW_MS = 20 * 60 * 1000;
 // (Use a support address here before sharing the app, not a personal one.)
 export const SUPPORT_EMAIL = '';
 
+// Your first name for Home's greeting ("좋은 저녁이에요, 게이브"); '' = no name
+export function getUserName(): string {
+  return read('userName') ?? '';
+}
+export function setUserName(name: string) {
+  write('userName', name.trim().slice(0, 30));
+}
+// The same name in Hangul for the Korean line (게이브); '' = use the name above
+export function getUserNameKo(): string {
+  return read('userNameKo') ?? '';
+}
+export function setUserNameKo(name: string) {
+  write('userNameKo', name.trim().slice(0, 30));
+}
+
 // ---------- Growth (docs/plans/simple-home-and-add.md, Part 2) ----------
 // What grows on Home (chosen on the "Choose what grows" screen later; Plant until then), and the
 // highest stage reached, so the companion never shrinks when a remembered word lapses.
