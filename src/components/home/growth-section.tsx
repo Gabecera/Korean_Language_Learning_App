@@ -43,7 +43,7 @@ export function GrowthSection({ g, meter, wavesDone, buds }: { g: Growth; meter:
           backgroundColor: dark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.45)',
           borderWidth: 1, borderColor: dark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.8)',
         }} />
-        <PlantWatering parts={meter} done={wavesDone} art={g.art} pop={pop} scale={SCALE} buds={buds} budKind={dew ? 'dew' : 'bud'} />
+        <PlantWatering parts={meter} done={wavesDone} art={g.art} tree={g.companion === 'plant' && g.stage === 5} pop={pop} scale={SCALE} buds={buds} budKind={dew ? 'dew' : 'bud'} />
       </View>
 
       {/* Just the stage's name: no "3 of 5" (Gabe: users don't need to know how many stages there are) */}

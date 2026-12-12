@@ -96,7 +96,7 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
           backgroundImage: dark ? 'radial-gradient(circle at 50% 62%, rgba(124,227,166,0.22), transparent 62%)' : 'radial-gradient(circle at 50% 62%, rgba(255,255,255,0.7), transparent 62%)',
         }} />
         <View accessible accessibilityLabel={isBonus ? 'The plant in the sun' : `${done} of ${info.parts.length} waves watered`}>
-          <PlantWatering parts={info.parts} done={done} art={info.growth.art} pop={pop} scale={1.25}
+          <PlantWatering parts={info.parts} done={done} art={info.growth.art} tree={info.growth.companion === 'plant' && info.growth.stage === 5} pop={pop} scale={1.25}
             buds={info.exam ? earnedGear(info.exam.after) : null} budKind={info.growth.stage <= 2 ? 'dew' : 'bud'}
             from={isBonus ? done : Math.max(0, done - 1)} skip={skip} onLanded={() => setLanded(true)} />
           {showSparkle && (

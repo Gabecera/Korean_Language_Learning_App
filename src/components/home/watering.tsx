@@ -6,6 +6,7 @@ import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../../constants/colors';
 import { startOfToday } from '../../lib/scheduler';
 import type { MeterPart } from '../../lib/today';
+import { BlossomTree, TREE } from './blossom-tree';
 
 // Home's daily meter for the Plant: waves water the plant (docs/plans/simple-home-and-add.md, Home §3).
 // A watering can above the plant holds tonight's drops (one per required wave, bigger = more minutes).
@@ -40,8 +41,9 @@ export function wateredLine(parts: MeterPart[], done: number): string {
 // The pour: the can tilts in, the drop falls into the pot, its soil band turns wet, the plant bounces.
 // Used on Home (plays once per finished wave, remembered in localStorage) and, bigger, on the
 // end-of-wave screen (components/wave-moment.tsx), which starts from `from` and can `skip` to the end.
-export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = false, onLanded, buds, budKind = 'bud' }: {
+export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = false, onLanded, buds, budKind = 'bud', tree = false }: {
   parts: MeterPart[]; done: number; art: string; pop: Animated.Value;
+  tree?: boolean;          // the last plant stage: the drawn blossom tree instead of the emoji
   buds?: boolean[] | null;  // exam window (3c-4): one bud per gear checkpoint, open when earned
   budKind?: 'bud' | 'dew';  // seed and sprout can't flower: dew drops that light up instead
   scale?: number;          // 1 = Home size
@@ -113,6 +115,18 @@ export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = f
       position: 'absolute', left: (W * scale - W) / 2, top: (H * scale - H) / 2, width: W, height: H, transform: [{ scale }],
       backgroundImage: dark ? 'radial-gradient(circle at 50% 60%, rgba(124,227,166,0.16) 0%, transparent 65%)' : undefined,
     }}>
+      {/* Plant standing in the soil: placeholder emoji, or the drawn blossom tree at the last stage
+          (drawn first so the can and its drops stay in front of the canopy) */}
+      {tree ? (
+        <Animated.View style={{ position: 'absolute', left: (W - TREE.w) / 2, bottom: POT.h - 6, transform: [{ scale: pop }] }}>
+          <BlossomTree />
+        </Animated.View>
+      ) : (
+        <Animated.Text style={{ position: 'absolute', left: 0, right: 0, bottom: POT.h - 14, textAlign: 'center', fontSize: 78, transform: [{ scale: pop }] }}>
+          {art}
+        </Animated.Text>
+      )}
+
       {/* Watering can: tilted to pour while there are drops left, upright when empty */}
       <Animated.View style={{ position: 'absolute', left: 18, top: 6, width: 84, height: 54, transform: [{ rotate: skip && parts.every((p) => p.done) ? '0deg' : rotate }] }}
         accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -137,10 +151,6 @@ export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = f
         </Animated.View>
       )}
 
-      {/* Plant (placeholder emoji) standing in the soil */}
-      <Animated.Text style={{ position: 'absolute', left: 0, right: 0, bottom: POT.h - 14, textAlign: 'center', fontSize: 78, transform: [{ scale: pop }] }}>
-        {art}
-      </Animated.Text>
 
       {/* Exam markers (placeholder art), one per gear checkpoint. Sapling and up: a closed pink bud until
           it's earned, then a flower. Seed and sprout: a dim dew drop that lights up when earned. */}

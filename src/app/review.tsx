@@ -55,6 +55,8 @@ function lettersOff(a: string, b: string): number {
   return d[x.length][y.length];
 }
 
+const LOAD_WAIT_MS = 2500; // how long a recording may take to load before the iPhone voice steps in
+
 export default function ReviewScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
@@ -187,6 +189,8 @@ export default function ReviewScreen() {
   const [playing, setPlaying] = useState(false);
   const reduceMotion = useReduceMotion();
   const sweepTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // A recording that hasn't loaded after this long is replaced by the iPhone voice (never a silent card)
+  const loadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const card = queue[0];
   // Recorded voices for this card, minus any you reported as "Audio sounds wrong"
@@ -243,6 +247,7 @@ export default function ReviewScreen() {
   function stopAll() {
     sweep.stopAnimation();
     if (sweepTimer.current) { clearTimeout(sweepTimer.current); sweepTimer.current = null; setTimeout(() => setPlaying(false), 0); }
+    if (loadTimer.current) { clearTimeout(loadTimer.current); loadTimer.current = null; }
     Speech.stop();
     waiting.current?.remove();
     waiting.current = null;
@@ -280,15 +285,30 @@ export default function ReviewScreen() {
     const ps = players.current;
     const orig = originalWord(card.id);
     const edited = !!orig && (kind === 'word' ? orig.word !== card.word : orig.sentenceKo !== card.sentenceKo);
+    const text = kind === 'word' ? card.word : card.sentenceKo;
+    const phoneVoice = () => {
+      Speech.speak(text, { language: 'ko-KR', rate: isSlow ? 0.75 : 1 });
+      if (kind === 'word') runSweep(isSlow ? 1600 : 1200); // the iPhone voice has no length to read: about this long
+    };
     if (ps && !edited) {
       const p = ps[kind];
+      // Not loaded in time (slow or failed file; in Expo Go built-in files come from the Mac over
+      // the network): the iPhone voice says it instead, and the late file never plays over it
+      if (!p.isLoaded) {
+        loadTimer.current = setTimeout(() => {
+          loadTimer.current = null;
+          waiting.current?.remove();
+          waiting.current = null;
+          phoneVoice();
+        }, LOAD_WAIT_MS);
+      }
       whenLoaded(p, () => {
+        if (loadTimer.current) { clearTimeout(loadTimer.current); loadTimer.current = null; }
         start(p, isSlow);
         if (kind === 'word') runSweep(Math.max(400, ((p.duration || 1.2) * 1000) / (isSlow ? 0.75 : 1)));
       });
     } else {
-      Speech.speak(kind === 'word' ? card.word : card.sentenceKo, { language: 'ko-KR', rate: isSlow ? 0.75 : 1 });
-      if (kind === 'word') runSweep(isSlow ? 1600 : 1200); // the iPhone voice has no length to read: about this long
+      phoneVoice();
     }
   }
 
@@ -369,6 +389,7 @@ export default function ReviewScreen() {
     Speech.stop();
     waiting.current?.remove();
     if (sweepTimer.current) clearTimeout(sweepTimer.current);
+    if (loadTimer.current) clearTimeout(loadTimer.current);
     sweep.stopAnimation();
     if (players.current) {
       release(players.current.word);

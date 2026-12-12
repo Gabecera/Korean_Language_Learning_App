@@ -5,7 +5,7 @@ import { getGroups } from './groups';
 import { todaysWaves } from './budget';
 import { newWordsSession, requiredReviewedToday, type Wave } from './waves';
 import { homeworkDoneToday, startSession, tonight, unitWords } from './homework';
-import { daysUntil, examWords, listExams, scopeLabel, type Exam } from './exams';
+import { daysUntil, examWords, getExam, listExams, scopeLabel, type Exam } from './exams';
 import { examStatus, examTitle, warmupWords, WARMUP_WORDS } from './exam-status';
 import { markStreakDay } from './streak';
 import { markedMisses } from './quiz-misses';
@@ -100,16 +100,43 @@ export function skipQuizMisses(examId: string) {
 const warmupKey = (id: string) => `home.warmup.${id}`;
 export function skipWarmup(examId: string) {
   localStorage.setItem(warmupKey(examId), '1');
+  setPreviewWarmup(false);
+}
+// Dev only (Settings → Testing): show the warm-up for the nearest upcoming exam as if it were today,
+// even if it was skipped. Starting or skipping it turns the preview off.
+const PREVIEW_WARMUP_KEY = 'dev.homePreviewWarmup';
+export const getPreviewWarmup = () => __DEV__ && localStorage.getItem(PREVIEW_WARMUP_KEY) === '1';
+export function setPreviewWarmup(on: boolean) {
+  if (on) localStorage.setItem(PREVIEW_WARMUP_KEY, '1');
+  else localStorage.removeItem(PREVIEW_WARMUP_KEY);
+}
+// The exam to warm up for: any kind (quiz, midterm, final, other) in any course, due today, not
+// started or skipped, with studied words to warm up on. Preview: the nearest upcoming one.
+function warmupExam(): Exam | null {
+  const preview = getPreviewWarmup();
+  let best: { e: Exam; d: number } | null = null;
+  for (const g of listUserGroups()) {
+    for (const e of listExams(g.id)) {
+      if (e.date === null) continue;
+      const d = daysUntil(e.date);
+      if (preview ? d < 0 : d !== 0) continue;
+      if (!preview && localStorage.getItem(warmupKey(e.id))) continue;
+      if (best && best.d <= d) continue;
+      if (!warmupWords(e).length) continue;
+      best = { e, d };
+    }
+  }
+  return best?.e ?? null;
 }
 // Start the warm-up: an exam review of the 10 shakiest words (made only when you tap)
 export function startWarmupHref(examId: string): Href | null {
-  const s = examStatus();
-  if (!s || s.exam.id !== examId) return null;
-  const ids = warmupWords(s.exam);
+  const e = getExam(examId);
+  if (!e) return null;
+  const ids = warmupWords(e);
   if (!ids.length) return null;
   skipWarmup(examId);
-  const session = startSession(s.exam.groupId, s.exam.id, ids, 'exam-shaky');
-  return { pathname: '/review', params: { mode: 'exam', group: s.exam.groupId, exam: s.exam.id, session } };
+  const session = startSession(e.groupId, e.id, ids, 'exam-shaky');
+  return { pathname: '/review', params: { mode: 'exam', group: e.groupId, exam: e.id, session } };
 }
 
 // An exam whose misses haven't been marked yet: a quiz from its day on, any other exam from the
@@ -160,15 +187,15 @@ export function today(): Today {
   // wave 1 → 2 → 3 (today's exam prep is inside wave 3) → new words → done
   let next: NextStep = { kind: 'done' };
   const status = examStatus();
-  const warm = status && status.days === 0 && !localStorage.getItem(warmupKey(status.exam.id)) ? status.exam : null;
+  const warm = warmupExam();
   const quiz = examToMark();
   const hw = tonight();
   const wave = meter.find((m) => !m.done);
   const fresh = newWordsSession(all).length;
-  if (warm && warmupWords(warm).length) {
+  if (warm) {
     const n = Math.min(WARMUP_WORDS, warmupWords(warm).length);
     next = {
-      kind: 'warmup', examId: warm.id, title: `Warm-up before the ${examTitle(warm).toLowerCase()}`,
+      kind: 'warmup', examId: warm.id, title: examTitle(warm) === warm.name ? `Warm-up before ${warm.name}` : `Warm-up before the ${examTitle(warm).toLowerCase()}`,
       detail: `Optional · your ${n} shakiest words · ${mins(n * sec * 1.5)} min`,
       button: 'Start warm-up', href: '/', skip: 'Skip warm-up', // href replaced on tap by startWarmupHref()
     };

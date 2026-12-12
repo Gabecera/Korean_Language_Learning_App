@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
-import { getPreviewDone, setPreviewDone } from '../lib/today';
+import { getPreviewDone, getPreviewWarmup, setPreviewDone, setPreviewWarmup } from '../lib/today';
 import { getPreviewStage, setPreviewStage, STAGES } from '../lib/growth';
 import { getPretendShort, getPreviewGain, setPretendShort, setPreviewGain } from '../lib/exam-projection';
 import { nav } from '../lib/nav';
@@ -47,6 +47,7 @@ export default function SettingsScreen() {
   const [nameKo, setNameKo] = useState(() => getUserNameKo());
   const [previewGain, setPreviewGainState] = useState(() => getPreviewGain());
   const [previewStage, setPreviewStageState] = useState(() => getPreviewStage());
+  const [previewWarmup, setPreviewWarmupState] = useState(() => getPreviewWarmup());
   const [testGroups, setTestGroups] = useState(() => (__DEV__ ? testGroupCount() : 0));
   const [captchaResult, setCaptchaResult] = useState<string | null>(null);
   const [newPerDay, setNew] = useState(() => getNewPerDay());
@@ -128,6 +129,15 @@ export default function SettingsScreen() {
               <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: c.ink }}>Preview Home: done for today</Text>
               <Switch value={previewDone} accessibilityLabel="Preview Home done state"
                 onValueChange={(on) => { setPreviewDone(on); setPreviewDoneState(on); }} />
+            </View>
+            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Preview Home: exam-day warm-up</Text>
+                <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>For your next exam, as if it were today. Turns off when you start or skip it.</Text>
+              </View>
+              <Switch value={previewWarmup} accessibilityLabel="Preview the exam-day warm-up on Home"
+                onValueChange={(on) => { setPreviewWarmup(on); setPreviewWarmupState(on); }} />
             </View>
             <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
