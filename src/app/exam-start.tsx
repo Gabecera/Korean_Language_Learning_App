@@ -3,7 +3,10 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { nav } from '../lib/nav';
-import { useTheme } from '../constants/colors';
+import { typography, useTheme } from '../constants/colors';
+import { AuroraBackground } from '../components/glass/aurora-background';
+import { GlowButton } from '../components/glass/glow-button';
+import { CloseButton, glassCard } from '../components/glass/form';
 import { getCourseSettings } from '../lib/course-settings';
 import { listUnits } from '../lib/user-words';
 import { openSession, startSession } from '../lib/homework';
@@ -81,10 +84,12 @@ export default function ExamStartScreen() {
 
   if (!exam) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: c.background }}>
-        <Text style={{ color: c.ink, fontSize: 17 }}>This exam no longer exists.</Text>
-        <Pressable onPress={() => nav.back()}><Text style={{ color: c.ink, fontWeight: '600' }}>Back</Text></Pressable>
-      </View>
+      <AuroraBackground>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+          <Text style={{ color: c.ink, fontSize: 17 }}>This exam no longer exists.</Text>
+          <Pressable onPress={() => nav.back()}><Text style={{ color: c.ink, fontWeight: '600' }}>Back</Text></Pressable>
+        </View>
+      </AuroraBackground>
     );
   }
 
@@ -101,15 +106,15 @@ export default function ExamStartScreen() {
     });
   }
 
-  const label = { fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.textSecondary } as const;
-  const card = { backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 6 } as const;
+  const label = { ...typography.label, color: c.muted } as const;
+  const card = { ...glassCard(c), gap: 6 };
   const note = { fontSize: 13, color: c.textSecondary } as const;
   const check = (key: string, name: string, count: number) => {
     const on = chosen.has(key);
     return (
       <Pressable key={key} onPress={() => toggle(key)} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, opacity: pressed ? 0.6 : 1 })}>
-        <SymbolView name={on ? 'checkmark.circle.fill' : 'circle'} size={22} tintColor={on ? c.ink : c.textSecondary} />
+        <SymbolView name={on ? 'checkmark.circle.fill' : 'circle'} size={22} tintColor={on ? c.good : c.muted} />
         <Text style={{ flex: 1, fontSize: 16, color: c.ink }} numberOfLines={1}>{name}</Text>
         <Text style={note}>{count}</Text>
       </Pressable>
@@ -117,28 +122,27 @@ export default function ExamStartScreen() {
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.background }} contentInsetAdjustmentBehavior="automatic"
+    <AuroraBackground>
+    <ScrollView style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }} numberOfLines={2}>Review {exam.name}</Text>
+          <Text accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }} numberOfLines={2}>Review {exam.name}</Text>
           <Text style={{ fontSize: 15, color: c.textSecondary }}>
             {exam.date !== null ? `${examWhen(exam)} · ` : ''}{scopeLabel(exam, listUnits(exam.groupId))}
           </Text>
         </View>
-        <Pressable onPress={() => nav.back()} hitSlop={10} accessibilityLabel="Close">
-          <SymbolView name="xmark.circle" size={26} tintColor={c.ink} />
-        </Pressable>
+        <CloseButton c={c} onPress={() => nav.back()} />
       </View>
 
       {open && (
-        <View style={[card, { borderWidth: 1.5, borderColor: c.ink, backgroundColor: 'transparent', gap: 10 }]}>
+        <View style={[card, { borderColor: c.goodEdge, gap: 10 }]}>
           <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>
             {open.kind === 'exam-shaky' ? 'Shaky words' : 'Review'} in progress: {open.state.done.length} of {open.state.words.length} done
           </Text>
-          <Pressable onPress={() => go(open.id)}
-            style={({ pressed }) => ({ backgroundColor: c.ink, borderRadius: 14, paddingVertical: 13, alignItems: 'center', opacity: pressed ? 0.8 : 1 })}>
-            <Text style={{ fontSize: 16, fontWeight: '600', color: c.onInk }}>Resume</Text>
+          <Pressable onPress={() => go(open.id)} accessibilityRole="button"
+            style={({ pressed }) => ({ minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: c.goodEdge, backgroundColor: c.goodBg, opacity: pressed ? 0.7 : 1 })}>
+            <Text style={{ fontSize: 16, fontWeight: '700', color: c.goodText }}>Resume</Text>
           </Pressable>
           <Text style={note}>Starting a new review below replaces it.</Text>
         </View>
@@ -159,7 +163,7 @@ export default function ExamStartScreen() {
           return (
             <Pressable key={s.value} onPress={() => setSize(s.value)} accessibilityRole="radio" accessibilityState={{ selected: on }}
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, opacity: pressed ? 0.6 : 1 })}>
-              <SymbolView name={on ? 'largecircle.fill.circle' : 'circle'} size={22} tintColor={on ? c.ink : c.textSecondary} />
+              <SymbolView name={on ? 'largecircle.fill.circle' : 'circle'} size={22} tintColor={on ? c.good : c.muted} />
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={{ fontSize: 16, color: c.ink, fontWeight: on ? '600' : '400' }}>{s.label}</Text>
                 {!!s.note && <Text style={note}>{s.note}</Text>}
@@ -175,17 +179,14 @@ export default function ExamStartScreen() {
         </Text>
       </View>
 
-      <Pressable onPress={start} disabled={batch.length === 0}
-        style={({ pressed }) => ({ backgroundColor: c.ink, borderRadius: 14, paddingVertical: 16, alignItems: 'center', opacity: batch.length === 0 ? 0.4 : pressed ? 0.8 : 1 })}>
-        <Text style={{ fontSize: 17, fontWeight: '600', color: c.onInk }}>
-          {batch.length === 0 ? 'No words to review' : `Start · ${batch.length} word${batch.length === 1 ? '' : 's'} · about ${minutes} min`}
-        </Text>
-      </Pressable>
+      <GlowButton icon={batch.length ? 'play.fill' : undefined} disabled={batch.length === 0} onPress={start}
+        label={batch.length === 0 ? 'No words to review' : `Start · ${batch.length} word${batch.length === 1 ? '' : 's'} · about ${minutes} min`} />
       <Text style={[note, { textAlign: 'center' }]}>
         {settings.examChangesSchedule
           ? 'Your answers also count as reviews (Course settings).'
           : 'Extra practice: your Today’s review dates don’t change.'}
       </Text>
     </ScrollView>
+    </AuroraBackground>
   );
 }

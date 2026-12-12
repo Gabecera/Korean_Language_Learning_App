@@ -3,7 +3,11 @@ import { Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { useLocalSearchParams, useNavigation, usePreventRemove } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { nav } from '../lib/nav';
-import { useTheme } from '../constants/colors';
+import { typography, useTheme } from '../constants/colors';
+import { AuroraBackground } from '../components/glass/aurora-background';
+import { Glass } from '../components/glass/glass';
+import { GlowButton } from '../components/glass/glow-button';
+import { chipStyle, chipText, CloseButton, glassCard } from '../components/glass/form';
 import { getGroups } from '../lib/groups';
 import {
   COURSE_DEFAULTS, COURSE_LEVELS, LIMITS, getCourseSettings, setCourseSetting,
@@ -96,9 +100,8 @@ export default function CourseSettingsScreen() {
           const on = s[key] === t.value;
           return (
             <Pressable key={String(t.value)} onPress={() => change(key, t.value)} accessibilityState={{ selected: on }}
-              style={{ flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 999, borderWidth: 1.5,
-                borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent' }}>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: on ? c.onInk : c.ink }}>{t.label}</Text>
+              style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 38, ...chipStyle(c, on) }}>
+              <Text style={{ ...chipText(c, on), fontSize: 13 }}>{t.label}</Text>
             </Pressable>
           );
         })}
@@ -112,7 +115,7 @@ export default function CourseSettingsScreen() {
   const stepButton = (icon: 'minus' | 'plus', onPress: () => void, disabled: boolean, label: string) => (
     <Pressable onPress={onPress} disabled={disabled} hitSlop={6} accessibilityLabel={label}
       style={({ pressed }) => ({
-        width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: c.border,
+        width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip,
         alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.3 : pressed ? 0.6 : 1,
       })}>
       <SymbolView name={icon} size={14} tintColor={c.ink} />
@@ -133,24 +136,22 @@ export default function CourseSettingsScreen() {
   };
 
   const row = { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 } as const;
-  const label = { fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.textSecondary } as const;
-  const card = { backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 10 } as const;
+  const label = { ...typography.label, color: c.muted } as const;
+  const card = glassCard(c);
   const name = { fontSize: 16, color: c.ink, flexShrink: 1 } as const;
   const note = { fontSize: 13, color: c.textSecondary } as const;
-  const line = <View style={{ height: 1, backgroundColor: c.border, marginVertical: 2 }} />;
+  const line = <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 2 }} />;
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.background }}>
+    <AuroraBackground>
     <ScrollView style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}>
+      contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 120 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>Course settings</Text>
+          <Text accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }}>Course settings</Text>
           <Text style={{ fontSize: 15, color: c.textSecondary }} numberOfLines={1}>{groupName}</Text>
         </View>
-        <Pressable onPress={() => nav.back()} hitSlop={10} accessibilityLabel="Close">
-          <SymbolView name="xmark.circle" size={26} tintColor={c.ink} />
-        </Pressable>
+        <CloseButton c={c} onPress={() => nav.back()} />
       </View>
 
       <Text style={label}>HOMEWORK</Text>
@@ -196,9 +197,8 @@ export default function CourseSettingsScreen() {
             const on = s.courseLevel === lv;
             return (
               <Pressable key={lv} onPress={() => change('courseLevel', lv)} accessibilityState={{ selected: on }}
-                style={{ flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 999, borderWidth: 1.5,
-                  borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent' }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: on ? c.onInk : c.ink }}>{lv}</Text>
+                style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 38, ...chipStyle(c, on) }}>
+                <Text style={{ ...chipText(c, on), fontSize: 13 }}>{lv}</Text>
               </Pressable>
             );
           })}
@@ -246,9 +246,8 @@ export default function CourseSettingsScreen() {
             const on = s.tonightCard === t.value;
             return (
               <Pressable key={t.value} onPress={() => change('tonightCard', t.value)} accessibilityState={{ selected: on }}
-                style={{ flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 999, borderWidth: 1.5,
-                  borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent' }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: on ? c.onInk : c.ink }}>{t.label}</Text>
+                style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 38, ...chipStyle(c, on) }}>
+                <Text style={{ ...chipText(c, on), fontSize: 13 }}>{t.label}</Text>
               </Pressable>
             );
           })}
@@ -270,9 +269,8 @@ export default function CourseSettingsScreen() {
             const on = s.finalCovers === t.value;
             return (
               <Pressable key={t.value} onPress={() => change('finalCovers', t.value)} accessibilityState={{ selected: on }}
-                style={{ flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 999, borderWidth: 1.5,
-                  borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent' }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: on ? c.onInk : c.ink }}>{t.label}</Text>
+                style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 38, ...chipStyle(c, on) }}>
+                <Text style={{ ...chipText(c, on), fontSize: 13 }}>{t.label}</Text>
               </Pressable>
             );
           })}
@@ -411,24 +409,23 @@ export default function CourseSettingsScreen() {
           { text: 'Cancel', style: 'cancel' },
           { text: 'Reset', style: 'destructive', onPress: () => setS({ ...COURSE_DEFAULTS }) },
         ])}>
-        <Text style={{ fontSize: 15, fontWeight: '600', color: c.error }}>Reset to defaults</Text>
+        <Text style={{ fontSize: 15, fontWeight: '600', color: c.amberText }}>Reset to defaults</Text>
       </Pressable>
     </ScrollView>
 
-    {/* Save bar, always visible at the bottom: Discard changes | Save settings */}
-    <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 28, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.background }}>
+    {/* Save bar, floating glass at the bottom: Discard changes | Save settings */}
+    <Glass radius={32} style={{ position: 'absolute', left: 12, right: 12, bottom: 24, padding: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
       {dirty && (
-        <Pressable onPress={() => setS(saved)} accessibilityLabel="Discard changes"
-          style={({ pressed }) => ({ flex: 1, alignItems: 'center', paddingVertical: 15, borderRadius: 14, borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
-          <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>Discard changes</Text>
+        <Pressable onPress={() => setS(saved)} accessibilityLabel="Discard changes" accessibilityRole="button"
+          style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'center', height: 54, borderRadius: 27, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
+          <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Discard</Text>
         </Pressable>
       )}
-      <Pressable onPress={save} disabled={!dirty} accessibilityLabel="Save settings"
-        style={({ pressed }) => ({ flex: 1, alignItems: 'center', paddingVertical: 15, borderRadius: 14, backgroundColor: c.ink, opacity: !dirty ? 0.35 : pressed ? 0.8 : 1 })}>
-        <Text style={{ fontSize: 17, fontWeight: '600', color: c.onInk }}>{dirty ? 'Save settings' : 'Saved ✓'}</Text>
-      </Pressable>
-    </View>
+      <View style={{ flex: dirty ? 1.4 : 1 }}>
+        <GlowButton label={dirty ? 'Save settings' : 'Saved ✓'} onPress={save} disabled={!dirty} />
+      </View>
+    </Glass>
     <UndoToast onUndo={reload} />
-    </View>
+    </AuroraBackground>
   );
 }

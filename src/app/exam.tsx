@@ -4,7 +4,10 @@ import { useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { DatePicker, Host } from '@expo/ui/swift-ui';
 import { nav } from '../lib/nav';
-import { useTheme } from '../constants/colors';
+import { typography, useTheme } from '../constants/colors';
+import { AuroraBackground } from '../components/glass/aurora-background';
+import { GlowButton } from '../components/glass/glow-button';
+import { capsule, chipStyle, chipText as glassChipText, CloseButton, glassCard, glassInput } from '../components/glass/form';
 import { listUnits, type Unit } from '../lib/user-words';
 import { canMarkMisses, markedMisses } from '../lib/quiz-misses';
 import {
@@ -67,40 +70,35 @@ export default function ExamScreen() {
     ]);
   }
 
-  const label = { fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.textSecondary } as const;
-  const card = { backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 10 } as const;
+  const label = { ...typography.label, color: c.muted } as const;
+  const card = glassCard(c);
   const note = { fontSize: 13, color: c.textSecondary } as const;
-  const chip = (on: boolean) => ({
-    paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5,
-    borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent',
-  });
-  const chipText = (on: boolean) => ({ fontSize: 14, fontWeight: '600' as const, color: on ? c.onInk : c.ink });
+  const chip = (on: boolean) => ({ paddingHorizontal: 14, minHeight: 38, justifyContent: 'center' as const, ...chipStyle(c, on) });
+  const chipText = (on: boolean) => glassChipText(c, on);
 
   const unitRow = (u: Unit) => {
     const on = draft.unitIds.includes(u.id) || (!!u.book && draft.books.includes(u.book));
     return (
       <Pressable key={u.id} onPress={() => toggleUnit(u)} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, opacity: pressed ? 0.6 : 1 })}>
-        <SymbolView name={on ? 'checkmark.circle.fill' : 'circle'} size={22} tintColor={on ? c.ink : c.textSecondary} />
+        <SymbolView name={on ? 'checkmark.circle.fill' : 'circle'} size={22} tintColor={on ? c.good : c.muted} />
         <Text style={{ fontSize: 16, color: c.ink, flex: 1 }} numberOfLines={1}>{u.name}</Text>
       </Pressable>
     );
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.background }} contentInsetAdjustmentBehavior="automatic"
+    <AuroraBackground>
+    <ScrollView style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-        <Text style={{ flex: 1, fontSize: 28, fontWeight: '700', color: c.ink }}>{existing ? 'Edit exam' : 'New exam'}</Text>
-        <Pressable onPress={() => nav.back()} hitSlop={10} accessibilityLabel="Close without saving">
-          <SymbolView name="xmark.circle" size={26} tintColor={c.ink} />
-        </Pressable>
+        <Text accessibilityRole="header" style={{ flex: 1, ...typography.title, fontSize: 28, color: c.ink }}>{existing ? 'Edit exam' : 'New exam'}</Text>
+        <CloseButton c={c} onPress={() => nav.back()} label="Close without saving" />
       </View>
 
       <Text style={label}>NAME</Text>
       <TextInput value={draft.name} onChangeText={(name) => set({ name })} placeholder="For example “Quiz 3” or “Midterm”"
-        placeholderTextColor={c.textSecondary} returnKeyType="done"
-        style={{ borderWidth: 1.5, borderColor: c.ink, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 13, fontSize: 17, color: c.ink }} />
+        placeholderTextColor={c.muted} returnKeyType="done" style={glassInput(c)} />
 
       <Text style={label}>KIND</Text>
       <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -163,13 +161,10 @@ export default function ExamScreen() {
         </Text>
       </View>
 
-      <Pressable onPress={save} disabled={!draft.name.trim()}
-        style={({ pressed }) => ({ backgroundColor: c.ink, borderRadius: 14, paddingVertical: 16, alignItems: 'center', opacity: !draft.name.trim() ? 0.4 : pressed ? 0.8 : 1 })}>
-        <Text style={{ fontSize: 17, fontWeight: '600', color: c.onInk }}>{existing ? 'Save' : 'Add exam'}</Text>
-      </Pressable>
+      <GlowButton label={existing ? 'Save' : 'Add exam'} onPress={save} disabled={!draft.name.trim()} />
       {existing && canMarkMisses(existing) && (
         <Pressable onPress={() => nav.push({ pathname: '/quiz-misses', params: { exam: existing.id } })}
-          style={({ pressed }) => ({ borderWidth: 1.5, borderColor: c.ink, borderRadius: 14, paddingVertical: 14, alignItems: 'center', opacity: pressed ? 0.7 : 1 })}>
+          style={capsule(c)}>
           <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>
             Mark missed words{markedMisses(existing.id).size ? ` (${markedMisses(existing.id).size})` : ''}
           </Text>
@@ -177,9 +172,10 @@ export default function ExamScreen() {
       )}
       {existing && (
         <Pressable onPress={remove} style={{ alignItems: 'center', paddingVertical: 12 }}>
-          <Text style={{ fontSize: 15, fontWeight: '600', color: c.error }}>Delete exam</Text>
+          <Text style={{ fontSize: 15, fontWeight: '600', color: c.amberText }}>Delete exam</Text>
         </Pressable>
       )}
     </ScrollView>
+    </AuroraBackground>
   );
 }

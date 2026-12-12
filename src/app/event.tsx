@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { DatePicker, Host } from '@expo/ui/swift-ui';
 
-import { useTheme } from '../constants/colors';
+import { typography, useTheme } from '../constants/colors';
+import { AuroraBackground } from '../components/glass/aurora-background';
+import { GlowButton } from '../components/glass/glow-button';
+import { chipStyle, chipText, CloseButton, glassCard, glassInput } from '../components/glass/form';
 import { getCourseSettings } from '../lib/course-settings';
 import { EVENT_KINDS, addEvent, deleteEvent, eventLabel, getEvent, updateEvent, type EventInput, type EventKind } from '../lib/events';
 import { dayStart } from '../lib/exams';
@@ -25,8 +27,8 @@ export default function EventScreen() {
   const [nights] = useState(() => getCourseSettings(groupId).busyNights);
   const set = (patch: Partial<EventInput>) => setDraft((d) => ({ ...d, ...patch }));
 
-  const label = { fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.textSecondary } as const;
-  const card = { backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 10 } as const;
+  const label = { ...typography.label, color: c.muted } as const;
+  const card = glassCard(c);
   const note = { fontSize: 13, color: c.textSecondary } as const;
 
   function save() {
@@ -45,19 +47,17 @@ export default function EventScreen() {
   }
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.background }} contentInsetAdjustmentBehavior="automatic"
+    <AuroraBackground>
+    <ScrollView style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-        <Text style={{ flex: 1, fontSize: 28, fontWeight: '700', color: c.ink }}>{existing ? 'Edit' : 'New'} {eventLabel(draft.kind).toLowerCase()}</Text>
-        <Pressable onPress={() => nav.back()} hitSlop={10} accessibilityLabel="Close without saving">
-          <SymbolView name="xmark.circle" size={26} tintColor={c.ink} />
-        </Pressable>
+        <Text accessibilityRole="header" style={{ flex: 1, ...typography.title, fontSize: 28, color: c.ink }}>{existing ? 'Edit' : 'New'} {eventLabel(draft.kind).toLowerCase()}</Text>
+        <CloseButton c={c} onPress={() => nav.back()} label="Close without saving" />
       </View>
 
       <Text style={label}>NAME</Text>
       <TextInput value={draft.name} onChangeText={(name) => set({ name })} placeholder="For example “Group presentation”"
-        placeholderTextColor={c.textSecondary} returnKeyType="done"
-        style={{ borderWidth: 1.5, borderColor: c.ink, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 13, fontSize: 17, color: c.ink }} />
+        placeholderTextColor={c.muted} returnKeyType="done" style={glassInput(c)} />
 
       <Text style={label}>KIND</Text>
       <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -65,9 +65,8 @@ export default function EventScreen() {
           const on = draft.kind === k.value;
           return (
             <Pressable key={k.value} onPress={() => set({ kind: k.value })} accessibilityState={{ selected: on }}
-              style={{ flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 999, borderWidth: 1.5,
-                borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent' }}>
-              <Text style={{ fontSize: 14, fontWeight: '600', color: on ? c.onInk : c.ink }}>{k.label}</Text>
+              style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 40, ...chipStyle(c, on) }}>
+              <Text style={chipText(c, on)}>{k.label}</Text>
             </Pressable>
           );
         })}
@@ -86,15 +85,13 @@ export default function EventScreen() {
         </Text>
       </View>
 
-      <Pressable onPress={save} disabled={!draft.name.trim()}
-        style={({ pressed }) => ({ backgroundColor: c.ink, borderRadius: 14, paddingVertical: 16, alignItems: 'center', opacity: !draft.name.trim() ? 0.4 : pressed ? 0.8 : 1 })}>
-        <Text style={{ fontSize: 17, fontWeight: '600', color: c.onInk }}>{existing ? 'Save' : `Add ${eventLabel(draft.kind).toLowerCase()}`}</Text>
-      </Pressable>
+      <GlowButton label={existing ? 'Save' : `Add ${eventLabel(draft.kind).toLowerCase()}`} onPress={save} disabled={!draft.name.trim()} />
       {existing && (
         <Pressable onPress={remove} style={{ alignItems: 'center', paddingVertical: 12 }}>
-          <Text style={{ fontSize: 15, fontWeight: '600', color: c.error }}>Delete</Text>
+          <Text style={{ fontSize: 15, fontWeight: '600', color: c.amberText }}>Delete</Text>
         </Pressable>
       )}
     </ScrollView>
+    </AuroraBackground>
   );
 }

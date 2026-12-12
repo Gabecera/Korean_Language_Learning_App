@@ -3,7 +3,11 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { nav } from '../lib/nav';
-import { useTheme } from '../constants/colors';
+import { typography, useTheme } from '../constants/colors';
+import { AuroraBackground } from '../components/glass/aurora-background';
+import { Glass } from '../components/glass/glass';
+import { GlowButton } from '../components/glass/glow-button';
+import { chipStyle, chipText as glassChipText, CloseButton, glassCard } from '../components/glass/form';
 import type { Word } from '../data/words';
 import { getGroups } from '../lib/groups';
 import { listUnits } from '../lib/user-words';
@@ -60,10 +64,12 @@ export default function TrickyScreen() {
 
   if (!group) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: c.background }}>
-        <Text style={{ color: c.ink, fontSize: 17 }}>This group no longer exists.</Text>
-        <Pressable onPress={() => nav.back()}><Text style={{ color: c.ink, fontWeight: '600' }}>Back</Text></Pressable>
-      </View>
+      <AuroraBackground>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+          <Text style={{ color: c.ink, fontSize: 17 }}>This group no longer exists.</Text>
+          <Pressable onPress={() => nav.back()}><Text style={{ color: c.ink, fontWeight: '600' }}>Back</Text></Pressable>
+        </View>
+      </AuroraBackground>
     );
   }
 
@@ -75,31 +81,26 @@ export default function TrickyScreen() {
     nav.replace({ pathname: '/review', params: { mode: 'homework', group: group!.id, unit: key, session } });
   }
 
-  const chip = (on: boolean) => ({
-    paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5,
-    borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent',
-  });
-  const chipText = (on: boolean) => ({ fontSize: 14, fontWeight: '600' as const, color: on ? c.onInk : c.ink });
+  const chip = (on: boolean) => ({ paddingHorizontal: 14, minHeight: 38, justifyContent: 'center' as const, ...chipStyle(c, on) });
+  const chipText = (on: boolean) => glassChipText(c, on);
   const scopes: { value: Scope; label: string }[] = [
     { value: 'course', label: 'Whole course' },
     ...books.map((b) => ({ value: `book:${b}`, label: b })),
     ...(unitParam && unitLabel ? [{ value: `unit:${unitParam}`, label: unitLabel }] : []),
   ];
   const badge = (st: TrickyStatus) => ({
-    color: st === 'tricky' ? c.error : st === 'solid' ? c.success : c.textSecondary,
+    color: st === 'tricky' ? c.amberText : st === 'solid' ? c.goodText : c.textSecondary,
   });
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.background }}>
+    <AuroraBackground>
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 24 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>Tricky words</Text>
+            <Text accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }}>Tricky words</Text>
             <Text style={{ fontSize: 15, color: c.textSecondary }} numberOfLines={1}>{group.name}</Text>
           </View>
-          <Pressable onPress={() => nav.back()} hitSlop={10} accessibilityLabel="Close">
-            <SymbolView name="xmark.circle" size={26} tintColor={c.ink} />
-          </Pressable>
+          <CloseButton c={c} onPress={() => nav.back()} />
         </View>
 
         {scopes.length > 1 && (
@@ -134,12 +135,12 @@ export default function TrickyScreen() {
               return (
                 <Pressable key={w.id} onPress={() => nav.push({ pathname: '/hints', params: { ids: w.id } })}
                   accessibilityLabel={`${w.word}, ${STATUS[r.status]}. Tap for hanja hints.`}
-                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 14, borderCurve: 'continuous', backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 })}>
+                  style={({ pressed }) => ({ ...glassCard(c), padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.7 : 1 })}>
                   <View style={{ flex: 1, gap: 2 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
                       <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{w.word}</Text>
                       <Text style={{ fontSize: 12, fontWeight: '700', ...badge(r.status) }}>{STATUS[r.status].toUpperCase()}</Text>
-                      {mastered.has(w.id) && <Text style={{ fontSize: 12, fontWeight: '700', color: c.success }}>MASTERED ✓</Text>}
+                      {mastered.has(w.id) && <Text style={{ fontSize: 12, fontWeight: '700', color: c.goodText }}>MASTERED ✓</Text>}
                     </View>
                     <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={1}>{w.meaning}</Text>
                     <Text style={{ fontSize: 12, color: c.textSecondary }}>
@@ -148,7 +149,8 @@ export default function TrickyScreen() {
                     </Text>
                   </View>
                   <Pressable onPress={() => nav.push({ pathname: '/mastery', params: { id: w.id } })} hitSlop={10}
-                    accessibilityLabel={`Test ${w.word} in real speech`} style={{ padding: 4 }}>
+                    accessibilityLabel={`Test ${w.word} in real speech`}
+                    style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip }}>
                     <SymbolView name="headphones" size={18} tintColor={c.ink} />
                   </Pressable>
                   <SymbolView name="lightbulb" size={15} tintColor={c.textSecondary} />
@@ -164,24 +166,23 @@ export default function TrickyScreen() {
       </ScrollView>
 
       {shown.length > 0 && (
-        <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 28, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.background }}>
-          <Pressable onPress={() => nav.push({ pathname: '/hints', params: { ids: shown.map((w) => w.id).join(',') } })}
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, borderRadius: 14, borderWidth: 1.5, borderColor: c.ink, opacity: pressed ? 0.6 : 1 })}>
+        <Glass radius={30} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginBottom: 24, padding: 10 }}>
+          <Pressable onPress={() => nav.push({ pathname: '/hints', params: { ids: shown.map((w) => w.id).join(',') } })} accessibilityRole="button"
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 48, borderRadius: 24, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
             <SymbolView name="lightbulb" size={14} tintColor={c.ink} />
             <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Hints</Text>
           </Pressable>
           <Pressable onPress={() => nav.push({ pathname: '/write', params: { group: group.id, scope: `tricky:${scope}`, ids: shown.map((w) => w.id).join(',') } })}
             accessibilityLabel="Write with these words"
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, borderRadius: 14, borderWidth: 1.5, borderColor: c.ink, opacity: pressed ? 0.6 : 1 })}>
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 48, borderRadius: 24, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
             <SymbolView name="pencil" size={14} tintColor={c.ink} />
             <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Write</Text>
           </Pressable>
-          <Pressable onPress={study}
-            style={({ pressed }) => ({ flex: 1, alignItems: 'center', paddingVertical: 15, borderRadius: 14, backgroundColor: c.ink, opacity: pressed ? 0.8 : 1 })}>
-            <Text style={{ fontSize: 17, fontWeight: '600', color: c.onInk }}>Study {shown.length} word{shown.length === 1 ? '' : 's'}</Text>
-          </Pressable>
-        </View>
+          <View style={{ flex: 1 }}>
+            <GlowButton label={`Study ${shown.length}`} onPress={study} />
+          </View>
+        </Glass>
       )}
-    </View>
+    </AuroraBackground>
   );
 }
