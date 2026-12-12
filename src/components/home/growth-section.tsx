@@ -13,7 +13,10 @@ import { PlantWatering, WateringLabel } from './watering';
 // (watering.tsx), "묘목 Sapling", "312 words remembered" (+ "+3 today"), "1 of 3 waves watered".
 // Art is a placeholder emoji until the Figma PNGs are in assets/growth/.
 // During an exam window (3c-4): one bud per gear checkpoint, open when earned (`buds`); dew drops on a seed/sprout.
-export function GrowthSection({ g, meter, wavesDone, buds }: { g: Growth; meter: MeterPart[]; wavesDone: number; buds?: boolean[] | null }) {
+export function GrowthSection({ g, meter, wavesDone, buds, finished }: {
+  g: Growth; meter: MeterPart[]; wavesDone: number; buds?: boolean[] | null;
+  finished?: boolean; // today's tasks all done (waves + homework): the warrior's dummy goes down
+}) {
   const c = useTheme();
   const dark = useColorScheme() === 'dark';
   const [pop] = useState(() => new Animated.Value(1));
@@ -51,7 +54,7 @@ export function GrowthSection({ g, meter, wavesDone, buds }: { g: Growth; meter:
           borderWidth: 1, borderColor: dark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.8)',
         }} />
         {warrior
-          ? <Training parts={meter} done={wavesDone} stage={g.stage} pop={pop} scale={SCALE} boss={!!buds} gear={gear} />
+          ? <Training parts={meter} done={wavesDone} stage={g.stage} pop={pop} scale={SCALE} boss={!!buds} gear={gear} finished={finished} />
           : <PlantWatering parts={meter} done={wavesDone} art={g.art} tree={g.stage === 5} pop={pop} scale={SCALE} buds={buds} budKind={dew ? 'dew' : 'bud'} />}
       </View>
 
@@ -71,7 +74,7 @@ export function GrowthSection({ g, meter, wavesDone, buds }: { g: Growth; meter:
           </View>
         )}
       </View>
-      {warrior ? <TrainingLabel parts={meter} done={wavesDone} boss={!!buds} /> : <WateringLabel parts={meter} done={wavesDone} />}
+      {warrior ? <TrainingLabel parts={meter} done={wavesDone} boss={!!buds} finished={finished} /> : <WateringLabel parts={meter} done={wavesDone} />}
     </View>
   );
 }

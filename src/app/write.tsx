@@ -7,6 +7,9 @@ import * as Speech from 'expo-speech';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '../constants/colors';
+import { AuroraBackground } from '../components/glass/aurora-background';
+import { GlowButton } from '../components/glass/glow-button';
+import { CloseButton, capsule, chipStyle, chipText } from '../components/glass/form';
 import { UndoToast } from '../components/undo-toast';
 import type { Word } from '../data/words';
 import { cachedSource } from '../lib/audio-cache';
@@ -66,13 +69,13 @@ function Nothing() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   return (
-    <View style={{ flex: 1, backgroundColor: c.background, padding: 24, paddingTop: insets.top + 24, gap: 16 }}>
+    <AuroraBackground variant="session" style={{ padding: 24, paddingTop: insets.top + 24, gap: 16 }}>
       <Text style={{ fontSize: 22, fontWeight: '700', color: c.ink }}>No words to write with</Text>
       <Text style={{ fontSize: 15, color: c.textSecondary }}>This set or unit has no words yet (or they were deleted).</Text>
-      <Pressable onPress={() => nav.back()} style={{ alignSelf: 'flex-start', paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999, backgroundColor: c.ink }}>
-        <Text style={{ color: c.onInk, fontWeight: '600' }}>Close</Text>
+      <Pressable onPress={() => nav.back()} accessibilityRole="button" style={(st) => [capsule(c)(st), { alignSelf: 'flex-start' }]}>
+        <Text style={{ color: c.ink, fontWeight: '600' }}>Close</Text>
       </Pressable>
-    </View>
+    </AuroraBackground>
   );
 }
 
@@ -251,24 +254,19 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
   const timeUp = timer === 'down' && seconds >= COUNTDOWN;
   const opened = words.find((x) => x.chip.id === open);
 
-  const pill = (on: boolean) => ({
-    paddingVertical: 7, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1.5,
-    borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent',
-  });
+  const pill = (on: boolean) => ({ ...chipStyle(c, on), paddingVertical: 7, paddingHorizontal: 14 });
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.background, paddingTop: insets.top }}>
+    <AuroraBackground variant="session" style={{ paddingTop: insets.top }}>
       {/* Top bar */}
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, gap: 12 }}>
-        <Pressable onPress={() => nav.back()} hitSlop={12} accessibilityLabel="Close">
-          <SymbolView name="xmark" size={20} tintColor={c.ink} />
-        </Pressable>
+        <CloseButton c={c} onPress={() => nav.back()} />
         <View style={{ flex: 1 }}>
           <Text style={{ fontSize: 17, fontWeight: '700', color: c.ink }} numberOfLines={1}>Writing</Text>
           <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={1}>{title}</Text>
         </View>
         {timer !== 'off' && !finished && (
-          <Text style={{ fontSize: 15, fontVariant: ['tabular-nums'], fontWeight: '600', color: timeUp ? c.error : c.textSecondary }}>
+          <Text style={{ fontSize: 15, fontVariant: ['tabular-nums'], fontWeight: '600', color: timeUp ? c.amberText : c.textSecondary }}>
             {timeUp ? 'Time’s up' : timeShown}
           </Text>
         )}
@@ -284,7 +282,7 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
             <View style={{ flexDirection: 'row', gap: 8 }}>
               {(['haeyo', 'handa'] as const).map((s) => (
                 <Pressable key={s} onPress={() => setStyle(s)} style={pill(style === s)} accessibilityState={{ selected: style === s }}>
-                  <Text style={{ fontSize: 14, fontWeight: '600', color: style === s ? c.onInk : c.ink }}>{s === 'haeyo' ? '해요체' : '한다체'}</Text>
+                  <Text style={chipText(c, style === s)}>{s === 'haeyo' ? '해요체' : '한다체'}</Text>
                 </Pressable>
               ))}
               <Text style={{ alignSelf: 'center', fontSize: 13, color: c.textSecondary, marginLeft: 4 }}>
@@ -304,15 +302,15 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
               const ai = feedback?.words.find((w) => w.word === chip.word) ?? feedback?.words[i] ?? null;
               const used = ai ? ai.used : usesWord(text, chip.word);
               const wrong = !!ai && ai.used && !ai.correct;
-              const tint = wrong ? c.error : used ? c.success : c.ink;
+              const tint = wrong ? c.amberText : used ? c.goodText : c.ink;
               const isOpen = open === chip.id;
               return (
                 <Pressable key={chip.id} onPress={() => setOpen(isOpen ? null : chip.id)}
                   accessibilityLabel={`${chip.word}${wrong ? ', used but something’s off' : used ? ', used' : ''}`}
                   style={{
                     flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999,
-                    borderWidth: 1.5, borderColor: isOpen ? c.ink : wrong ? c.error : used ? c.success : c.border,
-                    backgroundColor: wrong ? c.error + '22' : used ? c.success + '22' : c.surface,
+                    borderWidth: 1, borderColor: isOpen ? c.ink : wrong ? c.amberEdge : used ? c.goodEdge : c.glassEdge,
+                    backgroundColor: wrong ? c.amberBg : used ? c.goodBg : c.glassFill,
                   }}>
                   {(used || wrong) && <SymbolView name={wrong ? 'exclamationmark' : 'checkmark'} size={12} tintColor={tint} />}
                   <Text style={{ fontSize: 16, color: used || wrong ? tint : c.ink, fontWeight: '600' }}>{chip.word}</Text>
@@ -323,7 +321,7 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
 
           {/* The tapped chip: meaning, example, listen */}
           {opened && (
-            <View style={{ backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 8 }}>
+            <View style={{ backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.glassEdge, borderRadius: 18, borderCurve: 'continuous', padding: 14, gap: 8 }}>
               {opened.word ? (
                 <>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -336,7 +334,7 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
                   {(() => {
                     const ai = feedback?.words.find((w) => w.word === opened.chip.word);
                     return ai && !!ai.note ? (
-                      <Text style={{ fontSize: 14, color: ai.used && !ai.correct ? c.error : c.textSecondary }}>{ai.note}</Text>
+                      <Text style={{ fontSize: 14, color: ai.used && !ai.correct ? c.amberText : c.textSecondary }}>{ai.note}</Text>
                     ) : null;
                   })()}
                   {!!opened.word.sentenceKo && (
@@ -352,7 +350,7 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
                     if (!mine || mine === opened.word.sentenceKo.trim()) return null;
                     const canUse = isUserWord(opened.word.id);
                     return (
-                      <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 8 }}>
+                      <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: c.glassEdge, paddingTop: 8 }}>
                         <Text style={{ fontSize: 12, fontWeight: '700', letterSpacing: 0.5, color: c.textSecondary }}>YOUR SENTENCE (CORRECTED)</Text>
                         <Text style={{ fontSize: 15, color: c.ink }} selectable>{mine}</Text>
                         {canUse ? (
@@ -381,7 +379,7 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
                   <Text key={i}>{part.text}</Text>
                 ) : (
                   <Text key={i} onPress={() => setFix(fix === part.fix ? null : part.fix)}
-                    style={{ color: c.error, textDecorationLine: 'underline', backgroundColor: fix === part.fix ? c.error + '22' : 'transparent' }}>
+                    style={{ color: c.amberText, textDecorationLine: 'underline', backgroundColor: fix === part.fix ? c.amberBg : 'transparent' }}>
                     {part.text}
                   </Text>
                 ))}
@@ -404,7 +402,7 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
               autoCapitalize="none"
               style={{
                 minHeight: 200, fontSize: 18, lineHeight: 26, color: c.ink, textAlignVertical: 'top',
-                borderWidth: 1, borderColor: c.border, borderRadius: 14, padding: 14, backgroundColor: c.surface,
+                borderWidth: 1, borderColor: c.glassEdge, borderRadius: 20, borderCurve: 'continuous', padding: 14, backgroundColor: c.glassFill,
               }}
             />
           )}
@@ -420,9 +418,9 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
             <View style={{ gap: 8 }}>
               <Text style={{ fontSize: 12, fontWeight: '700', letterSpacing: 0.5, color: c.textSecondary }}>STYLE NOTES</Text>
               {checks.notes.map((n) => (
-                <View key={`${n.sentence}-${n.text}`} style={{ borderLeftWidth: 3, borderLeftColor: n.level === 'error' ? c.error : c.border, paddingLeft: 10, gap: 2 }}>
+                <View key={`${n.sentence}-${n.text}`} style={{ borderLeftWidth: 3, borderLeftColor: n.level === 'error' ? c.amberText : c.glassEdge, paddingLeft: 10, gap: 2 }}>
                   <Text style={{ fontSize: 15, color: c.ink }}>{n.text}</Text>
-                  <Text style={{ fontSize: 13, color: n.level === 'error' ? c.error : c.textSecondary }}>{n.why}</Text>
+                  <Text style={{ fontSize: 13, color: n.level === 'error' ? c.amberText : c.textSecondary }}>{n.why}</Text>
                 </View>
               ))}
             </View>
@@ -431,7 +429,7 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
           {/* AI feedback (Part 2) */}
           {finished && feedback && <FeedbackView entry={start} feedback={feedback} fix={fix} setFix={setFix} showNatural={showNatural} setShowNatural={setShowNatural} />}
           {finished && status === 'waiting' && (
-            <View style={{ backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 6 }}>
+            <View style={{ backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.glassEdge, borderRadius: 18, borderCurve: 'continuous', padding: 14, gap: 6 }}>
               <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Waiting for the AI check…</Text>
               <Text style={{ fontSize: 14, color: c.textSecondary }}>
                 {problem ?? 'Usually a few seconds. You can close this; the feedback will be here when you come back.'}
@@ -442,29 +440,24 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
           {/* Buttons */}
           {finished ? (
             <View style={{ gap: 10, marginTop: 8 }}>
-              <Text style={{ fontSize: 15, color: c.success, fontWeight: '600' }}>Saved ✓</Text>
+              <Text style={{ fontSize: 15, color: c.goodText, fontWeight: '600' }}>Saved ✓</Text>
               {status === 'finished' && (
                 <>
-                  {!!problem && <Text style={{ fontSize: 14, color: c.error }}>{problem}</Text>}
-                  <Pressable onPress={checkNow} style={{ alignItems: 'center', paddingVertical: 14, borderRadius: 14, borderWidth: 1.5, borderColor: c.ink }}>
+                  {!!problem && <Text style={{ fontSize: 14, color: c.amberText }}>{problem}</Text>}
+                  <Pressable onPress={checkNow} accessibilityRole="button" style={capsule(c)}>
                     <Text style={{ color: c.ink, fontSize: 17, fontWeight: '600' }}>Check my writing</Text>
                   </Pressable>
                 </>
               )}
-              <Pressable onPress={again} style={{ alignItems: 'center', paddingVertical: 14, borderRadius: 14, backgroundColor: c.ink }}>
-                <Text style={{ color: c.onInk, fontSize: 17, fontWeight: '600' }}>Write again with these words</Text>
-              </Pressable>
+              <GlowButton label="Write again with these words" onPress={again} />
               {!!feedback && <Text style={{ fontSize: 13, color: c.textSecondary, textAlign: 'center' }}>The feedback stays hidden while you write. After its check, you’ll see how the two tries compare.</Text>}
-              <Pressable onPress={() => nav.back()} style={{ alignItems: 'center', paddingVertical: 14, borderRadius: 14, borderWidth: 1.5, borderColor: c.border }}>
+              <Pressable onPress={() => nav.back()} accessibilityRole="button" style={capsule(c)}>
                 <Text style={{ color: c.ink, fontSize: 17, fontWeight: '600' }}>Done</Text>
               </Pressable>
             </View>
           ) : (
             <View style={{ gap: 4, marginTop: 8 }}>
-              <Pressable onPress={() => finish(true)} disabled={!text.trim()}
-                style={{ alignItems: 'center', paddingVertical: 14, borderRadius: 14, backgroundColor: c.ink, opacity: text.trim() ? 1 : 0.4 }}>
-                <Text style={{ color: c.onInk, fontSize: 17, fontWeight: '600' }}>Check my writing</Text>
-              </Pressable>
+              <GlowButton label="Check my writing" onPress={() => finish(true)} disabled={!text.trim()} />
               <Pressable onPress={() => finish(false)} disabled={!text.trim()} hitSlop={6} style={{ alignItems: 'center', paddingVertical: 10 }}>
                 <Text style={{ color: c.textSecondary, fontSize: 15, fontWeight: '600' }}>Finish without checking</Text>
               </Pressable>
@@ -474,7 +467,7 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
         </ScrollView>
       </KeyboardAvoidingView>
       <UndoToast at="top" />
-    </View>
+    </AuroraBackground>
   );
 }
 
@@ -508,11 +501,11 @@ function FeedbackView({ entry, feedback: f, fix, setFix, showNatural, setShowNat
     const on = fix === i;
     return (
       <Pressable key={i} onPress={() => setFix(on ? null : i)}
-        style={{ borderLeftWidth: 3, borderLeftColor: on ? c.error : c.border, paddingLeft: 10, gap: 2 }}>
+        style={{ borderLeftWidth: 3, borderLeftColor: on ? c.amberText : c.glassEdge, paddingLeft: 10, gap: 2 }}>
         <Text style={{ fontSize: 16, color: c.ink }}>
-          <Text style={{ color: c.error, textDecorationLine: 'line-through' }}>{x.original}</Text>
+          <Text style={{ color: c.amberText, textDecorationLine: 'line-through' }}>{x.original}</Text>
           {'  →  '}
-          <Text style={{ color: c.success, fontWeight: '600' }}>{x.fixed}</Text>
+          <Text style={{ color: c.goodText, fontWeight: '600' }}>{x.fixed}</Text>
         </Text>
         <Text style={{ fontSize: 13, color: c.textSecondary }}>{TYPE[x.type] ?? x.type} · {x.reason}</Text>
       </Pressable>
@@ -521,10 +514,10 @@ function FeedbackView({ entry, feedback: f, fix, setFix, showNatural, setShowNat
   return (
     <View style={{ gap: 14 }}>
       {fix !== null && f.corrections[fix] && (
-        <View style={{ backgroundColor: c.surface, borderRadius: 14, padding: 14 }}>{item(fix)}</View>
+        <View style={{ backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.glassEdge, borderRadius: 18, borderCurve: 'continuous', padding: 14 }}>{item(fix)}</View>
       )}
       {compare && (
-        <View style={{ backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 6 }}>
+        <View style={{ backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.glassEdge, borderRadius: 18, borderCurve: 'continuous', padding: 14, gap: 6 }}>
           <Text style={label}>LAST TRY → THIS TRY</Text>
           {([
             ['Corrections', compare.before.corrections, compare.after.corrections, compare.after.corrections < compare.before.corrections],
@@ -533,26 +526,26 @@ function FeedbackView({ entry, feedback: f, fix, setFix, showNatural, setShowNat
           ] as const).map(([name, a, b, better]) => (
             <View key={name} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
               <Text style={{ fontSize: 15, color: c.textSecondary }}>{name}</Text>
-              <Text style={{ fontSize: 15, color: better ? c.success : c.ink, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{a} → {b}</Text>
+              <Text style={{ fontSize: 15, color: better ? c.goodText : c.ink, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{a} → {b}</Text>
             </View>
           ))}
         </View>
       )}
       {!!f.summary && <Text style={{ fontSize: 15, color: c.ink, lineHeight: 22 }}>{f.summary}</Text>}
       {tricky.length > 0 && (
-        <Text style={{ fontSize: 14, color: c.error }}>Added to tricky words: {tricky.join(', ')}</Text>
+        <Text style={{ fontSize: 14, color: c.amberText }}>Added to tricky words: {tricky.join(', ')}</Text>
       )}
 
       <Text style={label}>CORRECTIONS ({f.corrections.length})</Text>
       {f.corrections.length ? <View style={{ gap: 10 }}>{f.corrections.map((_, i) => item(i))}</View>
-        : <Text style={{ fontSize: 15, color: c.success }}>No mistakes found ✓</Text>}
+        : <Text style={{ fontSize: 15, color: c.goodText }}>No mistakes found ✓</Text>}
 
       <Pressable onPress={() => setShowNatural(!showNatural)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <SymbolView name={showNatural ? 'chevron.down' : 'chevron.right'} size={11} tintColor={c.textSecondary} />
         <Text style={label}>MORE NATURAL VERSION</Text>
       </Pressable>
       {showNatural && (
-        <View style={{ backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 8 }}>
+        <View style={{ backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.glassEdge, borderRadius: 18, borderCurve: 'continuous', padding: 14, gap: 8 }}>
           <Text style={{ fontSize: 17, lineHeight: 27, color: c.ink }} selectable>{f.natural}</Text>
           <Pressable onPress={() => { Speech.stop(); Speech.speak(f.natural, { language: 'ko-KR' }); }}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} accessibilityLabel="Listen to the natural version">
@@ -581,7 +574,7 @@ function FeedbackView({ entry, feedback: f, fix, setFix, showNatural, setShowNat
                   <Text style={{ fontSize: 13, color: c.textSecondary }}>{w.why}</Text>
                 </View>
                 {where ? (
-                  <Text style={{ fontSize: 13, color: c.success, fontWeight: '600', maxWidth: 110 }} numberOfLines={2}>In {where} ✓</Text>
+                  <Text style={{ fontSize: 13, color: c.goodText, fontWeight: '600', maxWidth: 110 }} numberOfLines={2}>In {where} ✓</Text>
                 ) : (
                   <Pressable onPress={() => addWord(w)} hitSlop={6} accessibilityLabel={`Add ${w.word} to my words`}
                     style={{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1.5, borderColor: c.ink }}>

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { nav } from '../lib/nav';
-import { useTheme } from '../constants/colors';
+import { typography, useTheme } from '../constants/colors';
+import { AuroraBackground } from '../components/glass/aurora-background';
+import { CloseButton, glassCard } from '../components/glass/form';
 import type { Word } from '../data/words';
 import { getGroups } from '../lib/groups';
 import { hintsFor, loadHints, type Hint } from '../lib/hanja';
@@ -40,22 +41,21 @@ export default function HintsScreen() {
   const label = { fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.textSecondary } as const;
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.background }} contentInsetAdjustmentBehavior="automatic"
+    <AuroraBackground variant="session">
+    <ScrollView style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 48 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>{words.length === 1 ? 'Hint' : 'Tricky words'}</Text>
+          <Text accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{words.length === 1 ? 'Hint' : 'Tricky words'}</Text>
           <Text style={{ fontSize: 15, color: c.textSecondary }}>Break words into hanja to remember them</Text>
         </View>
-        <Pressable onPress={() => nav.back()} hitSlop={10} accessibilityLabel="Close">
-          <SymbolView name="xmark.circle" size={26} tintColor={c.ink} />
-        </Pressable>
+        <CloseButton c={c} onPress={() => nav.back()} />
       </View>
 
       {words.map((w, i) => {
         const h = hints[i];
         return (
-          <View key={w.id} style={{ backgroundColor: c.surface, borderRadius: 16, borderCurve: 'continuous', padding: 16, gap: 12 }}>
+          <View key={w.id} style={[glassCard(c), { gap: 12 }]}>
             <View style={{ gap: 2 }}>
               <Text selectable style={{ fontSize: 30, fontWeight: '700', color: c.ink }}>{w.word}</Text>
               <Text selectable style={{ fontSize: 16, color: c.ink }}>{w.meaning}</Text>
@@ -67,7 +67,7 @@ export default function HintsScreen() {
                 <Text selectable style={{ fontSize: 34, color: c.ink, letterSpacing: 4 }}>{h.origin}</Text>
                 {h.chars.map((ch) => (
                   <View key={ch.ch} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                    <View style={{ width: 52, height: 52, borderRadius: 12, borderWidth: 1.5, borderColor: c.border, alignItems: 'center', justifyContent: 'center', backgroundColor: c.background }}>
+                    <View style={{ width: 52, height: 52, borderRadius: 14, borderCurve: 'continuous', borderWidth: 1, borderColor: c.glassEdge, alignItems: 'center', justifyContent: 'center', backgroundColor: c.glassChip }}>
                       <Text style={{ fontSize: 28, color: c.ink }}>{ch.ch}</Text>
                     </View>
                     <View style={{ flex: 1, gap: 2 }}>
@@ -117,5 +117,6 @@ export default function HintsScreen() {
 
       {words.length === 0 && <Text style={{ fontSize: 15, color: c.textSecondary }}>These words no longer exist.</Text>}
     </ScrollView>
+    </AuroraBackground>
   );
 }

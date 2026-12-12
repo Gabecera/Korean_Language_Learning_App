@@ -35,19 +35,21 @@ function writeSeen(count: number) {
 }
 
 // "2 hits left" / "Foe defeated ✓" (Home's line under the stats)
-export function trainingLine(parts: MeterPart[], done: number, boss: boolean): string {
+// finished = today's tasks are all done (Home: every wave + tonight's homework); default = every wave
+export function trainingLine(parts: MeterPart[], done: number, boss: boolean, finished = parts.length > 0 && done >= parts.length): string {
+  if (finished) return boss ? 'Boss down for tonight ✓' : 'Foe defeated ✓';
   if (parts.length === 0) return 'No foe today';
-  if (done >= parts.length) return boss ? 'Boss weakened tonight ✓' : 'Foe defeated ✓';
+  if (done >= parts.length) return 'Homework left';
   const left = parts.length - done;
   return `${left} ${left === 1 ? 'hit' : 'hits'} left`;
 }
 
-export function TrainingLabel({ parts, done, boss }: { parts: MeterPart[]; done: number; boss: boolean }) {
+export function TrainingLabel({ parts, done, boss, finished }: { parts: MeterPart[]; done: number; boss: boolean; finished?: boolean }) {
   const c = useTheme();
-  const all = parts.length > 0 && done >= parts.length;
+  const all = finished ?? (parts.length > 0 && done >= parts.length);
   return (
     <Text style={{ fontSize: 14, fontWeight: all ? '600' : '400', color: all ? c.accent : c.textSecondary }}>
-      {trainingLine(parts, done, boss)}
+      {trainingLine(parts, done, boss, all)}
     </Text>
   );
 }
@@ -91,7 +93,7 @@ function Dummy({ boss }: { boss: boolean }) {
   );
 }
 
-export function Training({ parts, done, stage, pop, scale = 1, from, skip = false, onLanded, boss = false, gear = [] }: {
+export function Training({ parts, done, stage, pop, scale = 1, from, skip = false, onLanded, boss = false, gear = [], finished }: {
   parts: MeterPart[]; done: number; stage: number; pop: Animated.Value;
   scale?: number;          // 1 = Home size
   from?: number;           // finished waves already drained at the start (default: what Home last showed)
@@ -99,31 +101,43 @@ export function Training({ parts, done, stage, pop, scale = 1, from, skip = fals
   onLanded?: () => void;   // the hit landed (or was skipped)
   boss?: boolean;          // exam window: the boss instead of the dummy
   gear?: GearKey[];        // earned gear, shown next to the warrior
+  finished?: boolean;      // today's tasks are all done (Home: waves + homework); default = every wave done
 }) {
   const c = useTheme();
   const [landedState, setLanded] = useState(() => Math.min(done, from ?? readSeen()));
   const landed = skip ? done : Math.min(landedState, done);
-  const allDown = parts.length > 0 && landed >= parts.length && !boss;
+  // Knocked down once today's tasks are done and the last hit has landed (the exam boss too:
+  // down for tonight, back up tomorrow)
+  const allDown = (finished ?? parts.length > 0) && landed >= parts.length;
   const [lunge] = useState(() => new Animated.Value(0));
   const [wobble] = useState(() => new Animated.Value(0));
   const [spark] = useState(() => new Animated.Value(0));
   const [tip] = useState(() => new Animated.Value(allDown ? 1 : 0));
   const hitFor = useRef(-1); // each hit runs once, even though `parts` is new on every render
 
-  // Skipped to the end (or a new day): the dummy's pose just follows
+  // The dummy's pose follows allDown: it tips over just after the last hit lands (or as soon as the
+  // last task, e.g. homework, is done), and stands up again on a new day. Skip / Reduce Motion = no fall.
   useEffect(() => {
-    if (skip) tip.setValue(parts.length > 0 && done >= parts.length && !boss ? 1 : 0);
-  }, [skip, done, parts.length, boss, tip]);
+    if (!allDown) { tip.setValue(0); return; }
+    let stopped = false;
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (stopped) return;
+      if (reduce || skip) { tip.setValue(1); return; }
+      Animated.sequence([
+        Animated.delay(450),
+        Animated.spring(tip, { toValue: 1, useNativeDriver: true, damping: 9, stiffness: 90 }),
+      ]).start();
+    });
+    return () => { stopped = true; };
+  }, [allDown, skip, tip]);
 
   useEffect(() => {
     if (done <= landed || hitFor.current === done) return;
     hitFor.current = done;
     writeSeen(done); // Home won't play this hit again
-    const finish = done >= parts.length && !boss;
     void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
       if (reduce) {
         setLanded(done);
-        if (finish) tip.setValue(1);
         onLanded?.();
         return;
       }
@@ -145,12 +159,10 @@ export function Training({ parts, done, stage, pop, scale = 1, from, skip = fals
             Animated.timing(wobble, { toValue: -0.6, duration: 120, useNativeDriver: true }),
             Animated.spring(wobble, { toValue: 0, useNativeDriver: true, damping: 6, stiffness: 200 }),
           ]),
-        ]).start(() => {
-          if (finish) Animated.spring(tip, { toValue: 1, useNativeDriver: true, damping: 9, stiffness: 90 }).start();
-        });
+        ]).start();
       });
     });
-  }, [done, landed, parts.length, boss, lunge, spark, wobble, tip, onLanded]);
+  }, [done, landed, lunge, spark, wobble, onLanded]);
 
   const total = parts.reduce((n, p) => n + p.minutes, 0) || 1;
   let drainedLeft = landed;

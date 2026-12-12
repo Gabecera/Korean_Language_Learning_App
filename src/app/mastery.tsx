@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import * as Speech from 'expo-speech';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useTheme } from '../constants/colors';
+import { typography, useTheme } from '../constants/colors';
+import { AuroraBackground } from '../components/glass/aurora-background';
+import { GlowButton } from '../components/glass/glow-button';
+import { Orb } from '../components/glass/orb';
+import { CloseButton, capsule, chipStyle, chipText, glassCard, glassInput } from '../components/glass/form';
 import type { Word } from '../data/words';
 import { clipFiles, clipsForWord, type Clip } from '../lib/clip-audio';
 import { addReport } from '../lib/db';
@@ -54,15 +57,13 @@ function Finished({ results }: { results: Done[] }) {
   const n = (r: Done) => results.filter((x) => x === r).length;
   const parts = [[n('got'), 'got it'], [n('partly'), 'partly'], [n('missed'), 'missed'], [n('later'), 'for later']] as const;
   return (
-    <View style={{ flex: 1, backgroundColor: c.background, padding: 24, justifyContent: 'center', gap: 16 }}>
-      <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>Real-speech checks done ✓</Text>
+    <AuroraBackground variant="session" style={{ padding: 24, justifyContent: 'center', gap: 16 }}>
+      <Text accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Real-speech checks done ✓</Text>
       <Text style={{ fontSize: 17, color: c.textSecondary }}>
         {parts.filter(([k]) => k > 0).map(([k, t]) => `${k} ${t}`).join(' · ') || 'Nothing checked'}
       </Text>
-      <Pressable onPress={() => nav.back()} style={{ backgroundColor: c.ink, borderRadius: 14, paddingVertical: 16, alignItems: 'center' }}>
-        <Text style={{ color: c.onInk, fontSize: 17, fontWeight: '600' }}>Close</Text>
-      </Pressable>
-    </View>
+      <GlowButton label="Close" onPress={() => nav.back()} />
+    </AuroraBackground>
   );
 }
 
@@ -248,26 +249,24 @@ function WordCheck({ id, fromCard, queued, step, onDone }: {
   }
 
   // ---------- Screen ----------
-  const label = { fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.textSecondary } as const;
-  const card = { backgroundColor: c.surface, borderRadius: 16, borderCurve: 'continuous', padding: 16, gap: 12 } as const;
-  const primary = (on = true) => ({ backgroundColor: on ? c.ink : c.border, borderRadius: 14, paddingVertical: 16, alignItems: 'center' as const });
+  const label = { ...typography.label, color: c.muted } as const;
+  const card = { ...glassCard(c), gap: 12 };
   const link = { color: c.textSecondary, fontSize: 15, fontWeight: '600' } as const;
   const translation = (clip?.textEn ?? '').split(/\n+/).map((s) => s.trim()).filter(Boolean);
   const perLine = translation.length === clip?.lines.length;
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.background }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
+    <AuroraBackground variant="session">
+    <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
       contentContainerStyle={{ padding: 20, paddingTop: 20, gap: 16, paddingBottom: insets.bottom + 32 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>Real-speech check{step ? ` · ${step}` : ''}</Text>
+          <Text accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }}>Real-speech check{step ? ` · ${step}` : ''}</Text>
           <Text style={{ fontSize: 15, color: c.textSecondary }}>
             {phase === 'reveal' ? 'How did you do?' : 'Listen, then write what it was about'}
           </Text>
         </View>
-        <Pressable onPress={() => { stop(); nav.back(); }} hitSlop={10} accessibilityLabel="Close">
-          <SymbolView name="xmark.circle" size={26} tintColor={c.ink} />
-        </Pressable>
+        <CloseButton c={c} onPress={() => { stop(); nav.back(); }} />
       </View>
 
       {!word && <Text style={{ fontSize: 16, color: c.ink }}>This word isn’t in your groups anymore.</Text>}
@@ -294,9 +293,7 @@ function WordCheck({ id, fromCard, queued, step, onDone }: {
           <Text style={{ fontSize: 15, color: c.textSecondary }}>
             Making a clip needs the dictionary and Supabase. Once it’s on your phone, the test works offline.
           </Text>
-          <Pressable onPress={() => setPhase('finding')} style={primary()}>
-            <Text style={{ color: c.onInk, fontSize: 17, fontWeight: '600' }}>Try again</Text>
-          </Pressable>
+          <GlowButton label="Try again" onPress={() => setPhase('finding')} />
         </View>
       )}
 
@@ -318,9 +315,7 @@ function WordCheck({ id, fromCard, queued, step, onDone }: {
       {word && phase === 'failed' && (
         <View style={card}>
           <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>Couldn’t make this clip</Text>
-          <Pressable onPress={skip} style={primary()}>
-            <Text style={{ color: c.onInk, fontSize: 17, fontWeight: '600' }}>Try another clip</Text>
-          </Pressable>
+          <GlowButton label="Try another clip" onPress={skip} />
           <Pressable onPress={usePhone} style={{ alignItems: 'center', paddingVertical: 8 }}>
             <Text style={link}>Use the iPhone voice</Text>
           </Pressable>
@@ -330,29 +325,28 @@ function WordCheck({ id, fromCard, queued, step, onDone }: {
       {word && clip && phase === 'listen' && (
         <>
           <View style={[card, { alignItems: 'center', gap: 16, paddingVertical: 24 }]}>
-            <Pressable onPress={play} disabled={playsLeft <= 0} accessibilityLabel="Play the clip"
-              style={{ width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center', backgroundColor: playsLeft > 0 ? c.ink : c.border }}>
-              <SymbolView name={playing ? 'speaker.wave.3.fill' : 'play.fill'} size={34} tintColor={c.onInk} />
-            </Pressable>
+            {/* The listening orb: breathes while the clip plays, dims when no replays are left */}
+            <View style={{ opacity: playsLeft > 0 ? 1 : 0.4 }}>
+              <Orb size={104} icon={playing ? 'speaker.wave.3.fill' : 'play.fill'} breathing={playing}
+                onPress={playsLeft > 0 ? play : undefined} accessibilityLabel="Play the clip" />
+            </View>
             <Text style={{ fontSize: 15, color: c.textSecondary }}>
               {playsLeft > 0 ? `Replay · ${playsLeft} left` : 'No replays left'}
               {clip.lines.length > 1 ? ` · ${clip.lines.length} lines, 2 speakers` : ''}
               {phoneVoice ? ' · iPhone voice' : ''}
             </Text>
             <Pressable onPress={() => setSlow((s) => !s)} accessibilityRole="switch" accessibilityState={{ checked: slow }}
-              style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, borderWidth: 1.5, borderColor: slow ? c.ink : c.border, backgroundColor: slow ? c.ink : 'transparent' }}>
-              <Text style={{ fontSize: 14, fontWeight: '600', color: slow ? c.onInk : c.ink }}>🐢 Slower</Text>
+              style={[chipStyle(c, slow), { paddingHorizontal: 14, paddingVertical: 7 }]}>
+              <Text style={chipText(c, slow)}>🐢 Slower</Text>
             </Pressable>
           </View>
 
           <Text style={label}>THE GIST</Text>
           <TextInput value={gist} onChangeText={setGist} multiline placeholder="What was it about? English or Korean, as short as you like"
-            placeholderTextColor={c.textSecondary}
-            style={{ minHeight: 90, borderWidth: 1.5, borderColor: c.border, borderRadius: 12, padding: 12, fontSize: 16, color: c.ink, textAlignVertical: 'top' }} />
+            placeholderTextColor={c.muted}
+            style={[glassInput(c), { minHeight: 90, fontSize: 16, textAlignVertical: 'top' }]} />
 
-          <Pressable onPress={reveal} disabled={!gist.trim()} style={primary(!!gist.trim())}>
-            <Text style={{ color: c.onInk, fontSize: 17, fontWeight: '600' }}>Check</Text>
-          </Pressable>
+          <GlowButton label="Check" onPress={reveal} disabled={!gist.trim()} />
           <Pressable onPress={() => { setGist(''); reveal(); }} style={{ alignItems: 'center', paddingVertical: 6 }}>
             <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }}>Didn’t catch it</Text>
           </Pressable>
@@ -389,8 +383,10 @@ function WordCheck({ id, fromCard, queued, step, onDone }: {
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {([['missed', 'Missed'], ['partly', 'Partly'], ['got', 'Got it']] as const).map(([r, text]) => (
               <Pressable key={r} onPress={() => grade(r)} accessibilityRole="button"
-                style={{ flex: 1, borderRadius: 14, paddingVertical: 16, alignItems: 'center', backgroundColor: r === 'got' ? c.ink : c.surface }}>
-                <Text style={{ fontSize: 16, fontWeight: '600', color: r === 'got' ? c.onInk : c.ink }}>{text}</Text>
+                style={(st) => [capsule(c)(st), { flex: 1, minHeight: 54, borderRadius: 27 },
+                  r === 'got' && { borderColor: c.goodEdge, backgroundColor: c.goodBg },
+                  r === 'missed' && { borderColor: c.amberEdge }]}>
+                <Text style={{ fontSize: 16, fontWeight: '700', color: r === 'got' ? c.goodText : r === 'missed' ? c.amberText : c.ink }}>{text}</Text>
               </Pressable>
             ))}
           </View>
@@ -412,5 +408,6 @@ function WordCheck({ id, fromCard, queued, step, onDone }: {
         </Pressable>
       )}
     </ScrollView>
+    </AuroraBackground>
   );
 }

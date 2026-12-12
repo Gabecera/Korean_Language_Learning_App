@@ -72,7 +72,7 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
   }, [showSparkle, landed, skip, isBonus, sparkle]);
 
   const title = isBonus ? 'Bonus done ✓'
-    : info.last ? (warrior ? (boss ? 'Boss weakened ✓' : 'Foe defeated ✓') : 'Watered today ✓')
+    : info.last ? (warrior ? (boss ? 'Boss down for tonight ✓' : 'Foe defeated ✓') : 'Watered today ✓')
     : TITLES[info.wave as 1 | 2 | 3];
   const n = info.parts.length;
   const sub = warrior ? (isBonus

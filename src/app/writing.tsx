@@ -4,7 +4,10 @@ import { useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useTheme } from '../constants/colors';
+import { typography, useTheme } from '../constants/colors';
+import { AuroraBackground } from '../components/glass/aurora-background';
+import { GlowButton } from '../components/glass/glow-button';
+import { CloseButton } from '../components/glass/form';
 import { UndoToast } from '../components/undo-toast';
 import { getGroups } from '../lib/groups';
 import { pileName } from '../lib/homework';
@@ -79,7 +82,7 @@ export default function WritingListScreen() {
     ].filter(Boolean).join(' · ');
     return (
       <Pressable key={e.id} onPress={() => nav.push({ pathname: '/write', params: { entry: e.id } })}
-        style={({ pressed }) => ({ flexDirection: 'row', gap: 10, padding: 14, borderRadius: 14, borderCurve: 'continuous', backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 })}>
+        style={({ pressed }) => ({ flexDirection: 'row', gap: 10, padding: 14, borderRadius: 14, borderCurve: 'continuous', backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.glassEdge, opacity: pressed ? 0.7 : 1 })}>
         <View style={{ flex: 1, gap: 4 }}>
           <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={1}>
             {day(e.updatedAt)} · {pileName(e.groupId, e.scope) ?? 'Deleted set'}
@@ -97,23 +100,17 @@ export default function WritingListScreen() {
   const label = (t: string) => <Text style={{ fontSize: 12, fontWeight: '700', letterSpacing: 0.5, color: c.textSecondary, marginTop: 8 }}>{t}</Text>;
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.background }}>
+    <AuroraBackground variant="session">
       <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 }}>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 22, fontWeight: '700', color: c.ink }}>Writing</Text>
+          <Text accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Writing</Text>
           <Text style={{ fontSize: 14, color: c.textSecondary }} numberOfLines={1}>{[unitName, groupName].filter(Boolean).join(' · ')}</Text>
         </View>
-        <Pressable onPress={() => nav.back()} hitSlop={12} accessibilityLabel="Close">
-          <SymbolView name="xmark" size={20} tintColor={c.ink} />
-        </Pressable>
+        <CloseButton c={c} onPress={() => nav.back()} />
       </View>
       <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 0, gap: 10, paddingBottom: insets.bottom + 80 }}>
         {newHref ? (
-          <Pressable onPress={() => nav.push(newHref as Href)}
-            style={({ pressed }) => ({ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, paddingVertical: 14, borderRadius: 14, backgroundColor: c.ink, opacity: pressed ? 0.8 : 1 })}>
-            <SymbolView name="pencil" size={15} tintColor={c.onInk} />
-            <Text style={{ fontSize: 17, fontWeight: '600', color: c.onInk }}>Write with your latest words</Text>
-          </Pressable>
+          <GlowButton label="Write with your latest words" icon="pencil" onPress={() => nav.push(newHref as Href)} />
         ) : (
           <Text style={{ fontSize: 15, color: c.textSecondary }}>Add some words to this course to start writing.</Text>
         )}
@@ -128,6 +125,6 @@ export default function WritingListScreen() {
         )}
       </ScrollView>
       <UndoToast onUndo={refresh} />
-    </View>
+    </AuroraBackground>
   );
 }

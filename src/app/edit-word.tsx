@@ -4,7 +4,10 @@ import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, TextInp
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { nav } from '../lib/nav';
 import { SymbolView } from 'expo-symbols';
-import { useTheme } from '../constants/colors';
+import { typography, useTheme } from '../constants/colors';
+import { AuroraBackground } from '../components/glass/aurora-background';
+import { GlowButton } from '../components/glass/glow-button';
+import { CloseButton, capsule, glassCard, glassInput } from '../components/glass/form';
 import { audio } from '../data/audio-manifest';
 import { getGroups, originalWord } from '../lib/groups';
 import { deleteWordSoon, isUserWord, saveWordEdit, setTrack, undoDeleteWord } from '../lib/user-words';
@@ -98,16 +101,16 @@ export default function EditWordScreen() {
 
   if (!found) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.background }}>
+      <AuroraBackground variant="session" style={{ alignItems: 'center', justifyContent: 'center' }}>
         <Text style={{ color: c.ink }}>This word no longer exists.</Text>
-      </View>
+      </AuroraBackground>
     );
   }
 
   const recorded = (audio[found.w.id]?.length ?? 0) > 0;
   const original = originalWord(found.w.id);
-  const input = { borderWidth: 1.5, borderColor: c.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: c.ink } as const;
-  const label = { fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.textSecondary } as const;
+  const input = { ...glassInput(c), fontSize: 16 };
+  const label = { ...typography.label, color: c.muted } as const;
 
   // Report a problem with this word (saved on the phone; optionally emailed)
   function report() {
@@ -160,7 +163,7 @@ export default function EditWordScreen() {
           drop((list) => list.filter((x) => x !== ex));
         } },
       ])}
-      style={{ padding: 10, borderRadius: 12, backgroundColor: c.background, borderWidth: 1.5, borderColor: ex === sentenceKo.trim() ? c.ink : c.border }}>
+      style={{ padding: 10, borderRadius: 12, backgroundColor: ex === sentenceKo.trim() ? c.glassChip : c.glassFill, borderWidth: 1, borderColor: ex === sentenceKo.trim() ? c.goodEdge : c.glassEdge }}>
       <Text style={{ fontSize: 14, color: c.ink }}>{ex}</Text>
     </Pressable>
   );
@@ -169,22 +172,21 @@ export default function EditWordScreen() {
   const changesAudio = recorded && original && (word.trim() !== original.word || sentenceKo.trim() !== original.sentenceKo);
 
   return (
+    <AuroraBackground variant="session">
     <ScrollView
-      style={{ flex: 1, backgroundColor: c.background }}
+      style={{ flex: 1 }}
       contentInsetAdjustmentBehavior="automatic"
       automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: 48 }}
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>Edit word</Text>
-        <Pressable onPress={() => nav.back()} hitSlop={10} accessibilityLabel="Close">
-          <SymbolView name="xmark.circle" size={26} tintColor={c.ink} />
-        </Pressable>
+        <Text accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Edit word</Text>
+        <CloseButton c={c} onPress={() => nav.back()} />
       </View>
       <Text style={{ fontSize: 14, color: c.textSecondary }}>
         In {found.groupName}
-        {checks[0]?.result === 'got' && <Text style={{ color: c.success, fontWeight: '700' }}>  ·  MASTERED ✓</Text>}
+        {checks[0]?.result === 'got' && <Text style={{ color: c.goodText, fontWeight: '700' }}>  ·  MASTERED ✓</Text>}
       </Text>
 
       <Text style={label}>WORD</Text>
@@ -196,7 +198,7 @@ export default function EditWordScreen() {
       <TextInput value={sentenceKo} onChangeText={setSentenceKo} multiline style={[input, { minHeight: 60 }]} />
 
       {/* Dictionary suggestions */}
-      <View style={{ gap: 8, padding: 12, borderRadius: 14, backgroundColor: c.surface }}>
+      <View style={[glassCard(c), { gap: 8, padding: 12 }]}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <Text style={label}>SUGGESTIONS · 한국어기초사전</Text>
           <Pressable onPress={() => lookUp()} hitSlop={8} disabled={busy}>
@@ -247,20 +249,18 @@ export default function EditWordScreen() {
 
       {changesAudio && (
         <Text style={{ fontSize: 13, color: c.textSecondary }}>
-          The recorded voices say the original word and sentence, so the parts you change will use the phone's voice.
+          The recorded voices say the original word and sentence, so the parts you change will use the iPhone voice.
         </Text>
       )}
-      {problem && <Text style={{ fontSize: 14, color: c.error }}>{problem}</Text>}
+      {problem && <Text style={{ fontSize: 14, color: c.amberText }}>{problem}</Text>}
 
-      <Pressable onPress={save} style={{ backgroundColor: c.ink, borderRadius: 14, paddingVertical: 16, alignItems: 'center', marginTop: 4 }}>
-        <Text style={{ color: c.onInk, fontSize: 17, fontWeight: '600' }}>Save changes</Text>
-      </Pressable>
+      <GlowButton label="Save changes" onPress={save} style={{ marginTop: 4 }} />
       {checks.length > 0 && (
         <>
           <Text style={label}>PAST MASTERY CHECKS</Text>
           {checks.map((k) => (
-            <View key={k.id} style={{ gap: 2, padding: 12, borderRadius: 12, backgroundColor: c.surface }}>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: k.result === 'got' ? c.success : k.result === 'missed' ? c.error : c.ink }}>
+            <View key={k.id} style={[glassCard(c), { gap: 2, padding: 12 }]}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: k.result === 'got' ? c.goodText : k.result === 'missed' ? c.amberText : c.ink }}>
                 {RESULT[k.result]} · {new Date(k.at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
               </Text>
               <Text selectable style={{ fontSize: 15, color: k.gist ? c.ink : c.textSecondary }}>{k.gist || 'Didn’t catch it'}</Text>
@@ -269,15 +269,16 @@ export default function EditWordScreen() {
         </>
       )}
       <Pressable onPress={() => nav.push({ pathname: '/mastery', params: { id: found!.w.id } })}
-        style={{ borderWidth: 1.5, borderColor: c.ink, borderRadius: 14, paddingVertical: 14, alignItems: 'center' }}>
+        accessibilityRole="button" style={capsule(c)}>
         <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }}>🎧 Test me in real speech</Text>
       </Pressable>
       <Pressable onPress={report} style={{ alignItems: 'center', paddingVertical: 10 }}>
         <Text style={{ color: c.textSecondary, fontSize: 15, fontWeight: '600' }}>⚑ Report a problem</Text>
       </Pressable>
       <Pressable onPress={remove} style={{ alignItems: 'center', paddingVertical: 14 }}>
-        <Text style={{ color: c.error, fontSize: 16, fontWeight: '600' }}>Delete word</Text>
+        <Text style={{ color: c.amberText, fontSize: 16, fontWeight: '600' }}>Delete word</Text>
       </Pressable>
     </ScrollView>
+    </AuroraBackground>
   );
 }

@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useTheme } from '../constants/colors';
+import { typography, useTheme } from '../constants/colors';
+import { AuroraBackground } from '../components/glass/aurora-background';
+import { CloseButton, chipStyle, chipText, glassCard } from '../components/glass/form';
 import { nav } from '../lib/nav';
 
 // Short tips for writing practice (/writing-tips?style=haeyo|handa), opened from 💡 on the writing screen.
@@ -42,12 +43,10 @@ export default function WritingTipsScreen() {
   const t = TIPS[style];
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.background }}>
+    <AuroraBackground variant="session">
       <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 }}>
-        <Text style={{ flex: 1, fontSize: 22, fontWeight: '700', color: c.ink }}>Writing tips</Text>
-        <Pressable onPress={() => nav.back()} hitSlop={12} accessibilityLabel="Close">
-          <SymbolView name="xmark" size={20} tintColor={c.ink} />
-        </Pressable>
+        <Text accessibilityRole="header" style={{ flex: 1, ...typography.title, color: c.ink }}>Writing tips</Text>
+        <CloseButton c={c} onPress={() => nav.back()} />
       </View>
       <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 0, gap: 14, paddingBottom: insets.bottom + 24 }}>
         <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -55,16 +54,15 @@ export default function WritingTipsScreen() {
             const on = s === style;
             return (
               <Pressable key={s} onPress={() => setStyle(s)} accessibilityState={{ selected: on }}
-                style={{ flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 999, borderWidth: 1.5,
-                  borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent' }}>
-                <Text style={{ fontSize: 14, fontWeight: '600', color: on ? c.onInk : c.ink }}>{s === 'haeyo' ? '해요체' : '한다체'}</Text>
+                style={[chipStyle(c, on), { flex: 1, alignItems: 'center', paddingVertical: 9 }]}>
+                <Text style={chipText(c, on)}>{s === 'haeyo' ? '해요체' : '한다체'}</Text>
               </Pressable>
             );
           })}
         </View>
         <Text style={{ fontSize: 15, lineHeight: 22, color: c.textSecondary }}>{t.intro}</Text>
         {t.tips.map((tip) => (
-          <View key={tip.title} style={{ backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 6 }}>
+          <View key={tip.title} style={[glassCard(c), { gap: 6 }]}>
             <Text style={{ fontSize: 16, fontWeight: '700', color: c.ink }}>{tip.title}</Text>
             <Text style={{ fontSize: 15, lineHeight: 21, color: c.ink }}>{tip.body}</Text>
             {tip.examples.map((ex) => (
@@ -73,6 +71,6 @@ export default function WritingTipsScreen() {
           </View>
         ))}
       </ScrollView>
-    </View>
+    </AuroraBackground>
   );
 }
