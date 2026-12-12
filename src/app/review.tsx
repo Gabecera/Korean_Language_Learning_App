@@ -153,7 +153,6 @@ export default function ReviewScreen() {
   const [rememberedStart] = useState(() => (wavesMode ? rememberedCount() : 0));
   const rememberedAt = useRef(rememberedStart); // words remembered when the current wave started ("+3 remembered")
   // Readiness bar at the top (Today's review and prep), worked out when the session starts
-  const [ready] = useState(() => (wavesMode || prepMode ? readiness() : null));
   const [reviewedIds, setReviewedIds] = useState<string[]>([]); // answered in this session, for "Go over today's N again"
 
   // Today's cards: due reviews + new words, within the daily limits.
@@ -888,7 +887,6 @@ export default function ReviewScreen() {
 
       {/* Progress: one part per wave (done = green with a glow, current = drop-blue, later = glass track; no red) */}
       <View style={styles.header}>
-        {ready && <View style={{ alignSelf: 'stretch', marginBottom: 2 }}><ReadinessBar r={ready} compact /></View>}
         <View style={styles.progressRow}>
           {waves && phase === 'required' ? (
             <View style={{ flex: 1, flexDirection: 'row', gap: 4 }}>
