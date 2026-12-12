@@ -136,11 +136,11 @@ function Item({ item, reduce, delay, onPress }: {
       <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`Add ${item.label.toLowerCase()}`}
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 16, opacity: pressed ? 0.7 : 1 })}>
         <Text style={{ fontSize: 17, fontWeight: '500', color: words ? c.accent : dark ? '#F4F4F5' : c.ink }}>{item.label}</Text>
-        <View style={{ width: CIRCLE, height: CIRCLE, borderRadius: CIRCLE / 2, backgroundColor: c.raised, borderWidth: 1, borderColor: c.border, alignItems: 'center', justifyContent: 'center' }}>
+        <Glass radius={CIRCLE / 2} blur={false} style={{ width: CIRCLE, height: CIRCLE, alignItems: 'center', justifyContent: 'center' }}>
           {item.icon
             ? <SymbolView name={item.icon} size={22} tintColor={c.ink} />
             : <Text style={{ fontSize: 22, fontWeight: '700', color: c.accent }}>가</Text>}
-        </View>
+        </Glass>
       </Pressable>
     </Animated.View>
   );

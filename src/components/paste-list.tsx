@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
-import { useTheme } from '../constants/colors';
+import { typography, useTheme } from '../constants/colors';
+import { GlowButton } from './glass/glow-button';
+import { capsule, chipStyle, chipText, glassCard, glassInput } from './glass/form';
 import { findWord } from '../lib/groups';
 import { addUserWord } from '../lib/user-words';
 import type { Track, Word } from '../data/words';
@@ -134,8 +136,8 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  const input = { borderWidth: 1.5, borderColor: c.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, color: c.ink } as const;
-  const label = { fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.textSecondary } as const;
+  const input = { ...glassInput(c), borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 };
+  const label = { ...typography.label, color: c.muted } as const;
   const lines = parse(text);
 
   const update = (key: string, patch: Partial<Row>) =>
@@ -248,17 +250,20 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
         autoCorrect={false}
         autoCapitalize="none"
         placeholder={'One word per line, with your English after it (it\u2019s kept as the meaning):\n드시다, to eat\n진지 - meal\n성함'}
-        placeholderTextColor={c.textSecondary}
-        style={[input, { minHeight: 140, textAlignVertical: 'top', fontSize: 16 }]}
+        placeholderTextColor={c.muted}
+        style={[input, { minHeight: 140, textAlignVertical: 'top', fontSize: 16, borderRadius: 18 }]}
       />
-      <Pressable onPress={lookUpAll} disabled={busy || !lines.length}
-        style={{ backgroundColor: lines.length ? c.ink : c.border, borderRadius: 14, paddingVertical: 14, alignItems: 'center' }}>
-        {busy ? <ActivityIndicator color={c.onInk} /> : (
-          <Text style={{ color: c.onInk, fontSize: 16, fontWeight: '600' }}>
-            {lines.length ? `Look up ${lines.length} word${lines.length === 1 ? '' : 's'}` : 'Look up'}
-          </Text>
-        )}
-      </Pressable>
+      {/* Look up: the main button until there are results, then a quiet capsule (Add is the main one) */}
+      {busy ? (
+        <View style={{ height: 54, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={c.ink} /></View>
+      ) : rows.length === 0 ? (
+        <GlowButton label={lines.length ? `Look up ${lines.length} word${lines.length === 1 ? '' : 's'}` : 'Look up'}
+          icon="magnifyingglass" disabled={!lines.length} onPress={lookUpAll} />
+      ) : lines.length > 0 ? (
+        <Pressable onPress={lookUpAll} accessibilityRole="button" style={capsule(c)}>
+          <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Look up {lines.length} more</Text>
+        </Pressable>
+      ) : null}
 
       {/* Mark all as: Keep / Quiz only / Already know */}
       {rows.length > 1 && (
@@ -269,8 +274,8 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
             return (
               <Pressable key={t.value} onPress={() => setRows((rs) => rs.map((r) => ({ ...r, track: t.value })))}
                 accessibilityState={{ selected: on }}
-                style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1.5, borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent' }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: on ? c.onInk : c.ink }}>{t.label}</Text>
+                style={{ paddingHorizontal: 12, minHeight: 34, justifyContent: 'center', ...chipStyle(c, on) }}>
+                <Text style={{ ...chipText(c, on), fontSize: 13 }}>{t.label}</Text>
               </Pressable>
             );
           })}
@@ -278,15 +283,15 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
       )}
 
       {rows.map((r) => (
-        <View key={r.key} style={{ gap: 8, padding: 12, borderRadius: 14, borderCurve: 'continuous', backgroundColor: c.surface, opacity: r.status === 'exists' ? 0.6 : 1 }}>
+        <View key={r.key} style={{ ...glassCard(c), gap: 8, padding: 12, opacity: r.status === 'exists' ? 0.6 : 1 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Pressable onPress={() => update(r.key, { on: !r.on })} disabled={r.status === 'loading' || r.status === 'exists'} hitSlop={8}>
-              <SymbolView name={r.on ? 'checkmark.circle.fill' : 'circle'} size={22} tintColor={r.on ? c.ink : c.textSecondary} />
+              <SymbolView name={r.on ? 'checkmark.circle.fill' : 'circle'} size={22} tintColor={r.on ? c.good : c.muted} />
             </Pressable>
             <Text style={{ flex: 1, fontSize: 18, fontWeight: '700', color: c.ink }}>{r.word}</Text>
             {r.status === 'loading' && <ActivityIndicator />}
           </View>
-          {r.note && <Text style={{ fontSize: 13, color: r.status === 'exists' ? c.textSecondary : c.error }}>{r.note}</Text>}
+          {r.note && <Text style={{ fontSize: 13, color: r.status === 'exists' ? c.textSecondary : c.amberText }}>{r.note}</Text>}
           {(r.status === 'missing' || r.status === 'error') && !busy && (
             <Pressable onPress={() => lookUpOne(r)} hitSlop={6}>
               <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>Try again</Text>
@@ -295,9 +300,9 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
           {r.status !== 'loading' && r.status !== 'exists' && (
             <>
               <TextInput value={r.meaning} onChangeText={(v) => update(r.key, { meaning: v })} placeholder="Meaning in English"
-                placeholderTextColor={c.textSecondary} style={[input, { backgroundColor: c.background }]} />
+                placeholderTextColor={c.muted} style={input} />
               <TextInput value={r.sentenceKo} onChangeText={(v) => update(r.key, { sentenceKo: v, on: r.on || !!v.trim() })} multiline
-                placeholder="Example sentence (해요체)" placeholderTextColor={c.textSecondary} style={[input, { backgroundColor: c.background }]} />
+                placeholder="Example sentence (해요체)" placeholderTextColor={c.muted} style={input} />
               <View style={{ flexDirection: 'row', gap: 16 }}>
                 {r.senses.length > 1 && (
                   <Pressable onPress={() => update(r.key, { open: !r.open })} hitSlop={6}>
@@ -316,7 +321,7 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
               {r.open && r.senses.map((s) => (
                 <Pressable key={`${s.code}-${s.order}`} onPress={() => chooseSense(r, s)}
                   style={{ flexDirection: 'row', gap: 8, alignItems: 'center', paddingVertical: 4 }}>
-                  <SymbolView name={s === r.sense ? 'largecircle.fill.circle' : 'circle'} size={16} tintColor={s === r.sense ? c.ink : c.textSecondary} />
+                  <SymbolView name={s === r.sense ? 'largecircle.fill.circle' : 'circle'} size={16} tintColor={s === r.sense ? c.good : c.muted} />
                   <Text style={{ flex: 1, fontSize: 14, color: c.ink }}>{s.en || s.enDef} <Text style={{ color: c.textSecondary }}>· {s.ko}</Text></Text>
                 </Pressable>
               ))}
@@ -338,7 +343,7 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
         </View>
       ))}
 
-      {problem && <Text selectable style={{ fontSize: 14, color: c.error }}>{problem}</Text>}
+      {problem && <Text selectable style={{ fontSize: 14, color: c.amberText }}>{problem}</Text>}
 
       {rows.length > 0 && !busy && (
         <>
@@ -347,14 +352,10 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
             return cost ? <Text style={{ fontSize: 13, color: c.ink }}>{cost}</Text> : null;
           })()}
           <Text style={{ fontSize: 12, color: c.textSecondary }}>
-            New words use the phone's voice for now. Tap ✎ Edit on a card later to add an English translation.
+            New words use the iPhone voice for now. Tap ✎ Edit on a card later to add an English translation.
           </Text>
-          <Pressable onPress={addAll} disabled={!chosen.length}
-            style={{ backgroundColor: chosen.length ? c.ink : c.border, borderRadius: 14, paddingVertical: 16, alignItems: 'center' }}>
-            <Text style={{ color: c.onInk, fontSize: 17, fontWeight: '600' }}>
-              {chosen.length ? `Add ${chosen.length} word${chosen.length === 1 ? '' : 's'} to group` : 'Tick the words to add'}
-            </Text>
-          </Pressable>
+          <GlowButton onPress={addAll} disabled={!chosen.length} size="lg"
+            label={chosen.length ? `Add ${chosen.length} word${chosen.length === 1 ? '' : 's'}` : 'Tick the words to add'} />
         </>
       )}
     </View>

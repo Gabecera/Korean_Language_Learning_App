@@ -13,12 +13,12 @@ export const TRACKS: { value: Track; label: string; short: string; help: string 
 export function TrackPicker({ value, onChange, small = false }: { value: Track; onChange: (t: Track) => void; small?: boolean }) {
   const c = useTheme();
   return (
-    <View style={{ flexDirection: 'row', padding: 3, borderRadius: 10, backgroundColor: c.surface }}>
+    <View style={{ flexDirection: 'row', padding: 3, borderRadius: 14, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassFill }}>
       {TRACKS.map((t) => {
         const on = t.value === value;
         return (
           <Pressable key={t.value} onPress={() => onChange(t.value)} accessibilityRole="button" accessibilityState={{ selected: on }}
-            style={{ flex: 1, alignItems: 'center', paddingVertical: small ? 5 : 8, borderRadius: 8, backgroundColor: on ? c.background : 'transparent' }}>
+            style={{ flex: 1, alignItems: 'center', paddingVertical: small ? 5 : 8, borderRadius: 11, backgroundColor: on ? c.glassChip : 'transparent', borderWidth: 1, borderColor: on ? c.goodEdge : 'transparent' }}>
             <Text style={{ fontSize: small ? 12 : 14, fontWeight: '600', color: on ? c.ink : c.textSecondary }}>{t.label}</Text>
           </Pressable>
         );

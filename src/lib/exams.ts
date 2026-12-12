@@ -190,6 +190,23 @@ export function suggestExam(groupId: string, kind: ExamKind): ExamInput {
   return { name: '', kind, date: null, unitIds: [], books: [] };
 }
 
+// The + menu's Add quiz sheet: next Friday (a week on if today is Friday), the units with words added
+// since the last quiz (else the newest unit), named "Quiz N"
+export function suggestQuiz(groupId: string): ExamInput {
+  const quizzes = listExams(groupId).filter((e) => e.kind === 'quiz');
+  const today = dayStart(Date.now());
+  const last = Math.max(0, ...quizzes.map((e) => e.date ?? 0).filter((d) => d <= today));
+  const since = db.getAllSync<{ unit_id: string }>(
+    'SELECT DISTINCT unit_id FROM user_words WHERE group_id = ? AND unit_id IS NOT NULL AND created_at > ?', [groupId, last],
+  ).map((r) => r.unit_id);
+  const known = new Set(listUnits(groupId).map((u) => u.id));
+  const newest = latestUnitId(groupId);
+  const unitIds = since.filter((id) => known.has(id));
+  const d = new Date(today);
+  d.setDate(d.getDate() + (((5 - d.getDay() + 7) % 7) || 7));
+  return { name: `Quiz ${quizzes.length + 1}`, kind: 'quiz', date: dayStart(d.getTime()), unitIds: unitIds.length ? unitIds : newest ? [newest] : [], books: [] };
+}
+
 // ---------- A unit's quiz (the "Set quiz date" shortcut in the unit menu) ----------
 
 // The quiz that covers only this unit
