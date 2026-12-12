@@ -8,7 +8,10 @@ import { nav } from '../../lib/nav';
 import { canMarkMisses, markedMisses } from '../../lib/quiz-misses';
 import { EVENT_KINDS, eventLabel, listEvents, type CourseEvent } from '../../lib/events';
 import { getCourseSettings } from '../../lib/course-settings';
-import { useTheme } from '../../constants/colors';
+import { typography, useTheme, type Theme } from '../../constants/colors';
+import { AuroraBackground } from '../../components/glass/aurora-background';
+import { Glass } from '../../components/glass/glass';
+import { GlowButton } from '../../components/glass/glow-button';
 import type { Track, Word } from '../../data/words';
 import { TRACKS } from '../../components/track-picker';
 import { keepCost } from '../../lib/stats';
@@ -34,6 +37,16 @@ import { examPrep, forecastLine, prepExams } from '../../lib/prep';
 // Its rows: each homework set's header followed by that set's words.
 type Row = { kind: 'set'; set: HomeworkSet; words: Word[] } | { kind: 'word'; word: Word };
 type Section = { key: string; unit: Unit | null; words: Word[]; data: Row[] };
+
+// Glass look (Part 4b, docs/plans/glass-part4-tabs-groups.md). Rows in the long list use the glass
+// fill without blur (cheap to scroll); small actions are glass pills, `main` = the green one.
+const rowStyle = (c: Theme) => ({
+  borderRadius: 20, borderCurve: 'continuous' as const, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassFill,
+});
+const pillStyle = (c: Theme, main: boolean) => ({ pressed }: { pressed: boolean }) => ({
+  flexDirection: 'row' as const, alignItems: 'center' as const, gap: 6, paddingHorizontal: 14, minHeight: 36, borderRadius: 18,
+  borderWidth: 1, borderColor: main ? c.goodEdge : c.glassEdge, backgroundColor: main ? c.goodBg : c.glassChip, opacity: pressed ? 0.6 : 1,
+});
 
 
 export default function GroupScreen() {
@@ -71,10 +84,12 @@ export default function GroupScreen() {
 
   if (!group) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: c.background }}>
-        <Text style={{ color: c.ink, fontSize: 17 }}>This group no longer exists.</Text>
-        <Pressable onPress={() => nav.back()}><Text style={{ color: c.ink, fontWeight: '600' }}>Back</Text></Pressable>
-      </View>
+      <AuroraBackground>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+          <Text style={{ color: c.ink, fontSize: 17 }}>This group no longer exists.</Text>
+          <Pressable onPress={() => nav.back()}><Text style={{ color: c.ink, fontWeight: '600' }}>Back</Text></Pressable>
+        </View>
+      </AuroraBackground>
     );
   }
 
@@ -399,10 +414,7 @@ export default function GroupScreen() {
     // Midterm / final: words tricky now in its units; other exams: their own shaky words
     const extra = examExtra(e);
     const shaky = resume ? [] : extra.ids;
-    const pill = (filled: boolean) => ({ pressed }: { pressed: boolean }) => ({
-      flexDirection: 'row' as const, alignItems: 'center' as const, gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999,
-      backgroundColor: filled ? c.ink : 'transparent', borderWidth: 1.5, borderColor: c.ink, opacity: pressed ? 0.7 : 1,
-    });
+    const pill = (main: boolean) => pillStyle(c, main);
     // Shaky words: straight into a review of just those
     const studyShaky = () => {
       const session = startSession(group!.id, e.id, shaky, 'exam-shaky');
@@ -411,7 +423,7 @@ export default function GroupScreen() {
     return (
       <Pressable key={e.id} onPress={() => nav.push({ pathname: '/exam', params: { group: group!.id, id: e.id } })}
         accessibilityLabel={`${e.name}, ${when}. Tap to edit.`}
-        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 14, borderRadius: 14, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
+        style={({ pressed }) => ({ ...rowStyle(c), flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 14, opacity: pressed ? 0.7 : 1 })}>
         <SymbolView name={e.kind === 'quiz' ? 'checklist' : e.kind === 'other' ? 'doc.text' : 'graduationcap'} size={20} tintColor={c.ink} />
         <View style={{ flex: 1, gap: 8 }}>
           <View style={{ gap: 2 }}>
@@ -428,8 +440,8 @@ export default function GroupScreen() {
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
               <Pressable onPress={() => nav.push({ pathname: '/exam-start', params: { exam: e.id } })}
                 accessibilityLabel={`${resume ? 'Resume' : 'Start'} review for ${e.name}`} style={pill(true)}>
-                <SymbolView name={resume ? 'arrow.clockwise' : 'play.fill'} size={11} tintColor={c.onInk} />
-                <Text style={{ fontSize: 14, fontWeight: '600', color: c.onInk }}>
+                <SymbolView name={resume ? 'arrow.clockwise' : 'play.fill'} size={11} tintColor={c.goodText} />
+                <Text style={{ fontSize: 14, fontWeight: '600', color: c.goodText }}>
                   {resume ? `Resume ${open!.state.done.length}/${open!.state.words.length}` : 'Review'}
                 </Text>
               </Pressable>
@@ -444,14 +456,14 @@ export default function GroupScreen() {
               )}
               {shaky.length > 0 && (
                 <Pressable onPress={studyShaky} accessibilityLabel={`Review ${shaky.length} ${extra.label.toLowerCase()} words for ${e.name}`} style={pill(false)}>
-                  <SymbolView name="exclamationmark.triangle" size={12} tintColor={c.ink} />
+                  <SymbolView name="exclamationmark.triangle" size={12} tintColor={c.amberText} />
                   <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>{extra.label} {shaky.length}</Text>
                 </Pressable>
               )}
             </View>
           )}
         </View>
-        <SymbolView name="chevron.right" size={12} tintColor={c.textSecondary} style={{ marginTop: 4 }} />
+        <SymbolView name="chevron.right" size={12} tintColor={c.muted} style={{ marginTop: 4 }} />
       </Pressable>
     );
   };
@@ -462,7 +474,7 @@ export default function GroupScreen() {
     return (
       <Pressable key={ev.id} onPress={() => nav.push({ pathname: '/event', params: { group: group!.id, id: ev.id } })}
         accessibilityLabel={`${ev.name}, ${relativeDay(ev.date)}. Tap to edit.`}
-        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
+        style={({ pressed }) => ({ ...rowStyle(c), flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, opacity: pressed ? 0.7 : 1 })}>
         <SymbolView name={ev.kind === 'project' ? 'folder' : 'person.wave.2'} size={20} tintColor={c.ink} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }} numberOfLines={1}>{ev.name}</Text>
@@ -471,7 +483,7 @@ export default function GroupScreen() {
             {d >= 1 && d <= busyNights ? ' · vocab light tonight' : ''}
           </Text>
         </View>
-        <SymbolView name="chevron.right" size={12} tintColor={c.textSecondary} />
+        <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
       </Pressable>
     );
   };
@@ -492,12 +504,19 @@ export default function GroupScreen() {
     const exam = nextExam(u);
     const quiz = u ? unitQuiz(group.id, u.id) : null;
     return (
-      <View style={{ backgroundColor: c.background, paddingTop: 14, paddingBottom: 6, gap: 8 }}>
+      <View style={{ marginTop: 18, marginBottom: 8, padding: 16, gap: 12, borderRadius: 24, borderCurve: 'continuous', borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={{ fontSize: 18, fontWeight: '700', color: c.ink }} numberOfLines={1}>{u ? u.name : 'No unit'}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              {u?.book ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, borderWidth: 1, borderColor: c.glassEdge, paddingHorizontal: 8, paddingVertical: 2 }}>
+                  <SymbolView name="book.closed" size={11} tintColor={c.textSecondary} />
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: c.textSecondary }}>{u.book}</Text>
+                </View>
+              ) : null}
+              <Text style={{ flexShrink: 1, fontSize: 19, fontWeight: '700', color: c.ink }} numberOfLines={1}>{u ? u.name : 'No unit'}</Text>
+            </View>
             <Text style={{ fontSize: 13, color: c.textSecondary }}>
-              {u?.book ? `${u.book} · ` : ''}
               {section.words.length} word{section.words.length === 1 ? '' : 's'}
               {u && (() => {
                 const own = sets.filter((x) => x.unitId === u.id);
@@ -510,13 +529,13 @@ export default function GroupScreen() {
             {!selecting && <OfflineLine status={wordsOffline(section.words.map((w) => w.id), offline)} c={c} />}
           </View>
           {u && !selecting && (
-            <Pressable onPress={() => unitMenu(u, index)} hitSlop={10} accessibilityLabel={`${u.name} options`}>
-              <SymbolView name="ellipsis.circle" size={22} tintColor={c.ink} />
+            <Pressable onPress={() => unitMenu(u, index)} hitSlop={6} accessibilityLabel={`${u.name} options`}
+              style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassFill, opacity: pressed ? 0.6 : 1 })}>
+              <SymbolView name="ellipsis" size={16} weight="semibold" tintColor={c.ink} />
             </Pressable>
           )}
           {selecting && section.words.length > 0 && (
-            <Pressable onPress={() => toggleAll(section.words)} hitSlop={8}
-              style={({ pressed }) => ({ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
+            <Pressable onPress={() => toggleAll(section.words)} hitSlop={8} style={pillStyle(c, false)}>
               <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>
                 {allTicked(section.words) ? 'Deselect' : `Select all ${section.words.length}`}
               </Text>
@@ -534,15 +553,13 @@ export default function GroupScreen() {
               {/* Whole-unit homework started before sets existed: can still be finished */}
               {u && (openSession(group.id, u.id)?.state.queue.length ?? 0) > 0 && homeworkButton(u.id, name, section.words, true)}
               <Pressable onPress={() => nav.push({ pathname: '/review', params: { group: group.id, unit: key } })}
-                accessibilityLabel={`Study ${name}`}
-                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: c.ink, opacity: pressed ? 0.6 : 1 })}>
-                <SymbolView name="play.fill" size={11} tintColor={c.ink} />
-                <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Study</Text>
+                accessibilityLabel={`Study ${name}`} style={pillStyle(c, true)}>
+                <SymbolView name="play.fill" size={11} tintColor={c.goodText} />
+                <Text style={{ fontSize: 14, fontWeight: '600', color: c.goodText }}>Study</Text>
               </Pressable>
               {userGroup && (
                 <Pressable onPress={() => nav.push({ pathname: '/write', params: { group: group.id, unit: key } })}
-                  accessibilityLabel={`Write with ${name}`}
-                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
+                  accessibilityLabel={`Write with ${name}`} style={pillStyle(c, false)}>
                   <SymbolView name="pencil" size={12} tintColor={c.ink} />
                   <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Write</Text>
                 </Pressable>
@@ -554,9 +571,8 @@ export default function GroupScreen() {
                 const now = ever.filter((w) => tricky.get(w.id)!.status === 'tricky').length;
                 return (
                   <Pressable onPress={() => nav.push({ pathname: '/tricky', params: { group: group.id, unit: key } })}
-                    accessibilityLabel={`Tricky words in ${name}: ${now} now, ${ever.length} ever`}
-                    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
-                    <SymbolView name="exclamationmark.triangle" size={12} tintColor={c.ink} />
+                    accessibilityLabel={`Tricky words in ${name}: ${now} now, ${ever.length} ever`} style={pillStyle(c, false)}>
+                    <SymbolView name="exclamationmark.triangle" size={12} tintColor={c.amberText} />
                     <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Tricky {now}</Text>
                   </Pressable>
                 );
@@ -565,7 +581,7 @@ export default function GroupScreen() {
           );
         })()}
         {u && dating === u.id && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 12, backgroundColor: c.surface }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 16, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassFill }}>
             <Text style={{ fontSize: 14, color: c.ink }}>Quiz date</Text>
             <Host matchContents>
               <DatePicker selection={draftDate} displayedComponents={['date']} onDateChange={setDraftDate} />
@@ -573,7 +589,7 @@ export default function GroupScreen() {
             <View style={{ flex: 1 }} />
             {quiz && (
               <Pressable onPress={() => { setUnitQuiz(u, null); setDating(null); refresh(); }} hitSlop={8}>
-                <Text style={{ fontSize: 14, color: c.error }}>Remove</Text>
+                <Text style={{ fontSize: 14, color: c.amberText }}>Remove</Text>
               </Pressable>
             )}
             <Pressable onPress={() => {
@@ -603,12 +619,9 @@ export default function GroupScreen() {
     return (
       <Pressable onPress={() => homework(key, name, words)}
         accessibilityLabel={`${resume ? 'Resume' : 'Start'} homework for ${name}`}
-        style={({ pressed }) => ({
-          flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999,
-          backgroundColor: filled ? c.ink : 'transparent', borderWidth: 1.5, borderColor: c.ink, opacity: pressed ? 0.7 : 1,
-        })}>
-        <SymbolView name={resume ? 'arrow.clockwise' : 'checklist'} size={12} tintColor={filled ? c.onInk : c.ink} />
-        <Text style={{ fontSize: 14, fontWeight: '600', color: filled ? c.onInk : c.ink }}>
+        style={pillStyle(c, filled)}>
+        <SymbolView name={resume ? 'arrow.clockwise' : 'checklist'} size={12} tintColor={filled ? c.goodText : c.ink} />
+        <Text style={{ fontSize: 14, fontWeight: '600', color: filled ? c.goodText : c.ink }}>
           {resume ? `Resume ${open!.state.done.length}/${open!.state.words.length}` : 'Homework'}
         </Text>
       </Pressable>
@@ -621,11 +634,11 @@ export default function GroupScreen() {
     const done = setDone(x);
     const day = new Date(x.day).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
     return (
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 6, paddingLeft: 2 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 8, paddingBottom: 2, paddingHorizontal: 4 }}>
         <View style={{ flex: 1, gap: 1 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Text style={{ fontSize: 15, fontWeight: '700', color: c.ink }} numberOfLines={1}>{x.name}</Text>
-            {done && <SymbolView name="checkmark.circle.fill" size={14} tintColor={c.success} />}
+            {done && <SymbolView name="checkmark.circle.fill" size={14} tintColor={c.good} />}
           </View>
           <Text style={{ fontSize: 12, color: c.textSecondary }}>
             {day} · {words.length} word{words.length === 1 ? '' : 's'}{done ? ' · homework done' : ''}
@@ -633,8 +646,9 @@ export default function GroupScreen() {
         </View>
         {!selecting && words.some((w) => w.track !== 'known') && homeworkButton(x.id, `${x.name} · ${unitName}`, words, !done)}
         {!selecting && (
-          <Pressable onPress={() => setMenu(x)} hitSlop={10} accessibilityLabel={`${x.name} options`}>
-            <SymbolView name="ellipsis" size={18} tintColor={c.ink} />
+          <Pressable onPress={() => setMenu(x)} hitSlop={10} accessibilityLabel={`${x.name} options`}
+            style={{ width: 32, height: 36, alignItems: 'center', justifyContent: 'center' }}>
+            <SymbolView name="ellipsis" size={18} tintColor={c.textSecondary} />
           </Pressable>
         )}
       </View>
@@ -647,49 +661,52 @@ export default function GroupScreen() {
       <Pressable
         onPress={() => (selecting ? toggle(w.id) : nav.push({ pathname: '/edit-word', params: { id: w.id } }))}
         onLongPress={userGroup && !selecting ? () => moveTo([w.id], `Move ${w.word} to…`) : undefined}
-        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 14, borderCurve: 'continuous', backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 })}>
+        style={({ pressed }) => ({ ...rowStyle(c), flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, opacity: pressed ? 0.7 : 1,
+          ...(on ? { borderColor: c.goodEdge, backgroundColor: c.goodBg } : null) })}>
         {selecting && (
-          <SymbolView name={on ? 'checkmark.circle.fill' : 'circle'} size={22} tintColor={on ? c.ink : c.textSecondary} />
+          <SymbolView name={on ? 'checkmark.circle.fill' : 'circle'} size={22} tintColor={on ? c.good : c.muted} />
         )}
         <View style={{ flex: 1, gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
             <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{w.word}</Text>
             {w.track && w.track !== 'keep' && (
-              <Text style={{ fontSize: 11, fontWeight: '700', color: c.textSecondary }}>{TRACKS.find((t) => t.value === w.track)?.short}</Text>
+              <View style={{ borderRadius: 6, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, paddingHorizontal: 6, paddingVertical: 1 }}>
+                <Text style={{ fontSize: 10, fontWeight: '700', color: c.textSecondary }}>{TRACKS.find((t) => t.value === w.track)?.short}</Text>
+              </View>
             )}
-            {mastered.has(w.id) && <Text style={{ fontSize: 11, fontWeight: '700', color: c.success }}>MASTERED ✓</Text>}
+            {mastered.has(w.id) && <Text style={{ fontSize: 11, fontWeight: '700', color: c.goodText }}>MASTERED ✓</Text>}
           </View>
           <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={1}>{w.meaning}</Text>
           <Text style={{ fontSize: 11, color: c.textSecondary }}>{voiceLabel(w)}</Text>
         </View>
-        {!selecting && <SymbolView name="pencil" size={16} tintColor={c.textSecondary} />}
+        {!selecting && <SymbolView name="pencil" size={15} tintColor={c.muted} />}
       </Pressable>
     );
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.background }}>
-      {/* Top bar: stays at the top while you scroll. Back on the left, "Add words" on the right;
-          a line and the group's name appear once you've scrolled past the big title. */}
+    <AuroraBackground>
+      {/* Top bar: stays at the top while you scroll. Glass back circle on the left, glass "Add words" pill
+          on the right; a line and the group's name appear once you've scrolled past the big title. */}
       <View style={{
-        paddingTop: insets.top + 8, paddingBottom: 10, paddingHorizontal: 20, backgroundColor: c.background,
+        paddingTop: insets.top + 8, paddingBottom: 10, paddingHorizontal: 20,
         flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-        borderBottomWidth: 1, borderBottomColor: scrolled ? c.border : 'transparent',
+        borderBottomWidth: 1, borderBottomColor: scrolled ? c.glassEdge : 'transparent',
       }}>
-        <Pressable onPress={() => nav.back()} hitSlop={10} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          <SymbolView name="chevron.left" size={16} tintColor={c.ink} />
-          <Text style={{ color: c.ink, fontSize: 16 }}>Home</Text>
-        </Pressable>
+        <Glass radius={20} onPress={() => nav.back()} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8}
+          style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+          <SymbolView name="chevron.left" size={16} weight="semibold" tintColor={c.ink} />
+        </Glass>
         <Text numberOfLines={1} pointerEvents="none"
-          style={{ position: 'absolute', left: 120, right: 120, bottom: 10, textAlign: 'center', fontSize: 16, fontWeight: '600', color: c.ink, opacity: pastTitle ? 1 : 0 }}>
+          style={{ position: 'absolute', left: 120, right: 120, bottom: 20, textAlign: 'center', fontSize: 16, fontWeight: '600', color: c.ink, opacity: pastTitle ? 1 : 0 }}>
           {group.name}
         </Text>
-        <Pressable onPress={() => nav.push({ pathname: '/add-words', params: { group: group.id } })} hitSlop={10}
-          accessibilityLabel="Add words to this group"
-          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}>
-          <SymbolView name="plus" size={15} tintColor={c.ink} />
-          <Text style={{ color: c.ink, fontSize: 16, fontWeight: '500' }}>Add words</Text>
-        </Pressable>
+        <Glass radius={20} onPress={() => nav.push({ pathname: '/add-words', params: { group: group.id } })} hitSlop={8}
+          accessibilityRole="button" accessibilityLabel="Add words to this group"
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 40 }}>
+          <SymbolView name="plus" size={14} weight="semibold" tintColor={c.ink} />
+          <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>Add words</Text>
+        </Glass>
       </View>
 
       <SectionList
@@ -698,7 +715,7 @@ export default function GroupScreen() {
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: (selecting ? 110 : 48) + insets.bottom }}
         sections={sections}
         keyExtractor={(r) => (r.kind === 'set' ? r.set.id : r.word.id)}
-        stickySectionHeadersEnabled
+        stickySectionHeadersEnabled={false}
         scrollEventThrottle={16}
         onScroll={(e) => {
           const y = e.nativeEvent.contentOffset.y;
@@ -710,7 +727,7 @@ export default function GroupScreen() {
           <View style={{ gap: 14, marginBottom: 8 }}>
             <View style={{ gap: 2 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <Text style={{ flex: 1, fontSize: 28, fontWeight: '700', color: c.ink }}>{group.name}</Text>
+                <Text accessibilityRole="header" style={{ flex: 1, ...typography.title, color: c.ink }}>{group.name}</Text>
                 {userGroup && (
                   // A small iOS pull-down menu (not the full-width action sheet)
                   <Host matchContents>
@@ -732,16 +749,8 @@ export default function GroupScreen() {
               )}
             </View>
             {/* The main action: big and filled */}
-            <Pressable onPress={() => nav.push({ pathname: '/review', params: { group: group.id } })}
-              disabled={group.words.length === 0}
-              style={({ pressed }) => ({
-                flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10,
-                backgroundColor: c.ink, borderRadius: 16, borderCurve: 'continuous', paddingVertical: 18,
-                opacity: group.words.length === 0 ? 0.4 : pressed ? 0.8 : 1,
-              })}>
-              <SymbolView name="play.fill" size={18} tintColor={c.onInk} />
-              <Text style={{ color: c.onInk, fontSize: 18, fontWeight: '700' }}>Study this group</Text>
-            </Pressable>
+            <GlowButton label="Study this group" icon="play.fill" size="lg" disabled={group.words.length === 0}
+              onPress={() => nav.push({ pathname: '/review', params: { group: group.id } })} />
             {/* The whole course's tricky words (book chips are on that screen) */}
             {!selecting && (() => {
               const ever = group.words.filter((w) => tricky.has(w.id));
@@ -749,33 +758,32 @@ export default function GroupScreen() {
               const now = ever.filter((w) => tricky.get(w.id)!.status === 'tricky').length;
               return (
                 <Pressable onPress={() => nav.push({ pathname: '/tricky', params: { group: group.id } })} accessibilityRole="button"
-                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 14, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
-                  <SymbolView name="exclamationmark.triangle" size={16} tintColor={c.ink} />
+                  style={({ pressed }) => ({ ...rowStyle(c), flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, opacity: pressed ? 0.7 : 1 })}>
+                  <SymbolView name="exclamationmark.triangle" size={16} tintColor={c.amberText} />
                   <Text style={{ flex: 1, fontSize: 15, fontWeight: '600', color: c.ink }}>Tricky words</Text>
                   <Text style={{ fontSize: 14, color: c.textSecondary, fontVariant: ['tabular-nums'] }}>{now} now · {ever.length} ever</Text>
-                  <SymbolView name="chevron.right" size={12} tintColor={c.textSecondary} />
+                  <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
                 </Pressable>
               );
             })()}
             {/* Writing practice pieces */}
             {userGroup && !selecting && writingN > 0 && (
               <Pressable onPress={() => nav.push({ pathname: '/writing', params: { group: group.id } })} accessibilityRole="button"
-                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 14, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
+                style={({ pressed }) => ({ ...rowStyle(c), flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, opacity: pressed ? 0.7 : 1 })}>
                 <SymbolView name="pencil" size={16} tintColor={c.ink} />
                 <Text style={{ flex: 1, fontSize: 15, fontWeight: '600', color: c.ink }}>Writing</Text>
                 <Text style={{ fontSize: 14, color: c.textSecondary, fontVariant: ['tabular-nums'] }}>{writingN}</Text>
-                <SymbolView name="chevron.right" size={12} tintColor={c.textSecondary} />
+                <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
               </Pressable>
             )}
             {/* Exams: quizzes, midterm, final */}
             {userGroup && !selecting && (
               <View style={{ gap: 8 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
-                  <Text style={{ fontSize: 18, fontWeight: '700', color: c.ink }}>Exams</Text>
-                  <Pressable onPress={addExamMenu} hitSlop={8} accessibilityLabel="Add exam or event"
-                    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}>
-                    <SymbolView name="plus" size={14} tintColor={c.ink} />
-                    <Text style={{ fontSize: 15, fontWeight: '500', color: c.ink }}>Add exam or event</Text>
+                  <Text style={{ ...typography.label, color: c.muted }}>Exams</Text>
+                  <Pressable onPress={addExamMenu} hitSlop={4} accessibilityLabel="Add exam or event" style={pillStyle(c, false)}>
+                    <SymbolView name="plus" size={12} weight="semibold" tintColor={c.ink} />
+                    <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Add exam or event</Text>
                   </Pressable>
                 </View>
                 {upcoming.map(examRow)}
@@ -798,19 +806,19 @@ export default function GroupScreen() {
             )}
             {userGroup && (
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Pressable onPress={newUnit} hitSlop={8} accessibilityLabel="New unit"
-                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}>
-                  <SymbolView name="plus" size={14} tintColor={c.ink} />
-                  <Text style={{ fontSize: 15, fontWeight: '500', color: c.ink }}>New unit</Text>
+                <Pressable onPress={newUnit} hitSlop={4} accessibilityLabel="New unit" style={pillStyle(c, false)}>
+                  <SymbolView name="plus" size={12} weight="semibold" tintColor={c.ink} />
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>New unit</Text>
                 </Pressable>
                 {group.words.length > 0 && !selecting && (
-                  <Pressable onPress={() => { setSelecting(true); dismissUndo(); }} hitSlop={8} accessibilityLabel="Select several words to move">
-                    <Text style={{ fontSize: 15, fontWeight: '500', color: c.ink }}>Multi-select</Text>
+                  <Pressable onPress={() => { setSelecting(true); dismissUndo(); }} hitSlop={4} accessibilityLabel="Select several words to move" style={pillStyle(c, false)}>
+                    <SymbolView name="checkmark.circle" size={13} tintColor={c.ink} />
+                    <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Multi-select</Text>
                   </Pressable>
                 )}
                 {selecting && (
-                  <Pressable onPress={() => toggleAll(group.words)} hitSlop={8}>
-                    <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>
+                  <Pressable onPress={() => toggleAll(group.words)} hitSlop={4} style={pillStyle(c, false)}>
+                    <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>
                       {allTicked(group.words) ? 'Deselect all' : `Select all ${group.words.length}`}
                     </Text>
                   </Pressable>
@@ -829,7 +837,7 @@ export default function GroupScreen() {
         ListFooterComponent={
           userGroup && !selecting ? (
             <Pressable style={{ alignItems: 'center', paddingVertical: 20 }} onPress={confirmDeleteGroup}>
-              <Text style={{ color: c.error, fontWeight: '600' }}>Delete this group</Text>
+              <Text style={{ color: c.amberText, fontWeight: '600' }}>Delete this group</Text>
             </Pressable>
           ) : undefined
         }
@@ -840,28 +848,25 @@ export default function GroupScreen() {
 
       {/* Select mode: move the ticked words */}
       {selecting && (
-        <View style={{
-          position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12,
-          flexDirection: 'row', gap: 10, backgroundColor: c.background, borderTopWidth: 1, borderTopColor: c.border,
+        <Glass radius={30} style={{
+          position: 'absolute', left: 12, right: 12, bottom: insets.bottom + 8, padding: 10,
+          flexDirection: 'row', alignItems: 'center', gap: 8,
         }}>
-          <Pressable onPress={stopSelecting}
-            style={{ paddingHorizontal: 18, paddingVertical: 14, borderRadius: 14, borderWidth: 1.5, borderColor: c.border }}>
+          <Pressable onPress={stopSelecting} accessibilityRole="button"
+            style={({ pressed }) => ({ paddingHorizontal: 16, height: 48, justifyContent: 'center', borderRadius: 24, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
             <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Cancel</Text>
           </Pressable>
-          <Pressable disabled={selected.size === 0}
+          <Pressable disabled={selected.size === 0} accessibilityRole="button"
             onPress={() => trackMenu([...selected], `${selected.size} word${selected.size === 1 ? '' : 's'}: which track?`, stopSelecting)}
-            style={{ paddingHorizontal: 16, paddingVertical: 14, borderRadius: 14, borderWidth: 1.5, borderColor: c.ink, opacity: selected.size === 0 ? 0.4 : 1 }}>
+            style={({ pressed }) => ({ paddingHorizontal: 16, height: 48, justifyContent: 'center', borderRadius: 24, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: selected.size === 0 ? 0.4 : pressed ? 0.6 : 1 })}>
             <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Track…</Text>
           </Pressable>
-          <Pressable disabled={selected.size === 0}
-            onPress={() => moveTo([...selected], `Move ${selected.size} word${selected.size === 1 ? '' : 's'} to…`, stopSelecting)}
-            style={{ flex: 1, alignItems: 'center', paddingVertical: 14, borderRadius: 14, backgroundColor: c.ink, opacity: selected.size === 0 ? 0.4 : 1 }}>
-            <Text style={{ fontSize: 16, fontWeight: '600', color: c.onInk }}>
-              {selected.size === 0 ? 'Tick words' : `Move ${selected.size} to…`}
-            </Text>
-          </Pressable>
-        </View>
+          <View style={{ flex: 1 }}>
+            <GlowButton label={selected.size === 0 ? 'Tick words' : `Move ${selected.size} to…`} disabled={selected.size === 0}
+              onPress={() => moveTo([...selected], `Move ${selected.size} word${selected.size === 1 ? '' : 's'} to…`, stopSelecting)} />
+          </View>
+        </Glass>
       )}
-    </View>
+    </AuroraBackground>
   );
 }
