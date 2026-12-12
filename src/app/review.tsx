@@ -1,6 +1,6 @@
 import { askDetails } from '../lib/report-prompt';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Keyboard, Linking, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Animated, Easing, Keyboard, Linking, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { UndoToast } from '../components/undo-toast';
@@ -27,9 +27,15 @@ import { todaysWaves } from '../lib/budget';
 import { buildWaves, newWordsSession, requiredReviewedToday, wavesToday, WAVE_NAMES, type Wave, type WaveCard } from '../lib/waves';
 import { RELEARN_WINDOW_MS, SUPPORT_EMAIL } from '../lib/settings';
 import { cachedSource, prefetchAll } from '../lib/audio-cache';
-import { useTheme } from '../constants/colors';
+import { typography, useTheme } from '../constants/colors';
 import { SymbolView } from 'expo-symbols';
 import { SrsButton } from '../components/SrsButton';
+import { SoundWave } from '../components/sound-wave';
+import { AuroraBackground } from '../components/glass/aurora-background';
+import { Glass } from '../components/glass/glass';
+import { GlowButton } from '../components/glass/glow-button';
+import { Orb } from '../components/glass/orb';
+import { useReduceMotion } from '../components/glass/accessibility';
 import { WaveMoment, type WaveMomentInfo } from '../components/wave-moment';
 import { growth, rememberedCount } from '../lib/growth';
 import { reviewSecondsPerCard } from '../lib/timing';
@@ -177,6 +183,11 @@ export default function ReviewScreen() {
   const [doneCount, setDoneCount] = useState(0);
   const [variant, setVariant] = useState<AudioVariant | null>(null);
   const [keyboardUp, setKeyboardUp] = useState(false);
+  // The listening card's sound wave: 0 → 1 over the word's real length while it plays; the Orb breathes meanwhile
+  const [sweep] = useState(() => new Animated.Value(0));
+  const [playing, setPlaying] = useState(false);
+  const reduceMotion = useReduceMotion();
+  const sweepTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const card = queue[0];
   // Recorded voices for this card, minus any you reported as "Audio sounds wrong"
@@ -214,8 +225,25 @@ export default function ReviewScreen() {
     try { (p as unknown as { release?: () => void }).release?.(); } catch {}
   }
 
+  // Light the sound wave up over `ms` (the clip's length at this speed). State changes happen in
+  // callbacks only (never synchronously inside the new-card effect).
+  function runSweep(ms: number) {
+    sweep.stopAnimation();
+    if (sweepTimer.current) clearTimeout(sweepTimer.current);
+    sweep.setValue(0);
+    requestAnimationFrame(() => setPlaying(true));
+    if (reduceMotion) {
+      sweepTimer.current = setTimeout(() => { sweep.setValue(1); setPlaying(false); }, ms);
+      return;
+    }
+    Animated.timing(sweep, { toValue: 1, duration: ms, easing: Easing.linear, useNativeDriver: false })
+      .start(() => setPlaying(false)); // also runs when stopped early (stopAll)
+  }
+
   // Stop anything that is playing or about to play
   function stopAll() {
+    sweep.stopAnimation();
+    if (sweepTimer.current) { clearTimeout(sweepTimer.current); sweepTimer.current = null; setTimeout(() => setPlaying(false), 0); }
     Speech.stop();
     waiting.current?.remove();
     waiting.current = null;
@@ -255,9 +283,13 @@ export default function ReviewScreen() {
     const edited = !!orig && (kind === 'word' ? orig.word !== card.word : orig.sentenceKo !== card.sentenceKo);
     if (ps && !edited) {
       const p = ps[kind];
-      whenLoaded(p, () => { start(p, isSlow); });
+      whenLoaded(p, () => {
+        start(p, isSlow);
+        if (kind === 'word') runSweep(Math.max(400, ((p.duration || 1.2) * 1000) / (isSlow ? 0.75 : 1)));
+      });
     } else {
       Speech.speak(kind === 'word' ? card.word : card.sentenceKo, { language: 'ko-KR', rate: isSlow ? 0.75 : 1 });
+      if (kind === 'word') runSweep(isSlow ? 1600 : 1200); // the iPhone voice has no length to read: about this long
     }
   }
 
@@ -335,13 +367,16 @@ export default function ReviewScreen() {
 
   // Leaving the screen: stop and free the players
   useEffect(() => () => {
-    stopAll();
+    Speech.stop();
+    waiting.current?.remove();
+    if (sweepTimer.current) clearTimeout(sweepTimer.current);
+    sweep.stopAnimation();
     if (players.current) {
       release(players.current.word);
       release(players.current.sentence);
       players.current = null;
     }
-  }, []);
+  }, [sweep]);
 
   const result = useMemo(() => {
     if (!card || !guess.trim()) return null;
@@ -529,7 +564,8 @@ export default function ReviewScreen() {
       : examMode ? `${examName} review done ✓`
       : `${unitName ?? group.name} homework done ✓`;
     return (
-      <View style={[styles.screen, { backgroundColor: c.background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      <AuroraBackground variant="session">
+      <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: 14, paddingVertical: 24 }}>
           <Text style={[styles.word, { color: c.ink, textAlign: 'center' }]}>수고했어요!</Text>
@@ -551,8 +587,8 @@ export default function ReviewScreen() {
             </View>
           )}
           {hw && (
-            <View style={[styles.example, { backgroundColor: c.surface }]}>
-              <Text style={[styles.groupLabel, { color: c.textSecondary }]}>{examMode ? 'STILL SHAKY' : 'TRICKY WORDS'} ({tricky.length})</Text>
+            <Glass radius={24} blur={false} style={{ alignSelf: 'stretch', padding: 16, gap: 10 }}>
+              <Text style={{ ...typography.label, color: c.muted }}>{examMode ? 'Still shaky' : 'Tricky words'} ({tricky.length})</Text>
               {tricky.map((w) => (
                 <Pressable key={w.id} onPress={() => nav.push({ pathname: '/hints', params: { ids: w.id } })}
                   style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
@@ -563,7 +599,7 @@ export default function ReviewScreen() {
               ))}
               {tricky.length > 0 && (
                 <Pressable onPress={() => nav.push({ pathname: '/hints', params: { ids: tricky.map((w) => w.id).join(',') } })}
-                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 4, paddingVertical: 10, borderRadius: 12, borderWidth: 1.5, borderColor: c.ink, opacity: pressed ? 0.6 : 1 })}>
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 4, height: 44, borderRadius: 22, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
                   <SymbolView name="lightbulb" size={14} tintColor={c.ink} />
                   <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>Learn them: hanja hints</Text>
                 </Pressable>
@@ -577,21 +613,22 @@ export default function ReviewScreen() {
                     ? 'You pressed Repeat or Hard on these at least twice.'
                     : 'None this time: no word got Repeat or Hard twice.'}
               </Text>
-            </View>
+            </Glass>
           )}
         </ScrollView>
         <View style={{ gap: 10 }}>
           {tricky.length > 0 && (
-            <Pressable style={[styles.primary, { backgroundColor: c.ink }]} onPress={again}>
-              <Text style={[styles.primaryText, { color: c.onInk }]}>{examMode ? 'Review shaky words again' : 'Go through tricky words again'}</Text>
-            </Pressable>
+            <GlowButton label={`${examMode ? 'Review shaky words again' : 'Go through tricky words again'}`} onPress={again} />
           )}
-          <Pressable style={[styles.primary, tricky.length > 0 ? { borderWidth: 1.5, borderColor: c.ink } : { backgroundColor: c.ink }]}
-            onPress={() => nav.back()}>
-            <Text style={[styles.primaryText, { color: tricky.length > 0 ? c.ink : c.onInk }]}>Close</Text>
-          </Pressable>
+          {tricky.length > 0 ? (
+            <Pressable accessibilityRole="button" onPress={() => nav.back()}
+              style={({ pressed }) => [styles.capsule, { backgroundColor: c.glassFill, borderColor: c.glassEdge, opacity: pressed ? 0.7 : 1 }]}>
+              <Text style={[styles.capsuleText, { color: c.ink }]}>Close</Text>
+            </Pressable>
+          ) : <GlowButton label="Close" onPress={() => nav.back()} />}
         </View>
       </View>
+      </AuroraBackground>
     );
   }
 
@@ -618,10 +655,11 @@ export default function ReviewScreen() {
     const nextCount = queue.filter((w) => waveOf.get(w.id) === next).length;
     const doneCount = doneByWave[checkpoint] ?? 0;
     return (
-      <View style={[styles.screen, { backgroundColor: c.background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      <AuroraBackground variant="session">
+      <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={[styles.center, { gap: 10 }]}>
-          <Text style={{ color: checkpoint === 1 ? c.error : checkpoint === 2 ? c.warning : c.ink, fontSize: 28, fontWeight: '700', textAlign: 'center' }}>
+          <Text style={{ color: c.ink, fontSize: 28, fontWeight: '700', textAlign: 'center' }}>
             Wave {checkpoint} done ✓
           </Text>
           <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
@@ -632,14 +670,13 @@ export default function ReviewScreen() {
           </Text>
         </View>
         <View style={{ gap: 10 }}>
-          <Pressable style={[styles.primary, { backgroundColor: c.ink }]} onPress={() => { setCheckpoint(null); setTurn((t) => t + 1); }}>
-            <Text style={[styles.primaryText, { color: c.onInk }]}>Keep going</Text>
-          </Pressable>
+          <GlowButton label="Keep going" onPress={() => { setCheckpoint(null); setTurn((t) => t + 1); }} />
           <Pressable style={styles.textButton} onPress={() => nav.back()}>
             <Text style={{ color: c.textSecondary, fontWeight: '600' }}>Stop for now</Text>
           </Pressable>
         </View>
       </View>
+      </AuroraBackground>
     );
   }
 
@@ -648,7 +685,8 @@ export default function ReviewScreen() {
     const p = nearest ? examPrep(nearest) : null;
     const r = readiness(); // after this session's answers
     return (
-      <View style={[styles.screen, { backgroundColor: c.background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      <AuroraBackground variant="session">
+      <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.center}>
           <Text style={[styles.word, { color: c.ink }]}>{total > 0 ? '수고했어요!' : '다 했어요!'}</Text>
@@ -661,10 +699,9 @@ export default function ReviewScreen() {
           <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>A little every day: come back tomorrow for the next few.</Text>
           {r && <View style={{ alignSelf: 'stretch', marginTop: 8 }}><ReadinessBar r={r} /></View>}
         </View>
-        <Pressable style={[styles.primary, { backgroundColor: c.ink }]} onPress={() => nav.back()}>
-          <Text style={[styles.primaryText, { color: c.onInk }]}>Back to home</Text>
-        </Pressable>
+        <GlowButton label="Back to home" onPress={() => nav.back()} />
       </View>
+      </AuroraBackground>
     );
   }
 
@@ -693,11 +730,12 @@ export default function ReviewScreen() {
       setTurn((t) => t + 1);
     };
     return (
-      <View style={[styles.screen, { backgroundColor: c.background, paddingTop: insets.top }]}>
+      <AuroraBackground variant="session">
+      <View style={[styles.screen, { paddingTop: insets.top }]}>
         <Stack.Screen options={{ headerShown: false }} />
         {/* Scrolls when the optional cards don't fit; centered when they do */}
-        <ScrollView style={{ marginHorizontal: -24 }} showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ flexGrow: 1, gap: 14, paddingHorizontal: 24, paddingTop: 12, paddingBottom: insets.bottom + 12 }}>
+        <ScrollView style={{ marginHorizontal: -20 }} showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ flexGrow: 1, gap: 14, paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12 }}>
         <View style={[styles.center, { flex: undefined, flexGrow: 1 }]}>
           <Text style={[styles.word, { color: c.ink, fontSize: 40 }]}>{total > 0 ? '수고했어요!' : '다 했어요!'}</Text>
           {wavesMode && (
@@ -728,14 +766,14 @@ export default function ReviewScreen() {
           )}
           {/* The words of this session again, in the same order (practice: nothing is saved) */}
           {againIds.length > 0 && (
-            <Pressable style={[styles.primary, { alignSelf: 'stretch', borderWidth: 1.5, borderColor: c.ink }]}
+            <Pressable accessibilityRole="button" style={({ pressed }) => [styles.capsule, { backgroundColor: c.glassFill, borderColor: c.glassEdge, alignSelf: 'stretch', opacity: pressed ? 0.7 : 1 }]}
               onPress={() => nav.replace({ pathname: '/review', params: { mode: 'practice', group: group.id, ...unitParam, ids: againIds.join(',') } })}>
-              <Text style={[styles.primaryText, { color: c.ink }]}>Go over {practice ? 'these' : 'today’s'} {againIds.length} again</Text>
+              <Text style={[styles.capsuleText, { color: c.ink }]}>Go over {practice ? 'these' : 'today’s'} {againIds.length} again</Text>
             </Pressable>
           )}
           {/* The optional bonus wave: easy words that are due. Skipping it is never shown anywhere. */}
           {bonus.length > 0 && (
-            <View style={{ alignSelf: 'stretch', backgroundColor: c.surface, borderRadius: 16, padding: 16, gap: 10 }}>
+            <Glass radius={26} blur={false} style={{ alignSelf: 'stretch', padding: 16, gap: 10 }}>
               <Text style={{ color: c.ink, fontSize: 17, fontWeight: '700' }}>
                 {(() => {
                   const risk = bonus.filter((w) => w.wave < 4).length;
@@ -747,14 +785,16 @@ export default function ReviewScreen() {
               </Text>
               <Text style={{ color: c.textSecondary, fontSize: 14 }}>Optional. Words you still remember well; if they start to slip, they move into tomorrow’s required reviews.</Text>
               <View style={{ flexDirection: 'row', gap: 10 }}>
-                <Pressable onPress={startBonus} style={{ flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 12, backgroundColor: c.ink }}>
-                  <Text style={{ color: c.onInk, fontSize: 15, fontWeight: '600' }}>Keep going</Text>
+                <Pressable onPress={startBonus} accessibilityRole="button"
+                  style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'center', height: 44, borderRadius: 22, backgroundColor: c.glassChip, borderWidth: 1, borderColor: c.glassEdge, opacity: pressed ? 0.7 : 1 })}>
+                  <Text style={{ color: c.ink, fontSize: 15, fontWeight: '700' }}>Keep going</Text>
                 </Pressable>
-                <Pressable onPress={() => setBonusOffered(false)} style={{ flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 12, borderWidth: 1.5, borderColor: c.border }}>
-                  <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>Not tonight</Text>
+                <Pressable onPress={() => setBonusOffered(false)} accessibilityRole="button"
+                  style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'center', height: 44, borderRadius: 22, opacity: pressed ? 0.6 : 1 })}>
+                  <Text style={{ color: c.textSecondary, fontSize: 15, fontWeight: '600' }}>Not tonight</Text>
                 </Pressable>
               </View>
-            </View>
+            </Glass>
           )}
           {blockedByLimit && (
             <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
@@ -769,26 +809,24 @@ export default function ReviewScreen() {
           {!practice && total > 0 && <MasteryStep replace />}
         </View>
         <View style={{ gap: 10 }}>
-          <Pressable style={[styles.primary, { backgroundColor: c.ink }]} onPress={() => nav.back()}>
-            <Text style={[styles.primaryText, { color: c.onInk }]}>Back to home</Text>
-          </Pressable>
+          <GlowButton label="Back to home" onPress={() => nav.back()} />
           {newLeft > 0 && (
-            <Pressable style={[styles.primary, { borderWidth: 1.5, borderColor: c.ink }]}
+            <Pressable accessibilityRole="button" style={({ pressed }) => [styles.capsule, { backgroundColor: c.glassFill, borderColor: c.glassEdge, alignSelf: 'stretch', opacity: pressed ? 0.7 : 1 }]}
               onPress={() => nav.replace({ pathname: '/review', params: { mode: 'new', group: group.id, ...unitParam } })}>
-              <Text style={[styles.primaryText, { color: c.ink }]}>Learn {newLeft} new word{newLeft === 1 ? '' : 's'}</Text>
+              <Text style={[styles.capsuleText, { color: c.ink }]}>Learn {newLeft} new word{newLeft === 1 ? '' : 's'}</Text>
             </Pressable>
           )}
           {blockedByLimit && (
-            <Pressable style={[styles.primary, { borderWidth: 1.5, borderColor: c.ink }]}
+            <Pressable accessibilityRole="button" style={({ pressed }) => [styles.capsule, { backgroundColor: c.glassFill, borderColor: c.glassEdge, alignSelf: 'stretch', opacity: pressed ? 0.7 : 1 }]}
               onPress={() => nav.replace({ pathname: '/review', params: { mode: 'new', group: group.id, ...unitParam, extraNew: String(Math.min(5, fresh.waiting) + Math.max(0, fresh.learnedToday - fresh.limit)) } })}>
-              <Text style={[styles.primaryText, { color: c.ink }]}>Learn {Math.min(5, fresh.waiting)} more new words today</Text>
+              <Text style={[styles.capsuleText, { color: c.ink }]}>Learn {Math.min(5, fresh.waiting)} more new words today</Text>
             </Pressable>
           )}
           {/* Every word of a group or unit (not from Home: that would be all of them) */}
           {group.id !== 'all' && !(practice && idsParam) && (
-            <Pressable style={[styles.primary, { borderWidth: 1.5, borderColor: c.ink }]}
+            <Pressable accessibilityRole="button" style={({ pressed }) => [styles.capsule, { backgroundColor: c.glassFill, borderColor: c.glassEdge, alignSelf: 'stretch', opacity: pressed ? 0.7 : 1 }]}
               onPress={() => nav.replace({ pathname: '/review', params: { mode: 'practice', group: group.id, ...unitParam } })}>
-              <Text style={[styles.primaryText, { color: c.ink }]}>Practice all {words.length} anyway</Text>
+              <Text style={[styles.capsuleText, { color: c.ink }]}>Practice all {words.length} anyway</Text>
             </Pressable>
           )}
           <Pressable style={styles.textButton} onPress={() =>
@@ -800,11 +838,12 @@ export default function ReviewScreen() {
                 nav.replace({ pathname: '/review', params: { group: group.id, ...unitParam } });
               } },
             ])}>
-            <Text style={{ color: c.error, fontWeight: '600' }}>Reset this group's progress</Text>
+            <Text style={{ color: c.amberText, fontWeight: '600' }}>Reset this group's progress</Text>
           </Pressable>
         </View>
         </ScrollView>
       </View>
+      </AuroraBackground>
     );
   }
 
@@ -825,161 +864,161 @@ export default function ReviewScreen() {
     };
   }
 
-  const waveColor = (w: Wave) => (w === 1 ? c.error : w === 2 ? c.warning : c.ink);
-
   return (
-    <View style={[styles.screen, { backgroundColor: c.background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <AuroraBackground variant="session">
+    <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <Stack.Screen options={{ headerShown: false }} />
 
-      {/* Nav bar */}
+      {/* Top row: glass ✕, the group in a glass pill, glass ✎ (written side only, so the audio side never gives the word away) */}
       <View style={styles.nav}>
-        <Pressable onPress={() => nav.back()} hitSlop={12}>
-          <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>✕ Close</Text>
-        </Pressable>
-        {/* Only on the written side, so the audio side never gives the word away */}
-        {side === 'written' && (
-          <Pressable onPress={() => nav.push({ pathname: '/edit-word', params: { id: card.id } })} hitSlop={12}>
-            <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>✎ Edit</Text>
-          </Pressable>
-        )}
+        <Glass radius={20} onPress={() => nav.back()} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}
+          style={styles.roundButton}>
+          <SymbolView name="xmark" size={16} weight="semibold" tintColor={c.ink} />
+        </Glass>
+        <Glass radius={16} style={{ flexShrink: 1, paddingHorizontal: 14, paddingVertical: 7 }}>
+          <Text numberOfLines={1} style={{ color: c.ink, fontSize: 14, fontWeight: '600' }}>{group.name}</Text>
+        </Glass>
+        {side === 'written' ? (
+          <Glass radius={20} onPress={() => nav.push({ pathname: '/edit-word', params: { id: card.id } })} accessibilityRole="button"
+            accessibilityLabel="Edit word" hitSlop={8} style={styles.roundButton}>
+            <SymbolView name="pencil" size={16} weight="semibold" tintColor={c.ink} />
+          </Glass>
+        ) : <View style={{ width: 40 }} />}
       </View>
 
-      {/* Deck header: group name + progress */}
+      {/* Progress: one part per wave (done = green with a glow, current = drop-blue, later = glass track; no red) */}
       <View style={styles.header}>
-        {ready && <View style={{ alignSelf: 'stretch', marginBottom: 6 }}><ReadinessBar r={ready} compact /></View>}
-        <Text style={[styles.groupLabel, { color: c.textSecondary }]}>GROUP</Text>
-        <View style={[styles.pill, { borderColor: c.ink }]}>
-          <Text style={{ color: c.ink, fontSize: 15, fontWeight: '500' }}>{group.name}</Text>
-        </View>
+        {ready && <View style={{ alignSelf: 'stretch', marginBottom: 2 }}><ReadinessBar r={ready} compact /></View>}
         <View style={styles.progressRow}>
           {waves && phase === 'required' ? (
-            // One part per wave (1 red, 2 amber, 3 ink), each filling as its words are done
-            <View style={{ flex: 1, flexDirection: 'row', gap: 3 }}>
+            <View style={{ flex: 1, flexDirection: 'row', gap: 4 }}>
               {([1, 2, 3] as const).map((w) => {
                 const n = waves.required.filter((x) => x.wave === w).length;
                 if (!n) return null;
+                const done = (doneByWave[w] ?? 0) >= n;
                 return (
-                  <View key={w} style={[styles.track, { flex: n, backgroundColor: c.border }]}>
-                    <View style={[styles.fill, { backgroundColor: waveColor(w), width: `${((doneByWave[w] ?? 0) / n) * 100}%` }]} />
+                  <View key={w} style={[styles.track, { flex: n, backgroundColor: done ? c.good : c.waveIdle, boxShadow: done ? `0 0 10px ${c.goodEdge}` : undefined }]}>
+                    {!done && <View style={[styles.fill, { backgroundColor: c.drop, width: `${((doneByWave[w] ?? 0) / n) * 100}%` }]} />}
                   </View>
                 );
               })}
             </View>
           ) : (
-            <View style={[styles.track, { backgroundColor: c.border }]}>
-              <View style={[styles.fill, { backgroundColor: c.ink, width: `${(progressDone / Math.max(1, total)) * 100}%` }]} />
+            <View style={[styles.track, { backgroundColor: c.waveIdle }]}>
+              <View style={[styles.fill, { backgroundColor: c.drop, width: `${(progressDone / Math.max(1, total)) * 100}%` }]} />
             </View>
           )}
-          <Text style={{ color: c.textSecondary, fontSize: 13 }}>{progressDone} / {total}{hw ? ' done' : ''}</Text>
+          <Text style={{ color: c.textSecondary, fontSize: 13, fontVariant: ['tabular-nums'] }}>{progressDone} / {total}{hw ? ' done' : ''}</Text>
         </View>
         {waves && (() => {
           const w = waveOf.get(card.id) ?? 4;
           const left = queue.filter((x) => (waveOf.get(x.id) ?? 4) === w).length;
           return (
-            <Text style={{ color: phase === 'bonus' ? c.textSecondary : waveColor(w), fontSize: 12, fontWeight: '600' }}>
+            <Text style={[styles.modeLine, { color: phase === 'bonus' ? c.textSecondary : c.drop }]}>
               {phase === 'bonus' ? catchUp ? `Catch-up · ${left} left` : (w < 4 ? `Bonus · at risk, didn’t fit tonight · ${left} left` : `Bonus · optional · ${left} left`) : `Wave ${w} · ${WAVE_NAMES[w]}${w === 2 ? ' · one answer each' : ''} · ${left} left`}
             </Text>
           );
         })()}
-        {newMode && (
-          <Text style={{ color: c.textSecondary, fontSize: 12 }}>New words</Text>
-        )}
-        {hw && (
-          <Text style={{ color: c.textSecondary, fontSize: 12 }}>
-            {{ unit: 'Homework', tricky: 'Tricky words', exam: 'Exam review', 'exam-shaky': 'Shaky words' }[hw.kind]} · a word is done after {hwSettings.correctInARow} right in a row
-          </Text>
-        )}
-        {practice && (
-          <Text style={{ color: c.textSecondary, fontSize: 12 }}>Practice mode · ratings aren't saved</Text>
-        )}
-        {prepMode && (
-          <Text style={{ color: c.textSecondary, fontSize: 12 }}>Exam prep · counts as a review</Text>
-        )}
+        {newMode && <Text style={[styles.modeLine, { color: c.textSecondary }]}>New words</Text>}
+        {practice && <Text style={[styles.modeLine, { color: c.textSecondary }]}>Practice mode · ratings aren't saved</Text>}
+        {testWaves && <Text style={[styles.modeLine, { color: c.textSecondary }]}>Test waves · nothing is saved</Text>}
+        {prepMode && <Text style={[styles.modeLine, { color: c.textSecondary }]}>Exam prep · counts as a review</Text>}
       </View>
 
       {side === 'audio' ? (
-        // ---------- 01 · Audio side ----------
+        // ---------- 01 · Audio side (YourListening.dc.html) ----------
         <KeyboardAvoidingView style={styles.body} behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined}>
-          <View style={styles.center}>
-            <Pressable onPress={() => play('word')}
-              style={[styles.playButton, keyboardUp && styles.playButtonSmall, { backgroundColor: c.surface, borderColor: c.border }]}>
-              <Text style={{ fontSize: keyboardUp ? 32 : 64 }}>🔊</Text>
-            </Pressable>
-            {!keyboardUp && <Text style={[styles.hint, { color: c.textSecondary }]}>Tap to play again</Text>}
-            {!keyboardUp && (
-              <View style={styles.row}>
-                {[false, true].map((isSlow) => (
-                  <Pressable key={String(isSlow)} onPress={() => { setSlow(isSlow); play('word', isSlow); }}
-                    style={[styles.chip, { borderColor: slow === isSlow ? c.ink : c.border, backgroundColor: slow === isSlow ? c.ink : 'transparent' }]}>
-                    <Text style={{ color: slow === isSlow ? c.onInk : c.ink, fontWeight: '600', fontSize: 13 }}>
-                      {isSlow ? '0.75×' : '1×'}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            )}
+          <View style={{ flex: 1, justifyContent: 'center' }}>
+            <Glass radius={34} style={{ paddingVertical: keyboardUp ? 16 : 24, paddingHorizontal: 20, alignItems: 'center', gap: keyboardUp ? 8 : 16 }}>
+              {!keyboardUp && <SoundWave seed={card.id} progress={sweep} />}
+              <Orb size={keyboardUp ? 64 : 112} icon="speaker.wave.2.fill" breathing={playing}
+                onPress={() => play('word')} accessibilityLabel="Play the word again" />
+              {!keyboardUp && <Text style={{ fontSize: 14, color: c.textSecondary }}>Tap to play again</Text>}
+              {!keyboardUp && (
+                <View style={styles.row}>
+                  {[false, true].map((isSlow) => (
+                    <Glass key={String(isSlow)} radius={16} blur={false} selected={slow === isSlow}
+                      onPress={() => { setSlow(isSlow); play('word', isSlow); }}
+                      accessibilityRole="button" accessibilityState={{ selected: slow === isSlow }}
+                      style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+                      <Text style={{ color: c.ink, fontWeight: slow === isSlow ? '700' : '600', fontSize: 13 }}>{isSlow ? '0.75×' : '1×'}</Text>
+                    </Glass>
+                  ))}
+                </View>
+              )}
+            </Glass>
           </View>
 
-          <View style={{ gap: 12 }}>
+          <View style={{ gap: 10 }}>
             <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>Guess the written form</Text>
             <TextInput
               value={guess}
               onChangeText={setGuess}
               placeholder="들은 단어를 써 보세요"
-              placeholderTextColor={c.textSecondary}
+              placeholderTextColor={c.muted}
               autoCorrect={false}
               autoCapitalize="none"
               returnKeyType="done"
               onSubmitEditing={flip}
-              style={[styles.input, { borderColor: c.ink, color: c.ink }]}
+              accessibilityLabel="Guess the written form"
+              style={[styles.input, { color: c.ink, backgroundColor: c.glassFill, borderColor: c.glassEdge, boxShadow: c.glassShadow }]}
             />
-            <Pressable style={[styles.primary, { backgroundColor: c.ink }]} onPress={flip}>
-              <Text style={[styles.primaryText, { color: c.onInk }]}>Flip</Text>
-            </Pressable>
+            <GlowButton label="Flip" size="lg" onPress={flip} />
           </View>
         </KeyboardAvoidingView>
       ) : (
         // ---------- 02 · Written side ----------
         <View style={styles.body}>
-          <View style={{ alignItems: 'center', gap: 14 }}>
+          <ScrollView contentContainerStyle={{ alignItems: 'center', gap: 12, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
             <Text style={[styles.word, { color: c.ink }]}>{card.word}</Text>
-            <Pressable onPress={() => play('word')} style={[styles.chip, { backgroundColor: c.surface, borderColor: c.surface }]}>
-              <Text style={{ color: c.ink, fontWeight: '600', fontSize: 13 }}>🔊 Replay</Text>
-            </Pressable>
+            <Glass radius={16} blur={false} onPress={() => play('word')} accessibilityRole="button" accessibilityLabel="Replay the word"
+              style={styles.smallPill}>
+              <SymbolView name="speaker.wave.2.fill" size={13} tintColor={c.ink} />
+              <Text style={{ color: c.ink, fontWeight: '600', fontSize: 13 }}>Replay</Text>
+            </Glass>
             <Text style={{ color: c.textSecondary, fontSize: 13 }}>
               {!variant ? 'Phone voice (recordings not made yet)'
                 : voiceNumber === 0 ? variant.label // the dictionary voice (not one of the numbered voices)
                 : `${variant.label} · voice ${voiceNumber} of ${variants.length}`}
             </Text>
-            <View style={{ flexDirection: 'row', gap: 20 }}>
-              <Pressable onPress={() => nav.push({ pathname: '/hints', params: { ids: card.id } })} hitSlop={8} accessibilityLabel="Hint: hanja for this word">
-                <Text style={{ color: c.ink, fontSize: 13, fontWeight: '600' }}>💡 Hint</Text>
-              </Pressable>
-              <Pressable onPress={() => { stopAll(); nav.push({ pathname: '/mastery', params: { id: card.id, from: 'review' } }); }} hitSlop={8}
-                accessibilityLabel="Test this word in real speech">
-                <Text style={{ color: c.ink, fontSize: 13, fontWeight: '600' }}>🎧 Real speech</Text>
-              </Pressable>
-              <Pressable onPress={report} hitSlop={8}>
-                <Text style={{ color: c.textSecondary, fontSize: 13, textDecorationLine: 'underline' }}>⚑ Report a problem</Text>
-              </Pressable>
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+              <Glass radius={16} blur={false} onPress={() => nav.push({ pathname: '/hints', params: { ids: card.id } })}
+                accessibilityRole="button" accessibilityLabel="Hint: hanja for this word" style={styles.smallPill}>
+                <SymbolView name="lightbulb" size={13} tintColor={c.ink} />
+                <Text style={{ color: c.ink, fontSize: 13, fontWeight: '600' }}>Hint</Text>
+              </Glass>
+              <Glass radius={16} blur={false} onPress={() => { stopAll(); nav.push({ pathname: '/mastery', params: { id: card.id, from: 'review' } }); }}
+                accessibilityRole="button" accessibilityLabel="Test this word in real speech" style={styles.smallPill}>
+                <SymbolView name="headphones" size={13} tintColor={c.ink} />
+                <Text style={{ color: c.ink, fontSize: 13, fontWeight: '600' }}>Real speech</Text>
+              </Glass>
+              <Glass radius={16} blur={false} onPress={report} accessibilityRole="button" accessibilityLabel="Report a problem" style={styles.smallPill}>
+                <SymbolView name="flag" size={13} tintColor={c.textSecondary} />
+                <Text style={{ color: c.textSecondary, fontSize: 13, fontWeight: '600' }}>Report</Text>
+              </Glass>
             </View>
             <Text style={{ color: c.ink, fontSize: 17, textAlign: 'center' }}>{card.meaning}</Text>
 
+            {/* Your answer: correct = green edge + glow, otherwise amber (never red) */}
             {result && (
-              <View style={[styles.answerRow, { borderColor: c.border }]}>
+              <View style={[styles.answerRow, result === 'Correct'
+                ? { backgroundColor: c.goodBg, borderColor: c.goodEdge, boxShadow: `0 0 18px ${c.goodBg}` }
+                : { backgroundColor: c.amberBg, borderColor: c.amberEdge }]}>
                 <Text style={{ color: c.textSecondary, fontSize: 13 }}>
                   Your answer  <Text style={{ color: c.ink, fontSize: 15 }}>{guess.trim()}</Text>
                 </Text>
-                <Text style={{ color: result === 'Correct' ? c.success : c.error, fontWeight: '600', fontSize: 13 }}>{result}</Text>
+                <Text style={{ color: result === 'Correct' ? c.goodText : c.amberText, fontWeight: '700', fontSize: 13 }}>{result}</Text>
               </View>
             )}
 
-            <View style={[styles.example, { backgroundColor: c.surface }]}>
+            <Glass radius={24} blur={false} style={{ alignSelf: 'stretch', padding: 16, gap: 8 }}>
               <View style={styles.exampleHead}>
-                <Text style={[styles.groupLabel, { color: c.textSecondary }]}>EXAMPLE</Text>
-                <Pressable onPress={() => play('sentence')} hitSlop={8}>
-                  <Text style={{ color: c.ink, fontWeight: '600', fontSize: 13 }}>🔊 Play sentence</Text>
-                </Pressable>
+                <Text style={{ ...typography.label, color: c.muted }}>Example</Text>
+                <Glass radius={14} blur={false} onPress={() => play('sentence')} accessibilityRole="button" accessibilityLabel="Play sentence"
+                  style={[styles.smallPill, { paddingVertical: 5 }]}>
+                  <SymbolView name="play.fill" size={11} tintColor={c.ink} />
+                  <Text style={{ color: c.ink, fontWeight: '600', fontSize: 13 }}>Play sentence</Text>
+                </Glass>
               </View>
               <Text style={{ color: c.ink, fontSize: 17 }}>{card.sentenceKo}</Text>
               {showTranslation && (
@@ -987,27 +1026,27 @@ export default function ReviewScreen() {
                   {card.sentenceEn || 'No translation yet. Add one with ✎ Edit.'}
                 </Text>
               )}
-              <Pressable onPress={() => setShowTranslation((v) => !v)} hitSlop={8}>
-                <Text style={{ color: c.ink, fontWeight: '600', fontSize: 13 }}>
+              <Pressable onPress={() => setShowTranslation((v) => !v)} hitSlop={8} accessibilityRole="button">
+                <Text style={{ color: c.textSecondary, fontWeight: '600', fontSize: 13 }}>
                   {showTranslation ? 'Hide translation' : 'Show translation (English)'}
                 </Text>
               </Pressable>
-            </View>
-          </View>
+            </Glass>
+          </ScrollView>
 
-          <View style={{ gap: 8 }}>
+          <View style={{ gap: 8, paddingTop: 8 }}>
             {/* Exam prep: Easy, and this word leaves the exam's prep */}
             {prepMode && card && prepFor.has(card.id) && (
-              <Pressable
+              <Glass radius={18} blur={false}
                 onPress={() => {
                   markKnownForPrep(card.id, prepFor.get(card.id)!);
                   rate('easy');
                 }}
-                hitSlop={8}
+                accessibilityRole="button"
                 accessibilityLabel="I know this: rate Easy and leave it out of this exam's prep"
-                style={{ alignSelf: 'center', paddingVertical: 7, paddingHorizontal: 16, borderRadius: 999, borderWidth: 1.5, borderColor: c.border }}>
+                style={{ alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 16 }}>
                 <Text style={{ color: c.ink, fontSize: 14, fontWeight: '600' }}>I know this ✓</Text>
-              </Pressable>
+              </Glass>
             )}
             <View style={styles.row}>
               <SrsButton label="Repeat" interval={labels?.repeat ?? ''} onPress={() => rate('repeat')} theme={c} />
@@ -1020,32 +1059,31 @@ export default function ReviewScreen() {
       )}
       <UndoToast at="top" onUndo={undoneDelete} />
     </View>
+    </AuroraBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, paddingHorizontal: 24 },
-  nav: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10 },
-  header: { alignItems: 'center', gap: 10, paddingBottom: 8 },
+  screen: { flex: 1, paddingHorizontal: 20 },
+  nav: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingVertical: 10 },
+  roundButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  header: { gap: 8, paddingBottom: 8 },
+  modeLine: { fontSize: 12, fontWeight: '600', letterSpacing: 0.3 },
   groupLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 1 },
-  pill: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'stretch' },
   track: { flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' },
   fill: { height: 6, borderRadius: 3 },
-  body: { flex: 1, justifyContent: 'space-between', paddingVertical: 16 },
+  body: { flex: 1, justifyContent: 'space-between', paddingVertical: 12 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14 },
-  playButton: { width: 176, height: 176, borderRadius: 88, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  playButtonSmall: { width: 88, height: 88, borderRadius: 44 },
   hint: { fontSize: 15 },
   row: { flexDirection: 'row', gap: 8 },
-  chip: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 },
-  input: { borderWidth: 1.5, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 15, fontSize: 17 },
-  primary: { borderRadius: 14, paddingVertical: 16, alignItems: 'center' },
-  primaryText: { fontSize: 17, fontWeight: '600' },
-  textButton: { alignItems: 'center', paddingVertical: 16 },
+  smallPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 13, paddingVertical: 7 },
+  input: { height: 54, borderWidth: 1, borderRadius: 18, borderCurve: 'continuous', paddingHorizontal: 18, fontSize: 18, fontWeight: '500' },
+  capsule: { height: 52, borderRadius: 26, borderCurve: 'continuous', borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
+  capsuleText: { fontSize: 16, fontWeight: '600' },
+  textButton: { alignItems: 'center', paddingVertical: 14 },
   word: { fontSize: 52, fontWeight: '700' },
-  answerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', alignSelf: 'stretch', borderWidth: 1, borderStyle: 'dashed', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 },
-  example: { alignSelf: 'stretch', borderRadius: 14, padding: 16, gap: 8 },
+  answerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', alignSelf: 'stretch', borderWidth: 1, borderRadius: 16, borderCurve: 'continuous', paddingHorizontal: 14, paddingVertical: 10 },
   exampleHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
 });
 

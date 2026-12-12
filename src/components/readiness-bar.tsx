@@ -11,8 +11,8 @@ export function ReadinessBar({ r, compact = false }: { r: Readiness; compact?: b
   return (
     <View style={{ gap: compact ? 3 : 5 }} accessibilityLabel={`${readinessLabel(r)}. ${pct}% ready.`}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <View style={{ flex: 1, height: compact ? 4 : 6, borderRadius: 3, overflow: 'hidden', backgroundColor: c.border }}>
-          <View style={{ height: '100%', width: `${pct}%`, borderRadius: 3, backgroundColor: c.success }} />
+        <View style={{ flex: 1, height: compact ? 4 : 6, borderRadius: 3, overflow: 'hidden', backgroundColor: c.chartGrid }}>
+          <View style={{ height: '100%', width: `${pct}%`, borderRadius: 3, backgroundColor: c.good }} />
         </View>
         <Text style={{ fontSize: compact ? 11 : 13, fontWeight: '600', color: c.textSecondary, fontVariant: ['tabular-nums'] }}>{pct}%</Text>
       </View>

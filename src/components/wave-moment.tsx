@@ -1,19 +1,23 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Pressable, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Pressable, Text, View, useColorScheme } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { primaryButton, primaryText, useTheme } from '../constants/colors';
+import { useTheme } from '../constants/colors';
 import { CHECKPOINTS, earnedGear, type TonightGain } from '../lib/exam-projection';
 import type { Growth } from '../lib/growth';
 import type { MeterPart } from '../lib/today';
 import { PlantWatering } from './home/watering';
 import { ReadyGain } from './ready-gain';
+import { AuroraBackground } from './glass/aurora-background';
+import { Glass } from './glass/glass';
+import { GlowButton } from './glass/glow-button';
 
 // The end-of-wave moment (screen 16, docs/plans/simple-home-and-add.md "End-of-wave moment").
 // After each required wave of Today's review: title, the can pouring this wave's drop into the
 // pot (about 1.2 s; tap anywhere to skip; Reduce Motion = no fall), the drops row sized by effort,
 // progress chips, one button. After the optional bonus wave: sunshine only, nothing to fail.
+// Glass look (Part 3, docs/design/glass/YourWaveDone.dc.html): aurora, the scene in a glass panel, GlowButton.
 
 export type WaveMomentInfo = {
   wave: 1 | 2 | 3 | 4;        // 4 = the optional bonus
@@ -37,6 +41,7 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
   bonus: { minutes: number; start: () => void } | null; // after the last wave: "Optional: easy words"
 }) {
   const c = useTheme();
+  const dark = useColorScheme() === 'dark';
   const insets = useSafeAreaInsets();
   const [skip, setSkip] = useState(false);
   const [landed, setLanded] = useState(false);
@@ -76,15 +81,22 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
   const most = Math.max(1, ...info.parts.map((p) => p.minutes));
 
   return (
-    <Animated.View style={{ flex: 1, opacity: fade, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 12, paddingHorizontal: 20, backgroundColor: c.background }}>
+    <AuroraBackground>
+    <Animated.View style={{ flex: 1, opacity: fade, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 12, paddingHorizontal: 20 }}>
       {/* Tap anywhere above the buttons skips to the end */}
       <Pressable style={{ flex: 1, alignItems: 'center', gap: 6 }} onPress={() => setSkip(true)}
         accessibilityHint="Skips the animation">
-        <Text accessibilityRole="header" style={{ fontSize: 32, fontWeight: '800', color: c.ink, textAlign: 'center' }}>{title}</Text>
+        <Text accessibilityRole="header" style={{ fontSize: 32, fontWeight: '700', letterSpacing: -0.5, color: c.ink, textAlign: 'center' }}>{title}</Text>
         <Text style={{ fontSize: 16, color: c.textSecondary, textAlign: 'center' }}>{sub}</Text>
 
-        <View style={{ marginTop: 16 }} accessible accessibilityLabel={isBonus ? 'The plant in the sun' : `${done} of ${info.parts.length} waves watered`}>
-          <PlantWatering parts={info.parts} done={done} art={info.growth.art} pop={pop} scale={1.3}
+        {/* The scene in a glass panel (330 × 300, radius 40) with a soft green glow */}
+        <Glass radius={40} style={{ marginTop: 14, width: 330, height: 300, alignItems: 'center', justifyContent: 'center' }}>
+        <View pointerEvents="none" style={{
+          position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 40,
+          backgroundImage: dark ? 'radial-gradient(circle at 50% 62%, rgba(124,227,166,0.22), transparent 62%)' : 'radial-gradient(circle at 50% 62%, rgba(255,255,255,0.7), transparent 62%)',
+        }} />
+        <View accessible accessibilityLabel={isBonus ? 'The plant in the sun' : `${done} of ${info.parts.length} waves watered`}>
+          <PlantWatering parts={info.parts} done={done} art={info.growth.art} pop={pop} scale={1.25}
             buds={info.exam ? earnedGear(info.exam.after) : null} budKind={info.growth.stage <= 2 ? 'dew' : 'bud'}
             from={isBonus ? done : Math.max(0, done - 1)} skip={skip} onLanded={() => setLanded(true)} />
           {showSparkle && (
@@ -96,10 +108,11 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
             </Animated.Text>
           )}
         </View>
+        </Glass>
 
         {/* The day's drops, sized by effort (not after the bonus: no meter, nothing to fail) */}
         {!isBonus && (
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 18, marginTop: 18 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 14, marginTop: 14 }}>
             {info.parts.map((p) => (
               <SymbolView key={p.wave} name={p.done ? 'drop.fill' : 'drop'}
                 size={DROP.min + (DROP.max - DROP.min) * (p.minutes / most)}
@@ -115,29 +128,27 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 8 }}>
             {/* A gear checkpoint crossed tonight (announced once) */}
             {info.exam?.earned.map((k) => (
-              <View key={k} style={{ backgroundColor: c.chipBg, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 }}>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: c.chipText }}>{CHECKPOINTS.find((cp) => cp.key === k)!.label} earned ✓</Text>
+              <View key={k} style={{ backgroundColor: c.goodBg, borderWidth: 1, borderColor: c.goodEdge, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 }}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: c.goodText }}>{CHECKPOINTS.find((cp) => cp.key === k)!.label} earned ✓</Text>
               </View>
             ))}
             {info.rescued > 0 && (
-              <View style={{ backgroundColor: c.chipBg, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: c.chipText }}>{info.rescued} {info.rescued === 1 ? 'word' : 'words'} rescued</Text>
+              <View style={{ backgroundColor: c.goodBg, borderWidth: 1, borderColor: c.goodEdge, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: c.goodText }}>{info.rescued} {info.rescued === 1 ? 'word' : 'words'} rescued</Text>
               </View>
             )}
             {info.gained > 0 && (
-              <View style={{ backgroundColor: c.raised, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 }}>
+              <Glass radius={10} blur={false} style={{ paddingHorizontal: 10, paddingVertical: 5 }}>
                 <Text style={{ fontSize: 13, fontWeight: '600', color: c.textSecondary }}>+{info.gained} remembered</Text>
-              </View>
+              </Glass>
             )}
           </View>
         )}
       </Pressable>
 
       {/* One button; everything else is quiet */}
-      <View style={{ gap: 12 }}>
-        <Pressable onPress={info.next ? onNext : onDone} accessibilityRole="button" style={({ pressed }) => [primaryButton(c), { opacity: pressed ? 0.85 : 1 }]}>
-          <Text style={primaryText(c)}>{info.next ? `Next: ${info.next}` : 'Done'}</Text>
-        </Pressable>
+      <View style={{ gap: 8 }}>
+        <GlowButton label={info.next ? `Next: ${info.next}` : 'Done'} size="lg" onPress={info.next ? onNext : onDone} />
         {info.next ? (
           <Pressable onPress={onDone} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 4 }}>
             <Text style={{ fontSize: 15, color: c.textSecondary }}>Done for now</Text>
@@ -149,5 +160,6 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
         ) : null}
       </View>
     </Animated.View>
+    </AuroraBackground>
   );
 }

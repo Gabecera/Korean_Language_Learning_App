@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, Text } from 'react-native';
 import type { Theme } from '../constants/colors';
 
 type Props = {
@@ -8,30 +8,18 @@ type Props = {
   theme: Theme;
 };
 
-// Repeat / Hard / Okay / Easy — matches the "SRS Button" component in Figma
-export function SrsButton({ label, interval, onPress, theme }: Props) {
+// Repeat / Hard / Okay / Easy as glass capsules (glass redesign Part 3): the name, the interval under it.
+// No filled colors; Repeat and Hard in amber text, Okay and Easy in ink. Solid glass (no blur): four in a row.
+export function SrsButton({ label, interval, onPress, theme: c }: Props) {
+  const amber = label === 'Repeat' || label === 'Hard';
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.button,
-        { borderColor: theme.border, backgroundColor: pressed ? theme.surface : theme.background },
-      ]}
-    >
-      <Text style={[styles.label, { color: theme.ink }]}>{label}</Text>
-      <Text style={[styles.interval, { color: theme.textSecondary }]}>{interval}</Text>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={interval ? `${label}, ${interval}` : label}
+      style={({ pressed }) => ({
+        flex: 1, alignItems: 'center', paddingVertical: 11, borderRadius: 22, borderCurve: 'continuous',
+        backgroundColor: pressed ? c.glassChip : c.glassFill, borderWidth: 1, borderColor: c.glassEdge, boxShadow: c.glassShadow,
+      })}>
+      <Text style={{ fontSize: 15, fontWeight: '700', color: amber ? c.amberText : c.ink }}>{label}</Text>
+      <Text style={{ fontSize: 12, marginTop: 2, color: c.textSecondary }}>{interval}</Text>
     </Pressable>
   );
 }
-
-const styles = StyleSheet.create({
-  button: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1.5,
-  },
-  label: { fontSize: 15, fontWeight: '600' },
-  interval: { fontSize: 12, marginTop: 2 },
-});

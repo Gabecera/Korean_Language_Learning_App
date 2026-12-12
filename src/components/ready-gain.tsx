@@ -61,7 +61,7 @@ export function ReadyGain({ g }: { g: TonightGain }) {
         <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: gainLeft, backgroundColor: c.good }} />
         <Animated.View style={{ position: 'absolute', left: gainLeft, top: 0, bottom: 0, width: gainWidth, backgroundColor: c.good, opacity: 0.45 }} />
         {CHECKPOINTS.map((cp) => (
-          <View key={cp.key} style={{ position: 'absolute', left: `${cp.at * 100}%`, top: 0, bottom: 0, width: 2, marginLeft: -1, backgroundColor: c.background, opacity: 0.6 }} />
+          <View key={cp.key} style={{ position: 'absolute', left: `${cp.at * 100}%`, top: 0, bottom: 0, width: 2, marginLeft: -1, backgroundColor: c.auroraBase, opacity: 0.6 }} />
         ))}
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>

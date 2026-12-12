@@ -62,6 +62,7 @@ export const palette = {
     amberLine: '#D9771F',
     amberEdge: 'rgba(154,91,0,0.30)',
     chartGrid: 'rgba(31,40,34,0.10)',
+    waveIdle: 'rgba(31,40,34,0.18)',   // sound wave bars not played yet
   },
   dark: {
     ink: '#F5F6FF',
@@ -115,6 +116,7 @@ export const palette = {
     amberLine: '#FFB86B',
     amberEdge: 'rgba(255,184,107,0.40)',
     chartGrid: 'rgba(255,255,255,0.08)',
+    waveIdle: 'rgba(255,255,255,0.22)',
   },
 };
 
