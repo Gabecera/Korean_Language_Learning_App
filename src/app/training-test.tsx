@@ -13,6 +13,9 @@ import { PLACEHOLDER, STAGES } from '../lib/growth';
 import { homeworkDoneToday } from '../lib/homework';
 import { nav } from '../lib/nav';
 import { today, type MeterPart } from '../lib/today';
+import { todaysWaves } from '../lib/budget';
+import { catchUpDay, catchUpSkipped } from '../lib/events';
+import { getGroups } from '../lib/groups';
 
 // Dev only (Settings → Testing → Test the warrior and plant): the Home scene with pretend waves and
 // homework, so you can watch each hit and the dummy (or exam boss) fall, or each drop pour and the
@@ -37,12 +40,16 @@ export default function TrainingTest() {
   const [real, setReal] = useState<string>('');
   useFocusEffect(useCallback(() => {
     const t = today();
+    const w = todaysWaves(getGroups().flatMap((g) => g.words));
+    const bonusLeft = w.leftover.length + w.bonus.length;
     const hw = homeworkDoneToday();
     setReal([
       `Waves: ${t.wavesDone} of ${t.meter.length} done`,
       `Next card: ${t.next.kind}`,
       `Homework session finished today: ${hw ? 'yes' : 'no'}`,
       `Dummy down on Home: ${t.finished ? 'yes ✓' : 'no'}`,
+      `Done card pills: ${t.optional.map((o) => o.label).join(', ') || 'none'}`,
+      `Weekend catch-up: ${!catchUpDay() ? 'no (needs a Sat/Sun after a project or presentation in the last 7 days, and no busy night tonight)' : catchUpSkipped() ? 'skipped today' : bonusLeft === 0 ? 'yes, but no words waited, so there\u2019s nothing to catch up' : `yes · ${bonusLeft} words waiting`}`,
     ].join('\n'));
   }, []));
 

@@ -3,6 +3,7 @@ import type { Href } from 'expo-router';
 import { db } from './db';
 import { getGroups } from './groups';
 import { todaysWaves } from './budget';
+import { newWordBacklog } from './stats';
 import { newWordsSession, requiredReviewedToday, type Wave } from './waves';
 import { homeworkDoneToday, startSession, tonight, unitWords } from './homework';
 import { daysUntil, examWords, getExam, listExams, scopeLabel, type Exam } from './exams';
@@ -68,7 +69,7 @@ export type NextStep =
   | { kind: 'homework' | 'wave' | 'new'; title: string; detail: string; button: string; href: Href }
   | { kind: 'done' };
 
-export type Optional = { label: string; minutes: number; href: Href; icon: 'bolt.fill' | 'headphones' };
+export type Optional = { label: string; minutes: number; href: Href; icon: 'bolt.fill' | 'headphones' | 'calendar' };
 
 export type Today = {
   meter: MeterPart[];
@@ -81,6 +82,7 @@ export type Today = {
   finished: boolean;         // today's tasks done: every wave + homework (a session finished today counts,
                              // even if another set is waiting). Knocks the warrior's dummy / boss down.
   note: string | null;       // small line, e.g. "Quiz tomorrow · 3과–5과" (quizzes get no pill)
+  backlog: string | null;    // Done card: "adding faster than learning" (lib/stats.ts newWordBacklog), else null
 };
 
 // Development only (Settings → Testing): show Home's Done state without finishing every review.
@@ -264,7 +266,11 @@ export function today(): Today {
   const optional: Optional[] = [];
   const bonus = waves.leftover.length + waves.bonus.length;
   {
-    if (bonus > 0) {
+    if (bonus > 0 && waves.budget.catchUp) {
+      // Weekend after a busy week (lib/events.ts catchUpDay): the bonus wave, capped at the course's catch-up minutes
+      const n = Math.min(bonus, Math.max(1, Math.floor((waves.budget.catchUpMin * 60) / Math.max(1, sec))));
+      optional.push({ label: 'Weekend catch-up', minutes: mins(n * sec), icon: 'calendar', href: { pathname: '/review', params: { group: 'all', start: 'bonus', catchup: '1' } } });
+    } else if (bonus > 0) {
       const n = Math.min(bonus, Math.max(3, Math.round(60 / Math.max(1, sec)))); // about a minute's worth to start
       optional.push({ label: 'Easy words', minutes: mins(n * sec), icon: 'bolt.fill', href: { pathname: '/review', params: { group: 'all', start: 'bonus' } } });
     }
@@ -289,6 +295,7 @@ export function today(): Today {
   const hwPart = homeworkPart();
   const scene = hwPart ? [hwPart, ...meter] : meter;
   const sceneDone = wavesDone + (hwPart?.done ? 1 : 0);
-  const result: Today = { meter, wavesDone, scene, sceneDone, next, optional, goOverAgain, finished, note: quizTomorrow() };
+  const backlog = next.kind === 'done' ? newWordBacklog().message : null;
+  const result: Today = { meter, wavesDone, scene, sceneDone, next, optional, goOverAgain, finished, note: quizTomorrow(), backlog };
   return getPreviewDone() ? previewDone(result) : result;
 }

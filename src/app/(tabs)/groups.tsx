@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { UndoToast } from '../../components/undo-toast';
-import { FlatList, Text, TextInput, View } from 'react-native';
+import { SectionList, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -10,7 +10,7 @@ import { GroupCard } from '../../components/group-card';
 import { groupOffline, useOfflineSnapshot } from '../../components/offline-status';
 
 // The Groups tab (glass Part 4a): every group as a solid glass card, with a glass search field.
-// Order: the most recently studied or added first.
+// Courses (units or exams) first, then plain word groups, each most recently studied or added first.
 export default function AllGroupsScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
@@ -36,9 +36,18 @@ export default function AllGroupsScreen() {
             style={{ flex: 1, height: 44, fontSize: 16, color: c.ink }} />
         </View>
       </View>
-      <FlatList
-        data={shown}
+      <SectionList
+        sections={[
+          { key: 'courses', title: 'Courses', data: shown.filter((g) => g.course) },
+          { key: 'groups', title: 'Word groups', data: shown.filter((g) => !g.course) },
+        ].filter((s) => s.data.length > 0)}
         keyExtractor={(g) => g.id}
+        stickySectionHeadersEnabled={false}
+        renderSectionHeader={({ section }) => (
+          <Text style={{ ...typography.label, color: c.muted, paddingTop: section.key === 'courses' ? 0 : 22, paddingBottom: 10 }}>
+            {section.title} · {section.data.length}
+          </Text>
+        )}
         renderItem={({ item }) => <GroupCard g={item} c={c} offline={groupOffline(item.id, offline)} />}
         extraData={offline}
         ItemSeparatorComponent={() => <View style={{ height: 12 }} />}

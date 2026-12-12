@@ -5,6 +5,7 @@ import { typography, useTheme } from '../../constants/colors';
 import type { Optional, NextStep } from '../../lib/today';
 import { Glass } from '../glass/glass';
 import { GlowButton } from '../glass/glow-button';
+import { nav } from '../../lib/nav';
 
 // Home's Next card (screen 14; glass look from YourHome2.dc.html): "UP NEXT", the single next thing
 // and one glowing Continue button. Done state (screen 2): "수고했어요! Done for today ✓", optional
@@ -44,7 +45,7 @@ function NoteLine({ text }: { text: string }) {
   );
 }
 
-export function DoneCard({ optional, onOpen, goOverAgain, note }: { optional: Optional[]; onOpen: (o: Optional) => void; goOverAgain: (() => void) | null; note: string | null }) {
+export function DoneCard({ optional, onOpen, goOverAgain, note, backlog }: { optional: Optional[]; onOpen: (o: Optional) => void; goOverAgain: (() => void) | null; note: string | null; backlog?: string | null }) {
   const c = useTheme();
   return (
     <Glass style={{ padding: 18, gap: 12 }}>
@@ -73,6 +74,15 @@ export function DoneCard({ optional, onOpen, goOverAgain, note }: { optional: Op
         </Pressable>
       )}
       {note && <NoteLine text={note} />}
+      {/* New words piling up faster than you learn them: a quiet line, tap = Settings (New words a day) */}
+      {backlog && (
+        <Pressable onPress={() => nav.push('/settings')} accessibilityRole="button" accessibilityHint="Opens Settings, where you can change new words a day"
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: c.glassEdge, opacity: pressed ? 0.6 : 1 })}>
+          <SymbolView name="tray.full" size={14} tintColor={c.amberText} style={{ marginTop: 2 }} />
+          <Text style={{ flex: 1, fontSize: 13, lineHeight: 18, color: c.textSecondary }}>{backlog}</Text>
+          <SymbolView name="chevron.right" size={11} tintColor={c.muted} style={{ marginTop: 4 }} />
+        </Pressable>
+      )}
     </Glass>
   );
 }

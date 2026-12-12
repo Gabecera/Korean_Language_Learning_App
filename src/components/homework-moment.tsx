@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, Pressable, ScrollView, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
+import type { Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { typography, useTheme } from '../constants/colors';
@@ -15,6 +16,7 @@ import { nav } from '../lib/nav';
 import { streak } from '../lib/streak';
 import { startHomeworkHref, startWarmupHref, today } from '../lib/today';
 import { getSet, listUnits } from '../lib/user-words';
+import { writeHref } from '../lib/writing';
 import { AuroraBackground } from './glass/aurora-background';
 import { Glass } from './glass/glass';
 import { GlowButton } from './glass/glow-button';
@@ -86,6 +88,7 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
 
   const next = t.next;
   const allDone = t.finished;
+  const [writeLink] = useState(() => writeHref(groupId, pileKey));
   function goNext() {
     if (next.kind === 'done') return nav.back();
     if (next.kind === 'homework') {
@@ -175,6 +178,14 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
             <Pressable onPress={onAgain} accessibilityRole="button"
               style={({ pressed }) => ({ alignItems: 'center', justifyContent: 'center', minHeight: 48, borderRadius: 24, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
               <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Go through tricky words again</Text>
+            </Pressable>
+          )}
+          {/* Write a few sentences with tonight's words (course setting Write words from) */}
+          {writeLink && (
+            <Pressable onPress={() => nav.replace(writeLink as Href)} accessibilityRole="button" hitSlop={8}
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 4 }}>
+              <SymbolView name="pencil" size={13} tintColor={c.textSecondary} />
+              <Text style={{ fontSize: 15, color: c.textSecondary }}>Write with these words</Text>
             </Pressable>
           )}
           {next.kind !== 'done' && (

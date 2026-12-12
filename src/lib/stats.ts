@@ -1,4 +1,5 @@
-import { isKept } from '../data/words';
+import { isKept, type Word } from '../data/words';
+import { finishedHomework } from './homework';
 import { getGroups } from './groups';
 import { db, loadSavedCards } from './db';
 import { examWhen, listExams, dayStart } from './exams';
@@ -20,6 +21,7 @@ export type CourseInfo = {
   books: { name: string; words: number }[]; // "4A · 120 words"
   units: number;
   nextExam: string | null;                  // "Midterm Thu 12/10"
+  unitShares: number[];                     // each unit's homework done (0–1), in order: the card's little rings
 };
 
 export type GroupSummary = {
@@ -41,6 +43,7 @@ export function groupSummaries(saved = loadSavedCards()): GroupSummary[] {
        FROM user_groups g LEFT JOIN user_words w ON w.group_id = g.id GROUP BY g.id`,
     ).map((r) => [r.id, r.t] as const),
   );
+  const finished = finishedHomework();
   return getGroups()
     .map((g) => {
       let learned = 0;
@@ -55,12 +58,12 @@ export function groupSummaries(saved = loadSavedCards()): GroupSummary[] {
         const t = lastAnswer.get(w.id);
         if (t && t > lastActive) lastActive = t;
       }
-      return { id: g.id, name: g.name, total: g.words.length, learned, due, lastActive, course: courseInfo(g.id, g.words) };
+      return { id: g.id, name: g.name, total: g.words.length, learned, due, lastActive, course: courseInfo(g.id, g.words, finished) };
     })
     .sort((a, b) => b.lastActive - a.lastActive);
 }
 
-function courseInfo(groupId: string, words: { unitId?: string | null }[]): CourseInfo | null {
+function courseInfo(groupId: string, words: Word[], finished: Set<string>): CourseInfo | null {
   if (!isUserGroup(groupId)) return null;
   const units = listUnits(groupId);
   const exams = listExams(groupId);
@@ -74,7 +77,11 @@ function courseInfo(groupId: string, words: { unitId?: string | null }[]): Cours
   }
   const today = dayStart(Date.now());
   const next = exams.find((e) => e.date !== null && e.date >= today);
-  return { books, units: units.length, nextExam: next ? examWhen(next) : null };
+  const unitShares = units.map((u) => {
+    const hw = words.filter((w) => w.unitId === u.id && w.track !== 'known');
+    return hw.length ? hw.filter((w) => finished.has(w.id)).length / hw.length : 0;
+  });
+  return { books, units: units.length, nextExam: next ? examWhen(next) : null, unitShares };
 }
 
 export function homeStats() {

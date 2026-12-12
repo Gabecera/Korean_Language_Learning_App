@@ -229,7 +229,8 @@ export default function GroupScreen() {
 
   // The nearest upcoming exam, for the pill under the name
   const nearest = exams.filter((e) => e.date !== null && e.date >= today).sort(byDate).find((e) => proj.get(e.id));
-  const upcomingEvents = events.filter((ev) => ev.date >= today && ev.date - today <= 14 * 86_400_000);
+  // Projects and presentations: every one coming up, and the past week's (they set up a weekend catch-up)
+  const shownEvents = events.filter((ev) => ev.date >= today - 7 * 86_400_000).sort((a, b) => a.date - b.date);
   const busyNights = getCourseSettings(group.id).busyNights;
 
   // ---------- Pieces ----------
@@ -470,14 +471,17 @@ export default function GroupScreen() {
               </Text>
             </Pressable>
           )}
-          {upcomingEvents.map((ev) => {
+          {shownEvents.map((ev) => {
             const d = Math.round((ev.date - today) / 86_400_000);
             return (
               <Pressable key={ev.id} onPress={() => nav.push({ pathname: '/event', params: { group: group.id, id: ev.id } })} accessibilityRole="button" hitSlop={4}
-                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, opacity: pressed ? 0.6 : 1 })}>
-                <SymbolView name={ev.kind === 'project' ? 'folder' : 'person.wave.2'} size={13} tintColor={c.textSecondary} />
-                <Text style={{ fontSize: 13, color: c.textSecondary }}>
-                  {ev.name || eventLabel(ev.kind)} {relativeDay(ev.date)}{d >= 1 && d <= busyNights ? ' · vocab light tonight' : ''}
+                style={({ pressed }) => ({
+                  alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 32, borderRadius: 16,
+                  borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1,
+                })}>
+                <SymbolView name={ev.kind === 'project' ? 'folder.fill' : 'person.wave.2.fill'} size={13} tintColor={c.ink} />
+                <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ flexShrink: 1, fontSize: 13, fontWeight: '600', color: d < 0 ? c.textSecondary : c.ink }}>
+                  {ev.name || eventLabel(ev.kind)} · {relativeDay(ev.date)}{d < 0 ? ' · done' : d >= 1 && d <= busyNights ? ' · vocab light tonight' : ''}
                 </Text>
               </Pressable>
             );
