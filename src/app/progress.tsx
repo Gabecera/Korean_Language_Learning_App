@@ -1,15 +1,15 @@
 import { useCallback, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SymbolView } from 'expo-symbols';
 
-import { useTheme } from '../../constants/colors';
-import { ReadinessBar } from '../../components/readiness-bar';
-import { TAB_BAR_SPACE } from '../../components/undo-toast';
-import { answersByDay, examReadiness, recallLast30, studyStreak, voiceRows, wordCounts } from '../../lib/progress';
+import { useTheme } from '../constants/colors';
+import { ReadinessBar } from '../components/readiness-bar';
+import { nav } from '../lib/nav';
+import { answersByDay, examReadiness, recallLast30, studyStreak, voiceRows, wordCounts } from '../lib/progress';
 
-// The Progress tab: last 14 days, how well you remember, your words, each voice, exam readiness.
-// Worked out each time the tab appears (all on the phone).
+// Progress (a modal, opened from the avatar on Home): last 14 days, how well you remember, your words, each voice, exam readiness.
+// Worked out each time it opens (all on the phone).
 
 function load() {
   return {
@@ -26,7 +26,6 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 export default function ProgressScreen() {
   const c = useTheme();
-  const insets = useSafeAreaInsets();
   const [p, setP] = useState(load);
   useFocusEffect(useCallback(() => setP(load()), []));
 
@@ -43,8 +42,13 @@ export default function ProgressScreen() {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: c.background }}
-      contentContainerStyle={{ padding: 20, paddingTop: insets.top + 12, paddingBottom: TAB_BAR_SPACE + insets.bottom, gap: 14 }}>
-      <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>Progress</Text>
+      contentContainerStyle={{ padding: 20, paddingBottom: 48, gap: 14 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>Progress</Text>
+        <Pressable onPress={() => nav.back()} hitSlop={10} accessibilityLabel="Close">
+          <SymbolView name="xmark.circle" size={26} tintColor={c.ink} />
+        </Pressable>
+      </View>
 
       {/* Last 14 days */}
       <Text style={label}>LAST 14 DAYS</Text>

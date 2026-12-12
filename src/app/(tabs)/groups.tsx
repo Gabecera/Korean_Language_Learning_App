@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { TAB_BAR_SPACE, UndoToast } from '../../components/undo-toast';
+import { UndoToast } from '../../components/undo-toast';
 import { FlatList, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
@@ -41,7 +41,7 @@ export default function AllGroupsScreen() {
         ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: TAB_BAR_SPACE + insets.bottom }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 24 }}
         ListEmptyComponent={<Text style={{ fontSize: 15, color: c.textSecondary }}>No group matches “{query.trim()}”.</Text>}
       />
       <UndoToast onUndo={refresh} aboveTabBar />

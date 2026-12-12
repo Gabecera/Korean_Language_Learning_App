@@ -5,6 +5,7 @@ import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { setCurrentPath } from '@/lib/nav';
+import { palette } from '@/constants/colors';
 import { startHanjaPrefetch } from '@/lib/hanja';
 import { startSync } from '@/lib/sync';
 import { recoverInterruptedRestore } from '@/lib/restore';
@@ -12,6 +13,10 @@ import { CaptchaHost } from '@/components/captcha-host';
 import { startMasteryPrep } from '@/lib/mastery';
 
 SplashScreen.preventAutoHideAsync();
+
+// Navigation backgrounds = the app's colors, so there's no off-color flash behind screens
+const navDark = { ...DarkTheme, colors: { ...DarkTheme.colors, background: palette.dark.background, card: palette.dark.surface, border: palette.dark.border } };
+const navLight = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: palette.light.background, card: palette.light.surface, border: palette.light.border } };
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
@@ -27,7 +32,7 @@ export default function RootLayout() {
     setCurrentPath(pathname);
   }, [pathname]);
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+    <ThemeProvider value={colorScheme === 'dark' ? navDark : navLight}>
       <AnimatedSplashOverlay />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" />
@@ -36,6 +41,8 @@ export default function RootLayout() {
         <Stack.Screen name="group/[id]" />
         <Stack.Screen name="edit-word" options={{ presentation: 'modal' }} />
         <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="progress" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="add/[kind]" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.92] }} />
         <Stack.Screen name="course-settings" options={{ presentation: 'modal' }} />
         <Stack.Screen name="hints" options={{ presentation: 'modal' }} />
         <Stack.Screen name="exam" options={{ presentation: 'modal' }} />

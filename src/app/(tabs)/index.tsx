@@ -9,7 +9,8 @@ import { homeStats, newWordBacklog } from '../../lib/stats';
 import { GroupCard } from '../../components/group-card';
 import { groupOffline, useOfflineSnapshot } from '../../components/offline-status';
 import { MasteryStep } from '../../components/mastery-step';
-import { TAB_BAR_SPACE, UndoToast } from '../../components/undo-toast';
+import { UndoToast } from '../../components/undo-toast';
+import { AvatarButton } from '../../components/avatar-button';
 import { prefetchHanja } from '../../lib/hanja';
 import { prepareMasteryClips } from '../../lib/mastery';
 import { latestWritingGroup, writeHref } from '../../lib/writing';
@@ -69,11 +70,10 @@ export default function HomeScreen() {
   const others = s.perGroup.filter((g) => !g.course);
   const fit = (n: number) => (n <= HOME_GROUPS + 2 ? n : HOME_GROUPS);
   const shown = fit(courses.length) + fit(others.length);
-  const soon = () => Alert.alert('Coming soon', 'This part of the app isn’t built yet.');
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      {/* Top bar: greeting, streak, settings, profile. Stays at the top while you scroll;
+      {/* Top bar: greeting, streak, avatar (Progress + Settings). Stays at the top while you scroll;
           a line appears under it once the page has moved. */}
       <View style={{
         flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start',
@@ -89,24 +89,13 @@ export default function HomeScreen() {
             </Text>
           </View>
         </View>
-        <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
-          <Pressable onPress={() => nav.push('/settings')} hitSlop={8} accessibilityLabel="Settings">
-            <SymbolView name="gearshape" size={22} tintColor={c.ink} />
-          </Pressable>
-          <Pressable
-            onPress={soon}
-            accessibilityLabel="Profile"
-            style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: c.surface, borderWidth: 1.5, borderColor: c.border, alignItems: 'center', justifyContent: 'center' }}
-          >
-            <SymbolView name="person" size={18} tintColor={c.ink} />
-          </Pressable>
-        </View>
+        <AvatarButton />
       </View>
 
       <ScrollView
         style={{ flex: 1 }}
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{ padding: 20, paddingTop: 4, paddingBottom: TAB_BAR_SPACE + insets.bottom, gap: 16 }}
+        contentContainerStyle={{ padding: 20, paddingTop: 4, paddingBottom: 24, gap: 16 }}
         scrollEventThrottle={16}
         onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.y > 2)}
       >
