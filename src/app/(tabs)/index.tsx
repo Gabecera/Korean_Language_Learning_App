@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -13,7 +13,7 @@ import { prefetchHanja } from '../../lib/hanja';
 import { prepareMasteryClips } from '../../lib/mastery';
 import { nav } from '../../lib/nav';
 import { skipQuizMisses, skipWarmup, startHomeworkHref, startWarmupHref, today } from '../../lib/today';
-import { examStatus, forecastSummary } from '../../lib/exam-status';
+import { examStatus } from '../../lib/exam-status';
 import { streak } from '../../lib/streak';
 import { ExamPill, StreakPill } from '../../components/home/header-pills';
 
@@ -58,7 +58,7 @@ export default function HomeScreen() {
         {/* Date (or the exam pill inside an exam's window) · streak · avatar */}
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           {exam
-            ? <ExamPill s={exam} onPress={() => Alert.alert(exam.exam.name, forecastSummary(exam))} />
+            ? <ExamPill s={exam} onPress={() => nav.push({ pathname: '/exam-details', params: { id: exam.exam.id } })} />
             : <Text style={{ fontSize: 17, fontWeight: '600', color: c.textSecondary }}>{date}</Text>}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <StreakPill s={st} />

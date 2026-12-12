@@ -53,6 +53,14 @@ export const palette = {
     amberBg: '#FFF1D6',
     foe: '#E04A5C',
     drop: '#4AA8F0',
+    // Exam projections (Exams tab): "on track" green, "a little short" amber (never red)
+    good: '#1E8A52',
+    goodBg: 'rgba(30,138,82,0.12)',
+    goodEdge: 'rgba(30,138,82,0.35)',
+    goodText: '#155C37',
+    amberLine: '#D9771F',
+    amberEdge: 'rgba(154,91,0,0.30)',
+    chartGrid: 'rgba(31,40,34,0.10)',
   },
   dark: {
     ink: '#F5F6FF',
@@ -97,6 +105,14 @@ export const palette = {
     amberBg: 'rgba(255,184,107,0.16)',
     foe: '#FF7A8A',
     drop: '#7CC4F2',
+    // Exam projections (YourExam.dc.html)
+    good: '#7CE3A6',
+    goodBg: 'rgba(124,227,166,0.14)',
+    goodEdge: 'rgba(124,227,166,0.38)',
+    goodText: '#C9FFE0',
+    amberLine: '#FFB86B',
+    amberEdge: 'rgba(255,184,107,0.40)',
+    chartGrid: 'rgba(255,255,255,0.08)',
   },
 };
 

@@ -1,0 +1,146 @@
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { SymbolView, type SFSymbol } from 'expo-symbols';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { typography, useTheme } from '../constants/colors';
+import { ExamChart, ExamStatusCard } from '../components/exam-chart';
+import { AuroraBackground } from '../components/glass/aurora-background';
+import { Glass } from '../components/glass/glass';
+import { examHeading, examSubtitle, projection, type Projection } from '../lib/exam-projection';
+import { getExam } from '../lib/exams';
+import { nav } from '../lib/nav';
+
+// Exam details (docs/design/glass/YourExam.dc.html, screens 25/26): status, the goal-vs-you chart,
+// ready now and the still-shaky words. Opened from the Exams tab and Home's exam pill.
+// Gear (shield/helmet/sword) is 3c-4 and "Add 5 min tonight" is 3c-3: not here yet.
+const SHAKY_SHOWN = 5;
+
+export default function ExamDetails() {
+  const c = useTheme();
+  const insets = useSafeAreaInsets();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const [exam, setExam] = useState(() => getExam(id));
+  const [p, setP] = useState<Projection | null | undefined>(undefined); // undefined = working it out
+  const [allShaky, setAllShaky] = useState(false);
+
+  useFocusEffect(useCallback(() => {
+    const e = getExam(id);
+    setExam(e);
+    const t = setTimeout(() => setP(e ? projection(e) : null), 0);
+    return () => clearTimeout(t);
+  }, [id]));
+
+  const top = (
+    <Glass radius={20} onPress={() => nav.back()} accessibilityRole="button" accessibilityLabel="Back"
+      style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+      <SymbolView name="chevron.left" size={17} weight="semibold" tintColor={c.ink} />
+    </Glass>
+  );
+
+  if (!exam) {
+    return (
+      <AuroraBackground>
+        <View style={{ paddingTop: insets.top + 12, paddingHorizontal: 20, gap: 16 }}>
+          {top}
+          <Text style={{ fontSize: 17, color: c.textSecondary }}>This exam was deleted.</Text>
+        </View>
+      </AuroraBackground>
+    );
+  }
+
+  const shaky = p?.pool ?? [];
+  const shakyNote = !p || p.days <= 0 || !p.hasPrep ? '' : p.prepStart > p.exam.date! - p.days * 86_400_000 // = today
+    ? `prep starts ${new Date(p.prepStart).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
+    : "in tonight's Keep fresh";
+
+  return (
+    <AuroraBackground variant="session">
+      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: insets.bottom + 32, gap: 14 }}>
+        {top}
+        <View>
+          <Text accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{examHeading(exam)}</Text>
+          <Text style={{ fontSize: 14, color: c.textSecondary, marginTop: 3 }}>{examSubtitle(exam)}</Text>
+        </View>
+
+        {p === undefined ? (
+          <ActivityIndicator color={c.muted} style={{ marginTop: 40 }} />
+        ) : p === null ? (
+          <Glass style={{ padding: 18 }}>
+            <Text style={{ fontSize: 15, color: c.textSecondary }}>
+              {exam.date === null
+                ? 'Give this exam a date to see a forecast.'
+                : 'The forecast starts when you study its words (homework).'}
+            </Text>
+          </Glass>
+        ) : (
+          <>
+            <ExamStatusCard p={p} />
+
+            <Glass radius={26} style={{ padding: 16, gap: 10 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>Exam words ready</Text>
+                <Text style={{ fontSize: 13, color: c.muted }}>Goal {p.goal} of {p.total}</Text>
+              </View>
+              <ExamChart p={p} />
+            </Glass>
+
+            <Glass radius={24} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 10 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{p.days < 0 ? 'Ready on exam day' : 'Ready now'}</Text>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{Math.round((p.ready / p.total) * 100)}%</Text>
+              </View>
+              <View style={{ height: 8, borderRadius: 4, backgroundColor: c.chartGrid, overflow: 'hidden' }}>
+                <View style={{ width: `${(p.ready / p.total) * 100}%`, height: 8, borderRadius: 4, backgroundColor: c.good }} />
+              </View>
+              <Text style={{ fontSize: 12, color: c.textSecondary }}>
+                {p.ready} of {p.total} studied words would be remembered on exam day with the reviews already planned.
+                {p.notStudied > 0 ? ` ${p.notStudied} not studied yet (homework).` : ''}
+              </Text>
+            </Glass>
+
+            {shaky.length > 0 && (
+              <Glass radius={24} style={{ overflow: 'hidden' }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 13, paddingBottom: 8 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>Still shaky</Text>
+                  <Text style={{ fontSize: 13, color: c.muted }}>{shaky.length} {shaky.length === 1 ? 'word' : 'words'}{shakyNote ? ` · ${shakyNote}` : ''}</Text>
+                </View>
+                {(allShaky ? shaky : shaky.slice(0, SHAKY_SHOWN)).map((w) => (
+                  <View key={w.word.id} style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10, paddingHorizontal: 16, paddingVertical: 11, borderTopWidth: 1, borderTopColor: c.chartGrid }}>
+                    <Text style={{ fontSize: 18, fontWeight: '700', color: c.ink }}>{w.word.word}</Text>
+                    <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, color: c.textSecondary }}>{w.word.meaning}</Text>
+                  </View>
+                ))}
+                {shaky.length > SHAKY_SHOWN && (
+                  <Pressable onPress={() => setAllShaky((v) => !v)} accessibilityRole="button"
+                    style={{ paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: c.chartGrid }}>
+                    <Text style={{ fontSize: 14, fontWeight: '600', color: c.textSecondary }}>{allShaky ? 'Show fewer' : `Show all ${shaky.length}`}</Text>
+                  </Pressable>
+                )}
+              </Glass>
+            )}
+          </>
+        )}
+
+        <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+          {exam.date !== null && (p?.days ?? 0) >= 0 && (
+            <Pill icon="play.fill" label="Review now" onPress={() => nav.push({ pathname: '/exam-start', params: { exam: exam.id } })} />
+          )}
+          <Pill icon="pencil" label="Edit exam" onPress={() => nav.push({ pathname: '/exam', params: { group: exam.groupId, id: exam.id } })} />
+        </View>
+      </ScrollView>
+    </AuroraBackground>
+  );
+}
+
+function Pill({ icon, label, onPress }: { icon: SFSymbol; label: string; onPress: () => void }) {
+  const c = useTheme();
+  return (
+    <Glass radius={20} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
+      style={{ height: 40, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+      <SymbolView name={icon} size={14} tintColor={c.ink} />
+      <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{label}</Text>
+    </Glass>
+  );
+}

@@ -1,8 +1,8 @@
 import { isKept } from '../data/words';
 import { getCourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
+import { projection } from './exam-projection';
 import { dayStart, daysUntil, examWords, getExam, weakestFirst, type Exam } from './exams';
-import { PREP, examPrep } from './prep';
 
 // The exam window on Home (docs/plans/simple-home-and-add.md, "Exam countdown on home", Part 3c).
 // Every exam that isn't a quiz (midterm, final, custom), from the course's prepDays before it
@@ -13,8 +13,7 @@ import { PREP, examPrep } from './prep';
 // prep target, 85%, or more). Never-studied words are homework's job, so they're not in the goal.
 // Forecast = words ready on exam day if you keep doing your nightly waves: everything already
 // scheduled (examDayRecall) plus prep words that still have prep reviews planned (they're in Wave 3).
-
-export const GOAL_SHARE = 0.95;
+// The numbers come from exam-projection.ts, so the pill and the Exams tab always agree.
 
 export type ExamStatus = {
   exam: Exam;
@@ -57,15 +56,10 @@ export function examStatus(): ExamStatus | null {
 }
 
 function statusOf(e: Exam | null): ExamStatus | null {
-  if (!e || e.date === null) return null;
-  const p = examPrep(e, loadSavedCards());
-  const total = p.total - p.notStudied;
-  if (total <= 0) return null;
-  const ready = total - p.pool.length;
-  const planned = p.pool.filter((w) => w.reps < PREP.reviewsPerWord).length; // still getting prep reviews
-  const forecast = Math.min(total, ready + planned);
-  const goal = Math.ceil(total * GOAL_SHARE);
-  return { exam: e, days: Math.max(0, daysUntil(e.date)), total, goal, forecast, ready, short: forecast < goal };
+  if (!e) return null;
+  const p = projection(e);
+  if (!p) return null;
+  return { exam: e, days: Math.max(0, p.days), total: p.total, goal: p.goal, forecast: p.forecast, ready: p.ready, short: p.short };
 }
 
 // The pill: "Midterm in 9 days · on track ✓" (gray), amber 3 days out or when short, green on exam day
@@ -76,17 +70,6 @@ export function examPill(s: ExamStatus): { text: string; tone: PillTone } {
   const when = s.days === 1 ? `${name} tomorrow` : `${name} in ${s.days} days`;
   if (s.short) return { text: `${when} · +5 min tonight`, tone: 'amber' };
   return { text: `${when} · on track ✓`, tone: s.days <= 3 ? 'amber' : 'gray' };
-}
-
-// Until the exam details sheet (3c-2): what the pill's tap shows
-export function forecastSummary(s: ExamStatus): string {
-  const date = new Date(s.exam.date!).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-  const line = s.days === 0
-    ? `Today. ${s.ready} of ${s.total} studied words are ready.`
-    : s.short
-      ? `${date}. A little short: about ${s.forecast} of ${s.goal} words ready by exam day. A few extra minutes on your shakiest words gets you there.`
-      : `${date}. On track: about ${s.forecast} of ${s.total} words ready by exam day (goal ${s.goal}). Keep doing your nightly waves. No cramming needed.`;
-  return line;
 }
 
 // Exam-day warm-up: your 10 shakiest exam words (optional; exam review mode)

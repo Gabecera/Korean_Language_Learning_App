@@ -16,6 +16,7 @@ export const TABS: { name: string; label: string; icon: SFSymbol; selected: SFSy
   { name: 'index', label: 'Home', icon: 'house', selected: 'house.fill' },
   { name: 'review-tab', label: 'Review', icon: 'rectangle.portrait.on.rectangle.portrait.angled', selected: 'rectangle.portrait.on.rectangle.portrait.angled.fill' },
   { name: 'homework', label: 'Homework', icon: 'book.closed', selected: 'book.closed.fill' },
+  { name: 'exams', label: 'Exams', icon: 'graduationcap', selected: 'graduationcap.fill' },
   { name: 'groups', label: 'Groups', icon: 'square.on.square', selected: 'square.fill.on.square.fill' },
 ];
 
