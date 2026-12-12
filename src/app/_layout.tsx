@@ -8,6 +8,7 @@ import { setCurrentPath } from '@/lib/nav';
 import { startHanjaPrefetch } from '@/lib/hanja';
 import { startSync } from '@/lib/sync';
 import { recoverInterruptedRestore } from '@/lib/restore';
+import { CaptchaHost } from '@/components/captcha-host';
 import { startMasteryPrep } from '@/lib/mastery';
 
 SplashScreen.preventAutoHideAsync();
@@ -48,6 +49,7 @@ export default function RootLayout() {
         <Stack.Screen name="writing" options={{ presentation: 'modal' }} />
         <Stack.Screen name="youglish-test" options={{ presentation: 'modal' }} />
       </Stack>
+      <CaptchaHost />
     </ThemeProvider>
   );
 }

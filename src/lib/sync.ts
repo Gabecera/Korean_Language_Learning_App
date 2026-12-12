@@ -5,6 +5,7 @@ import { db } from './db';
 import { clipsWaiting, pullClips } from './clip-audio';
 import { audioToDownload, ensureAudio, pullAudio, trimAudio, wordsWaitingForVoices } from './server-audio';
 import { supabase } from './supabase';
+import { getCaptchaToken } from './captcha';
 
 // Backs up the words you add or edit to Supabase.
 // The phone's database stays the main copy: every change is saved there first and also
@@ -163,7 +164,8 @@ async function ensureUserId(): Promise<string | null> {
     return null; // don't make a new account just because a refresh failed
   }
   if (data.session) return data.session.user.id;
-  signingIn ??= supabase.auth.signInAnonymously().then(({ data: d, error: e }) => {
+  // CAPTCHA (lib/captcha.ts): a fresh token first (undefined when it's not set up)
+  signingIn ??= getCaptchaToken().then((captchaToken) => supabase!.auth.signInAnonymously({ options: { captchaToken } })).then(({ data: d, error: e }) => {
     signingIn = null;
     if (e) log('Anonymous sign-in failed', e.message);
     else log('Signed in anonymously');

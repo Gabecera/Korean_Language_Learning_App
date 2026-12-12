@@ -5,6 +5,7 @@ import { dataChanged } from './data-version';
 import { db } from './db';
 import { supabase } from './supabase';
 import { pauseSync, resumeSync } from './sync';
+import { getCaptchaToken } from './captcha';
 
 // Sign-in + progress backup Part 3: restore everything from your account's backup.
 //
@@ -38,7 +39,8 @@ export async function sendRestoreCode(email: string): Promise<Result> {
   if (!supabase) return fail('Backups are off (Supabase keys missing).');
   const address = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return fail('That doesn’t look like an email address.');
-  const { error } = await supabase.auth.signInWithOtp({ email: address, options: { shouldCreateUser: false } });
+  const captchaToken = await getCaptchaToken();
+  const { error } = await supabase.auth.signInWithOtp({ email: address, options: { shouldCreateUser: false, captchaToken } });
   if (error) {
     if (error.code === 'otp_disabled' || error.code === 'user_not_found' || /signups not allowed/i.test(error.message)) {
       return fail('No account with that email. Add your email on the phone that has your words first.');

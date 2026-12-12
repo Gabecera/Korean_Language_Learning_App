@@ -6,6 +6,7 @@ import { useTheme } from '../constants/colors';
 import { clearReports, hiddenVoiceCount, listReports, restoreHiddenVoices } from '../lib/db';
 import { audioStorage } from '../lib/server-audio';
 import { AccountCard } from '../components/account-card';
+import { testCaptcha } from '../lib/captcha';
 import { clearTestWords, clipState, masteryDue, masteryReady, masteryToday, prepareMasteryClips, queueTestWords } from '../lib/mastery';
 import { addTestGroups, removeTestGroups, testGroupCount } from '../lib/test-data';
 import { getGroups } from '../lib/groups';
@@ -37,6 +38,7 @@ export default function SettingsScreen() {
     return () => clearTimeout(t);
   }, []);
   const [testGroups, setTestGroups] = useState(() => (__DEV__ ? testGroupCount() : 0));
+  const [captchaResult, setCaptchaResult] = useState<string | null>(null);
   const [newPerDay, setNew] = useState(() => getNewPerDay());
   const [reviewLimit, setReviewLimit] = useState(() => getReviewsPerDay());
   const [targetRecall, setRecall] = useState(() => getTargetRecall());
@@ -214,6 +216,11 @@ export default function SettingsScreen() {
         <>
           <Text style={label}>TESTING (DEVELOPMENT ONLY)</Text>
           <View style={card}>
+            <Pressable onPress={() => { setCaptchaResult('Testing…'); void testCaptcha().then(setCaptchaResult); }}>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Test CAPTCHA</Text>
+            </Pressable>
+            {captchaResult && <Text style={{ fontSize: 13, color: c.textSecondary }}>{captchaResult}</Text>}
+            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
             <Text style={{ fontSize: 14, color: c.textSecondary }}>
               50 groups × 40 words, on this phone only (not uploaded). {testGroups > 0 ? `${testGroups} test groups now.` : ''}
             </Text>
