@@ -29,6 +29,13 @@ db.execSync(`
     version TEXT NOT NULL
   );
 `);
+// Dictionary voice (SQL 21): ready_audio.dict = Supabase has the dictionary's recording of the word;
+// server_audio.dict = it's on this phone (dictionary-word.mp3 in the same folder)
+for (const t of ['ready_audio', 'server_audio']) {
+  if (!db.getAllSync<{ name: string }>(`PRAGMA table_info(${t})`).some((c) => c.name === 'dict')) {
+    db.execSync(`ALTER TABLE ${t} ADD COLUMN dict INTEGER NOT NULL DEFAULT 0`);
+  }
+}
 // Before this rule, everything was downloaded: those words are all ready on Supabase too
 db.execSync('INSERT OR IGNORE INTO ready_audio (word_id, version) SELECT word_id, version FROM server_audio');
 
@@ -42,6 +49,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const BUCKET = 'word-audio';
 const KINDS = ['word', 'sentence'] as const;
 const fileName = (voice: string, kind: string) => `${voice.toLowerCase()}-${kind}.mp3`;
+const DICT_FILE = 'dictionary-word.mp3';
 const audioRoot = () => new Directory(Paths.document, 'word-audio');
 const wordFolder = (wordId: string) => new Directory(Paths.document, 'word-audio', wordId);
 const versionFolder = (wordId: string, version: string) => new Directory(Paths.document, 'word-audio', wordId, version);
@@ -70,6 +78,15 @@ export function onAudioChange(fn: () => void): () => void {
 }
 function audioChanged() {
   for (const fn of listeners) fn();
+}
+
+// The dictionary's recording of the word (a real person, 한국어기초사전), if it's on this phone.
+// Only the word: the review screen pairs it with a Chirp voice's sentence.
+export function dictionaryWordFor(wordId: string): string | null {
+  const row = db.getFirstSync<{ version: string; dict: number }>('SELECT version, dict FROM server_audio WHERE word_id = ?', [wordId]);
+  if (!row?.dict) return null;
+  const file = new File(versionFolder(wordId, row.version), DICT_FILE);
+  return file.exists ? file.uri : null;
 }
 
 // Deletes the phone's copy (Supabase still has them, so they can be downloaded again)
@@ -254,7 +271,7 @@ export function audioStorage(): { words: number; bytes: number } {
 
 // ---------- Checking Supabase ----------
 
-type ReadyRow = { id: string; word: string; sentence_ko: string; audio_ready_at: string; sentence_en_auto: string | null };
+type ReadyRow = { id: string; word: string; sentence_ko: string; audio_ready_at: string; sentence_en_auto: string | null; dict_audio: string | null };
 
 // Notes which words Supabase has finished (and saves their automatic translations).
 // It doesn't download anything: ensureAudio() does that, for the words needed soon.
@@ -273,7 +290,7 @@ export async function pullAudio(client: SupabaseClient, userId: string, full = f
     // gte, not gt: two words can finish at the same moment; already-noted ones are skipped below
     const { data, error } = await client
       .from('user_words')
-      .select('id, word, sentence_ko, audio_ready_at, sentence_en_auto')
+      .select('id, word, sentence_ko, audio_ready_at, sentence_en_auto, dict_audio')
       .eq('user_id', userId)
       .eq('audio_status', 'ready')
       .gte('audio_ready_at', from)
@@ -310,9 +327,9 @@ function noteReadyWord(r: ReadyRow) {
   }
   const version = String(Date.parse(r.audio_ready_at));
   db.runSync(
-    `INSERT INTO ready_audio (word_id, version) VALUES (?, ?)
-     ON CONFLICT(word_id) DO UPDATE SET version = excluded.version`,
-    [r.id, version],
+    `INSERT INTO ready_audio (word_id, version, dict) VALUES (?, ?, ?)
+     ON CONFLICT(word_id) DO UPDATE SET version = excluded.version, dict = excluded.dict`,
+    [r.id, version, r.dict_audio === 'yes' ? 1 : 0],
   );
   // An older version on the phone is out of date
   const have = db.getFirstSync<{ version: string }>('SELECT version FROM server_audio WHERE word_id = ?', [r.id]);
@@ -327,14 +344,15 @@ function noteReadyWord(r: ReadyRow) {
 export async function ensureAudio(client: SupabaseClient, userId: string, wordIds: string[]) {
   let firstError: unknown = null;
   for (const wordId of wordIds) {
-    const ready = db.getFirstSync<{ version: string }>('SELECT version FROM ready_audio WHERE word_id = ?', [wordId]);
+    const ready = db.getFirstSync<{ version: string; dict: number }>('SELECT version, dict FROM ready_audio WHERE word_id = ?', [wordId]);
     if (!ready) continue;
-    const have = db.getFirstSync<{ version: string }>('SELECT version FROM server_audio WHERE word_id = ?', [wordId]);
-    if (have?.version === ready.version) continue;
+    const have = db.getFirstSync<{ version: string; dict: number }>('SELECT version, dict FROM server_audio WHERE word_id = ?', [wordId]);
     const text = db.getFirstSync<{ word: string; sentence_ko: string }>('SELECT word, sentence_ko FROM user_words WHERE id = ?', [wordId]);
     if (!text) continue;
     try {
-      await download(client, userId, wordId, ready.version, text);
+      if (have?.version !== ready.version) await download(client, userId, wordId, ready.version, text, !!ready.dict);
+      // Same voices, but the dictionary recording was added later: just that file
+      else if (ready.dict && !have.dict) await downloadDictionary(client, userId, wordId, ready.version);
     } catch (e) {
       firstError ??= e;
     }
@@ -344,7 +362,7 @@ export async function ensureAudio(client: SupabaseClient, userId: string, wordId
 
 async function download(
   client: SupabaseClient, userId: string, wordId: string, version: string,
-  text: { word: string; sentence_ko: string },
+  text: { word: string; sentence_ko: string }, withDictionary: boolean,
 ) {
   const names = VOICES.flatMap((v) => KINDS.map((k) => fileName(v.name, k)));
   // Short-lived private links; only works for files in your own folder
@@ -375,11 +393,19 @@ async function download(
     return;
   }
 
+  // The dictionary recording is extra: if it fails, the word still gets its 12 voices
+  let dict = 0;
+  if (withDictionary) {
+    try {
+      dict = (await fetchDictionaryFile(client, userId, wordId, dir)) ? 1 : 0;
+    } catch {}
+  }
+
   // All 12 are on the phone: switch to this version and remove older ones
   db.runSync(
-    `INSERT INTO server_audio (word_id, version) VALUES (?, ?)
-     ON CONFLICT(word_id) DO UPDATE SET version = excluded.version`,
-    [wordId, version],
+    `INSERT INTO server_audio (word_id, version, dict) VALUES (?, ?, ?)
+     ON CONFLICT(word_id) DO UPDATE SET version = excluded.version, dict = excluded.dict`,
+    [wordId, version, dict],
   );
   audioChanged();
   for (const entry of wordFolder(wordId).list()) {
@@ -387,4 +413,19 @@ async function download(
       try { entry.delete(); } catch {}
     }
   }
+}
+
+// The dictionary recording on its own (added on Supabase after the word's voices were downloaded)
+async function downloadDictionary(client: SupabaseClient, userId: string, wordId: string, version: string) {
+  if (!(await fetchDictionaryFile(client, userId, wordId, versionFolder(wordId, version)))) return;
+  db.runSync('UPDATE server_audio SET dict = 1 WHERE word_id = ? AND version = ?', [wordId, version]);
+  audioChanged();
+}
+
+async function fetchDictionaryFile(client: SupabaseClient, userId: string, wordId: string, dir: Directory): Promise<boolean> {
+  const { data, error } = await client.storage.from(BUCKET).createSignedUrl(`${userId}/${wordId}/${DICT_FILE}`, 300);
+  if (error || !data?.signedUrl) return false;
+  if (!dir.exists) return false;
+  await File.downloadFileAsync(data.signedUrl, new File(dir, DICT_FILE), { idempotent: true });
+  return true;
 }

@@ -194,6 +194,9 @@ export default function SettingsScreen() {
         <Text style={{ fontSize: 13, color: c.textSecondary }}>
           Voices for words you added are downloaded when they’re due in the next 3 days, and removed when a word isn’t due for 14 days or more. Built-in words’ voices are part of the app.
         </Text>
+        <Text style={{ fontSize: 13, color: c.textSecondary }}>
+          Dictionary voice: recordings of words from 한국어기초사전, National Institute of Korean Language (CC BY-SA 2.0 KR). Every 4th time a word you added comes up, a real person says it.
+        </Text>
       </View>
 
       <Text style={label}>HIDDEN VOICES</Text>

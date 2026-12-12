@@ -77,10 +77,14 @@ export type VoiceRow = { label: string; name: string; heard: number; guessed: nu
 // Each of the 6 voices: answers with it, exact guesses (of the answers with a guess), Repeats
 export function voiceRows(): VoiceRow[] {
   const stats = new Map(voiceStats().map((v) => [v.voice.toLowerCase(), v] as const));
-  return VOICES.map((v) => {
+  const rows = VOICES.map((v) => {
     const s = stats.get(v.name.toLowerCase());
     return { label: v.label, name: v.name, heard: s?.reviews ?? 0, guessed: s?.guessed ?? 0, exact: s?.exact ?? 0, repeats: s?.repeats ?? 0 };
   });
+  // The dictionary voice (a real person saying the word), once you've heard it
+  const d = stats.get('dictionary');
+  if (d) rows.push({ label: 'Dictionary', name: '한국어기초사전', heard: d.reviews, guessed: d.guessed, exact: d.exact, repeats: d.repeats });
+  return rows;
 }
 
 // Readiness for each dated exam from today on (nearest first, up to 5)

@@ -10,7 +10,7 @@ import * as Speech from 'expo-speech';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import { isKept, type Group, type Word } from '../data/words';
 import { getGroups, originalWord } from '../lib/groups';
-import { holdAudio, variantsFor } from '../lib/server-audio';
+import { dictionaryWordFor, holdAudio, variantsFor } from '../lib/server-audio';
 import { fetchAudioFor } from '../lib/sync';
 import { pickVariant, type AudioVariant } from '../lib/voice-picker';
 import { addReport, heardVoices, hiddenVoices, hideVoice, lastHeardGender, recordHeard, resetWords } from '../lib/db';
@@ -248,7 +248,15 @@ export default function ReviewScreen() {
   // New card: pick a different speaker than last time, load both recordings, play the word
   useEffect(() => {
     if (!card) return;
-    const v = pickVariant(variants, heardVoices(card.id), lastHeardGender());
+    const heard = heardVoices(card.id);
+    let v = pickVariant(variants, heard, lastHeardGender());
+    // Dictionary voice: every 4th time a word comes up (from its 4th time on), a real person from
+    // 한국어기초사전 says the word; the sentence stays in the Chirp voice picked above
+    const dictId = `${card.id}-dictionary`;
+    const dictWord = v ? dictionaryWordFor(card.id) : null;
+    if (v && dictWord && heard.length >= 3 && !heard.slice(-3).includes(dictId) && !hiddenVoices(card.id).has(dictId)) {
+      v = { ...v, id: dictId, label: `Dictionary · sentence ${v.label}`, word: dictWord };
+    }
     if (v) recordHeard(card.id, v.id, v.gender);
     setVariant(v);
     stopAll();
@@ -856,7 +864,9 @@ export default function ReviewScreen() {
               <Text style={{ color: c.ink, fontWeight: '600', fontSize: 13 }}>🔊 Replay</Text>
             </Pressable>
             <Text style={{ color: c.textSecondary, fontSize: 13 }}>
-              {variant ? `${variant.label} · voice ${voiceNumber} of ${variants.length}` : 'Phone voice (recordings not made yet)'}
+              {!variant ? 'Phone voice (recordings not made yet)'
+                : voiceNumber === 0 ? variant.label // the dictionary voice (not one of the numbered voices)
+                : `${variant.label} · voice ${voiceNumber} of ${variants.length}`}
             </Text>
             <View style={{ flexDirection: 'row', gap: 20 }}>
               <Pressable onPress={() => nav.push({ pathname: '/hints', params: { ids: card.id } })} hitSlop={8} accessibilityLabel="Hint: hanja for this word">

@@ -606,21 +606,22 @@ function done(batch: Line[]) {
   });
 }
 
+// Settings' test groups (ugtest…/utest…) stay on the phone: never uploaded
 function queueEverything() {
   const t = stamp();
   db.withTransactionSync(() => {
-    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'group', id, 'upsert', ? FROM user_groups`, [t]);
-    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'course', group_id, 'upsert', ? FROM course_settings`, [t]);
-    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'unit', id, 'upsert', ? FROM units`, [t]);
-    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'set', id, 'upsert', ? FROM homework_sets`, [t]);
-    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'exam', id, 'upsert', ? FROM exams`, [t]);
-    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'event', id, 'upsert', ? FROM course_events`, [t]);
-    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'word', id, 'upsert', ? FROM user_words`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'group', id, 'upsert', ? FROM user_groups WHERE id NOT LIKE 'ugtest%'`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'course', group_id, 'upsert', ? FROM course_settings WHERE group_id NOT LIKE 'ugtest%'`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'unit', id, 'upsert', ? FROM units WHERE group_id NOT LIKE 'ugtest%'`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'set', id, 'upsert', ? FROM homework_sets WHERE group_id NOT LIKE 'ugtest%'`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'exam', id, 'upsert', ? FROM exams WHERE group_id NOT LIKE 'ugtest%'`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'event', id, 'upsert', ? FROM course_events WHERE group_id NOT LIKE 'ugtest%'`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'word', id, 'upsert', ? FROM user_words WHERE id NOT LIKE 'utest%'`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'edit', word_id, 'upsert', ? FROM word_overrides`, [t]);
-    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'tricky', word_id, 'upsert', ? FROM tricky_words`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'tricky', word_id, 'upsert', ? FROM tricky_words WHERE word_id NOT LIKE 'utest%'`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'clip', id, 'upsert', ? FROM mastery_clips WHERE status = 'waiting'`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'mastery', id, 'upsert', ? FROM mastery_checks`, [t]);
-    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'writing', id, 'upsert', ? FROM writing_entries`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'writing', id, 'upsert', ? FROM writing_entries WHERE group_id NOT LIKE 'ugtest%'`, [t]);
   });
   queueProgress();
 }
