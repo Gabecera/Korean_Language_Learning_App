@@ -38,7 +38,7 @@ export default function ExamsTab() {
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: 24, gap: 14 }}>
-        <Text accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Exams</Text>
+        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Exams</Text>
 
         {empty && (
           <Glass style={{ padding: 20, gap: 6 }}>
@@ -88,7 +88,7 @@ function ExamCard({ e, group, p, loading }: { e: Exam; group?: string; p: Projec
       accessibilityRole="button" accessibilityHint="Shows the forecast and your shakiest words" style={{ padding: 16, gap: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ fontSize: 20, fontWeight: '700', color: c.ink }}>{examHeading(e)}</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={{ fontSize: 20, fontWeight: '700', color: c.ink }}>{examHeading(e)}</Text>
           <Text style={{ fontSize: 13, color: c.textSecondary }}>{examSubtitle(e, group)}</Text>
         </View>
         <SymbolView name="chevron.right" size={14} tintColor={c.muted} style={{ marginTop: 6 }} />

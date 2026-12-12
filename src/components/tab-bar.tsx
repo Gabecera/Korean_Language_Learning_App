@@ -43,7 +43,7 @@ export function TabPill({ focused, onPress, solid = false }: { focused: string; 
                 backgroundColor: on ? c.glassChip : 'transparent',
               }}>
               <SymbolView name={on ? t.selected : t.icon} size={22} tintColor={on ? c.ink : c.textSecondary} />
-              <Text numberOfLines={1} style={{ fontSize: 10, fontWeight: on ? '600' : '500', color: on ? c.ink : c.textSecondary }}>{t.label}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.2} style={{ fontSize: 10, fontWeight: on ? '600' : '500', color: on ? c.ink : c.textSecondary }}>{t.label}</Text>
             </Pressable>
           );
         })}

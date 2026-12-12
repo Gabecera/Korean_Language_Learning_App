@@ -32,7 +32,7 @@ export function AvatarButton({ name = '' }: { name?: string }) {
     <Glass radius={20} onPress={open} accessibilityRole="button" accessibilityLabel="Progress and settings" hitSlop={6}
       style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
       {shown
-        ? <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{shown}</Text>
+        ? <Text maxFontSizeMultiplier={1.2} style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{shown}</Text>
         : <SymbolView name="person.fill" size={17} tintColor={c.ink} />}
     </Glass>
   );

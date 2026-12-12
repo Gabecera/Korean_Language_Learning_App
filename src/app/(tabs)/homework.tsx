@@ -31,7 +31,7 @@ export default function HomeworkTab() {
 
   return (
     <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: 24, gap: 16 }}>
-      <Text accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Homework</Text>
+      <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Homework</Text>
 
       <Glass style={{ padding: 20, gap: 6 }}>
         <Text style={{ ...typography.label, color: c.muted }}>Tonight</Text>

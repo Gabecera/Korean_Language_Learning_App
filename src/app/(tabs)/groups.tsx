@@ -25,7 +25,7 @@ export default function AllGroupsScreen() {
   return (
     <View style={{ flex: 1 }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: 10, gap: 12 }}>
-        <Text accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Groups <Text style={{ color: c.muted }}>{groups.length}</Text></Text>
+        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Groups <Text style={{ color: c.muted }}>{groups.length}</Text></Text>
         <View style={{
           flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: c.glassEdge, borderRadius: 22,
           borderCurve: 'continuous', backgroundColor: c.glassFill, boxShadow: c.glassShadow, paddingHorizontal: 14, height: 44,

@@ -127,7 +127,7 @@ export default function ExamStartScreen() {
       contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }} numberOfLines={2}>Review {exam.name}</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }} numberOfLines={2}>Review {exam.name}</Text>
           <Text style={{ fontSize: 15, color: c.textSecondary }}>
             {exam.date !== null ? `${examWhen(exam)} · ` : ''}{scopeLabel(exam, listUnits(exam.groupId))}
           </Text>

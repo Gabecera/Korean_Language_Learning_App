@@ -103,7 +103,7 @@ export default function WritingListScreen() {
     <AuroraBackground variant="session">
       <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 }}>
         <View style={{ flex: 1 }}>
-          <Text accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Writing</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Writing</Text>
           <Text style={{ fontSize: 14, color: c.textSecondary }} numberOfLines={1}>{[unitName, groupName].filter(Boolean).join(' · ')}</Text>
         </View>
         <CloseButton c={c} onPress={() => nav.back()} />

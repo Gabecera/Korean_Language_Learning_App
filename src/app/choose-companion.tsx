@@ -43,7 +43,7 @@ export default function ChooseCompanion() {
           </Glass>
         ) : <View style={{ height: 24 }} />}
 
-        <Text accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Choose what grows</Text>
+        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Choose what grows</Text>
         <Text style={{ fontSize: 16, color: c.textSecondary, lineHeight: 22 }}>
           It grows as words stick in your memory. It never shrinks if you miss a day. You can change it any time in Settings.
         </Text>

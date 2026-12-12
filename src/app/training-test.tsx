@@ -75,7 +75,7 @@ export default function TrainingTest() {
     <AuroraBackground>
       <ScrollView contentContainerStyle={{ padding: 20, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32, gap: 16 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }}>Growth test</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }}>Growth test</Text>
           <CloseButton c={c} onPress={() => nav.back()} />
         </View>
 

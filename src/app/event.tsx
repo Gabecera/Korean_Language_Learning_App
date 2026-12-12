@@ -51,7 +51,7 @@ export default function EventScreen() {
     <ScrollView style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-        <Text accessibilityRole="header" style={{ flex: 1, ...typography.title, fontSize: 28, color: c.ink }}>{existing ? 'Edit' : 'New'} {eventLabel(draft.kind).toLowerCase()}</Text>
+        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ flex: 1, ...typography.title, fontSize: 28, color: c.ink }}>{existing ? 'Edit' : 'New'} {eventLabel(draft.kind).toLowerCase()}</Text>
         <CloseButton c={c} onPress={() => nav.back()} label="Close without saving" />
       </View>
 

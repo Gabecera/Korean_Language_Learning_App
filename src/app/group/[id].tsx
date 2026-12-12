@@ -727,7 +727,7 @@ export default function GroupScreen() {
           <View style={{ gap: 14, marginBottom: 8 }}>
             <View style={{ gap: 2 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <Text accessibilityRole="header" style={{ flex: 1, ...typography.title, color: c.ink }}>{group.name}</Text>
+                <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ flex: 1, ...typography.title, color: c.ink }}>{group.name}</Text>
                 {userGroup && (
                   // A small iOS pull-down menu (not the full-width action sheet)
                   <Host matchContents>

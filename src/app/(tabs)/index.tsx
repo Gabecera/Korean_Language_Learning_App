@@ -80,7 +80,7 @@ export default function HomeScreen() {
 
         {/* Greeting by time of day: "좋은 저녁이에요, 게이브" + "Good evening, Gabe. Your garden is waiting." */}
         <View style={{ marginTop: 6 }}>
-          <Text accessibilityRole="header" style={{ ...typography.greeting, color: c.ink }}>{hello.ko}</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.greeting, color: c.ink }}>{hello.ko}</Text>
           <Text style={{ fontSize: 15, color: c.textSecondary, marginTop: 2 }}>{hello.en}</Text>
         </View>
 

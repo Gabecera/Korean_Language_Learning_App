@@ -59,7 +59,7 @@ export function GrowthSection({ g, meter, wavesDone, buds, finished }: {
       </View>
 
       {/* Just the stage's name: no "3 of 5" (Gabe: users don't need to know how many stages there are) */}
-      <Text style={{ fontSize: 24, fontWeight: '700', color: c.ink }}>{g.name[0]} {g.name[1]}</Text>
+      <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={{ fontSize: 24, fontWeight: '700', color: c.ink }}>{g.name[0]} {g.name[1]}</Text>
 
       {/* No progress bar to the next stage on purpose: only what you've grown, and today's gain */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

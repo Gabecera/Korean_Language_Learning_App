@@ -58,7 +58,7 @@ function Finished({ results }: { results: Done[] }) {
   const parts = [[n('got'), 'got it'], [n('partly'), 'partly'], [n('missed'), 'missed'], [n('later'), 'for later']] as const;
   return (
     <AuroraBackground variant="session" style={{ padding: 24, justifyContent: 'center', gap: 16 }}>
-      <Text accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Real-speech checks done ✓</Text>
+      <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Real-speech checks done ✓</Text>
       <Text style={{ fontSize: 17, color: c.textSecondary }}>
         {parts.filter(([k]) => k > 0).map(([k, t]) => `${k} ${t}`).join(' · ') || 'Nothing checked'}
       </Text>
@@ -261,7 +261,7 @@ function WordCheck({ id, fromCard, queued, step, onDone }: {
       contentContainerStyle={{ padding: 20, paddingTop: 20, gap: 16, paddingBottom: insets.bottom + 32 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }}>Real-speech check{step ? ` · ${step}` : ''}</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }}>Real-speech check{step ? ` · ${step}` : ''}</Text>
           <Text style={{ fontSize: 15, color: c.textSecondary }}>
             {phase === 'reveal' ? 'How did you do?' : 'Listen, then write what it was about'}
           </Text>

@@ -258,7 +258,7 @@ export default function AddWordsScreen() {
       contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Text accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Add words</Text>
+        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Add words</Text>
         <CloseButton c={c} onPress={() => nav.back()} />
       </View>
 

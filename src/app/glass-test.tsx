@@ -36,7 +36,7 @@ export default function GlassTest() {
             <View style={{ width: 40 }} />
           </View>
 
-          <Text style={{ ...typography.title, color: c.ink }}>좋은 저녁이에요</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={{ ...typography.title, color: c.ink }}>좋은 저녁이에요</Text>
 
           {/* A card: label, big number, text */}
           <Glass style={{ padding: 18, gap: 4 }}>

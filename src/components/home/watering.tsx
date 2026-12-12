@@ -16,6 +16,7 @@ import { BlossomTree, TREE } from './blossom-tree';
 
 const W = 250;          // stage size
 const H = 200;
+const GLOW_R = 180; // the sun's warm light (its square box; the gradient is gone by ~0.99 × this)
 const POT = { w: 124, h: 58 };
 const SOIL_H = 12;
 const SPOUT = { x: 104, y: 48 }; // where drops leave the can (tilted)
@@ -180,9 +181,13 @@ export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale 
       {/* Homework's sun (only when there's homework tonight): warm light on the plant once it's out */}
       {hw && (
         <>
+          {/* A square centered on the sun, fading out before its edges, so the light has no hard border */}
           <Animated.View pointerEvents="none" style={{
-            position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: sunOn,
-            backgroundImage: `radial-gradient(circle at ${((SUN.x + SUN.size / 2) / W) * 100}% ${((SUN.y + SUN.size / 2) / H) * 100}%, ${dark ? 'rgba(255,200,110,0.30)' : 'rgba(255,190,90,0.35)'}, transparent 70%)`,
+            position: 'absolute', left: SUN.x + SUN.size / 2 - GLOW_R, top: SUN.y + SUN.size / 2 - GLOW_R,
+            width: GLOW_R * 2, height: GLOW_R * 2, opacity: sunOn,
+            backgroundImage: dark
+              ? 'radial-gradient(circle at 50% 50%, rgba(255,200,110,0.30) 0%, rgba(255,200,110,0.12) 40%, transparent 70%)'
+              : 'radial-gradient(circle at 50% 50%, rgba(255,190,90,0.35) 0%, rgba(255,190,90,0.14) 40%, transparent 70%)',
           }} />
           <View pointerEvents="none" style={{ position: 'absolute', left: SUN.x, top: SUN.y, width: SUN.size, height: SUN.size }}>
             <Animated.View style={{ position: 'absolute', top: 0, left: 0, opacity: Animated.add(0.45, Animated.multiply(sunOn, 0.55)) }}>

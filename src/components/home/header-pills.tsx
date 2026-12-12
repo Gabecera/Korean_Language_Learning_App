@@ -26,7 +26,7 @@ export function ExamPill({ s, onPress }: { s: ExamStatus; onPress: () => void })
         backgroundColor: tint?.bg, borderRadius: 20, borderWidth: tint ? 1 : 0, borderColor: tint?.edge,
       }}>
         <SymbolView name="graduationcap.fill" size={14} tintColor={fg} />
-        <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 13, fontWeight: '600', color: fg }}>{text}</Text>
+        <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ flexShrink: 1, fontSize: 13, fontWeight: '600', color: fg }}>{text}</Text>
       </View>
     </Glass>
   );
@@ -61,8 +61,8 @@ export function StreakPill({ s }: { s: Streak }) {
     <Glass radius={20} onPress={show} accessibilityRole="button" accessibilityLabel={`${s.days}-day streak${s.restUsed ? ', rest day used' : ''}`}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingLeft: 10, paddingRight: 14 }}>
       <Flame />
-      <Text style={{ fontSize: 16, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{s.days}</Text>
-      {s.restUsed && <Text style={{ fontSize: 11, color: c.muted }}>rest day used</Text>}
+      <Text maxFontSizeMultiplier={1.2} style={{ fontSize: 16, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{s.days}</Text>
+      {s.restUsed && <Text maxFontSizeMultiplier={1.2} style={{ fontSize: 11, color: c.muted }}>rest day used</Text>}
     </Glass>
   );
 }

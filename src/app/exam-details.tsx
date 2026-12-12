@@ -82,7 +82,7 @@ export default function ExamDetails() {
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: insets.bottom + 32, gap: 14 }}>
         {top}
         <View>
-          <Text accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{examHeading(exam)}</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{examHeading(exam)}</Text>
           <Text style={{ fontSize: 14, color: c.textSecondary, marginTop: 3 }}>{examSubtitle(exam)}</Text>
         </View>
 

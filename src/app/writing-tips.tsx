@@ -45,7 +45,7 @@ export default function WritingTipsScreen() {
   return (
     <AuroraBackground variant="session">
       <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 }}>
-        <Text accessibilityRole="header" style={{ flex: 1, ...typography.title, color: c.ink }}>Writing tips</Text>
+        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ flex: 1, ...typography.title, color: c.ink }}>Writing tips</Text>
         <CloseButton c={c} onPress={() => nav.back()} />
       </View>
       <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 0, gap: 14, paddingBottom: insets.bottom + 24 }}>

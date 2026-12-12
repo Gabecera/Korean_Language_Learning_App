@@ -46,7 +46,7 @@ export default function HintsScreen() {
       contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 48 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{words.length === 1 ? 'Hint' : 'Tricky words'}</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{words.length === 1 ? 'Hint' : 'Tricky words'}</Text>
           <Text style={{ fontSize: 15, color: c.textSecondary }}>Break words into hanja to remember them</Text>
         </View>
         <CloseButton c={c} onPress={() => nav.back()} />

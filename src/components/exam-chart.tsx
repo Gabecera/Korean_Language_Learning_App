@@ -91,19 +91,19 @@ export function ExamChart({ p, height = 120, compact = false }: { p: Projection;
         )}
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', height: 14 }}>
-        <Text style={{ fontSize: 11, color: c.muted }}>{p.days > 0 && you.length === 1 ? 'Today' : fmt(p.start)}</Text>
-        <Text style={{ fontSize: 11, color: c.muted }}>Exam · {fmt(end)}</Text>
+        <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontSize: 11, color: c.muted }}>{p.days > 0 && you.length === 1 ? 'Today' : fmt(p.start)}</Text>
+        <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontSize: 11, color: c.muted }}>Exam · {fmt(end)}</Text>
         {/* Milestone labels ("Q3") under their ticks, when they don't crowd the end labels */}
         {width > 0 && !compact && marks.map((m) => {
           const at = x(m.day);
           if (at < 46 || at > width - 96) return null;
           return (
-            <Text key={`l${m.exam.id}`} style={{ position: 'absolute', left: at - 16, width: 32, textAlign: 'center', fontSize: 11, fontWeight: '700', color: m.ok ? c.goodText : c.amberText }}>{m.short}</Text>
+            <Text key={`l${m.exam.id}`} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ position: 'absolute', left: at - 16, width: 32, textAlign: 'center', fontSize: 11, fontWeight: '700', color: m.ok ? c.goodText : c.amberText }}>{m.short}</Text>
           );
         })}
         {/* "Today" under the dot, when there's room between the two end labels */}
         {width > 0 && p.days > 0 && you.length > 1 && x(last.day) > 70 && x(last.day) < width - 110 && (
-          <Text style={{ position: 'absolute', left: x(last.day) - 20, width: 40, textAlign: 'center', fontSize: 11, fontWeight: '600', color: c.textSecondary }}>Today</Text>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ position: 'absolute', left: x(last.day) - 30, width: 60, textAlign: 'center', fontSize: 11, fontWeight: '600', color: c.textSecondary }}>Today</Text>
         )}
       </View>
     </View>
@@ -119,7 +119,7 @@ function Legend({ color, kind, text }: { color: string; kind: 'solid' | 'dotted'
         : kind === 'solid'
         ? <View style={{ width: 14, height: 3, borderRadius: 2, backgroundColor: color }} />
         : <View style={{ width: 14, borderTopWidth: 2, borderStyle: kind, borderColor: color }} />}
-      <Text style={{ fontSize: 11, color: c.textSecondary }}>{text}</Text>
+      <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontSize: 11, color: c.textSecondary }}>{text}</Text>
     </View>
   );
 }

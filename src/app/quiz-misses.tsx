@@ -84,7 +84,7 @@ export default function QuizMissesScreen() {
     <AuroraBackground>
       <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, paddingTop: 20, gap: 12 }}>
         <View style={{ flex: 1 }}>
-          <Text accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }}>Missed words</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }}>Missed words</Text>
           <Text style={{ fontSize: 14, color: c.textSecondary }} numberOfLines={1}>{exam.name}</Text>
         </View>
         <CloseButton c={c} onPress={() => nav.back()} />

@@ -29,7 +29,7 @@ export default function ReviewTab() {
   return (
     <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: 24, gap: 16 }}>
       <View style={{ gap: 2 }}>
-        <Text accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Review</Text>
+        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Review</Text>
         <Text style={{ fontSize: 15, color: c.textSecondary }}>Tonight · hardest first</Text>
       </View>
 

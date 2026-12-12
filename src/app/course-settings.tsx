@@ -148,7 +148,7 @@ export default function CourseSettingsScreen() {
       contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 120 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }}>Course settings</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }}>Course settings</Text>
           <Text style={{ fontSize: 15, color: c.textSecondary }} numberOfLines={1}>{groupName}</Text>
         </View>
         <CloseButton c={c} onPress={() => nav.back()} />
