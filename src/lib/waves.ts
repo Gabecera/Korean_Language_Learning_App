@@ -15,7 +15,8 @@ import { allTricky } from './tricky';
 // Not yet: prep words (Start prep stays separate).
 
 export type Wave = 1 | 2 | 3 | 4;
-export const WAVE_NAMES: Record<Wave, string> = { 1: 'Tricky now', 2: 'Once tricky', 3: 'At risk', 4: 'Bonus' };
+// Names shown everywhere (plan doc): 1 = tricky now, 2 = once tricky (one answer each), 3 = at risk
+export const WAVE_NAMES: Record<Wave, string> = { 1: 'Tricky', 2: 'Quick check', 3: 'Keep fresh', 4: 'Bonus' };
 export type WaveCard = { word: Word; wave: Wave; recall: number };
 
 // Recall under this = at risk: 85%, or 5 points under Target recall if that's set lower than 90%

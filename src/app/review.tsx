@@ -28,6 +28,10 @@ import { cachedSource, prefetchAll } from '../lib/audio-cache';
 import { useTheme } from '../constants/colors';
 import { SymbolView } from 'expo-symbols';
 import { SrsButton } from '../components/SrsButton';
+import { WaveMoment, type WaveMomentInfo } from '../components/wave-moment';
+import { growth, rememberedCount } from '../lib/growth';
+import { reviewSecondsPerCard } from '../lib/timing';
+import type { MeterPart } from '../lib/today';
 
 type Side = 'audio' | 'written';
 type Kind = 'word' | 'sentence';
@@ -129,7 +133,12 @@ export default function ReviewScreen() {
   const [phase, setPhase] = useState<'required' | 'bonus'>(() => (waves && startAt === 'bonus' ? 'bonus' : 'required'));
   const [bonusOffered, setBonusOffered] = useState(true); // "Not tonight" hides it (nothing is saved)
   const [doneByWave, setDoneByWave] = useState<Partial<Record<Wave, number>>>({});
-  const [checkpoint, setCheckpoint] = useState<Wave | null>(null); // a wave just finished: "Keep going"
+  const [checkpoint, setCheckpoint] = useState<Wave | null>(null); // going over again (practice): a wave finished, "Keep going"
+  // Today's review: the end-of-wave moment (components/wave-moment.tsx) after each required wave and the bonus
+  const [moment, setMoment] = useState<WaveMomentInfo | null>(null);
+  const firstChoice = useRef(new Map<string, Choice>()); // each word's first answer this session ("words rescued")
+  const [rememberedStart] = useState(() => (wavesMode ? rememberedCount() : 0));
+  const rememberedAt = useRef(rememberedStart); // words remembered when the current wave started ("+3 remembered")
   // Readiness bar at the top (Today's review and prep), worked out when the session starts
   const [ready] = useState(() => (wavesMode || prepMode ? readiness() : null));
   const [reviewedIds, setReviewedIds] = useState<string[]>([]); // answered in this session, for "Go over today's N again"
@@ -338,6 +347,47 @@ export default function ReviewScreen() {
     setSide('written');
   }
 
+  // What the end-of-wave moment shows: this session's waves (done up to `wave`), sized by minutes,
+  // words right on the first try, and how many more words are remembered than when the wave began
+  function waveMoment(wave: Wave, nextQueue: Word[]): WaveMomentInfo {
+    const sec = waves?.budget?.secPerCard ?? reviewSecondsPerCard();
+    const required = waves?.required ?? [];
+    const parts: MeterPart[] = [];
+    for (const w of [1, 2, 3] as const) {
+      const n = required.filter((x) => x.wave === w).length;
+      if (n === 0) continue;
+      const done = wave === 4 || w <= wave;
+      parts.push({ wave: w, cards: n, left: done ? 0 : n, minutes: Math.max(1, Math.round((n * sec) / 60)), done });
+    }
+    const rescued = [...firstChoice.current].filter(([id, ch]) => waveOf.get(id) === wave && (ch === 'okay' || ch === 'easy')).length;
+    const now = rememberedCount();
+    const gained = Math.max(0, now - rememberedAt.current);
+    rememberedAt.current = now;
+    const nextWave = nextQueue.length ? (waveOf.get(nextQueue[0].id) ?? null) : null;
+    return {
+      wave: wave === 4 ? 4 : (wave as 1 | 2 | 3),
+      last: wave !== 4 && !nextWave,
+      parts,
+      growth: growth(),
+      rescued,
+      gained,
+      minutesLeft: parts.filter((p) => !p.done).reduce((m, p) => m + p.minutes, 0),
+      next: nextWave && nextWave < 4 ? WAVE_NAMES[nextWave] : null,
+    };
+  }
+
+  // "Optional: easy words" on the last wave's moment: the bonus wave, right here
+  function startBonusWave() {
+    if (!waves) return;
+    setMoment(null);
+    setPhase('bonus');
+    setQueue(waves.bonus.map((w) => w.word));
+    setTotal(waves.bonus.length);
+    setDoneCount(0);
+    setSide('audio');
+    setTurn((t) => t + 1);
+  }
+
   function rate(choice: Choice) {
     if (!card || !sched) return;
     const guessOff = guess.trim() ? lettersOff(guess, card.word) : null;
@@ -380,6 +430,7 @@ export default function ReviewScreen() {
     let nextQueue = rest;
     const wave = waveOf.get(card.id) ?? null;
     const quickCheck = wave === 2;
+    if (wavesMode && !firstChoice.current.has(card.id)) firstChoice.current.set(card.id, choice);
     if (!reviewedIds.includes(card.id)) setReviewedIds((ids) => [...ids, card.id]); // once-tricky words: one answer; Hard counts as a miss too
     // Tricky word history (a Repeat on a word you'd already learned marks it tricky)
     if (!practice) noteAnswer(card.id, quickCheck && choice === 'hard' ? 'repeat' : choice, prepMode ? 'prep' : 'review', 0, sched.isNew || stillLearning(sched.card));
@@ -405,7 +456,14 @@ export default function ReviewScreen() {
     // only loads and plays when you tap Keep going)
     if (wave && phase === 'required' && nextQueue.length > 0 && !nextQueue.some((w) => waveOf.get(w.id) === wave)) {
       stopAll();
-      setCheckpoint(wave);
+      if (wavesMode) setMoment(waveMoment(wave, nextQueue));
+      else setCheckpoint(wave);
+      return;
+    }
+    // Today's review: the last required wave, or the bonus, just ended
+    if (wavesMode && nextQueue.length === 0 && (phase === 'bonus' || wave)) {
+      stopAll();
+      setMoment(waveMoment(phase === 'bonus' ? 4 : (wave as Wave), []));
       return;
     }
     setTurn((t) => t + 1);
@@ -529,7 +587,23 @@ export default function ReviewScreen() {
   }
 
   // ---------- Exam prep finished ----------
-  // ---------- A wave finished (more waves to go) ----------
+  // ---------- End-of-wave moment (Today's review) ----------
+  if (moment) {
+    const bonusMin = waves && !catchUp && moment.last && waves.bonus.length > 0
+      ? Math.max(1, Math.round((Math.min(waves.bonus.length, 5) * (waves.budget?.secPerCard ?? reviewSecondsPerCard())) / 60))
+      : 0;
+    return (
+      <>
+        <Stack.Screen options={{ headerShown: false }} />
+        <WaveMoment info={moment}
+          onNext={() => { setMoment(null); setTurn((t) => t + 1); }}
+          onDone={() => nav.back()}
+          bonus={bonusMin ? { minutes: bonusMin, start: startBonusWave } : null} />
+      </>
+    );
+  }
+
+  // ---------- A wave finished, going over again (practice) ----------
   if (card && checkpoint) {
     const next = waveOf.get(card.id) ?? 3;
     const nextCount = queue.filter((w) => waveOf.get(w.id) === next).length;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Text, View, useColorScheme } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
@@ -36,40 +36,61 @@ export function wateredLine(parts: MeterPart[], done: number): string {
   return `${done} of ${parts.length} ${parts.length === 1 ? 'wave' : 'waves'} watered`;
 }
 
-export function PlantWatering({ parts, done, art, pop }: {
+// The pour: the can tilts in, the drop falls into the pot, its soil band turns wet, the plant bounces.
+// Used on Home (plays once per finished wave, remembered in localStorage) and, bigger, on the
+// end-of-wave screen (components/wave-moment.tsx), which starts from `from` and can `skip` to the end.
+export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = false, onLanded }: {
   parts: MeterPart[]; done: number; art: string; pop: Animated.Value;
+  scale?: number;          // 1 = Home size
+  from?: number;           // finished waves already wet at the start (default: what Home last showed)
+  skip?: boolean;          // jump to the end (tap to skip on the end-of-wave screen)
+  onLanded?: () => void;   // the drop landed (or was skipped)
 }) {
   const dark = useColorScheme() === 'dark';
   const c = useTheme();
   // How many finished waves already show as wet soil (the newest one waits for its drop to land)
-  const [landedState, setLanded] = useState(() => Math.min(done, readSeen()));
-  const landed = Math.min(landedState, done); // a new day or fewer waves: just follow
+  const [landedState, setLanded] = useState(() => Math.min(done, from ?? readSeen()));
+  const landed = skip ? done : Math.min(landedState, done); // a new day or fewer waves: just follow
   const [fall] = useState(() => new Animated.Value(0));
-  const [falling, setFalling] = useState(false);
+  const [tilt] = useState(() => new Animated.Value(parts.some((p) => !p.done) || landedState < done ? 1 : 0));
+  const [fallingState, setFalling] = useState(false);
+  const falling = fallingState && !skip;
+  const pouredFor = useRef(-1); // each pour runs once, even though `parts` is new on every render
 
   useEffect(() => {
-    if (done <= landed) return;
-    writeSeen(done);
-    let cancelled = false;
+    if (done <= landed || pouredFor.current === done) return;
+    pouredFor.current = done;
+    writeSeen(done); // Home won't pour this drop again
+    const land = () => {
+      setFalling(false);
+      setLanded(done);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      onLanded?.();
+    };
     void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
-      if (cancelled) return;
-      if (reduce) { setLanded(done); return; }
+      if (reduce) { setLanded(done); onLanded?.(); return; }
+      const emptyAfter = parts.every((p) => p.done);
       setFalling(true);
       fall.setValue(0);
-      Animated.timing(fall, { toValue: 1, duration: FALL_MS, useNativeDriver: true }).start(() => {
-        setFalling(false);
-        setLanded(done);
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      Animated.sequence([
+        Animated.timing(tilt, { toValue: 1, duration: 220, useNativeDriver: true }),
+        Animated.timing(fall, { toValue: 1, duration: FALL_MS, useNativeDriver: true }),
+      ]).start(({ finished }) => {
+        if (!finished) return;
+        land();
+        // The plant bounces as the water lands; an empty can goes back upright
+        pop.setValue(0.92);
+        Animated.spring(pop, { toValue: 1, useNativeDriver: true, damping: 8, stiffness: 220 }).start();
+        if (emptyAfter) Animated.timing(tilt, { toValue: 0, duration: 260, useNativeDriver: true }).start();
       });
     });
-    return () => { cancelled = true; };
-  }, [done, landed, fall]);
+  }, [done, landed, fall, tilt, pop, parts, onLanded]);
 
   const most = Math.max(1, ...parts.map((p) => p.minutes));
   const total = parts.reduce((n, p) => n + p.minutes, 0) || 1;
   const size = (p: MeterPart) => DROP.min + (DROP.max - DROP.min) * (p.minutes / most);
   const hanging = parts.filter((p) => !p.done);
-  const empty = parts.length > 0 && hanging.length === 0 && !falling;
+  const rotate = tilt.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '24deg'] });
   // Which bands are wet: the first `landed` finished waves
   let wetLeft = landed;
   const wet = parts.map((p) => (p.done && wetLeft-- > 0));
@@ -84,12 +105,13 @@ export function PlantWatering({ parts, done, art, pop }: {
   const opacity = fall.interpolate({ inputRange: [0, 0.85, 1], outputRange: [1, 1, 0] });
 
   return (
+    <View style={{ width: W * scale, height: H * scale }}>
     <View style={{
-      width: W, height: H,
+      position: 'absolute', left: (W * scale - W) / 2, top: (H * scale - H) / 2, width: W, height: H, transform: [{ scale }],
       backgroundImage: dark ? 'radial-gradient(circle at 50% 60%, rgba(124,227,166,0.16) 0%, transparent 65%)' : undefined,
     }}>
       {/* Watering can: tilted to pour while there are drops left, upright when empty */}
-      <View style={{ position: 'absolute', left: 18, top: 6, width: 84, height: 54, transform: [{ rotate: empty || parts.length === 0 ? '0deg' : '24deg' }] }}
+      <Animated.View style={{ position: 'absolute', left: 18, top: 6, width: 84, height: 54, transform: [{ rotate: skip && parts.every((p) => p.done) ? '0deg' : rotate }] }}
         accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {/* handle */}
         <View style={{ position: 'absolute', left: 4, top: 2, width: 30, height: 26, borderRadius: 14, borderWidth: 5, borderColor: metal }} />
@@ -98,7 +120,7 @@ export function PlantWatering({ parts, done, art, pop }: {
         {/* spout */}
         <View style={{ position: 'absolute', left: 38, top: 22, width: 44, height: 7, borderRadius: 4, backgroundColor: metal, transform: [{ rotate: '-32deg' }] }} />
         <View style={{ position: 'absolute', left: 74, top: 4, width: 12, height: 12, borderRadius: 6, backgroundColor: metal }} />
-      </View>
+      </Animated.View>
 
       {/* Drops still to pour, hanging under the spout */}
       <View style={{ position: 'absolute', left: SPOUT.x, top: SPOUT.y, flexDirection: 'row', alignItems: 'flex-start', gap: 4 }}>
@@ -128,6 +150,7 @@ export function PlantWatering({ parts, done, art, pop }: {
         </View>
         <View style={{ flex: 1, marginHorizontal: 8, borderBottomLeftRadius: 18, borderBottomRightRadius: 18, borderTopLeftRadius: 2, borderTopRightRadius: 2, backgroundColor: pot, opacity: 0.92 }} />
       </View>
+    </View>
     </View>
   );
 }
