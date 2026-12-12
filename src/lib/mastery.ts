@@ -13,6 +13,7 @@ import { getMasteryPerDay } from './settings';
 import { queueChange } from './sync';
 import { allTricky, noteAnswer } from './tricky';
 import { VOICES } from './voices';
+import { isDev } from './dev';
 
 // Mastery test (docs/plans/mastery-test.md), Part 1: the audio-only layout.
 // A clip is a short dictionary dialogue (or one example sentence) that uses the word and isn't the
@@ -279,8 +280,8 @@ export function masteryDue(now = Date.now()): DueCheck[] {
     out.push({ word: w, reason });
   };
 
-  // 0. Development only: words queued by hand to try the queue (Settings → Testing), until checked
-  if (__DEV__) {
+  // 0. Development only: words queued by hand to try the queue (Settings → Developer tools), until checked
+  if (isDev()) {
     for (const t of testQueue()) if ((latest.get(t.id)?.at ?? 0) < t.at) add(t.id, 'test');
   }
 

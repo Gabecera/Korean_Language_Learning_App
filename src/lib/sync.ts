@@ -471,6 +471,14 @@ async function pushOnce() {
     log('Downloading mastery clips failed, will retry', e instanceof Error ? e.message : e);
   }
 
+  // Problem reports: send new ones, read the developer's status on sent ones (lib/reports.ts)
+  try {
+    const { syncReports } = await import('./reports');
+    await syncReports(client, userId);
+  } catch (e) {
+    log('Problem reports failed, will retry', e instanceof Error ? e.message : e);
+  }
+
   // Writing pieces waiting for their AI check (writing practice Part 2)
   try {
     // Loaded here, not at the top: writing-ai.ts uses files that use this one (a require cycle)

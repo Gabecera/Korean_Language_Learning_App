@@ -17,7 +17,7 @@ import { todaysWaves } from '../lib/budget';
 import { catchUpDay, catchUpSkipped } from '../lib/events';
 import { getGroups } from '../lib/groups';
 
-// Dev only (Settings → Testing → Test the warrior and plant): the Home scene with pretend waves and
+// Dev only (Settings → Developer tools → Test the warrior and plant): the Home scene with pretend waves and
 // homework, so you can watch each hit and the dummy (or exam boss) fall, or each drop pour and the
 // sun come out for the plant, without studying. Nothing is saved: Home's own hits, pours and sun
 // aren't marked as seen. Also shows what Home thinks of today.

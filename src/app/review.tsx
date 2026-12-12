@@ -42,6 +42,7 @@ import { growth, rememberedCount } from '../lib/growth';
 import { reviewSecondsPerCard } from '../lib/timing';
 import { homeworkPart, type MeterPart } from '../lib/today';
 import { HomeworkMoment } from '../components/homework-moment';
+import { isDev } from '../lib/dev';
 
 type Side = 'audio' | 'written';
 type Kind = 'word' | 'sentence';
@@ -73,12 +74,12 @@ export default function ReviewScreen() {
   // New words (&mode=new): today's new words and their learning steps, within the daily limit.
   // &ids=a,b,c with practice: go over just these words again (Go over today's N again)
   // &start=bonus: Today's review that starts straight on the bonus wave (after going over the words again)
-  // Test waves (&mode=test-waves, development only, Settings → Testing): today's waves again with the
+  // Test waves (&mode=test-waves, development only, Settings → Developer tools): today's waves again with the
   // end-of-wave moments (up to 3 words a wave), but nothing is saved, like practice
   const { mode, group: groupId, unit: unitId, extraNew, session: sessionId, exam: examId, ids: idsParam, start: startAt, catchup } =
     useLocalSearchParams<{ mode?: string; group?: string; unit?: string; extraNew?: string; session?: string; exam?: string; ids?: string; start?: string; catchup?: string }>();
   const practice = mode === 'practice';
-  const testWaves = __DEV__ && mode === 'test-waves';
+  const testWaves = isDev() && mode === 'test-waves';
   const homework = mode === 'homework';
   const examMode = mode === 'exam';
   const prepMode = mode === 'prep';

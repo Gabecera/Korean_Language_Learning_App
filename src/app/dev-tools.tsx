@@ -1,0 +1,176 @@
+import { useCallback, useState } from 'react';
+import { Redirect, useFocusEffect, type Href } from 'expo-router';
+import { ActionSheetIOS, Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+
+import { typography, useTheme } from '../constants/colors';
+import { AuroraBackground } from '../components/glass/aurora-background';
+import { CloseButton, chipStyle, chipText, glassCard } from '../components/glass/form';
+import { tonightBudget } from '../lib/budget';
+import { testCaptcha } from '../lib/captcha';
+import { isDev } from '../lib/dev';
+import { getPretendShort, getPreviewGain, setPretendShort, setPreviewGain } from '../lib/exam-projection';
+import { getGroups } from '../lib/groups';
+import { getPreviewStage, setPreviewStage, STAGES } from '../lib/growth';
+import { clearTestWords, clipState, masteryDue, masteryReady, masteryToday, prepareMasteryClips, queueTestWords } from '../lib/mastery';
+import { nav } from '../lib/nav';
+import { getCompanion } from '../lib/settings';
+import { addTestGroups, removeTestGroups, testGroupCount } from '../lib/test-data';
+import { getPreviewDone, getPreviewWarmup, setPreviewDone, setPreviewWarmup } from '../lib/today';
+import { atRiskLine, waveSummary } from '../lib/waves';
+
+// Developer tools (from Settings, only for the developer's account: lib/dev.ts). Test switches and
+// screens; most save nothing.
+export default function DevTools() {
+  const c = useTheme();
+  const [previewDone, setPreviewDoneState] = useState(() => getPreviewDone());
+  const [pretendShort, setPretendShortState] = useState(() => getPretendShort());
+  const [previewGain, setPreviewGainState] = useState(() => getPreviewGain());
+  const [previewStage, setPreviewStageState] = useState(() => getPreviewStage());
+  const [previewWarmup, setPreviewWarmupState] = useState(() => getPreviewWarmup());
+  const [testGroups, setTestGroups] = useState(() => testGroupCount());
+  const [captchaResult, setCaptchaResult] = useState<string | null>(null);
+  const [companion, setCompanionState] = useState(() => getCompanion());
+  useFocusEffect(useCallback(() => setCompanionState(getCompanion()), []));
+  const [, redrawQueue] = useState(0); // the queue line is read on every draw
+  const card = { ...glassCard(c), gap: 6 };
+
+  if (!isDev()) return <Redirect href="/settings" />;
+
+  return (
+    <AuroraBackground variant="session">
+    <ScrollView style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Text maxFontSizeMultiplier={1.3} accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Developer tools</Text>
+        <CloseButton c={c} onPress={() => nav.back()} />
+      </View>
+      <Text style={{ fontSize: 13, color: c.textSecondary }}>Only on the developer’s account. Most of these save nothing.</Text>
+      <Pressable style={card} onPress={() => nav.push('/dev-reports' as Href)} accessibilityRole="button">
+        <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Problem reports from users</Text>
+        <Text style={{ fontSize: 12, color: c.textSecondary }}>Set a status (Looking into it, Fixed, Won’t fix) and a reply. Users see it in their Settings.</Text>
+      </Pressable>
+      <View style={card}>
+        <Pressable onPress={() => nav.push({ pathname: '/review', params: { mode: 'test-waves', group: 'all' } })} accessibilityRole="button"
+          accessibilityHint="Today's waves again, up to 3 words each, with the end-of-wave screens. Nothing is saved.">
+          <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Test today’s waves again</Text>
+          <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>Up to 3 words a wave, with the end-of-wave screens. Nothing is saved.</Text>
+        </Pressable>
+        <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: c.ink }}>Preview Home: done for today</Text>
+          <Switch value={previewDone} accessibilityLabel="Preview Home done state"
+            onValueChange={(on) => { setPreviewDone(on); setPreviewDoneState(on); }} />
+        </View>
+        <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Preview Home: exam-day warm-up</Text>
+            <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>For your next exam, as if it were today. Turns off when you start or skip it.</Text>
+          </View>
+          <Switch value={previewWarmup} accessibilityLabel="Preview the exam-day warm-up on Home"
+            onValueChange={(on) => { setPreviewWarmup(on); setPreviewWarmupState(on); }} />
+        </View>
+        <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: c.ink }}>Pretend exams are a little short</Text>
+          <Switch value={pretendShort} accessibilityLabel="Pretend exams are a little short"
+            onValueChange={(on) => { setPretendShort(on); setPretendShortState(on); }} />
+        </View>
+        <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: c.ink }}>Show exam “+6% tonight” after the last wave</Text>
+          <Switch value={previewGain} accessibilityLabel="Always show the exam readiness gain after the last wave"
+            onValueChange={(on) => { setPreviewGain(on); setPreviewGainState(on); }} />
+        </View>
+        <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
+        <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Preview growth stage</Text>
+        <Text style={{ fontSize: 12, color: c.textSecondary }}>Shows that stage on Home and after each wave. Nothing is saved.</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+          {[null, ...STAGES.map((_, i) => i + 1)].map((n) => {
+            const on = previewStage === n;
+            return (
+              <Pressable key={String(n)} onPress={() => { setPreviewStage(n); setPreviewStageState(n); }}
+                accessibilityRole="button" accessibilityState={{ selected: on }}
+                style={[chipStyle(c, on), { paddingHorizontal: 12, paddingVertical: 6 }]}>
+                <Text style={[chipText(c, on), { fontSize: 13 }]}>
+                  {n ? STAGES[n - 1][companion][0] : 'Real'}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
+        <Pressable onPress={() => nav.push('/training-test' as Href)} accessibilityRole="button">
+          <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Test the warrior and plant animations</Text>
+          <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>Finish waves and homework: the dummy falls, the plant gets watered and the sun comes out. Nothing is saved.</Text>
+        </Pressable>
+        <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
+        <Pressable accessibilityRole="button" onPress={() => {
+          const tiers = ['gold', 'silver', 'bronze', 'ribbon'] as const;
+          const options = [...tiers.map((t) => `Warrior · ${t}`), ...tiers.map((t) => `Plant · ${t}`), 'Cancel'];
+          ActionSheetIOS.showActionSheetWithOptions({ title: 'Show a trophy', options, cancelButtonIndex: options.length - 1 }, (i) => {
+            if (i >= 8) return;
+            nav.push({ pathname: '/trophy', params: { test: '1', tier: tiers[i % 4], companion: i < 4 ? 'warrior' : 'plant' } });
+          });
+        }}>
+          <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Show a trophy</Text>
+          <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>The after-exam trophy moment: pick a tier and warrior or plant. Nothing is saved.</Text>
+        </Pressable>
+        <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
+        <Pressable onPress={() => nav.push('/glass-test')} accessibilityRole="button">
+          <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Glass components (redesign test)</Text>
+        </Pressable>
+        <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
+        <Pressable onPress={() => { setCaptchaResult('Testing…'); void testCaptcha().then(setCaptchaResult); }}>
+          <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Test CAPTCHA</Text>
+        </Pressable>
+        {captchaResult && <Text style={{ fontSize: 13, color: c.textSecondary }}>{captchaResult}</Text>}
+        <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
+        <Text style={{ fontSize: 14, color: c.textSecondary }}>
+          50 groups × 40 words, on this phone only (not uploaded). {testGroups > 0 ? `${testGroups} test groups now.` : ''}
+        </Text>
+        <Pressable onPress={() => { addTestGroups(); setTestGroups(testGroupCount()); }}>
+          <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Add 50 test groups</Text>
+        </Pressable>
+        {testGroups > 0 && (
+          <Pressable onPress={() => { removeTestGroups(); setTestGroups(testGroupCount()); }}>
+            <Text style={{ fontSize: 14, fontWeight: '600', color: c.amberText }}>Remove test groups</Text>
+          </Pressable>
+        )}
+        <Text style={{ fontSize: 14, color: c.textSecondary }}>
+          {(() => {
+            const due = masteryDue();
+            const today = masteryToday();
+            const ready = new Set(masteryReady().map((d) => d.word.id));
+            return `Real-speech queue: ${due.length} due, ${today.length} today, ${ready.size} ready.` +
+              today.map((d) => `\n• ${d.word.word} (${d.reason}): ${({ none: 'no clip yet', making: 'clip being made', downloading: 'made, not downloaded yet', ready: '✓ clip ready' })[clipState(d.word.id)]}`).join('');
+          })()}
+        </Text>
+        <View style={{ flexDirection: 'row', gap: 20 }}>
+          <Pressable onPress={() => {
+            const n = queueTestWords(3);
+            void prepareMasteryClips();
+            redrawQueue((n) => n + 1);
+            Alert.alert(n ? `Queued ${n} words` : 'No studied words to queue', n ? 'Their clips are being made now. Come back in 1–2 minutes.' : undefined);
+          }}>
+            <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Queue 3 words for testing</Text>
+          </Pressable>
+          <Pressable onPress={() => { clearTestWords(); redrawQueue((n) => n + 1); Alert.alert('Test words cleared'); }}>
+            <Text style={{ fontSize: 14, fontWeight: '600', color: c.amberText }}>Clear</Text>
+          </Pressable>
+        </View>
+        <Text style={{ fontSize: 14, color: c.textSecondary }}>
+          {(() => {
+            const b = tonightBudget();
+            return `Vocab budget: ${b.budgetMin} min (${b.courseName ?? 'default'}) · spent today ${b.spentMin} min · homework left ${b.homeworkLeftMin} min · left for review ${Math.round(b.leftSec / 60)} min · ${Math.round(b.secPerCard)} s a card\n`
+              + `Today’s review waves (at risk under ${Math.round(atRiskLine() * 100)}%): ${waveSummary(getGroups().flatMap((g) => g.words), b.leftSec, b.secPerCard, !!b.busy)}${b.busy ? ` · busy night (${b.busy.name})` : ''}${b.catchUp ? ' · catch-up day' : ''}`;
+          })()}
+        </Text>
+        <Pressable onPress={() => nav.push('/youglish-test')}>
+          <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>YouGlish test (video clips)</Text>
+        </Pressable>
+      </View>
+    
+    </ScrollView>
+    </AuroraBackground>
+  );
+}

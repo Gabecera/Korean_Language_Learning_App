@@ -4,6 +4,7 @@ import { loadSavedCards } from './db';
 import { getGroups } from './groups';
 import { startOfToday } from './scheduler';
 import { getCompanion, getGrowthBaseline, getMaxStage, setGrowthBaseline, setMaxStage, type Companion } from './settings';
+import { isDev } from './dev';
 
 // The growth system (docs/plans/simple-home-and-add.md, "Growth system").
 // What makes it grow: words remembered = words that graduated in FSRS and hold for 3+ weeks
@@ -53,11 +54,11 @@ export type Growth = {
   stageUp: boolean;       // the stage went up just now (celebrate once)
 };
 
-// Dev only (Settings → Testing → Preview plant stage): show this stage (1–5) instead of the real
+// Dev only (Settings → Developer tools → Preview plant stage): show this stage (1–5) instead of the real
 // one. Nothing is saved: the real highest stage and the "stage up" moment are left alone.
 const PREVIEW_STAGE_KEY = 'dev.growthStage';
 export const getPreviewStage = (): number | null => {
-  if (!__DEV__) return null;
+  if (!isDev()) return null;
   const n = Number(localStorage.getItem(PREVIEW_STAGE_KEY));
   return n >= 1 && n <= STAGES.length ? n : null;
 };

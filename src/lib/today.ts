@@ -13,6 +13,7 @@ import { markedMisses } from './quiz-misses';
 import { masteryOffer } from './mastery';
 import { listUnits, listUserGroups } from './user-words';
 import { startOfToday } from './scheduler';
+import { isDev } from './dev';
 
 // Home (docs/plans/simple-home-and-add.md, "Home tab"): the Today meter and the one Next thing.
 
@@ -85,11 +86,11 @@ export type Today = {
   backlog: string | null;    // Done card: "adding faster than learning" (lib/stats.ts newWordBacklog), else null
 };
 
-// Development only (Settings → Testing): show Home's Done state without finishing every review.
+// Development only (Settings → Developer tools): show Home's Done state without finishing every review.
 // Fills the meter, shows the Done card, and sample pills if there's nothing real to offer.
 const PREVIEW_KEY = 'dev.homePreviewDone';
 export function getPreviewDone(): boolean {
-  return __DEV__ && localStorage.getItem(PREVIEW_KEY) === '1';
+  return isDev() && localStorage.getItem(PREVIEW_KEY) === '1';
 }
 export function setPreviewDone(on: boolean) {
   if (on) localStorage.setItem(PREVIEW_KEY, '1');
@@ -129,10 +130,10 @@ export function skipWarmup(examId: string) {
   }
   localStorage.setItem(warmupKey(examId), '1');
 }
-// Dev only (Settings → Testing): show the warm-up for the nearest upcoming exam as if it were today,
+// Dev only (Settings → Developer tools): show the warm-up for the nearest upcoming exam as if it were today,
 // even if it was skipped. Starting or skipping it turns the preview off.
 const PREVIEW_WARMUP_KEY = 'dev.homePreviewWarmup';
-export const getPreviewWarmup = () => __DEV__ && localStorage.getItem(PREVIEW_WARMUP_KEY) === '1';
+export const getPreviewWarmup = () => isDev() && localStorage.getItem(PREVIEW_WARMUP_KEY) === '1';
 export function setPreviewWarmup(on: boolean) {
   if (on) localStorage.setItem(PREVIEW_WARMUP_KEY, '1');
   else localStorage.removeItem(PREVIEW_WARMUP_KEY);

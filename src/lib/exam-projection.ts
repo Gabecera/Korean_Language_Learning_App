@@ -5,6 +5,7 @@ import { coversAll, dayStart, daysUntil, examUnits, examWords, getExam, listExam
 import { isKept } from '../data/words';
 import { PREP, examPrep, todaysPrep, type PrepWord } from './prep';
 import { listUnits, listUserGroups } from './user-words';
+import { isDev } from './dev';
 
 // Progress projection for one exam (Exams tab + exam details page, docs/plans/exams-tab.md).
 // The same numbers as Home's exam pill (exam-status.ts):
@@ -101,10 +102,10 @@ function history(examId: string, upTo: number): Point[] {
 
 const cache = new Map<string, { at: number; date: number | null; value: Projection | null }>();
 
-// Development only (Settings → Testing): pretend every exam is a little short, so "Add 5 min tonight"
+// Development only (Settings → Developer tools): pretend every exam is a little short, so "Add 5 min tonight"
 // can be tried without a real shortfall. Every shaky word counts as stuck, so the extra minutes can help.
 const PRETEND_KEY = 'dev.examShort';
-export const getPretendShort = () => __DEV__ && localStorage.getItem(PRETEND_KEY) === '1';
+export const getPretendShort = () => isDev() && localStorage.getItem(PRETEND_KEY) === '1';
 export function setPretendShort(on: boolean) {
   if (on) localStorage.setItem(PRETEND_KEY, '1');
   else localStorage.removeItem(PRETEND_KEY);
@@ -304,7 +305,7 @@ export type TonightGain = {
 };
 
 const PREVIEW_GAIN_KEY = 'dev.readyGain';
-export const getPreviewGain = () => __DEV__ && localStorage.getItem(PREVIEW_GAIN_KEY) === '1';
+export const getPreviewGain = () => isDev() && localStorage.getItem(PREVIEW_GAIN_KEY) === '1';
 export function setPreviewGain(on: boolean) {
   if (on) localStorage.setItem(PREVIEW_GAIN_KEY, '1');
   else localStorage.removeItem(PREVIEW_GAIN_KEY);
@@ -319,7 +320,7 @@ export function tonightGain(e: Exam | null): TonightGain | null {
   if (!e) return null;
   const today = dayStart(Date.now());
   const p = projection(e, loadSavedCards(), true);
-  // Development only (Settings → Testing): show it every time, as if tonight added 6%
+  // Development only (Settings → Developer tools): show it every time, as if tonight added 6%
   if (getPreviewGain() && p && p.days >= 0) {
     const after = readyShare(p);
     const before = Math.max(0, after - 0.06);

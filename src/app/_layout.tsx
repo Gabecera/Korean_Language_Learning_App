@@ -9,6 +9,7 @@ import { setCurrentPath } from '@/lib/nav';
 import { palette } from '@/constants/colors';
 import { startHanjaPrefetch } from '@/lib/hanja';
 import { startSync } from '@/lib/sync';
+import { startDevCheck } from '@/lib/dev';
 import { recoverInterruptedRestore } from '@/lib/restore';
 import { CaptchaHost } from '@/components/captcha-host';
 import { startMasteryPrep } from '@/lib/mastery';
@@ -27,6 +28,7 @@ export default function RootLayout() {
     startHanjaPrefetch(); // looks up hanja for hints in the background, so they work offline
     startMasteryPrep(); // makes clips for today's real-speech checks ahead of time
     void audioModeReady(); // play even on silent; set now so the first card's word isn't held back
+    startDevCheck(); // developer tools only for the developer's account (lib/dev.ts)
   }, []);
   // Tells the double-tap guard (lib/nav.ts) which screen is showing
   const pathname = usePathname();
@@ -61,6 +63,8 @@ export default function RootLayout() {
         <Stack.Screen name="exam-details" />
         <Stack.Screen name="glass-test" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="training-test" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="dev-tools" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="dev-reports" options={{ presentation: 'modal' }} />
         <Stack.Screen name="choose-companion" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
         <Stack.Screen name="trophy" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
       </Stack>

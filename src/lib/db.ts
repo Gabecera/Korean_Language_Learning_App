@@ -251,18 +251,46 @@ db.execSync(`
   );
 `);
 
-export type Report = { id: number; word_id: string | null; word: string | null; kind: string; detail: string | null; voice_id: string | null; created_at: number };
+// Reports go to Supabase (user_reports, SQL 23; lib/reports.ts sends them and reads their status).
+// rid = the id there; sent = 1 once it's there; status/reply/status_at = what the developer set;
+// hidden = cleared from Settings (still sent); seen_status = the status the user has already seen.
+const reportColumns = db.getAllSync<{ name: string }>('PRAGMA table_info(reports)').map((c) => c.name);
+if (!reportColumns.includes('rid')) {
+  db.execSync(`
+    ALTER TABLE reports ADD COLUMN rid TEXT;
+    ALTER TABLE reports ADD COLUMN sent INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE reports ADD COLUMN status TEXT NOT NULL DEFAULT 'open';
+    ALTER TABLE reports ADD COLUMN reply TEXT;
+    ALTER TABLE reports ADD COLUMN status_at INTEGER;
+    ALTER TABLE reports ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE reports ADD COLUMN seen_status TEXT NOT NULL DEFAULT 'open';
+  `);
+}
+const newReportId = () => `rp${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+for (const r of db.getAllSync<{ id: number }>('SELECT id FROM reports WHERE rid IS NULL')) {
+  db.runSync('UPDATE reports SET rid = ? WHERE id = ?', [newReportId(), r.id]);
+}
+
+export type ReportStatus = 'open' | 'looking' | 'fixed' | 'wont_fix';
+export type Report = {
+  id: number; rid: string; word_id: string | null; word: string | null; kind: string; detail: string | null;
+  voice_id: string | null; created_at: number; sent: number; status: ReportStatus; reply: string | null;
+  status_at: number | null; seen_status: ReportStatus;
+};
 
 export function addReport(r: { wordId?: string; word?: string; kind: string; detail?: string; voiceId?: string | null }) {
-  db.runSync('INSERT INTO reports (word_id, word, kind, detail, voice_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', [
-    r.wordId ?? null, r.word ?? null, r.kind, r.detail ?? null, r.voiceId ?? null, Date.now(),
+  db.runSync('INSERT INTO reports (rid, word_id, word, kind, detail, voice_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [
+    newReportId(), r.wordId ?? null, r.word ?? null, r.kind, r.detail ?? null, r.voiceId ?? null, Date.now(),
   ]);
+  // Sent with the next backup push (loaded late: sync.ts imports this file)
+  void import('./reports').then((m) => m.sendReportsSoon());
 }
 export function listReports(): Report[] {
-  return db.getAllSync<Report>('SELECT * FROM reports ORDER BY id DESC');
+  return db.getAllSync<Report>('SELECT * FROM reports WHERE hidden = 0 ORDER BY id DESC');
 }
+// Clear = gone from Settings; ones not sent yet are still sent, so the developer sees them
 export function clearReports() {
-  db.runSync('DELETE FROM reports');
+  db.runSync('UPDATE reports SET hidden = 1');
 }
 
 // "Audio sounds wrong" takes that voice out of the rotation for that word

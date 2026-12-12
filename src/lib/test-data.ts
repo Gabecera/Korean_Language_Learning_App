@@ -2,7 +2,7 @@ import { groups as builtIn } from '../data/words';
 import { dataChanged } from './data-version';
 import { db, resetWords } from './db';
 
-// Stress test (development builds only, from Settings → Testing): 50 groups × 40 words on this
+// Stress test (development builds only, from Settings → Developer tools): 50 groups × 40 words on this
 // phone. Written straight to SQLite without queueChange, so nothing is uploaded to Supabase.
 // They're dated 30 days ago, so the background hanja lookup leaves them alone.
 // Ids start with "ugtest"/"utest" so they can all be removed again.

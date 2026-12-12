@@ -92,7 +92,7 @@ export function wavesToday(wordIds: string[]): Map<string, Wave> {
   return new Map(wordIds.map((id) => [id, known.get(id) ?? 3] as const));
 }
 
-// "1: 5 · 2: 3 · 3: 8 · bonus: 21" (Settings → Testing)
+// "1: 5 · 2: 3 · 3: 8 · bonus: 21" (Settings → Developer tools)
 export function waveSummary(allWords: Word[], budgetSec: number | null = null, secPerCard = 0, wave1Only = false): string {
   const { required, leftover, bonus } = buildWaves(allWords, budgetSec, secPerCard, wave1Only);
   const n = (w: Wave) => required.filter((c) => c.wave === w).length;

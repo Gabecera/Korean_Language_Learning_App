@@ -11,7 +11,7 @@ import { GlowButton } from '../components/glass/glow-button';
 import { PlayButton } from '../components/glass/play-button';
 import { nav } from '../lib/nav';
 
-// Development only (Settings → Testing → Glass components): the glass redesign's shared pieces
+// Development only (Settings → Developer tools → Glass components): the glass redesign's shared pieces
 // (Part 1 of docs/plans/futuristic-glass-redesign.md), to check them on the phone before any screen uses them.
 export default function GlassTest() {
   const c = useTheme();

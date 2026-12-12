@@ -7,7 +7,7 @@ import { YouglishPlayer, type YouglishEvent, type YouglishHandle } from '../comp
 import { nav } from '../lib/nav';
 
 // TEMPORARY (mastery test Part 2, step 1): checks how the YouGlish widget behaves in the app
-// before the real build. Settings → Testing → YouGlish test. Removed in step 4.
+// before the real build. Settings → Developer tools → YouGlish test. Removed in step 4.
 
 const SHOW = [
   { value: 64, label: 'Buttons (64)' },

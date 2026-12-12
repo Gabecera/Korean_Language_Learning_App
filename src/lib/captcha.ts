@@ -67,7 +67,7 @@ function start() {
 </script></body></html>`;
 }
 
-// Settings → Testing (dev only): gets a token and signs in once with a throwaway client, so
+// Settings → Developer tools (dev only): gets a token and signs in once with a throwaway client, so
 // Supabase checks it. Makes an empty anonymous account; the phone's own login isn't touched.
 export async function testCaptcha(): Promise<string> {
   if (!TURNSTILE_SITE_KEY) return 'No site key: add EXPO_PUBLIC_TURNSTILE_SITE_KEY to .env.local and restart with --clear.';
