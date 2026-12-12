@@ -2,11 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { getPreviewDone, getPreviewWarmup, setPreviewDone, setPreviewWarmup } from '../lib/today';
-import { getPreviewStage, setPreviewStage, STAGES } from '../lib/growth';
+import { PLACEHOLDER, getPreviewStage, setPreviewStage, STAGES } from '../lib/growth';
 import { getPretendShort, getPreviewGain, setPretendShort, setPreviewGain } from '../lib/exam-projection';
 import { nav } from '../lib/nav';
 import { SymbolView } from 'expo-symbols';
-import { useTheme } from '../constants/colors';
+import { typography, useTheme } from '../constants/colors';
+import { AuroraBackground } from '../components/glass/aurora-background';
+import { CloseButton, chipStyle, chipText, glassCard, glassInput } from '../components/glass/form';
+import { WarriorFigure } from '../components/home/warrior-figure';
 import { clearReports, hiddenVoiceCount, listReports, restoreHiddenVoices } from '../lib/db';
 import { audioStorage } from '../lib/server-audio';
 import { AccountCard } from '../components/account-card';
@@ -21,7 +24,7 @@ import {
   TARGET_RECALL_MAX, TARGET_RECALL_MIN, getNewPerDay, getReviewsPerDay, getTargetRecall, setNewPerDay, setReviewsPerDay,
   setTargetRecall, MASTERY_PER_DAY_MAX, MASTERY_REPLAYS_MAX, MASTERY_REPLAYS_MIN, getMasteryPerDay, getMasteryReplays,
   setMasteryPerDay, setMasteryReplays,
-  getUserName, getUserNameKo, setUserName, setUserNameKo, getCompanion,
+  getUserName, getUserNameKo, setUserName, setUserNameKo, getCompanion, getMaxStage,
 } from '../lib/settings';
 
 const KIND: Record<string, string> = {
@@ -88,7 +91,7 @@ export default function SettingsScreen() {
   const stepButton = (icon: 'minus' | 'plus', onPress: () => void, disabled: boolean, label: string) => (
     <Pressable onPress={onPress} disabled={disabled} hitSlop={6} accessibilityLabel={label}
       style={({ pressed }) => ({
-        width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: c.border,
+        width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip,
         alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.3 : pressed ? 0.6 : 1,
       })}>
       <SymbolView name={icon} size={14} tintColor={c.ink} />
@@ -104,18 +107,20 @@ export default function SettingsScreen() {
     </View>
   );
   const row = { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 } as const;
-  const label = { fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.textSecondary } as const;
-  const card = { backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 6 } as const;
+  const label = { ...typography.label, color: c.muted } as const;
+  const card = { ...glassCard(c), gap: 6 };
+  const field = { ...glassInput(c), fontSize: 16, paddingVertical: 10 };
+  // What grows, drawn small: the warrior figure, or the plant's stage
+  const growStage = getPreviewStage() ?? getMaxStage();
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.background }} contentInsetAdjustmentBehavior="automatic"
+    <AuroraBackground variant="session">
+    <ScrollView style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic"
       keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets
       contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>Settings</Text>
-        <Pressable onPress={() => nav.back()} hitSlop={10} accessibilityLabel="Close">
-          <SymbolView name="xmark.circle" size={26} tintColor={c.ink} />
-        </Pressable>
+        <Text accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Settings</Text>
+        <CloseButton c={c} onPress={() => nav.back()} />
       </View>
 
       {/* Development builds only, at the top so it's quick to reach: switches and test tools */}
@@ -128,13 +133,13 @@ export default function SettingsScreen() {
               <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Test today’s waves again</Text>
               <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>Up to 3 words a wave, with the end-of-wave screens. Nothing is saved.</Text>
             </Pressable>
-            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+            <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
               <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: c.ink }}>Preview Home: done for today</Text>
               <Switch value={previewDone} accessibilityLabel="Preview Home done state"
                 onValueChange={(on) => { setPreviewDone(on); setPreviewDoneState(on); }} />
             </View>
-            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+            <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Preview Home: exam-day warm-up</Text>
@@ -143,19 +148,19 @@ export default function SettingsScreen() {
               <Switch value={previewWarmup} accessibilityLabel="Preview the exam-day warm-up on Home"
                 onValueChange={(on) => { setPreviewWarmup(on); setPreviewWarmupState(on); }} />
             </View>
-            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+            <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
               <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: c.ink }}>Pretend exams are a little short</Text>
               <Switch value={pretendShort} accessibilityLabel="Pretend exams are a little short"
                 onValueChange={(on) => { setPretendShort(on); setPretendShortState(on); }} />
             </View>
-            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+            <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
               <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: c.ink }}>Show exam “+6% tonight” after the last wave</Text>
               <Switch value={previewGain} accessibilityLabel="Always show the exam readiness gain after the last wave"
                 onValueChange={(on) => { setPreviewGain(on); setPreviewGainState(on); }} />
             </View>
-            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+            <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
             <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Preview growth stage</Text>
             <Text style={{ fontSize: 12, color: c.textSecondary }}>Shows that stage on Home and after each wave. Nothing is saved.</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
@@ -164,24 +169,24 @@ export default function SettingsScreen() {
                 return (
                   <Pressable key={String(n)} onPress={() => { setPreviewStage(n); setPreviewStageState(n); }}
                     accessibilityRole="button" accessibilityState={{ selected: on }}
-                    style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: on ? c.ink : c.chipBg }}>
-                    <Text style={{ fontSize: 13, fontWeight: '600', color: on ? c.background : c.chipText }}>
+                    style={[chipStyle(c, on), { paddingHorizontal: 12, paddingVertical: 6 }]}>
+                    <Text style={[chipText(c, on), { fontSize: 13 }]}>
                       {n ? STAGES[n - 1][companion][0] : 'Real'}
                     </Text>
                   </Pressable>
                 );
               })}
             </View>
-            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+            <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
             <Pressable onPress={() => nav.push('/glass-test')} accessibilityRole="button">
               <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Glass components (redesign test)</Text>
             </Pressable>
-            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+            <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
             <Pressable onPress={() => { setCaptchaResult('Testing…'); void testCaptcha().then(setCaptchaResult); }}>
               <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Test CAPTCHA</Text>
             </Pressable>
             {captchaResult && <Text style={{ fontSize: 13, color: c.textSecondary }}>{captchaResult}</Text>}
-            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+            <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
             <Text style={{ fontSize: 14, color: c.textSecondary }}>
               50 groups × 40 words, on this phone only (not uploaded). {testGroups > 0 ? `${testGroups} test groups now.` : ''}
             </Text>
@@ -190,7 +195,7 @@ export default function SettingsScreen() {
             </Pressable>
             {testGroups > 0 && (
               <Pressable onPress={() => { removeTestGroups(); setTestGroups(testGroupCount()); }}>
-                <Text style={{ fontSize: 14, fontWeight: '600', color: c.error }}>Remove test groups</Text>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: c.amberText }}>Remove test groups</Text>
               </Pressable>
             )}
             <Text style={{ fontSize: 14, color: c.textSecondary }}>
@@ -212,7 +217,7 @@ export default function SettingsScreen() {
                 <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Queue 3 words for testing</Text>
               </Pressable>
               <Pressable onPress={() => { clearTestWords(); redrawQueue((n) => n + 1); Alert.alert('Test words cleared'); }}>
-                <Text style={{ fontSize: 14, fontWeight: '600', color: c.error }}>Clear</Text>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: c.amberText }}>Clear</Text>
               </Pressable>
             </View>
             <Text style={{ fontSize: 14, color: c.textSecondary }}>
@@ -234,9 +239,15 @@ export default function SettingsScreen() {
       <Text style={label}>WHAT GROWS</Text>
       <Pressable style={card} onPress={() => nav.push({ pathname: '/choose-companion', params: { from: 'settings' } })} accessibilityRole="button"
         accessibilityHint="Choose the plant or the warrior">
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{companion === 'warrior' ? 'Warrior' : 'Plant'}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          <View style={{ width: 52, height: 64, alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: c.glassChip }}>
+            {companion === 'warrior'
+              ? <WarriorFigure stage={growStage} size={0.42} />
+              : <Text style={{ fontSize: 34 }}>{PLACEHOLDER.plant[growStage - 1]}</Text>}
+          </View>
+          <Text style={{ flex: 1, fontSize: 16, fontWeight: '600', color: c.ink }}>{companion === 'warrior' ? 'Warrior' : 'Plant'}</Text>
           <Text style={{ fontSize: 15, color: c.textSecondary }}>Change</Text>
+          <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
         </View>
       </Pressable>
 
@@ -246,11 +257,11 @@ export default function SettingsScreen() {
         <TextInput value={name} onChangeText={setName} onEndEditing={() => setUserName(name)} onSubmitEditing={() => setUserName(name)}
               placeholder="Gabe" placeholderTextColor={c.muted} returnKeyType="done" autoCorrect={false} maxLength={30}
               accessibilityLabel="Your name"
-              style={{ fontSize: 16, color: c.ink, borderWidth: 1.5, borderColor: c.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, backgroundColor: c.background }} />
+              style={field} />
         <TextInput value={nameKo} onChangeText={setNameKo} onEndEditing={() => setUserNameKo(nameKo)} onSubmitEditing={() => setUserNameKo(nameKo)}
               placeholder="In Hangul (optional), e.g. 게이브" placeholderTextColor={c.muted} returnKeyType="done" autoCorrect={false} maxLength={30}
               accessibilityLabel="Your name in Hangul"
-              style={{ fontSize: 16, color: c.ink, borderWidth: 1.5, borderColor: c.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, backgroundColor: c.background }} />
+              style={field} />
       </View>
 
 
@@ -264,7 +275,7 @@ export default function SettingsScreen() {
           How many words you haven’t studied yet are added to each day’s review.
         </Text>
 
-        <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+        <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
 
         <View style={row}>
           <Text style={{ fontSize: 16, color: c.ink, flexShrink: 1 }}>Limit reviews</Text>
@@ -285,7 +296,7 @@ export default function SettingsScreen() {
               keyboardType="number-pad" returnKeyType="done" maxLength={4} selectTextOnFocus
               accessibilityLabel="Reviews a day"
               style={{ width: 90, textAlign: 'center', fontSize: 17, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'],
-                borderWidth: 1.5, borderColor: c.border, borderRadius: 10, paddingVertical: 8, backgroundColor: c.background }} />
+                borderWidth: 1, borderColor: c.glassEdge, borderRadius: 14, paddingVertical: 8, backgroundColor: c.glassFill }} />
           </View>
         )}
         <Text style={{ fontSize: 13, color: c.textSecondary }}>
@@ -367,7 +378,7 @@ export default function SettingsScreen() {
             { text: 'Cancel', style: 'cancel' },
             { text: 'Clear', style: 'destructive', onPress: () => { clearReports(); setReports([]); } },
           ])}>
-            <Text style={{ fontSize: 13, fontWeight: '600', color: c.error }}>Clear</Text>
+            <Text style={{ fontSize: 13, fontWeight: '600', color: c.amberText }}>Clear</Text>
           </Pressable>
         )}
       </View>
@@ -382,5 +393,6 @@ export default function SettingsScreen() {
         </View>
       ))}
     </ScrollView>
+    </AuroraBackground>
   );
 }

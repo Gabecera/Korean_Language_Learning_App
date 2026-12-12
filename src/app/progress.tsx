@@ -1,10 +1,13 @@
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 
-import { useTheme } from '../constants/colors';
-import { ReadinessBar } from '../components/readiness-bar';
+import { typography, useTheme } from '../constants/colors';
+import { AuroraBackground } from '../components/glass/aurora-background';
+import { CloseButton, glassCard } from '../components/glass/form';
+import { ExamStatusLine } from '../components/exam-chart';
+import { Flame } from '../components/home/header-pills';
+import { projection } from '../lib/exam-projection';
 import { nav } from '../lib/nav';
 import { answersByDay, examReadiness, recallLast30, studyStreak, voiceRows, wordCounts } from '../lib/progress';
 
@@ -29,8 +32,9 @@ export default function ProgressScreen() {
   const [p, setP] = useState(load);
   useFocusEffect(useCallback(() => setP(load()), []));
 
-  const card = { backgroundColor: c.surface, borderRadius: 16, borderCurve: 'continuous', padding: 16, gap: 10 } as const;
-  const label = { fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.textSecondary } as const;
+  const card = glassCard(c);
+  const label = { ...typography.label, color: c.muted } as const;
+  const tile = { flexGrow: 1, flexBasis: '30%', padding: 12, gap: 2, borderRadius: 18, borderCurve: 'continuous', backgroundColor: c.glassChip, borderWidth: 1, borderColor: c.glassEdge } as const;
   const big = { fontSize: 26, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] } as const;
   const small = { fontSize: 13, color: c.textSecondary } as const;
 
@@ -41,13 +45,12 @@ export default function ProgressScreen() {
   const maxHeard = Math.max(1, ...p.voices.map((v) => v.heard));
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.background }}
+    <AuroraBackground variant="session">
+    <ScrollView style={{ flex: 1 }}
       contentContainerStyle={{ padding: 20, paddingBottom: 48, gap: 14 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>Progress</Text>
-        <Pressable onPress={() => nav.back()} hitSlop={10} accessibilityLabel="Close">
-          <SymbolView name="xmark.circle" size={26} tintColor={c.ink} />
-        </Pressable>
+        <Text accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Progress</Text>
+        <CloseButton c={c} onPress={() => nav.back()} />
       </View>
 
       {/* Last 14 days */}
@@ -55,7 +58,10 @@ export default function ProgressScreen() {
       <View style={card}>
         <View style={{ flexDirection: 'row', gap: 24 }}>
           <View>
-            <Text style={big}>{p.streak}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Flame size={24} />
+              <Text style={big}>{p.streak}</Text>
+            </View>
             <Text style={small}>day streak</Text>
           </View>
           <View>
@@ -70,9 +76,9 @@ export default function ProgressScreen() {
               <View style={{
                 width: '100%', borderRadius: 3, minHeight: d.answers ? 3 : 1,
                 height: `${(d.answers / max) * 75}%`,
-                backgroundColor: i === p.days.length - 1 ? c.ink : d.answers ? c.textSecondary : c.border,
+                backgroundColor: i === p.days.length - 1 ? c.drop : d.answers ? c.good : c.glassEdge,
               }} />
-              <Text style={{ fontSize: 10, color: c.textSecondary }}>{weekday(d.day)}</Text>
+              <Text style={{ fontSize: 10, color: c.muted }}>{weekday(d.day)}</Text>
             </View>
           ))}
         </View>
@@ -87,8 +93,13 @@ export default function ProgressScreen() {
         ) : (
           <>
             <Text style={big}>{pct(p.recall.share)}</Text>
-            <View style={{ height: 8, borderRadius: 4, backgroundColor: c.border, overflow: 'hidden' }}>
-              <View style={{ height: '100%', width: `${Math.round(p.recall.share * 100)}%`, backgroundColor: p.recall.share >= p.recall.target ? c.success : c.warning }} />
+            {/* Green bar (amber under target) with a mark at your target */}
+            <View style={{ height: 14, justifyContent: 'center' }}>
+              <View style={{ height: 8, borderRadius: 4, backgroundColor: c.glassEdge, overflow: 'hidden' }}>
+                <View style={{ height: '100%', width: `${Math.round(p.recall.share * 100)}%`, borderRadius: 4, backgroundColor: p.recall.share >= p.recall.target ? c.good : c.amberLine }} />
+              </View>
+              <View accessibilityLabel={`Target ${pct(p.recall.target)}`}
+                style={{ position: 'absolute', left: `${Math.round(p.recall.target * 100)}%`, width: 2, height: 14, marginLeft: -1, borderRadius: 1, backgroundColor: c.ink }} />
             </View>
             <Text style={small}>
               Remembered in Today’s review (not Repeat), last 30 days · {p.recall.answers} answers. Your target is {pct(p.recall.target)}
@@ -100,7 +111,7 @@ export default function ProgressScreen() {
 
       {/* Words */}
       <Text style={label}>YOUR WORDS</Text>
-      <View style={[card, { flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 }]}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {([
           [p.words.learning, 'Learning'],
           [p.words.mastered, 'Mastered'],
@@ -108,7 +119,7 @@ export default function ProgressScreen() {
           [p.words.improving, 'Improving'],
           [p.words.solid, 'Solid again'],
         ] as const).map(([n, name]) => (
-          <View key={name} style={{ width: '33%' }}>
+          <View key={name} style={tile}>
             <Text style={[big, { fontSize: 22 }]}>{n}</Text>
             <Text style={small}>{name}</Text>
           </View>
@@ -117,20 +128,20 @@ export default function ProgressScreen() {
 
       {/* Voices */}
       <Text style={label}>VOICES</Text>
-      <View style={card}>
+      <View style={{ gap: 8 }}>
         {p.voices.map((v) => {
           const exact = v.guessed ? v.exact / v.guessed : null;
           const repeat = v.heard ? v.repeats / v.heard : null;
           return (
-            <View key={v.name} style={{ gap: 4 }}>
+            <View key={v.name} style={[card, { gap: 6, padding: 14 }]}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
                 <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{v.label}</Text>
                 <Text style={[small, { fontVariant: ['tabular-nums'] }]}>
                   {v.heard ? `${v.heard} heard${exact !== null ? ` · ${pct(exact)} exact` : ''} · ${pct(repeat ?? 0)} Repeat` : 'Not heard yet'}
                 </Text>
               </View>
-              <View style={{ height: 6, borderRadius: 3, backgroundColor: c.border, overflow: 'hidden' }}>
-                <View style={{ height: '100%', width: `${(v.heard / maxHeard) * 100}%`, backgroundColor: c.ink }} />
+              <View style={{ height: 6, borderRadius: 3, backgroundColor: c.glassEdge, overflow: 'hidden' }}>
+                <View style={{ height: '100%', width: `${(v.heard / maxHeard) * 100}%`, borderRadius: 3, backgroundColor: c.good }} />
               </View>
             </View>
           );
@@ -143,10 +154,23 @@ export default function ProgressScreen() {
         <>
           <Text style={label}>EXAMS</Text>
           <View style={card}>
-            {p.exams.map((r) => <ReadinessBar key={r.exam.id} r={r} />)}
+            {p.exams.map((r) => {
+              const pr = projection(r.exam);
+              return (
+                <Pressable key={r.exam.id} onPress={() => nav.push({ pathname: '/exam-details', params: { id: r.exam.id } })} accessibilityRole="button"
+                  style={({ pressed }) => ({ gap: 6, opacity: pressed ? 0.7 : 1 })}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                    <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink, flexShrink: 1 }} numberOfLines={1}>{r.exam.name}</Text>
+                    <Text style={small}>{r.days === 0 ? 'today' : r.days === 1 ? 'tomorrow' : `in ${r.days} days`}</Text>
+                  </View>
+                  {pr ? <ExamStatusLine p={pr} /> : <Text style={small}>{pct(r.share)} ready on exam day</Text>}
+                </Pressable>
+              );
+            })}
           </View>
         </>
       )}
     </ScrollView>
+    </AuroraBackground>
   );
 }

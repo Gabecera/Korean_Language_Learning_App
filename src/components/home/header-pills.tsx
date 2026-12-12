@@ -33,7 +33,7 @@ export function ExamPill({ s, onPress }: { s: ExamStatus; onPress: () => void })
 }
 
 // The flame from the design (outer + inner), instead of the 🔥 emoji
-function Flame({ size = 20 }: { size?: number }) {
+export function Flame({ size = 20 }: { size?: number }) {
   const c = useTheme();
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">

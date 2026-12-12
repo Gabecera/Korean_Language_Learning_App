@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
-import type { Theme } from '../constants/colors';
+import { typography, type Theme } from '../constants/colors';
+import { GlowButton } from './glass/glow-button';
+import { capsule, glassCard, glassInput } from './glass/form';
 import { confirmCode, getAccount, sendCode, type Account } from '../lib/account';
 import { backupState, pushQueue } from '../lib/sync';
 import {
@@ -31,22 +33,23 @@ export function AccountCard({ c }: { c: Theme }) {
     return () => clearInterval(t);
   }, []);
 
-  const label = { fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.textSecondary } as const;
-  const card = { backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 10 } as const;
+  const label = { ...typography.label, color: c.muted } as const;
+  const card = glassCard(c);
   const small = { fontSize: 13, color: c.textSecondary } as const;
-  const input = { borderWidth: 1.5, borderColor: c.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, fontSize: 16, color: c.ink } as const;
+  const input = { ...glassInput(c), fontSize: 16, paddingVertical: 11 };
+  // One glowing button per step ("…" while it works)
   const button = (text: string, onPress: () => void, disabled = false) => (
-    <Pressable onPress={onPress} disabled={disabled || busy} accessibilityRole="button"
-      style={({ pressed }) => ({
-        flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, backgroundColor: c.ink, borderRadius: 12,
-        paddingVertical: 12, opacity: disabled ? 0.4 : pressed || busy ? 0.7 : 1,
-      })}>
-      {busy && <ActivityIndicator size="small" color={c.onInk} />}
-      <Text style={{ color: c.onInk, fontSize: 16, fontWeight: '600' }}>{text}</Text>
-    </Pressable>
+    <GlowButton label={busy ? 'One moment…' : text} onPress={onPress} disabled={disabled || busy} />
   );
   const link = (text: string, onPress: () => void) => (
     <Pressable onPress={onPress} disabled={busy} hitSlop={8} accessibilityRole="button">
+      <Text style={{ fontSize: 14, fontWeight: '600', color: c.textSecondary }}>{text}</Text>
+    </Pressable>
+  );
+  // Restore from backup / Undo restore: quiet glass capsules
+  const pill = (text: string, onPress: () => void) => (
+    <Pressable onPress={onPress} disabled={busy} accessibilityRole="button"
+      style={(st) => [capsule(c)(st), { minHeight: 40, paddingHorizontal: 14 }]}>
       <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>{text}</Text>
     </Pressable>
   );
@@ -155,7 +158,7 @@ export function AccountCard({ c }: { c: Theme }) {
             <>
               <Text style={{ fontSize: 16, color: c.ink }}>Restore from backup</Text>
               <Text style={small}>Type the email of your account. You’ll see what’s in the backup before anything on this phone changes.</Text>
-              <TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={c.textSecondary}
+              <TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={c.muted}
                 keyboardType="email-address" textContentType="emailAddress" autoComplete="email" autoCapitalize="none" autoCorrect={false}
                 returnKeyType="send" onSubmitEditing={() => void sendRestore(email)} style={input} />
               {button('Send code', () => void sendRestore(email), !email.trim())}
@@ -164,7 +167,7 @@ export function AccountCard({ c }: { c: Theme }) {
           {restore.step === 'code' && (
             <>
               <Text style={{ fontSize: 16, color: c.ink }}>Enter the 6-digit code sent to {restore.email}</Text>
-              <TextInput value={code} onChangeText={setCode} placeholder="123456" placeholderTextColor={c.textSecondary}
+              <TextInput value={code} onChangeText={setCode} placeholder="123456" placeholderTextColor={c.muted}
                 keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" maxLength={6}
                 style={[input, { fontSize: 22, letterSpacing: 6, textAlign: 'center', fontVariant: ['tabular-nums'] }]} />
               {button('Continue', () => void confirmRestore(restore.email), code.replace(/\s/g, '').length !== 6)}
@@ -195,14 +198,14 @@ export function AccountCard({ c }: { c: Theme }) {
           {restore.step === 'done' && (
             <>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <SymbolView name="checkmark.circle.fill" size={18} tintColor={c.success} />
+                <SymbolView name="checkmark.circle.fill" size={18} tintColor={c.good} />
                 <Text style={{ fontSize: 16, color: c.ink }}>Restored</Text>
               </View>
               <Text style={small}>Your words and progress are back. Voices and hanja hints download again in the background.</Text>
               {button('Go to Home', () => { setRestore(null); nav.back(); })}
             </>
           )}
-          {problem && <Text style={{ fontSize: 13, color: c.error }}>{problem}</Text>}
+          {problem && <Text style={{ fontSize: 13, color: c.amberText }}>{problem}</Text>}
           {restore.step !== 'done' && link('Cancel', () => void stopRestore())}
         </View>
       </>
@@ -220,15 +223,15 @@ export function AccountCard({ c }: { c: Theme }) {
         {account.kind === 'email' ? (
           <>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <SymbolView name="checkmark.circle.fill" size={18} tintColor={c.success} />
-              <Text style={{ flex: 1, fontSize: 16, color: c.ink }} numberOfLines={1}>Backed up to {account.email}</Text>
+              <SymbolView name="checkmark.circle.fill" size={18} tintColor={c.good} />
+              <Text style={{ flex: 1, fontSize: 16, fontWeight: '600', color: c.goodText }} numberOfLines={1}>Backed up to {account.email}</Text>
             </View>
             <Text style={small}>Your words, study progress and settings are saved to your account.</Text>
           </>
         ) : sentTo ? (
           <>
             <Text style={{ fontSize: 16, color: c.ink }}>Enter the 6-digit code sent to {sentTo}</Text>
-            <TextInput value={code} onChangeText={setCode} placeholder="123456" placeholderTextColor={c.textSecondary}
+            <TextInput value={code} onChangeText={setCode} placeholder="123456" placeholderTextColor={c.muted}
               keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" maxLength={6}
               style={[input, { fontSize: 22, letterSpacing: 6, textAlign: 'center', fontVariant: ['tabular-nums'] }]} />
             {button('Confirm', () => void confirm(), code.replace(/\s/g, '').length !== 6)}
@@ -243,21 +246,21 @@ export function AccountCard({ c }: { c: Theme }) {
             <Text style={small}>
               Your words and progress are backed up, but only to this phone’s login. If Expo Go is deleted or you change phones, they can’t be found again. Add your email to keep them. No password: you get a code by email.
             </Text>
-            <TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={c.textSecondary}
+            <TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={c.muted}
               keyboardType="email-address" textContentType="emailAddress" autoComplete="email" autoCapitalize="none" autoCorrect={false}
               returnKeyType="send" onSubmitEditing={() => void send(email)} style={input} />
             {button('Send code', () => void send(email), !email.trim())}
           </>
         )}
-        {problem && <Text style={{ fontSize: 13, color: c.error }}>{problem}</Text>}
+        {problem && <Text style={{ fontSize: 13, color: c.amberText }}>{problem}</Text>}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <Text style={[small, { flex: 1 }]}>{backupLine}</Text>
           {!sentTo && link('Back up now', () => void backUpNow())}
         </View>
         {!sentTo && (
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 10 }}>
-            {link(account.kind === 'email' ? 'Restore from backup' : 'Already have an account? Restore it', startRestore)}
-            {undoable && link('Undo restore', confirmUndo)}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, borderTopWidth: 1, borderTopColor: c.glassEdge, paddingTop: 12 }}>
+            {pill(account.kind === 'email' ? 'Restore from backup' : 'Already have an account? Restore it', startRestore)}
+            {undoable && pill('Undo restore', confirmUndo)}
           </View>
         )}
       </View>
