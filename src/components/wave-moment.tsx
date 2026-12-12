@@ -33,7 +33,7 @@ export type WaveMomentInfo = {
   boss: { name: string; gear: GearKey[] } | null; // exam window: the Warrior faces this boss ("Midterm")
 };
 
-const TITLES: Record<1 | 2 | 3, string> = { 1: 'Hardest part done ✓', 2: 'Quick check done ✓', 3: 'Keep fresh done ✓' };
+const TITLES: Record<1 | 2 | 3, string> = { 1: 'Hardest part done ✓', 2: 'Quick check done ✓', 3: 'Words kept fresh ✓' };
 const DROP = { min: 22, max: 40 };
 
 export function WaveMoment({ info, onNext, onDone, bonus }: {
@@ -86,16 +86,16 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
       ? boss ? `All ${n} ${n === 1 ? 'wave' : 'waves'}. The ${boss.name.toLowerCase()} boss took a big hit.` : `All ${n} ${n === 1 ? 'wave' : 'waves'}. Today’s foe is down.`
       : info.wave === 1
         ? 'Wave 1 · Tricky. The biggest hit landed.'
-        : `Wave ${info.wave} · ${info.wave === 2 ? 'Quick check' : 'Keep fresh'}. Another hit.`)
+        : `Wave ${info.wave} · ${info.wave === 2 ? 'Quick check' : 'Words to keep fresh'}. Another hit.`)
     : isBonus
     ? `Extra sunshine for your ${plant}. Nothing more needed tonight.`
     : info.last && hwLeft
       ? `All ${n} ${n === 1 ? 'wave' : 'waves'} watered. Homework brings the sun.`
     : info.last
-      ? `Wave ${info.wave} · Keep fresh. Your ${plant} is watered for today.`
+      ? `Wave ${info.wave} · Words to keep fresh. Your ${plant} is watered for today.`
       : info.wave === 1
         ? `Wave 1 · Tricky. Your ${plant} got its first water.`
-        : `Wave ${info.wave} · ${info.wave === 2 ? 'Quick check' : 'Keep fresh'}. More water for your ${plant}.`;
+        : `Wave ${info.wave} · ${info.wave === 2 ? 'Quick check' : 'Words to keep fresh'}. More water for your ${plant}.`;
   const under = isBonus || info.last ? null
     : info.wave === 1 ? `The rest gets easier · about ${info.minutesLeft} min left`
     : `About ${info.minutesLeft} min left`;

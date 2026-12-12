@@ -15,13 +15,14 @@ import { useReduceTransparency } from './accessibility';
 
 const LIQUID = isLiquidGlassAvailable();
 
-export function Glass({ children, style, radius = 30, blur = true, selected = false, onPress, accessibilityRole, accessibilityLabel, accessibilityHint, accessibilityState, hitSlop }: {
+export function Glass({ children, style, radius = 30, blur = true, selected = false, onPress, onLongPress, accessibilityRole, accessibilityLabel, accessibilityHint, accessibilityState, hitSlop }: {
   children?: ReactNode;
   style?: StyleProp<ViewStyle>;
   radius?: number;
   blur?: boolean;          // false = solid fill (list rows, glass inside glass)
   selected?: boolean;      // brighter fill: the selected pill / tab
   onPress?: () => void;    // makes it a button
+  onLongPress?: () => void;
   accessibilityRole?: AccessibilityRole;
   accessibilityLabel?: string;
   accessibilityHint?: string;
@@ -54,7 +55,7 @@ export function Glass({ children, style, radius = 30, blur = true, selected = fa
 
   if (onPress) {
     return (
-      <Pressable onPress={onPress} hitSlop={hitSlop} accessibilityRole={accessibilityRole ?? 'button'}
+      <Pressable onPress={onPress} onLongPress={onLongPress} hitSlop={hitSlop} accessibilityRole={accessibilityRole ?? 'button'}
         accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={accessibilityState}
         style={({ pressed }) => [shell, style, { opacity: pressed ? 0.8 : 1 }]}>
         {fill}

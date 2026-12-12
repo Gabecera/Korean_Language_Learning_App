@@ -398,7 +398,7 @@ export function statusText(p: Projection): { title: string; detail: string } {
   const b = p.boost;
   const pct = `${Math.round(GOAL_SHARE * 100)}%`;
   if (b?.on) {
-    const tonight = b.tonight ? `Tonight: ${b.tonight} shaky ${examWord(p.exam)} words in Keep fresh.` : 'Tonight’s extra words are done ✓';
+    const tonight = b.tonight ? `Tonight: ${b.tonight} shaky ${examWord(p.exam)} words in your words to keep fresh.` : 'Tonight’s extra words are done ✓';
     return b.reachable
       ? { title: `On track with +${b.minutes} min a night`, detail: tonight }
       : { title: `About ${b.forecast} of ${p.goal} words with +${b.minutes} min`, detail: `${tonight} Your shakiest words come first.` };

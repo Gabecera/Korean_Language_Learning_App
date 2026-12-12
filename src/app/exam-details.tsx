@@ -75,7 +75,7 @@ export default function ExamDetails() {
   const shaky = p?.pool ?? [];
   const shakyNote = !p || p.days <= 0 || !p.hasPrep ? '' : p.prepStart > p.exam.date! - p.days * 86_400_000 // = today
     ? `prep starts ${new Date(p.prepStart).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
-    : "in tonight's Keep fresh";
+    : "in tonight's words to keep fresh";
 
   return (
     <AuroraBackground variant="session">
@@ -101,7 +101,7 @@ export default function ExamDetails() {
             <ExamStatusCard p={p} />
             {p.boost && !p.boost.on && p.short && (
               <GlowButton label={`Add ${p.boost.minutes} min tonight`} icon="plus"
-                accessibilityHint={`Adds about ${p.boost.tonight} of your shakiest words to Keep fresh each night until you're back on track`}
+                accessibilityHint={`Adds about ${p.boost.tonight} of your shakiest words to your words to keep fresh each night until you're back on track`}
                 onPress={() => addMinutes(exam, p.boost!.minutes)} />
             )}
             {p.boost?.on && (

@@ -254,7 +254,7 @@ export function upcomingHomework(limit = 5): Tonight[] {
 }
 
 // Sets with words never studied and not through homework yet: nearest exam first, else the newest set
-function setCandidates(): (Tonight & { position: number })[] {
+function setCandidates(only?: string): (Tonight & { position: number })[] {
   const groups = new Map(getGroups().map((g) => [g.id, g]));
   const minutes = (n: number, s: CourseSettings) => Math.max(1, Math.round((n * homeworkSecondsPerWord(s.secondsPerWord)) / 60));
   const studied = loadSavedCards();
@@ -262,13 +262,14 @@ function setCandidates(): (Tonight & { position: number })[] {
   type Candidate = Tonight & { position: number };
   const candidates: Candidate[] = [];
   for (const { id: groupId } of listUserGroups()) {
+    if (only && groupId !== only) continue;
     const group = groups.get(groupId);
     if (!group) continue;
     const s = getCourseSettings(groupId);
-    if (s.tonightCard === 'off') continue;
+    if (!only && s.tonightCard === 'off') continue; // one course's page ignores the Tonight card setting
     for (const unit of listUnits(groupId)) {
       const exam = nextExamFor(groupId, unit);
-      if (s.tonightCard === 'quiz' && !exam) continue;
+      if (!only && s.tonightCard === 'quiz' && !exam) continue;
       for (const set of listSets(unit.id)) {
         const words = group.words.filter((w) => w.setId === set.id && w.track !== 'known');
         const todo = words.some((w) => !studied.has(w.id) && !finished.has(w.id));
@@ -289,6 +290,26 @@ function setCandidates(): (Tonight & { position: number })[] {
       : b.position - a.position,
   );
   return candidates;
+}
+
+// The course page's one main button (docs/plans/course-path.md): this course's unfinished homework,
+// else its next set with homework to do (same order as tonight's pick), else null
+export function courseHomework(groupId: string): { key: string; sessionId: string | null; done: number; total: number } | null {
+  const group = getGroups().find((g) => g.id === groupId);
+  if (!group) return null;
+  const exists = new Set(group.words.map((w) => w.id));
+  const open = db.getAllSync<Row>(
+    `SELECT * FROM homework_sessions WHERE finished_at IS NULL AND kind = 'unit' AND group_id = ? ORDER BY updated_at DESC`, [groupId],
+  );
+  for (const row of open) {
+    const session = toSession(row);
+    if (!session) continue;
+    const left = new Set(session.state.queue.filter((id) => exists.has(id))).size;
+    if (left === 0 || !pileName(groupId, session.unitId)) continue;
+    return { key: session.unitId, sessionId: session.id, done: session.state.done.length, total: session.state.words.length };
+  }
+  const next = setCandidates(groupId)[0];
+  return next ? { key: next.unitId, sessionId: null, done: 0, total: next.words } : null;
 }
 
 // ---------- Home's "Homework done" card ----------

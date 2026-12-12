@@ -67,7 +67,7 @@ export function tonightBudget(): TonightBudget {
 
 // Today's review across every group (Home), with the budget applied.
 // Exam prep (Part 3c) is part of it: today's prep words (lib/prep.ts, already capped per day) join
-// Wave 3 · Keep fresh, so a night is still just three waves. A prep word that's due anyway moves
+// Wave 3 · Words to keep fresh, so a night is still just three waves. A prep word that's due anyway moves
 // up from the bonus/leftover; one that isn't due is added. Busy nights leave them out too.
 export function todaysWaves(allWords: Word[]) {
   const b = tonightBudget();

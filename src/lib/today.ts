@@ -18,7 +18,7 @@ import { startOfToday } from './scheduler';
 export const WAVE_LABELS: Record<1 | 2 | 3, { name: string; next: string }> = {
   1: { name: 'Tricky', next: 'tricky words' },
   2: { name: 'Quick check', next: 'quick check' },
-  3: { name: 'Keep fresh', next: 'keep fresh' },
+  3: { name: 'Words to keep fresh', next: 'words to keep fresh' },
 };
 
 const mins = (sec: number) => Math.max(1, Math.round(sec / 60));
