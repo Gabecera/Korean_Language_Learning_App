@@ -2,6 +2,8 @@
 
 Status: approved by Gabe, ready to build in stages. Build **one stage at a time**. Show the plan, then wait for Gabe to test on his iPhone and commit before starting the next stage.
 
+> **Update (Dec 6, 2026):** since this plan was written, the app gained homework **sets** inside units (Phase 4a), exams with books, tricky-word history, exam prep, word tracks and real-speech checks. Use those instead of building new pieces: the "homework blocks" in Stage B = the existing homework sets, given dates; exams in Stage E can be loaded as real exams now. Where this plan and the current code disagree, follow the code and CLAUDE.md, and say what you changed in the plan.
+
 ## Goal
 Load a full, realistic 10-week course into the app and check that it stays fast, correct and usable at that size. "Realistic" means:
 - textbook-style books and units (4A, 4B)
