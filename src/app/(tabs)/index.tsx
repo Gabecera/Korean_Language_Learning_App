@@ -15,7 +15,7 @@ import { nav } from '../../lib/nav';
 import { skipQuizMisses, skipWarmup, startHomeworkHref, startWarmupHref, today } from '../../lib/today';
 import { earnedGear } from '../../lib/exam-projection';
 import { examStatus } from '../../lib/exam-status';
-import { getUserName, getUserNameKo } from '../../lib/settings';
+import { getCompanionChosen, getUserName, getUserNameKo } from '../../lib/settings';
 import { streak } from '../../lib/streak';
 import { ExamPill, StreakPill } from '../../components/home/header-pills';
 
@@ -37,7 +37,11 @@ export default function HomeScreen() {
     setG(growth()); setT(today()); setExam(examStatus()); setSt(streak());
     setName({ en: getUserName(), ko: getUserNameKo() });
   }, []);
-  useFocusEffect(useCallback(() => { refresh(); void prefetchHanja(); void prepareMasteryClips(); }, [refresh]));
+  useFocusEffect(useCallback(() => {
+    refresh(); void prefetchHanja(); void prepareMasteryClips();
+    // "Choose what grows", once, until a choice is saved
+    if (!getCompanionChosen()) nav.push('/choose-companion');
+  }, [refresh]));
 
   const date = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   const next = t.next;

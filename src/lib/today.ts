@@ -99,8 +99,14 @@ export function skipQuizMisses(examId: string) {
 // The exam-day warm-up: gone once started or skipped
 const warmupKey = (id: string) => `home.warmup.${id}`;
 export function skipWarmup(examId: string) {
+  // A preview (dev) never counts: it only turns the preview off, and clears a mark an earlier
+  // preview may have left, so the real exam-day warm-up still shows
+  if (getPreviewWarmup()) {
+    localStorage.removeItem(warmupKey(examId));
+    setPreviewWarmup(false);
+    return;
+  }
   localStorage.setItem(warmupKey(examId), '1');
-  setPreviewWarmup(false);
 }
 // Dev only (Settings → Testing): show the warm-up for the nearest upcoming exam as if it were today,
 // even if it was skipped. Starting or skipping it turns the preview off.

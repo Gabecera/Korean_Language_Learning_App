@@ -5,6 +5,8 @@ import * as Haptics from 'expo-haptics';
 import { useTheme } from '../../constants/colors';
 import type { Growth } from '../../lib/growth';
 import type { MeterPart } from '../../lib/today';
+import { CHECKPOINTS } from '../../lib/exam-projection';
+import { Training, TrainingLabel } from './training';
 import { PlantWatering, WateringLabel } from './watering';
 
 // Home's growth section (screen 14): the companion at its stage being watered by today's waves
@@ -33,7 +35,12 @@ export function GrowthSection({ g, meter, wavesDone, buds }: { g: Growth; meter:
     ? 'radial-gradient(circle at 50% 55%, rgba(124,227,166,0.30), rgba(44,100,151,0.12) 45%, transparent 68%)'
     : 'radial-gradient(circle at 50% 55%, rgba(255,255,255,0.85), rgba(255,255,255,0.3) 45%, transparent 70%)';
   const dew = g.stage <= 2; // seed and sprout can't flower: dew drops instead of buds
-  const markers = buds ? `, ${buds.filter(Boolean).length} of ${buds.length} ${dew ? 'dew drops lit' : 'buds open'}` : '';
+  const warrior = g.companion === 'warrior';
+  // Warrior: the boss stands there during an exam's window, and the earned gear shows next to the warrior
+  const gear = buds ? CHECKPOINTS.filter((_, i) => buds[i]).map((cp) => cp.key) : [];
+  const markers = warrior
+    ? (buds ? `, facing the exam boss${gear.length ? `, ${gear.length} gear earned` : ''}` : '')
+    : buds ? `, ${buds.filter(Boolean).length} of ${buds.length} ${dew ? 'dew drops lit' : 'buds open'}` : '';
   return (
     <View style={{ alignItems: 'center', gap: 4 }}>
       <View style={{ alignSelf: 'stretch', height: STAGE_H, alignItems: 'center' }} accessible accessibilityLabel={`${g.name[1]}${markers}`}>
@@ -43,7 +50,9 @@ export function GrowthSection({ g, meter, wavesDone, buds }: { g: Growth; meter:
           backgroundColor: dark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.45)',
           borderWidth: 1, borderColor: dark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.8)',
         }} />
-        <PlantWatering parts={meter} done={wavesDone} art={g.art} tree={g.companion === 'plant' && g.stage === 5} pop={pop} scale={SCALE} buds={buds} budKind={dew ? 'dew' : 'bud'} />
+        {warrior
+          ? <Training parts={meter} done={wavesDone} stage={g.stage} pop={pop} scale={SCALE} boss={!!buds} gear={gear} />
+          : <PlantWatering parts={meter} done={wavesDone} art={g.art} tree={g.stage === 5} pop={pop} scale={SCALE} buds={buds} budKind={dew ? 'dew' : 'bud'} />}
       </View>
 
       {/* Just the stage's name: no "3 of 5" (Gabe: users don't need to know how many stages there are) */}
@@ -62,7 +71,7 @@ export function GrowthSection({ g, meter, wavesDone, buds }: { g: Growth; meter:
           </View>
         )}
       </View>
-      <WateringLabel parts={meter} done={wavesDone} />
+      {warrior ? <TrainingLabel parts={meter} done={wavesDone} boss={!!buds} /> : <WateringLabel parts={meter} done={wavesDone} />}
     </View>
   );
 }

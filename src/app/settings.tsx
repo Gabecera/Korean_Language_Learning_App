@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { getPreviewDone, getPreviewWarmup, setPreviewDone, setPreviewWarmup } from '../lib/today';
 import { getPreviewStage, setPreviewStage, STAGES } from '../lib/growth';
@@ -20,7 +21,7 @@ import {
   TARGET_RECALL_MAX, TARGET_RECALL_MIN, getNewPerDay, getReviewsPerDay, getTargetRecall, setNewPerDay, setReviewsPerDay,
   setTargetRecall, MASTERY_PER_DAY_MAX, MASTERY_REPLAYS_MAX, MASTERY_REPLAYS_MIN, getMasteryPerDay, getMasteryReplays,
   setMasteryPerDay, setMasteryReplays,
-  getUserName, getUserNameKo, setUserName, setUserNameKo,
+  getUserName, getUserNameKo, setUserName, setUserNameKo, getCompanion,
 } from '../lib/settings';
 
 const KIND: Record<string, string> = {
@@ -47,6 +48,9 @@ export default function SettingsScreen() {
   const [nameKo, setNameKo] = useState(() => getUserNameKo());
   const [previewGain, setPreviewGainState] = useState(() => getPreviewGain());
   const [previewStage, setPreviewStageState] = useState(() => getPreviewStage());
+  // What grows: re-read when coming back from the chooser
+  const [companion, setCompanionState] = useState(() => getCompanion());
+  useFocusEffect(useCallback(() => setCompanionState(getCompanion()), []));
   const [previewWarmup, setPreviewWarmupState] = useState(() => getPreviewWarmup());
   const [testGroups, setTestGroups] = useState(() => (__DEV__ ? testGroupCount() : 0));
   const [captchaResult, setCaptchaResult] = useState<string | null>(null);
@@ -152,7 +156,7 @@ export default function SettingsScreen() {
                 onValueChange={(on) => { setPreviewGain(on); setPreviewGainState(on); }} />
             </View>
             <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
-            <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Preview plant stage</Text>
+            <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Preview growth stage</Text>
             <Text style={{ fontSize: 12, color: c.textSecondary }}>Shows that stage on Home and after each wave. Nothing is saved.</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
               {[null, ...STAGES.map((_, i) => i + 1)].map((n) => {
@@ -162,7 +166,7 @@ export default function SettingsScreen() {
                     accessibilityRole="button" accessibilityState={{ selected: on }}
                     style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: on ? c.ink : c.chipBg }}>
                     <Text style={{ fontSize: 13, fontWeight: '600', color: on ? c.background : c.chipText }}>
-                      {n ? STAGES[n - 1].plant[0] : 'Real'}
+                      {n ? STAGES[n - 1][companion][0] : 'Real'}
                     </Text>
                   </Pressable>
                 );
@@ -226,6 +230,15 @@ export default function SettingsScreen() {
       )}
 
       <AccountCard c={c} />
+
+      <Text style={label}>WHAT GROWS</Text>
+      <Pressable style={card} onPress={() => nav.push({ pathname: '/choose-companion', params: { from: 'settings' } })} accessibilityRole="button"
+        accessibilityHint="Choose the plant or the warrior">
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{companion === 'warrior' ? 'Warrior' : 'Plant'}</Text>
+          <Text style={{ fontSize: 15, color: c.textSecondary }}>Change</Text>
+        </View>
+      </Pressable>
 
       <Text style={label}>YOUR NAME</Text>
       <View style={card}>

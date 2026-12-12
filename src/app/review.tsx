@@ -17,8 +17,8 @@ import { addReport, heardVoices, hiddenVoices, hideVoice, lastHeardGender, loadS
 import { applyRating, buildSession, cardFor, formatInterval, logAnswer, newWordStatus, nextDueIn, previewIntervals, stillLearning, type Choice } from '../lib/scheduler';
 import { answer, getSession, markHomeworkDone, pileName, saveSession, shakyWords, startSession, trickyWords } from '../lib/homework';
 import { examSessionSettings, getCourseSettings } from '../lib/course-settings';
-import { tonightGain } from '../lib/exam-projection';
-import { windowExam } from '../lib/exam-status';
+import { CHECKPOINTS, earnedGear, tonightGain } from '../lib/exam-projection';
+import { examStatus, examTitle, windowExam } from '../lib/exam-status';
 import { getExam } from '../lib/exams';
 import { forgetTricky, noteAnswer } from '../lib/tricky';
 import { examPrep, forecastLine, markKnownForPrep, prepExams, prepLeftToday, readiness } from '../lib/prep';
@@ -427,6 +427,9 @@ export default function ReviewScreen() {
     rememberedAt.current = now;
     const nextWave = nextQueue.length ? (waveOf.get(nextQueue[0].id) ?? null) : null;
     const last = wave !== 4 && !nextWave;
+    // Warrior in an exam's window: the boss stands in for the dummy, with the gear earned so far
+    const st = examStatus();
+    const share = st && st.total > 0 ? st.ready / st.total : 0;
     return {
       wave: wave === 4 ? 4 : (wave as 1 | 2 | 3),
       last,
@@ -437,6 +440,7 @@ export default function ReviewScreen() {
       minutesLeft: parts.filter((p) => !p.done).reduce((m, p) => m + p.minutes, 0),
       next: nextWave && nextWave < 4 ? WAVE_NAMES[nextWave] : null,
       exam: last ? tonightGain(windowExam()) : null, // once a night, only when it went up
+      boss: st ? { name: examTitle(st.exam), gear: CHECKPOINTS.filter((_, i) => earnedGear(share)[i]).map((cp) => cp.key) } : null,
     };
   }
 

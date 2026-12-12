@@ -117,6 +117,13 @@ export function getCompanion(): Companion {
 export function setCompanion(c: Companion) {
   write('companion', c);
 }
+// Whether "Choose what grows" was answered (Home shows the chooser once until it is)
+export function getCompanionChosen(): boolean {
+  return read('companionChosen') === '1';
+}
+export function setCompanionChosen() {
+  write('companionChosen', '1');
+}
 export function getMaxStage(): number {
   return readNumber('growthMaxStage', 1, 1, 5);
 }

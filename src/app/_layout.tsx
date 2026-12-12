@@ -57,6 +57,7 @@ export default function RootLayout() {
         <Stack.Screen name="youglish-test" options={{ presentation: 'modal' }} />
         <Stack.Screen name="exam-details" />
         <Stack.Screen name="glass-test" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="choose-companion" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
       </Stack>
       <CaptchaHost />
     </ThemeProvider>

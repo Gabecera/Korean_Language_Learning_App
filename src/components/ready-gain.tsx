@@ -12,7 +12,12 @@ const POP_MS = 2000;
 
 const KIND: Record<string, string> = { midterm: 'Midterm', final: 'Final', quiz: 'Quiz' };
 
-export function ReadyGain({ g }: { g: TonightGain }) {
+export function ReadyGain({ g, boss = false }: { g: TonightGain; boss?: boolean }) {
+  if (boss) return <BossHealth g={g} />;
+  return <ReadyBar g={g} />;
+}
+
+function ReadyBar({ g }: { g: TonightGain }) {
   const c = useTheme();
   const from = Math.round(g.before * 100);
   const to = Math.round(g.after * 100);
@@ -66,6 +71,65 @@ export function ReadyGain({ g }: { g: TonightGain }) {
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Text style={{ fontSize: 13, color: c.textSecondary }}>{name} ready</Text>
+        <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'] }}>{from}% → {shown}%</Text>
+      </View>
+    </View>
+  );
+}
+
+// The Warrior's version (docs/plans/warrior-companion.md §4): "Midterm boss" health = 100% − Ready now.
+// The red bar drops to tonight's health right away; a white damage trail drains after it (0.7 s),
+// "-6% tonight" pops, "24% → 18%" counts down. Reduce Motion = the final state.
+function BossHealth({ g }: { g: TonightGain }) {
+  const c = useTheme();
+  const from = Math.round((1 - g.before) * 100);
+  const to = Math.round((1 - g.after) * 100);
+  const [move] = useState(() => new Animated.Value(0));
+  const [pop] = useState(() => new Animated.Value(0));
+  const [shown, setShown] = useState(from);
+
+  useEffect(() => {
+    const id = move.addListener(({ value }) => setShown(Math.round(from + (to - from) * value)));
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (reduce) {
+        move.setValue(1);
+        pop.setValue(1);
+        return;
+      }
+      Animated.sequence([
+        Animated.delay(450),
+        Animated.parallel([
+          Animated.timing(move, { toValue: 1, duration: MOVE_MS, useNativeDriver: false }),
+          Animated.timing(pop, { toValue: 1, duration: 200, useNativeDriver: false }),
+        ]),
+        Animated.delay(POP_MS),
+        Animated.timing(pop, { toValue: 0, duration: 400, useNativeDriver: false }),
+      ]).start();
+    });
+    return () => move.removeListener(id);
+  }, [move, pop, from, to]);
+
+  const name = KIND[g.exam.kind] ?? g.exam.name;
+  const trail = move.interpolate({ inputRange: [0, 1], outputRange: [`${(1 - g.before) * 100}%`, `${(1 - g.after) * 100}%`] });
+
+  return (
+    <View style={{ alignSelf: 'stretch', gap: 6, marginTop: 14 }} accessible
+      accessibilityLabel={`${name} boss health: ${from}% to ${to}%, minus ${from - to}% tonight`}>
+      <View style={{ height: 18 }}>
+        <Animated.Text style={{
+          position: 'absolute', left: `${Math.min(75, (1 - g.before) * 100)}%`, fontSize: 14, fontWeight: '700', color: c.foe,
+          opacity: pop, transform: [{ translateY: pop.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }],
+        }}>
+          -{from - to}% tonight
+        </Animated.Text>
+      </View>
+      <View style={{ height: 10, borderRadius: 5, backgroundColor: c.chartGrid, overflow: 'hidden' }}>
+        {/* damage trail (white) behind the health (red) */}
+        <Animated.View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: trail, backgroundColor: '#FFFFFF', opacity: 0.85 }} />
+        <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${(1 - g.after) * 100}%`, backgroundColor: c.foe }} />
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Text style={{ fontSize: 13, color: c.textSecondary }}>{name} boss</Text>
         <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'] }}>{from}% → {shown}%</Text>
       </View>
     </View>

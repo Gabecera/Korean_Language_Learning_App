@@ -4,9 +4,10 @@ import { SymbolView } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '../constants/colors';
-import { CHECKPOINTS, earnedGear, type TonightGain } from '../lib/exam-projection';
+import { CHECKPOINTS, earnedGear, type GearKey, type TonightGain } from '../lib/exam-projection';
 import type { Growth } from '../lib/growth';
 import type { MeterPart } from '../lib/today';
+import { Training } from './home/training';
 import { PlantWatering } from './home/watering';
 import { ReadyGain } from './ready-gain';
 import { AuroraBackground } from './glass/aurora-background';
@@ -29,6 +30,7 @@ export type WaveMomentInfo = {
   minutesLeft: number;        // required waves still to go
   next: string | null;        // the next wave's name ("Quick check")
   exam: TonightGain | null;   // last wave in an exam window: tonight's readiness gain, once a night (3c-4)
+  boss: { name: string; gear: GearKey[] } | null; // exam window: the Warrior faces this boss ("Midterm")
 };
 
 const TITLES: Record<1 | 2 | 3, string> = { 1: 'Hardest part done ✓', 2: 'Quick check done ✓', 3: 'Keep fresh done ✓' };
@@ -51,6 +53,8 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
   const isBonus = info.wave === 4;
   const done = info.parts.filter((p) => p.done).length;
   const plant = info.growth.name[1].toLowerCase();
+  const warrior = info.growth.companion === 'warrior';
+  const boss = warrior ? info.boss : null;
 
   // The screen fades in; with Reduce Motion that's all that moves
   useEffect(() => {
@@ -67,8 +71,18 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
     });
   }, [showSparkle, landed, skip, isBonus, sparkle]);
 
-  const title = isBonus ? 'Bonus done ✓' : info.last ? 'Watered today ✓' : TITLES[info.wave as 1 | 2 | 3];
-  const sub = isBonus
+  const title = isBonus ? 'Bonus done ✓'
+    : info.last ? (warrior ? (boss ? 'Boss weakened ✓' : 'Foe defeated ✓') : 'Watered today ✓')
+    : TITLES[info.wave as 1 | 2 | 3];
+  const n = info.parts.length;
+  const sub = warrior ? (isBonus
+    ? 'Bonus loot. Nothing more needed tonight.'
+    : info.last
+      ? boss ? `All ${n} ${n === 1 ? 'wave' : 'waves'}. The ${boss.name.toLowerCase()} boss took a big hit.` : `All ${n} ${n === 1 ? 'wave' : 'waves'}. Today’s foe is down.`
+      : info.wave === 1
+        ? 'Wave 1 · Tricky. The biggest hit landed.'
+        : `Wave ${info.wave} · ${info.wave === 2 ? 'Quick check' : 'Keep fresh'}. Another hit.`)
+    : isBonus
     ? `Extra sunshine for your ${plant}. Nothing more needed tonight.`
     : info.last
       ? `Wave ${info.wave} · Keep fresh. Your ${plant} is watered for today.`
@@ -95,23 +109,31 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
           position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 40,
           backgroundImage: dark ? 'radial-gradient(circle at 50% 62%, rgba(124,227,166,0.22), transparent 62%)' : 'radial-gradient(circle at 50% 62%, rgba(255,255,255,0.7), transparent 62%)',
         }} />
-        <View accessible accessibilityLabel={isBonus ? 'The plant in the sun' : `${done} of ${info.parts.length} waves watered`}>
+        <View accessible accessibilityLabel={warrior
+          ? (isBonus ? 'Bonus loot' : `${done} of ${n} hits landed`)
+          : (isBonus ? 'The plant in the sun' : `${done} of ${n} waves watered`)}>
+          {warrior ? (
+            <Training parts={info.parts} done={done} stage={info.growth.stage} pop={pop} scale={1.25}
+              boss={!!boss} gear={boss?.gear ?? []}
+              from={isBonus ? done : Math.max(0, done - 1)} skip={skip} onLanded={() => setLanded(true)} />
+          ) : (
           <PlantWatering parts={info.parts} done={done} art={info.growth.art} tree={info.growth.companion === 'plant' && info.growth.stage === 5} pop={pop} scale={1.25}
             buds={info.exam ? earnedGear(info.exam.after) : null} budKind={info.growth.stage <= 2 ? 'dew' : 'bud'}
             from={isBonus ? done : Math.max(0, done - 1)} skip={skip} onLanded={() => setLanded(true)} />
+          )}
           {showSparkle && (
             <Animated.Text style={{
               position: 'absolute', top: 6, right: 10, fontSize: 34,
               opacity: sparkle, transform: [{ scale: sparkle.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }],
             }}>
-              {isBonus ? '☀️' : '✨'}
+              {isBonus ? (warrior ? '🎁' : '☀️') : '✨'}
             </Animated.Text>
           )}
         </View>
         </Glass>
 
         {/* The day's drops, sized by effort (not after the bonus: no meter, nothing to fail) */}
-        {!isBonus && (
+        {!isBonus && !warrior && (
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 14, marginTop: 14 }}>
             {info.parts.map((p) => (
               <SymbolView key={p.wave} name={p.done ? 'drop.fill' : 'drop'}
@@ -120,7 +142,7 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
             ))}
           </View>
         )}
-        {info.exam && <ReadyGain g={info.exam} />}
+        {info.exam && <ReadyGain g={info.exam} boss={warrior} />}
         {under && <Text style={{ fontSize: 15, color: c.textSecondary, marginTop: 10 }}>{under}</Text>}
 
         {/* Progress chips: hidden when 0 */}
