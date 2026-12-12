@@ -3,7 +3,10 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, Text, TextInput, View,
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { nav } from '../lib/nav';
 import { SymbolView } from 'expo-symbols';
-import { useTheme } from '../constants/colors';
+import { typography, useTheme } from '../constants/colors';
+import { AuroraBackground } from '../components/glass/aurora-background';
+import { GlowButton } from '../components/glass/glow-button';
+import { CloseButton, capsule, chipStyle, chipText, glassCard, glassInput } from '../components/glass/form';
 import { findWord, getGroups } from '../lib/groups';
 import {
   addSet, addUnit, addUserGroup, addUserWord, deleteUserGroup, deleteWord, isUserGroup, latestUnitId, listSets, listUnits,
@@ -77,8 +80,8 @@ export default function AddWordsScreen() {
   const [createdGroups, setCreatedGroups] = useState<{ id: string; name: string }[]>([]);
   const [mode, setMode] = useState<'one' | 'list'>('one');
 
-  const input = { borderWidth: 1.5, borderColor: c.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: c.ink } as const;
-  const label = { fontSize: 11, fontWeight: '600', letterSpacing: 1, color: c.textSecondary } as const;
+  const input = { ...glassInput(c), fontSize: 16 };
+  const label = { ...typography.label, color: c.muted } as const;
 
   async function choose(s: Sense) {
     setPicked(s);
@@ -246,74 +249,63 @@ export default function AddWordsScreen() {
   const visibleSenses = showAll ? senses : senses.slice(0, 3);
 
   return (
+    <AuroraBackground variant="session">
     <ScrollView
-      style={{ flex: 1, backgroundColor: c.background }}
+      style={{ flex: 1 }}
       contentInsetAdjustmentBehavior="automatic"
       automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink }}>Add words</Text>
-        <Pressable onPress={() => nav.back()} hitSlop={10} accessibilityLabel="Close">
-          <SymbolView name="xmark.circle" size={26} tintColor={c.ink} />
-        </Pressable>
+        <Text accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Add words</Text>
+        <CloseButton c={c} onPress={() => nav.back()} />
       </View>
 
       {/* Group */}
-      {/* "ADD TO GROUP" on the left, the "+ New group" action on the right (filled when chosen) */}
+      {/* "ADD TO GROUP" on the left, the "+ New group" chip on the right (selected when chosen) */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={label}>ADD TO GROUP</Text>
         <Pressable onPress={() => chooseGroup(NEW)} hitSlop={10} accessibilityLabel="Add to a new group"
           accessibilityState={{ selected: newOn }}
-          style={({ pressed }) => ({
-            flexDirection: 'row', alignItems: 'center', gap: 4,
-            paddingHorizontal: newOn ? 12 : 0, paddingVertical: newOn ? 6 : 0, borderRadius: 999,
-            backgroundColor: newOn ? c.ink : 'transparent', opacity: pressed ? 0.6 : 1,
-          })}>
-          <SymbolView name="plus" size={14} tintColor={newOn ? c.onInk : c.ink} />
-          <Text style={{ color: newOn ? c.onInk : c.ink, fontSize: 15, fontWeight: '500' }}>New group</Text>
+          style={({ pressed }) => [chipStyle(c, newOn), { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 6, opacity: pressed ? 0.6 : 1 }]}>
+          <SymbolView name="plus" size={13} tintColor={newOn ? c.ink : c.textSecondary} />
+          <Text style={chipText(c, newOn)}>New group</Text>
         </Pressable>
       </View>
       <ScrollView ref={chipRow} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-        {groupChips.map((g) => {
-          const on = g.id === groupId;
-          return (
-            <Pressable key={g.id} onPress={() => chooseGroup(g.id)}
-              style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent' }}>
-              <Text style={{ fontSize: 14, fontWeight: '500', color: on ? c.onInk : c.ink }}>{g.name}</Text>
-            </Pressable>
-          );
-        })}
+        {groupChips.map((g) => (
+          <Chip key={g.id} text={g.name} on={g.id === groupId} onPress={() => chooseGroup(g.id)} />
+        ))}
         {tooMany && (
           <Pressable onPress={() => { setSearching((v) => !v); setGroupQuery(''); }} accessibilityLabel="Search all groups"
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: c.border, borderStyle: 'dashed' }}>
-            <SymbolView name="magnifyingglass" size={12} tintColor={c.ink} />
-            <Text style={{ fontSize: 14, fontWeight: '500', color: c.ink }}>{searching ? 'Close' : `More groups (${chips.length})`}</Text>
+            style={({ pressed }) => [chipStyle(c, false), { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 14, paddingVertical: 8, borderStyle: 'dashed', opacity: pressed ? 0.6 : 1 }]}>
+            <SymbolView name="magnifyingglass" size={12} tintColor={c.textSecondary} />
+            <Text style={chipText(c, false)}>{searching ? 'Close' : `More groups (${chips.length})`}</Text>
           </Pressable>
         )}
       </ScrollView>
       {/* Search all groups: type part of a name, tap the group */}
       {tooMany && searching && (
-        <View style={{ gap: 6, padding: 10, borderRadius: 14, backgroundColor: c.surface }}>
-          <TextInput value={groupQuery} onChangeText={setGroupQuery} placeholder="Search groups" placeholderTextColor={c.textSecondary}
-            autoFocus autoCorrect={false} clearButtonMode="while-editing" style={[input, { backgroundColor: c.background }]} />
+        <View style={[glassCard(c), { gap: 4, padding: 10 }]}>
+          <TextInput value={groupQuery} onChangeText={setGroupQuery} placeholder="Search groups" placeholderTextColor={c.muted}
+            autoFocus autoCorrect={false} clearButtonMode="while-editing" style={[input, { fontSize: 15, paddingVertical: 10 }]} />
           {found.map((g) => (
             <Pressable key={g.id} onPress={() => { chooseGroup(g.id); setSearching(false); setGroupQuery(''); }}
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 6, paddingVertical: 10, opacity: pressed ? 0.6 : 1 })}>
               <Text style={{ fontSize: 16, color: c.ink, flexShrink: 1 }} numberOfLines={1}>{g.name}</Text>
-              {g.id === groupId && <SymbolView name="checkmark" size={14} tintColor={c.ink} />}
+              {g.id === groupId && <SymbolView name="checkmark" size={14} tintColor={c.good} />}
             </Pressable>
           ))}
-          {found.length === 0 && <Text style={{ fontSize: 14, color: c.textSecondary, padding: 6 }}>No group matches.</Text>}
+          {found.length === 0 && <Text style={{ fontSize: 14, color: c.muted, padding: 6 }}>No group matches.</Text>}
           {!gq && chips.length > found.length && (
-            <Text style={{ fontSize: 13, color: c.textSecondary, paddingHorizontal: 6 }}>Type to find the other {chips.length - found.length}.</Text>
+            <Text style={{ fontSize: 13, color: c.muted, paddingHorizontal: 6 }}>Type to find the other {chips.length - found.length}.</Text>
           )}
         </View>
       )}
       {groupId === NEW && (
         <TextInput value={newGroupName} onChangeText={setNewGroupName} placeholder="New group name, e.g. 여행 표현"
-          placeholderTextColor={c.textSecondary} style={input} />
+          placeholderTextColor={c.muted} style={input} />
       )}
 
       {/* Unit inside the chosen group (groups made in the app only) */}
@@ -321,22 +313,12 @@ export default function AddWordsScreen() {
         <>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Text style={label}>UNIT</Text>
-            <Pressable onPress={newUnitHere} hitSlop={10} accessibilityLabel="New unit"
-              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}>
-              <SymbolView name="plus" size={14} tintColor={c.ink} />
-              <Text style={{ color: c.ink, fontSize: 15, fontWeight: '500' }}>New unit</Text>
-            </Pressable>
+            <SmallAdd text="New unit" onPress={newUnitHere} />
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            {[...unitsHere.map((u) => ({ id: u.id as string | null, name: u.name })), { id: null, name: 'No unit' }].map((u) => {
-              const on = u.id === unitId;
-              return (
-                <Pressable key={u.id ?? 'none'} onPress={() => chooseUnit(u.id)}
-                  style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent' }}>
-                  <Text style={{ fontSize: 14, fontWeight: '500', color: on ? c.onInk : c.ink }}>{u.name}</Text>
-                </Pressable>
-              );
-            })}
+            {[...unitsHere.map((u) => ({ id: u.id as string | null, name: u.name })), { id: null, name: 'No unit' }].map((u) => (
+              <Chip key={u.id ?? 'none'} text={u.name} on={u.id === unitId} onPress={() => chooseUnit(u.id)} />
+            ))}
           </ScrollView>
         </>
       )}
@@ -346,39 +328,32 @@ export default function AddWordsScreen() {
         <>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Text style={label}>HOMEWORK SET</Text>
-            <Pressable onPress={newSetHere} hitSlop={10} accessibilityLabel="New set"
-              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}>
-              <SymbolView name="plus" size={14} tintColor={c.ink} />
-              <Text style={{ color: c.ink, fontSize: 15, fontWeight: '500' }}>New set</Text>
-            </Pressable>
+            <SmallAdd text="New set" onPress={newSetHere} />
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            {[{ id: 'today', name: todayLabel }, ...otherSets.map((x) => ({ id: x.id, name: x.name }))].map((x) => {
-              const on = x.id === setChoice || (setChoice === todays?.id && x.id === 'today');
-              return (
-                <Pressable key={x.id} onPress={() => setSetChoice(x.id)}
-                  style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: on ? c.ink : c.border, backgroundColor: on ? c.ink : 'transparent' }}>
-                  <Text style={{ fontSize: 14, fontWeight: '500', color: on ? c.onInk : c.ink }}>{x.name}</Text>
-                </Pressable>
-              );
-            })}
+            {[{ id: 'today', name: todayLabel }, ...otherSets.map((x) => ({ id: x.id, name: x.name }))].map((x) => (
+              <Chip key={x.id} text={x.name} on={x.id === setChoice || (setChoice === todays?.id && x.id === 'today')} onPress={() => setSetChoice(x.id)} />
+            ))}
           </ScrollView>
         </>
       )}
 
-      {/* One word at a time, or paste a whole list */}
-      <View style={{ flexDirection: 'row', padding: 3, borderRadius: 12, backgroundColor: c.surface }}>
-        {([['one', 'One word'], ['list', 'Paste a list']] as const).map(([m, name]) => (
-          <Pressable key={m} onPress={() => { setMode(m); setProblem(null); }}
-            style={{ flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: 'center', backgroundColor: mode === m ? c.background : 'transparent' }}>
-            <Text style={{ fontSize: 14, fontWeight: '600', color: mode === m ? c.ink : c.textSecondary }}>{name}</Text>
-          </Pressable>
-        ))}
+      {/* One word at a time, or paste a whole list: a glass segmented pill */}
+      <View style={{ flexDirection: 'row', padding: 4, borderRadius: 999, backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.glassEdge }}>
+        {([['one', 'One word'], ['list', 'Paste a list']] as const).map(([m, name]) => {
+          const on = mode === m;
+          return (
+            <Pressable key={m} onPress={() => { setMode(m); setProblem(null); }} accessibilityRole="button" accessibilityState={{ selected: on }}
+              style={{ flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: 'center', backgroundColor: on ? c.glassChip : 'transparent', borderWidth: 1, borderColor: on ? c.goodEdge : 'transparent' }}>
+              <Text style={{ fontSize: 14, fontWeight: on ? '700' : '600', color: on ? c.ink : c.textSecondary }}>{name}</Text>
+            </Pressable>
+          );
+        })}
       </View>
 
       {mode === 'list' && (
         <>
-          {problem && <Text selectable style={{ fontSize: 14, color: c.error }}>{problem}</Text>}
+          {problem && <Text selectable style={{ fontSize: 14, color: c.amberText }}>{problem}</Text>}
           <PasteList resolveTarget={resolveTarget} onAdded={listAdded} defaultTrack={course.defaultTrack} courseLevel={course.courseLevel} />
         </>
       )}
@@ -388,19 +363,18 @@ export default function AddWordsScreen() {
       {/* Word + lookup */}
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
         <TextInput value={query} onChangeText={setQuery} onSubmitEditing={() => lookUp()} returnKeyType="search"
-          placeholder="한국어 단어" placeholderTextColor={c.textSecondary} autoCorrect={false} autoCapitalize="none"
-          style={[input, { flex: 1, borderColor: c.ink, fontSize: 18 }]} />
-        <Pressable onPress={() => lookUp()} disabled={busy}
-          style={{ backgroundColor: c.ink, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14 }}>
-          {busy ? <ActivityIndicator color={c.onInk} /> : <Text style={{ color: c.onInk, fontWeight: '600', fontSize: 15 }}>Look up</Text>}
+          placeholder="한국어 단어" placeholderTextColor={c.muted} autoCorrect={false} autoCapitalize="none"
+          style={[input, { flex: 1, fontSize: 18 }]} />
+        <Pressable onPress={() => lookUp()} disabled={busy} accessibilityRole="button" style={capsule(c)}>
+          {busy ? <ActivityIndicator color={c.ink} /> : <Text style={{ color: c.ink, fontWeight: '600', fontSize: 15 }}>Look up</Text>}
         </Pressable>
       </View>
 
-      {problem && <Text selectable style={{ fontSize: 14, color: c.error }}>{problem}</Text>}
+      {problem && <Text selectable style={{ fontSize: 14, color: c.amberText }}>{problem}</Text>}
       {aiNote && (
-        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
-          <SymbolView name="sparkles" size={16} tintColor={c.textSecondary} />
-          <Text selectable style={{ flex: 1, fontSize: 14, color: c.textSecondary }}>{aiNote}</Text>
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start', padding: 12, borderRadius: 16, borderCurve: 'continuous', backgroundColor: c.amberBg, borderWidth: 1, borderColor: c.amberEdge }}>
+          <SymbolView name="sparkles" size={16} tintColor={c.amberText} />
+          <Text selectable style={{ flex: 1, fontSize: 14, color: c.amberText }}>{aiNote}</Text>
         </View>
       )}
 
@@ -411,9 +385,9 @@ export default function AddWordsScreen() {
           {visibleSenses.map((s) => {
             const on = s === picked;
             return (
-              <Pressable key={`${s.code}-${s.order}`} onPress={() => choose(s)}
-                style={{ flexDirection: 'row', gap: 10, padding: 12, borderRadius: 14, borderCurve: 'continuous', borderWidth: on ? 1.5 : 1, borderColor: on ? c.ink : c.border, backgroundColor: on ? c.surface : 'transparent' }}>
-                <SymbolView name={on ? 'largecircle.fill.circle' : 'circle'} size={20} tintColor={on ? c.ink : c.textSecondary} />
+              <Pressable key={`${s.code}-${s.order}`} onPress={() => choose(s)} accessibilityRole="button" accessibilityState={{ selected: on }}
+                style={[glassCard(c), { flexDirection: 'row', gap: 10, padding: 14, backgroundColor: on ? c.glassChip : c.glassFill, borderColor: on ? c.goodEdge : c.glassEdge }]}>
+                <SymbolView name={on ? 'checkmark.circle.fill' : 'circle'} size={20} tintColor={on ? c.good : c.muted} />
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{s.en || s.enDef}</Text>
                   <Text style={{ fontSize: 13, color: c.textSecondary }}>{s.ko}</Text>
@@ -423,7 +397,7 @@ export default function AddWordsScreen() {
           })}
           {senses.length > 3 && (
             <Pressable onPress={() => setShowAll((v) => !v)} style={{ paddingVertical: 4 }}>
-              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: c.textSecondary }}>
                 {showAll ? 'Show fewer meanings' : `Show ${senses.length - 3} more meanings`}
               </Text>
             </Pressable>
@@ -436,21 +410,21 @@ export default function AddWordsScreen() {
         <View style={{ gap: 10 }}>
           <Text style={label}>CARD · TAP TO EDIT</Text>
           <TextInput value={meaning} onChangeText={setMeaning} placeholder="Meaning in English"
-            placeholderTextColor={c.textSecondary} style={input} />
+            placeholderTextColor={c.muted} style={input} />
           <TextInput value={sentenceKo} onChangeText={setSentenceKo} placeholder="Example sentence (해요체)" multiline
-            placeholderTextColor={c.textSecondary} style={[input, { minHeight: 60 }]} />
+            placeholderTextColor={c.muted} style={[input, { minHeight: 60 }]} />
           {examples.length > 1 && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               {examples.slice(0, 6).map((ex) => (
                 <Pressable key={ex} onPress={() => setSentenceKo(ex)}
-                  style={{ maxWidth: 260, padding: 10, borderRadius: 12, backgroundColor: c.surface, borderWidth: 1.5, borderColor: ex === sentenceKo ? c.ink : c.surface }}>
+                  style={{ maxWidth: 260, padding: 10, borderRadius: 14, borderCurve: 'continuous', backgroundColor: ex === sentenceKo ? c.glassChip : c.glassFill, borderWidth: 1, borderColor: ex === sentenceKo ? c.goodEdge : c.glassEdge }}>
                   <Text numberOfLines={2} style={{ fontSize: 13, color: c.ink }}>{ex}</Text>
                 </Pressable>
               ))}
             </ScrollView>
           )}
           <TextInput value={sentenceEn} onChangeText={setSentenceEn} placeholder="English translation (optional)"
-            placeholderTextColor={c.textSecondary} style={input} />
+            placeholderTextColor={c.muted} style={input} />
           <TrackPicker value={track} onChange={setTrackChoice} />
           {hint && hint !== track && (
             <Pressable onPress={() => setTrackChoice(hint)} hitSlop={6}>
@@ -459,12 +433,10 @@ export default function AddWordsScreen() {
               </Text>
             </Pressable>
           )}
-          <Text style={{ fontSize: 12, color: c.textSecondary }}>
-            New words use the phone's voice until their recorded voices arrive (a few minutes).
+          <Text style={{ fontSize: 12, color: c.muted }}>
+            New words use the iPhone voice until their recorded voices arrive (a few minutes).
           </Text>
-          <Pressable onPress={add} style={{ backgroundColor: c.ink, borderRadius: 14, paddingVertical: 16, alignItems: 'center' }}>
-            <Text style={{ color: c.onInk, fontSize: 17, fontWeight: '600' }}>Add to group</Text>
-          </Pressable>
+          <GlowButton label="Add word" onPress={add} />
         </View>
       )}
 
@@ -473,32 +445,55 @@ export default function AddWordsScreen() {
       {/* Adding faster than learning? */}
       {backlog.message && (
         <Pressable onPress={() => nav.push('/settings')} accessibilityRole="button"
-          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
-          <SymbolView name="tray.full" size={18} tintColor={c.ink} />
+          style={({ pressed }) => [glassCard(c), { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, opacity: pressed ? 0.7 : 1 }]}>
+          <SymbolView name="tray.full" size={18} tintColor={c.amberText} />
           <View style={{ flex: 1, gap: 4 }}>
             <Text style={{ fontSize: 14, color: c.ink }}>{backlog.message}</Text>
-            <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>Change new words a day</Text>
+            <Text style={{ fontSize: 13, fontWeight: '600', color: c.textSecondary }}>Change new words a day</Text>
           </View>
-          <SymbolView name="chevron.right" size={12} tintColor={c.textSecondary} />
+          <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
         </Pressable>
       )}
 
       {added.length > 0 && (
-        <View style={{ gap: 4 }}>
+        <View style={[glassCard(c), { gap: 6 }]}>
           <Text style={label}>ADDED</Text>
           {added.map((a) => (
             <View key={a.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Text style={{ flex: 1, fontSize: 14, color: c.success }}>
+              <Text style={{ flex: 1, fontSize: 14, color: c.goodText }}>
                 ✓ {a.word} → {groups.find((g) => g.id === a.groupId)?.name}
               </Text>
               <Pressable onPress={() => undo(a)} hitSlop={8} accessibilityLabel={`Undo adding ${a.word}`}
-                style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, borderWidth: 1.5, borderColor: c.border }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>Undo</Text>
+                style={({ pressed }) => [chipStyle(c, false), { paddingHorizontal: 12, paddingVertical: 5, opacity: pressed ? 0.6 : 1 }]}>
+                <Text style={chipText(c, false)}>Undo</Text>
               </Pressable>
             </View>
           ))}
         </View>
       )}
     </ScrollView>
+    </AuroraBackground>
+  );
+}
+
+function Chip({ text, on, onPress }: { text: string; on: boolean; onPress: () => void }) {
+  const c = useTheme();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }}
+      style={({ pressed }) => [chipStyle(c, on), { paddingHorizontal: 14, paddingVertical: 8, opacity: pressed ? 0.7 : 1 }]}>
+      <Text style={chipText(c, on)}>{text}</Text>
+    </Pressable>
+  );
+}
+
+// "+ New unit" / "+ New set" next to a section label
+function SmallAdd({ text, onPress }: { text: string; onPress: () => void }) {
+  const c = useTheme();
+  return (
+    <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" accessibilityLabel={text}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}>
+      <SymbolView name="plus" size={13} tintColor={c.textSecondary} />
+      <Text style={{ color: c.textSecondary, fontSize: 15, fontWeight: '600' }}>{text}</Text>
+    </Pressable>
   );
 }
