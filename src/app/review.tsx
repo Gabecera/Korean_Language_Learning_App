@@ -606,7 +606,7 @@ export default function ReviewScreen() {
       <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: 14, paddingVertical: 24 }}>
-          <Text style={[styles.word, { color: c.ink, textAlign: 'center' }]}>수고했어요!</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink, textAlign: 'center' }]}>수고했어요!</Text>
           <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>
             {title}
           </Text>
@@ -727,7 +727,7 @@ export default function ReviewScreen() {
       <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.center}>
-          <Text style={[styles.word, { color: c.ink }]}>{total > 0 ? '수고했어요!' : '다 했어요!'}</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>{total > 0 ? '수고했어요!' : '다 했어요!'}</Text>
           <Text style={[styles.hint, { color: c.ink, textAlign: 'center', fontWeight: '600' }]}>
             {total > 0 ? `Today’s prep done ✓ (${total} word${total === 1 ? '' : 's'})` : 'No prep left for today.'}
           </Text>
@@ -775,7 +775,7 @@ export default function ReviewScreen() {
         <ScrollView style={{ marginHorizontal: -20 }} showsVerticalScrollIndicator={false}
           contentContainerStyle={{ flexGrow: 1, gap: 14, paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12 }}>
         <View style={[styles.center, { flex: undefined, flexGrow: 1 }]}>
-          <Text style={[styles.word, { color: c.ink, fontSize: 40 }]}>{total > 0 ? '수고했어요!' : '다 했어요!'}</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink, fontSize: 40 }]}>{total > 0 ? '수고했어요!' : '다 했어요!'}</Text>
           {wavesMode && (
             <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>
               {phase === 'bonus' ? (catchUp ? 'Catch-up done ✓' : 'Bonus done ✓') : 'Done for today ✓'}
@@ -914,7 +914,7 @@ export default function ReviewScreen() {
           <SymbolView name="xmark" size={16} weight="semibold" tintColor={c.ink} />
         </Glass>
         <Glass radius={16} style={{ flexShrink: 1, paddingHorizontal: 14, paddingVertical: 7 }}>
-          <Text numberOfLines={1} style={{ color: c.ink, fontSize: 14, fontWeight: '600' }}>{group.name}</Text>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ color: c.ink, fontSize: 14, fontWeight: '600' }}>{group.name}</Text>
         </Glass>
         {side === 'written' ? (
           <Glass radius={20} onPress={() => nav.push({ pathname: '/edit-word', params: { id: card.id } })} accessibilityRole="button"
@@ -945,21 +945,21 @@ export default function ReviewScreen() {
               <View style={[styles.fill, { backgroundColor: c.drop, width: `${(progressDone / Math.max(1, total)) * 100}%` }]} />
             </View>
           )}
-          <Text style={{ color: c.textSecondary, fontSize: 13, fontVariant: ['tabular-nums'] }}>{progressDone} / {total}{hw ? ' done' : ''}</Text>
+          <Text maxFontSizeMultiplier={1.2} style={{ color: c.textSecondary, fontSize: 13, fontVariant: ['tabular-nums'] }}>{progressDone} / {total}{hw ? ' done' : ''}</Text>
         </View>
         {waves && (() => {
           const w = waveOf.get(card.id) ?? 4;
           const left = queue.filter((x) => (waveOf.get(x.id) ?? 4) === w).length;
           return (
-            <Text style={[styles.modeLine, { color: phase === 'bonus' ? c.textSecondary : c.drop }]}>
+            <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: phase === 'bonus' ? c.textSecondary : c.drop }]}>
               {phase === 'bonus' ? catchUp ? `Catch-up · ${left} left` : (w < 4 ? `Bonus · at risk, didn’t fit tonight · ${left} left` : `Bonus · optional · ${left} left`) : `Wave ${w} · ${WAVE_NAMES[w]}${w === 2 ? ' · one answer each' : ''} · ${left} left`}
             </Text>
           );
         })()}
-        {newMode && <Text style={[styles.modeLine, { color: c.textSecondary }]}>New words</Text>}
-        {practice && <Text style={[styles.modeLine, { color: c.textSecondary }]}>Practice mode · ratings aren't saved</Text>}
-        {testWaves && <Text style={[styles.modeLine, { color: c.textSecondary }]}>Test waves · nothing is saved</Text>}
-        {prepMode && <Text style={[styles.modeLine, { color: c.textSecondary }]}>Exam prep · counts as a review</Text>}
+        {newMode && <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: c.textSecondary }]}>New words</Text>}
+        {practice && <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: c.textSecondary }]}>Practice mode · ratings aren't saved</Text>}
+        {testWaves && <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: c.textSecondary }]}>Test waves · nothing is saved</Text>}
+        {prepMode && <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: c.textSecondary }]}>Exam prep · counts as a review</Text>}
       </View>
 
       {side === 'audio' ? (
@@ -1007,7 +1007,7 @@ export default function ReviewScreen() {
         // ---------- 02 · Written side ----------
         <View style={styles.body}>
           <ScrollView contentContainerStyle={{ alignItems: 'center', gap: 12, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
-            <Text style={[styles.word, { color: c.ink }]}>{card.word}</Text>
+            <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>{card.word}</Text>
             <Glass radius={16} blur={false} onPress={() => play('word')} accessibilityRole="button" accessibilityLabel="Replay the word"
               style={styles.smallPill}>
               <SymbolView name="speaker.wave.2.fill" size={13} tintColor={c.ink} />

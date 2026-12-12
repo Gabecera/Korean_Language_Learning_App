@@ -49,7 +49,7 @@ export function DoneCard({ optional, onOpen, goOverAgain, note }: { optional: Op
   return (
     <Glass style={{ padding: 18, gap: 12 }}>
       <View style={{ alignItems: 'center', gap: 2 }}>
-        <Text style={{ fontSize: 26, fontWeight: '800', color: c.ink }}>수고했어요!</Text>
+        <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 26, fontWeight: '800', color: c.ink }}>수고했어요!</Text>
         <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>Done for today ✓</Text>
       </View>
       {optional.length > 0 && (
@@ -58,10 +58,10 @@ export function DoneCard({ optional, onOpen, goOverAgain, note }: { optional: Op
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {optional.map((o) => (
               <Glass key={o.label} radius={18} blur={false} onPress={() => onOpen(o)} accessibilityRole="button" accessibilityLabel={`${o.label}, about ${o.minutes} minutes`}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 13 }}>
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, maxWidth: '100%', paddingHorizontal: 13, paddingVertical: 6 }}>
                 <SymbolView name={o.icon} size={13} tintColor={c.good} />
-                <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{o.label}</Text>
-                <Text style={{ fontSize: 13, color: c.muted }}>{o.minutes} min</Text>
+                <Text maxFontSizeMultiplier={1.5} style={{ flexShrink: 1, fontSize: 13, fontWeight: '600', color: c.ink }}>{o.label}</Text>
+                <Text maxFontSizeMultiplier={1.5} style={{ fontSize: 13, color: c.muted }}>{o.minutes} min</Text>
               </Glass>
             ))}
           </View>
