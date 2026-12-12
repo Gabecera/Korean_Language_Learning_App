@@ -1,4 +1,5 @@
 import { useColorScheme } from 'react-native';
+import { useReduceTransparency } from '../components/glass/accessibility';
 
 // The app's colors (docs/plans/simple-home-and-add.md, "Look"; glass tokens from
 // docs/plans/futuristic-glass-redesign.md and the HTML files in docs/design/glass/).
@@ -13,8 +14,8 @@ export const palette = {
   light: {
     ink: '#1F1B16',          // main text (and old-style dark buttons)
     background: '#C9DECD',   // sage (Gabe, Dec 12; was latte #F2E8DC, plan doc cream #FBF7F2)
-    textSecondary: '#6E655C',
-    muted: '#A39A90',        // tab labels, small notes
+    textSecondary: '#454B47', // Part 6a: darker for contrast (was #6E655C, 4.0:1)
+    muted: '#565D58',        // tab labels, small notes (Part 6a: was #A39A90, 2:1 on sage)
     border: '#E6DACB',       // outlines on older screens; new cards use shadows instead
     hairline: '#EFE6DC',     // lines between rows inside a card
     surface: '#DEEDE0',      // cards: light sage
@@ -49,9 +50,9 @@ export const palette = {
     glow: '0 8px 24px rgba(31,78,121,0.35)', // under the GlowButton
     flame: '#F08A2C',
     flameInner: '#FFC46B',
-    amberText: '#9A5B00',
+    amberText: '#7F4A00',
     amberBg: '#FFF1D6',
-    foe: '#E04A5C',
+    foe: '#C93A4C',
     drop: '#4AA8F0',
     // Exam projections (Exams tab): "on track" green, "a little short" amber (never red)
     good: '#1E8A52',
@@ -59,7 +60,7 @@ export const palette = {
     goodEdge: 'rgba(30,138,82,0.35)',
     goodText: '#155C37',
     onGood: '#FFFFFF',       // icon on a filled `good` circle (earned gear)
-    amberLine: '#D9771F',
+    amberLine: '#B5600F',
     amberEdge: 'rgba(154,91,0,0.30)',
     chartGrid: 'rgba(31,40,34,0.10)',
     waveIdle: 'rgba(31,40,34,0.18)',   // sound wave bars not played yet
@@ -122,8 +123,16 @@ export const palette = {
 
 export type Theme = typeof palette.light;
 
+// With Reduce Transparency on (or the Glass test screen's switch), every glass surface is solid and
+// the aurora is off, in every screen: rows and chips that use glassFill / glassChip directly too.
+const solid = {
+  light: { ...palette.light, glassFill: palette.light.glassSolid, glassChip: '#FFFFFF', aurora: [] as AuroraBlob[] },
+  dark: { ...palette.dark, glassFill: palette.dark.glassSolid, glassChip: '#262A40', aurora: [] as AuroraBlob[] },
+};
+
 export function useTheme(): Theme {
-  return useColorScheme() === 'dark' ? palette.dark : palette.light;
+  const dark = useColorScheme() === 'dark';
+  return useReduceTransparency() ? (dark ? solid.dark : solid.light) : dark ? palette.dark : palette.light;
 }
 
 // A card: bordered in dark mode, white with a soft warm shadow (no border) in light mode

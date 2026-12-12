@@ -204,7 +204,7 @@ export function WateringLabel({ parts, done }: { parts: MeterPart[]; done: numbe
   const c = useTheme();
   const all = parts.length > 0 && done >= parts.length;
   return (
-    <Text style={{ fontSize: 14, fontWeight: all ? '600' : '400', color: all ? c.accent : c.textSecondary }}>
+    <Text style={{ fontSize: 14, fontWeight: all ? '600' : '400', color: all ? c.goodText : c.textSecondary }}>
       {wateredLine(parts, done)}
     </Text>
   );

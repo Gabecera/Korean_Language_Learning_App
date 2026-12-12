@@ -52,7 +52,7 @@ export function TrainingLabel({ parts, done, boss, finished }: { parts: MeterPar
   const c = useTheme();
   const all = finished ?? (parts.length > 0 && done >= parts.length);
   return (
-    <Text style={{ fontSize: 14, fontWeight: all ? '600' : '400', color: all ? c.accent : c.textSecondary }}>
+    <Text style={{ fontSize: 14, fontWeight: all ? '600' : '400', color: all ? c.goodText : c.textSecondary }}>
       {trainingLine(parts, done, boss, all)}
     </Text>
   );
