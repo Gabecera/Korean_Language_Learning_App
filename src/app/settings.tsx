@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect, type Href } from 'expo-router';
-import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { ActionSheetIOS, Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { getPreviewDone, getPreviewWarmup, setPreviewDone, setPreviewWarmup } from '../lib/today';
 import { PLACEHOLDER, getPreviewStage, setPreviewStage, STAGES } from '../lib/growth';
 import { getPretendShort, getPreviewGain, setPretendShort, setPreviewGain } from '../lib/exam-projection';
@@ -181,6 +181,18 @@ export default function SettingsScreen() {
             <Pressable onPress={() => nav.push('/training-test' as Href)} accessibilityRole="button">
               <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Test the warrior and plant animations</Text>
               <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>Finish waves and homework: the dummy falls, the plant gets watered and the sun comes out. Nothing is saved.</Text>
+            </Pressable>
+            <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
+            <Pressable accessibilityRole="button" onPress={() => {
+              const tiers = ['gold', 'silver', 'bronze', 'ribbon'] as const;
+              const options = [...tiers.map((t) => `Warrior · ${t}`), ...tiers.map((t) => `Plant · ${t}`), 'Cancel'];
+              ActionSheetIOS.showActionSheetWithOptions({ title: 'Show a trophy', options, cancelButtonIndex: options.length - 1 }, (i) => {
+                if (i >= 8) return;
+                nav.push({ pathname: '/trophy', params: { test: '1', tier: tiers[i % 4], companion: i < 4 ? 'warrior' : 'plant' } });
+              });
+            }}>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Show a trophy</Text>
+              <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>The after-exam trophy moment: pick a tier and warrior or plant. Nothing is saved.</Text>
             </Pressable>
             <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
             <Pressable onPress={() => nav.push('/glass-test')} accessibilityRole="button">

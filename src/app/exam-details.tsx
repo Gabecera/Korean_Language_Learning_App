@@ -15,6 +15,7 @@ import { CHECKPOINTS, examHeading, examSubtitle, projection, readyShare, startBo
 import { forgetExamStatus } from '../lib/exam-status';
 import { getExam, relativeDay, type Exam } from '../lib/exams';
 import { nav } from '../lib/nav';
+import { getCompanion } from '../lib/settings';
 import { offerUndo } from '../lib/undo';
 
 // Exam details (docs/design/glass/YourExam.dc.html, screens 25/26): status, the goal-vs-you chart,
@@ -30,6 +31,7 @@ export default function ExamDetails() {
   const [exam, setExam] = useState(() => getExam(id));
   const [p, setP] = useState<Projection | null | undefined>(undefined); // undefined = working it out
   const [allShaky, setAllShaky] = useState(false);
+  const [plant] = useState(() => getCompanion() === 'plant'); // plant: flowers instead of gear
 
   useFocusEffect(useCallback(() => {
     const e = getExam(id);
@@ -157,9 +159,9 @@ export default function ExamDetails() {
                   <View key={cp.key} style={{ position: 'absolute', left: `${cp.at * 100}%`, top: -2, width: 2, height: 12, marginLeft: -1, borderRadius: 1, backgroundColor: c.textSecondary }} />
                 ))}
               </View>
-              <GearRow share={readyShare(p)} />
+              <GearRow share={readyShare(p)} plant={plant} />
               <Text style={{ fontSize: 12, color: c.textSecondary }}>
-                {nextGearLine(readyShare(p))} · {p.ready} of {p.total} studied words would be remembered on exam day with the reviews already planned.
+                {nextGearLine(readyShare(p), plant)} · {p.ready} of {p.total} studied words would be remembered on exam day with the reviews already planned.
                 {p.notStudied > 0 ? ` ${p.notStudied} not studied yet (homework).` : ''}
               </Text>
             </Glass>

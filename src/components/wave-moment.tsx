@@ -4,11 +4,12 @@ import { SymbolView } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '../constants/colors';
-import { CHECKPOINTS, earnedGear, type GearKey, type TonightGain } from '../lib/exam-projection';
+import { earnedGear, type GearKey, type TonightGain } from '../lib/exam-projection';
 import type { Growth } from '../lib/growth';
 import type { MeterPart } from '../lib/today';
 import { Training } from './home/training';
 import { PlantWatering } from './home/watering';
+import { gearLabel } from './exam-gear';
 import { ReadyGain } from './ready-gain';
 import { AuroraBackground } from './glass/aurora-background';
 import { Glass } from './glass/glass';
@@ -162,7 +163,7 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
             {/* A gear checkpoint crossed tonight (announced once) */}
             {info.exam?.earned.map((k) => (
               <View key={k} style={{ backgroundColor: c.goodBg, borderWidth: 1, borderColor: c.goodEdge, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 }}>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: c.goodText }}>{CHECKPOINTS.find((cp) => cp.key === k)!.label} earned ✓</Text>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: c.goodText }}>{gearLabel(k, !warrior)} earned ✓</Text>
               </View>
             ))}
             {info.rescued > 0 && (

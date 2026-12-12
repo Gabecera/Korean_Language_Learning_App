@@ -9,6 +9,8 @@ import { ExamStatusLine } from '../components/exam-chart';
 import { Flame } from '../components/home/header-pills';
 import { projection } from '../lib/exam-projection';
 import { nav } from '../lib/nav';
+import { TIER_LABEL, trophies } from '../lib/trophy';
+import { TrophyCup } from '../components/trophy-cup';
 import { answersByDay, examReadiness, recallLast30, studyStreak, voiceRows, wordCounts } from '../lib/progress';
 
 // Progress (a modal, opened from the avatar on Home): last 14 days, how well you remember, your words, each voice, exam readiness.
@@ -22,6 +24,7 @@ function load() {
     words: wordCounts(),
     voices: voiceRows(),
     exams: examReadiness(),
+    trophies: trophies(),
   };
 }
 
@@ -167,6 +170,28 @@ export default function ProgressScreen() {
                 </Pressable>
               );
             })}
+          </View>
+        </>
+      )}
+
+      {/* Trophies: one per finished midterm / final / other exam, newest first (docs/plans/warrior-trophy.md) */}
+      {p.trophies.length > 0 && (
+        <>
+          <Text style={label}>TROPHIES</Text>
+          <View style={[card, { paddingHorizontal: 0 }]}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 16, paddingHorizontal: 16 }}>
+              {p.trophies.map((t) => (
+                <Pressable key={t.exam.id} onPress={() => nav.push({ pathname: '/exam-details', params: { id: t.exam.id } })} accessibilityRole="button"
+                  accessibilityLabel={`${TIER_LABEL[t.tier]}, ${t.exam.name}, ${Math.round(t.share * 100)}% ready on exam day`}
+                  style={({ pressed }) => ({ width: 92, alignItems: 'center', gap: 4, opacity: pressed ? 0.7 : 1 })}>
+                  <TrophyCup tier={t.tier} size={72} />
+                  <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{t.exam.name}</Text>
+                  <Text numberOfLines={1} style={small}>
+                    {new Date(t.exam.date!).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })} · {Math.round(t.share * 100)}%
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
           </View>
         </>
       )}

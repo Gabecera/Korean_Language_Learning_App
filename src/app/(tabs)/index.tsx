@@ -18,6 +18,7 @@ import { examStatus } from '../../lib/exam-status';
 import { getCompanionChosen, getUserName, getUserNameKo } from '../../lib/settings';
 import { streak } from '../../lib/streak';
 import { ExamPill, StreakPill } from '../../components/home/header-pills';
+import { trophyToShow } from '../../lib/trophy';
 
 // Home (screen 14, docs/plans/simple-home-and-add.md): progress and what to do, nothing else.
 // Date + avatar, the growing companion, today's waves as water drops, and the one Next thing.
@@ -41,6 +42,8 @@ export default function HomeScreen() {
     refresh(); void prefetchHanja(); void prepareMasteryClips();
     // "Choose what grows", once, until a choice is saved
     if (!getCompanionChosen()) nav.push('/choose-companion');
+    // An exam just finished: its trophy, once (docs/plans/warrior-trophy.md)
+    else { const tr = trophyToShow(); if (tr) nav.push({ pathname: '/trophy', params: { exam: tr.exam.id } }); }
   }, [refresh]));
 
   const date = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
