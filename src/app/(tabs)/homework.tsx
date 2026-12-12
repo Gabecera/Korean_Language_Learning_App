@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { primaryButton, primaryText, radius, useTheme } from '../../constants/colors';
+import { cardStyle, primaryButton, primaryText, useTheme } from '../../constants/colors';
 import { startSession, tonight, unitWords } from '../../lib/homework';
 import { nav } from '../../lib/nav';
 
@@ -25,7 +25,7 @@ export default function HomeworkTab() {
   return (
     <View style={{ flex: 1, backgroundColor: c.background, paddingTop: insets.top + 12, paddingHorizontal: 16, gap: 20 }}>
       <Text style={{ fontSize: 32, fontWeight: '700', color: c.ink }}>Homework</Text>
-      <View style={{ backgroundColor: c.surface, borderRadius: radius.card, borderCurve: 'continuous', borderWidth: 1, borderColor: c.border, padding: 24, gap: 8 }}>
+      <View style={{ ...cardStyle(c), padding: 24, gap: 8 }}>
         {hw ? (
           <>
             {hw.examLabel && <Text style={{ fontSize: 13, fontWeight: '600', color: c.accent }}>{hw.examLabel}</Text>}

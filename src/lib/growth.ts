@@ -2,7 +2,8 @@ import { State } from 'ts-fsrs';
 
 import { loadSavedCards } from './db';
 import { getGroups } from './groups';
-import { getCompanion, getMaxStage, setMaxStage, type Companion } from './settings';
+import { startOfToday } from './scheduler';
+import { getCompanion, getGrowthBaseline, getMaxStage, setGrowthBaseline, setMaxStage, type Companion } from './settings';
 
 // The growth system (docs/plans/simple-home-and-add.md, "Growth system").
 // What makes it grow: words remembered = words that graduated in FSRS and hold for 3+ weeks
@@ -23,7 +24,7 @@ export const STAGES: { min: number; plant: [string, string]; warrior: [string, s
 
 // Placeholder art until the Figma PNGs are exported to assets/growth/
 export const PLACEHOLDER: Record<Companion, string[]> = {
-  plant: ['🌰', '🌱', '🪴', '🌳', '🌸'],
+  plant: ['🌰', '🌱', '🌿', '🌳', '🌸'], // no pot: they stand in the drawn pot (components/home/watering.tsx)
   warrior: ['🥋', '🤺', '🗡️', '🛡️', '⚔️'],
 };
 
@@ -48,7 +49,7 @@ export type Growth = {
   name: [string, string]; // ['묘목', 'Sapling']
   art: string;            // placeholder emoji
   remembered: number;
-  next: { name: string; left: number; share: number } | null; // null at the last stage
+  today: number;          // words newly remembered today (never negative; Home shows "+3 today" only when > 0)
   stageUp: boolean;       // the stage went up just now (celebrate once)
 };
 
@@ -60,14 +61,12 @@ export function growth(): Growth {
   const before = getMaxStage();
   const stage = Math.max(before, byCount);
   if (stage > before) setMaxStage(stage);
+  // Today's gain = now minus the count at the first look today. No bar toward the next stage:
+  // a bar you can't fill in a day felt like falling short every night (Gabe, Dec 2026).
+  const day = startOfToday();
+  const base = getGrowthBaseline();
+  if (!base || base.day !== day) setGrowthBaseline(day, remembered);
+  const gained = base && base.day === day ? Math.max(0, remembered - base.count) : 0;
   const here = STAGES[stage - 1];
-  const after = STAGES[stage];
-  const next = after
-    ? {
-        name: after[companion][1],
-        left: Math.max(0, after.min - remembered),
-        share: Math.min(1, Math.max(0, (remembered - here.min) / (after.min - here.min))),
-      }
-    : null;
-  return { companion, stage, name: here[companion], art: PLACEHOLDER[companion][stage - 1], remembered, next, stageUp: stage > before };
+  return { companion, stage, name: here[companion], art: PLACEHOLDER[companion][stage - 1], remembered, today: gained, stageUp: stage > before };
 }

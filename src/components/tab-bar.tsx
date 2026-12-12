@@ -4,7 +4,7 @@ import type { BottomTabBarProps } from 'expo-router/tabs';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import type { EdgeInsets } from 'react-native-safe-area-context';
 
-import { radius, useTheme } from '../constants/colors';
+import { BAR_SHADOW_LIGHT, palette, radius, useTheme } from '../constants/colors';
 import { PlusMenu } from './plus-menu';
 
 // The tab bar (screens 03/04/14): a rounded pill with Home · Review · Homework · Groups,
@@ -26,10 +26,12 @@ export const barBottom = (insets: EdgeInsets) => Math.max(insets.bottom - 4, 12)
 // The pill on its own: used by the real bar and (not tappable) behind the open + menu
 export function TabPill({ focused, onPress }: { focused: string; onPress?: (name: string) => void }) {
   const c = useTheme();
+  const light = c === palette.light;
   return (
     <View role="tablist" style={{
       flex: 1, height: BAR.height, borderRadius: radius.pill, borderCurve: 'continuous',
-      backgroundColor: c.surface, borderWidth: 1, borderColor: c.border,
+      backgroundColor: c.surface, borderWidth: light ? 0 : 1, borderColor: c.border,
+      boxShadow: light ? BAR_SHADOW_LIGHT : undefined,
       flexDirection: 'row', alignItems: 'center', paddingHorizontal: 5,
     }}>
       {TABS.map((t, i) => {
@@ -75,10 +77,11 @@ export function PillTabBar({ state, emitter, navigateToTab, insets }: BottomTabB
         accessibilityHint="Add words, a set, homework, a quiz or a group"
         style={({ pressed }) => ({
           width: BAR.plus, height: BAR.plus, borderRadius: BAR.plus / 2,
-          backgroundColor: c.raised, borderWidth: 1, borderColor: c.border,
+          backgroundColor: c.plus, borderWidth: c === palette.light ? 0 : 1, borderColor: c.border,
+          boxShadow: c === palette.light ? BAR_SHADOW_LIGHT : undefined,
           alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1,
         })}>
-        <SymbolView name="plus" size={24} weight="medium" tintColor={c.ink} />
+        <SymbolView name="plus" size={24} weight="medium" tintColor={c.onPlus} />
       </Pressable>
       <PlusMenu open={menu} onClose={() => setMenu(false)} focused={focused} insets={insets} />
     </View>

@@ -108,3 +108,13 @@ export function getMaxStage(): number {
 export function setMaxStage(n: number) {
   write('growthMaxStage', String(Math.min(5, Math.max(1, Math.round(n)))));
 }
+// Words remembered at the start of today (for Home's "+3 today"); day = local midnight
+export function getGrowthBaseline(): { day: number; count: number } | null {
+  const v = read('growthBaseline');
+  if (!v) return null;
+  const [day, count] = v.split(':').map(Number);
+  return Number.isFinite(day) && Number.isFinite(count) ? { day, count } : null;
+}
+export function setGrowthBaseline(day: number, count: number) {
+  write('growthBaseline', `${day}:${count}`);
+}

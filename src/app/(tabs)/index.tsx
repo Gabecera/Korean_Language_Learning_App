@@ -7,7 +7,6 @@ import { useTheme } from '../../constants/colors';
 import { AvatarButton } from '../../components/avatar-button';
 import { UndoToast } from '../../components/undo-toast';
 import { GrowthSection } from '../../components/home/growth-section';
-import { TodayMeter } from '../../components/home/today-meter';
 import { DoneCard, NextCard } from '../../components/home/next-card';
 import { growth } from '../../lib/growth';
 import { prefetchHanja } from '../../lib/hanja';
@@ -42,16 +41,16 @@ export default function HomeScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <ScrollView contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 16, gap: 16, flexGrow: 1 }}>
+        contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 16, gap: 16 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Text style={{ fontSize: 17, fontWeight: '600', color: c.textSecondary }}>{date}</Text>
           <AvatarButton />
         </View>
 
-        <GrowthSection g={g} />
+        <GrowthSection g={g} meter={t.meter} wavesDone={t.wavesDone} />
 
-        <View style={{ flex: 1, justifyContent: 'flex-end', gap: 16 }}>
-          <TodayMeter parts={t.meter} done={t.wavesDone} />
+        {/* Hugs the plant: no big empty gap (plan doc, Light mode). Today's waves are the can's drops above. */}
+        <View style={{ gap: 16 }}>
           {next.kind === 'done' ? (
             <DoneCard optional={t.optional} onOpen={(o) => nav.push(o.href)}
               goOverAgain={t.goOverAgain ? () => nav.push(t.goOverAgain!) : null} />

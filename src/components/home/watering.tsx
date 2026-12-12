@@ -1,0 +1,144 @@
+import { useEffect, useState } from 'react';
+import { AccessibilityInfo, Animated, Text, View, useColorScheme } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { SymbolView } from 'expo-symbols';
+
+import { useTheme } from '../../constants/colors';
+import { startOfToday } from '../../lib/scheduler';
+import type { MeterPart } from '../../lib/today';
+
+// Home's daily meter for the Plant: waves water the plant (docs/plans/simple-home-and-add.md, Home §3).
+// A watering can above the plant holds tonight's drops (one per required wave, bigger = more minutes).
+// A finished wave pours its drop into the pot: the drop leaves the can and its band of soil turns dark
+// and wet. When Home appears after a wave finished, that drop falls once (Reduce Motion: no fall).
+// Can and pot are drawn placeholders until the Figma art exists.
+
+const W = 250;          // stage size
+const H = 200;
+const POT = { w: 124, h: 58 };
+const SOIL_H = 12;
+const SPOUT = { x: 104, y: 48 }; // where drops leave the can (tilted)
+const DROP = { min: 12, max: 24 };
+const FALL_MS = 600;
+const SEEN_KEY = 'home.wateredSeen'; // "day:count", so the pour plays once per finished wave
+
+function readSeen(): number {
+  const [day, count] = (localStorage.getItem(SEEN_KEY) ?? '').split(':').map(Number);
+  return day === startOfToday() && Number.isFinite(count) ? count : 0;
+}
+function writeSeen(count: number) {
+  localStorage.setItem(SEEN_KEY, `${startOfToday()}:${count}`);
+}
+
+export function wateredLine(parts: MeterPart[], done: number): string {
+  if (parts.length === 0) return 'Nothing to water today';
+  if (done >= parts.length) return 'Watered today ✓';
+  return `${done} of ${parts.length} ${parts.length === 1 ? 'wave' : 'waves'} watered`;
+}
+
+export function PlantWatering({ parts, done, art, pop }: {
+  parts: MeterPart[]; done: number; art: string; pop: Animated.Value;
+}) {
+  const dark = useColorScheme() === 'dark';
+  const c = useTheme();
+  // How many finished waves already show as wet soil (the newest one waits for its drop to land)
+  const [landedState, setLanded] = useState(() => Math.min(done, readSeen()));
+  const landed = Math.min(landedState, done); // a new day or fewer waves: just follow
+  const [fall] = useState(() => new Animated.Value(0));
+  const [falling, setFalling] = useState(false);
+
+  useEffect(() => {
+    if (done <= landed) return;
+    writeSeen(done);
+    let cancelled = false;
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (cancelled) return;
+      if (reduce) { setLanded(done); return; }
+      setFalling(true);
+      fall.setValue(0);
+      Animated.timing(fall, { toValue: 1, duration: FALL_MS, useNativeDriver: true }).start(() => {
+        setFalling(false);
+        setLanded(done);
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      });
+    });
+    return () => { cancelled = true; };
+  }, [done, landed, fall]);
+
+  const most = Math.max(1, ...parts.map((p) => p.minutes));
+  const total = parts.reduce((n, p) => n + p.minutes, 0) || 1;
+  const size = (p: MeterPart) => DROP.min + (DROP.max - DROP.min) * (p.minutes / most);
+  const hanging = parts.filter((p) => !p.done);
+  const empty = parts.length > 0 && hanging.length === 0 && !falling;
+  // Which bands are wet: the first `landed` finished waves
+  let wetLeft = landed;
+  const wet = parts.map((p) => (p.done && wetLeft-- > 0));
+
+  const soilWet = dark ? '#4A3222' : '#5A3E2B';
+  const soilDry = dark ? '#8A6F58' : '#C8AE93';
+  const pot = dark ? '#C9967A' : '#E8B89A';
+  const metal = dark ? '#7F97A6' : '#9DB8C9';
+  const potTop = H - POT.h;
+  const fallSize = DROP.max;
+  const translateY = fall.interpolate({ inputRange: [0, 1], outputRange: [0, potTop - SPOUT.y - fallSize + SOIL_H / 2] });
+  const opacity = fall.interpolate({ inputRange: [0, 0.85, 1], outputRange: [1, 1, 0] });
+
+  return (
+    <View style={{
+      width: W, height: H,
+      backgroundImage: dark ? 'radial-gradient(circle at 50% 60%, rgba(124,227,166,0.16) 0%, transparent 65%)' : undefined,
+    }}>
+      {/* Watering can: tilted to pour while there are drops left, upright when empty */}
+      <View style={{ position: 'absolute', left: 18, top: 6, width: 84, height: 54, transform: [{ rotate: empty || parts.length === 0 ? '0deg' : '24deg' }] }}
+        accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {/* handle */}
+        <View style={{ position: 'absolute', left: 4, top: 2, width: 30, height: 26, borderRadius: 14, borderWidth: 5, borderColor: metal }} />
+        {/* body */}
+        <View style={{ position: 'absolute', left: 0, top: 16, width: 46, height: 36, borderRadius: 10, backgroundColor: metal }} />
+        {/* spout */}
+        <View style={{ position: 'absolute', left: 38, top: 22, width: 44, height: 7, borderRadius: 4, backgroundColor: metal, transform: [{ rotate: '-32deg' }] }} />
+        <View style={{ position: 'absolute', left: 74, top: 4, width: 12, height: 12, borderRadius: 6, backgroundColor: metal }} />
+      </View>
+
+      {/* Drops still to pour, hanging under the spout */}
+      <View style={{ position: 'absolute', left: SPOUT.x, top: SPOUT.y, flexDirection: 'row', alignItems: 'flex-start', gap: 4 }}>
+        {hanging.map((p) => <SymbolView key={p.wave} name="drop.fill" size={size(p)} tintColor={c.dropFull} />)}
+      </View>
+
+      {/* The drop of a just-finished wave falling into the pot */}
+      {falling && (
+        <Animated.View style={{ position: 'absolute', left: SPOUT.x, top: SPOUT.y, opacity, transform: [{ translateY }] }}>
+          <SymbolView name="drop.fill" size={fallSize} tintColor={c.dropFull} />
+        </Animated.View>
+      )}
+
+      {/* Plant (placeholder emoji) standing in the soil */}
+      <Animated.Text style={{ position: 'absolute', left: 0, right: 0, bottom: POT.h - 14, textAlign: 'center', fontSize: 78, transform: [{ scale: pop }] }}>
+        {art}
+      </Animated.Text>
+
+      {/* Pot with soil: one band per wave, width by minutes; dark = watered */}
+      <View style={{ position: 'absolute', bottom: 0, left: (W - POT.w) / 2, width: POT.w, height: POT.h }}>
+        <View style={{ height: SOIL_H + 6, borderRadius: 7, backgroundColor: pot, paddingHorizontal: 6, paddingVertical: 3 }}>
+          <View style={{ flex: 1, flexDirection: 'row', borderRadius: 4, overflow: 'hidden', backgroundColor: parts.length ? soilDry : soilWet }}>
+            {parts.map((p, i) => (
+              <View key={p.wave} style={{ flex: p.minutes / total, backgroundColor: wet[i] ? soilWet : soilDry, borderLeftWidth: i ? 1 : 0, borderLeftColor: pot }} />
+            ))}
+          </View>
+        </View>
+        <View style={{ flex: 1, marginHorizontal: 8, borderBottomLeftRadius: 18, borderBottomRightRadius: 18, borderTopLeftRadius: 2, borderTopRightRadius: 2, backgroundColor: pot, opacity: 0.92 }} />
+      </View>
+    </View>
+  );
+}
+
+// Plain text for VoiceOver (the drawing itself is hidden from it)
+export function WateringLabel({ parts, done }: { parts: MeterPart[]; done: number }) {
+  const c = useTheme();
+  const all = parts.length > 0 && done >= parts.length;
+  return (
+    <Text style={{ fontSize: 14, fontWeight: all ? '600' : '400', color: all ? c.accent : c.textSecondary }}>
+      {wateredLine(parts, done)}
+    </Text>
+  );
+}

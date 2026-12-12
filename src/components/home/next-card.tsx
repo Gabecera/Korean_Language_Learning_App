@@ -1,7 +1,7 @@
 import { Pressable, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 
-import { primaryButton, primaryText, radius, useTheme } from '../../constants/colors';
+import { cardStyle, primaryButton, primaryText, useTheme } from '../../constants/colors';
 import type { Optional, NextStep } from '../../lib/today';
 
 // Home's Next card (screen 14): the single next thing + one Continue button.
@@ -9,7 +9,7 @@ import type { Optional, NextStep } from '../../lib/today';
 export function NextCard({ step, onGo, onSkipQuiz }: { step: Exclude<NextStep, { kind: 'done' }>; onGo: () => void; onSkipQuiz: () => void }) {
   const c = useTheme();
   return (
-    <View style={{ backgroundColor: c.surface, borderRadius: radius.card, borderCurve: 'continuous', borderWidth: 1, borderColor: c.border, padding: 20, gap: 4 }}>
+    <View style={{ ...cardStyle(c), padding: 20, gap: 4 }}>
       <Text style={{ fontSize: 22, fontWeight: '700', color: c.ink }}>{step.title}</Text>
       <Text style={{ fontSize: 15, color: c.textSecondary, marginBottom: 14 }} numberOfLines={2}>{step.detail}</Text>
       <Pressable onPress={onGo} accessibilityRole="button" style={({ pressed }) => [primaryButton(c), { opacity: pressed ? 0.85 : 1 }]}>
@@ -40,7 +40,7 @@ export function DoneCard({ optional, onOpen, goOverAgain }: { optional: Optional
               <Pressable key={o.label} onPress={() => onOpen(o)} accessibilityRole="button" accessibilityLabel={`${o.label}, about ${o.minutes} minutes`}
                 style={({ pressed }) => ({
                   flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16,
-                  backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, opacity: pressed ? 0.7 : 1,
+                  backgroundColor: c.surface, borderWidth: 1, borderColor: c.hairline, opacity: pressed ? 0.7 : 1,
                 })}>
                 <SymbolView name={o.icon} size={13} tintColor={c.accent} />
                 <Text style={{ fontSize: 13, fontWeight: '500', color: c.ink }}>{o.label}</Text>

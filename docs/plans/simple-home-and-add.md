@@ -23,9 +23,33 @@ with **one** big button. Everything else is one tap away, not on screen.
 ## Look
 - Dark background `#121316`, cards `#1D1E22`, raised `#26272C`, borders `#34353A`.
 - Text `#F4F4F5`, secondary `#A1A1AA`, muted `#6B6B73`. Accent green `#7CE3A6`.
-- **Primary button: peach `#E8C2AC` with dark text `#1A1A1A`**, 56pt tall, radius 18.
+- **Primary button: deep winter blue `#2C6497` with white text** (Gabe, Dec 12; was peach `#E8C2AC`), 56pt tall, radius 18.
 - Cards radius 24–30. System font (SF Pro); Korean renders in the system Korean font.
 - Put these in the existing theme (`constants/colors`) rather than hardcoding per screen.
+
+### Light mode ("warm paper", not gray)
+Light mode must not be dark mode with the colors flipped. Depth comes from warmth, soft shadows and one tinted
+stage, not from borders on gray.
+
+| Role | Light value | Notes |
+|---|---|---|
+| Page background | `#C9DECD` | sage (Gabe, Dec 12; was latte `#F2E8DC`, cream `#FBF7F2` before that) |
+| Cards | `#DEEDE0` (Gabe, Dec 12; was `#FFFFFF`) + shadow `0 1px 2px rgba(60,40,20,0.06), 0 6px 16px rgba(60,40,20,0.07)` | no visible border (hairline `#EFE6DC` only between rows inside a card) |
+| Raised / chips / selected tab | `#F3ECE4` | |
+| Text / secondary / muted | `#1F1B16` / `#6E655C` / `#A39A90` | warm, not blue-gray |
+| Accent green (labels, ✓, bars) | `#1E9E62` | darker than dark mode's `#7CE3A6` so it reads on white |
+| Green chip bg / text | `#E3F5EA` / `#14794A` | "6 words rescued", badges |
+| **Primary button** | **`#1F4E79` with white text** | deep winter blue (Gabe, Dec 12; was coral-peach `#F2A27E`). Dark mode `#2C6497` |
+| **Companion stage** | Plant `#E4F4EA` (mint) · Warrior `#F6EBDD` (sand) | rounded 22–24 panel behind the art + stage name + words remembered (no growth bar) |
+| Water drops | `#4AA8F0` filled, `#C9BFB3` empty outline | |
+| Foe / boss health | `#EF5B5B` | |
+| Amber (exam "+5 min") | bg `#FFF1D6`, text `#9A5B00` | |
+| Tab bar | white pill with shadow `0 2px 10px rgba(60,40,20,0.10)`; selected item `#F3ECE4` | |
+| **+ button** | **`#1F1B16` circle with white +** | the one dark anchor on the light screen |
+
+Also on home in both modes: the companion section should hug its content (no large empty gap between the growth
+bar and the daily meter). Mockups of light Home, Review and end-of-wave are described above; dark screenshots in
+`docs/design/` show the layout.
 
 ## Navigation (screens 3–5, 14, 15, 18)
 Tabs: **Home · Review · Homework · Groups**, plus a separate round **+** button to the right of the tab pill.
@@ -53,10 +77,14 @@ Top to bottom, nothing else:
 1. **Header:** date (secondary text) on the left; avatar on the right. **No streak counter**: it's the one
    thing that can be taken away, which is the "behind" feeling this design avoids.
 2. **Growth:** the user's chosen companion (Plant or Warrior) at its current stage, about 240pt, on a soft
-   green glow. Under it: stage name in Korean + English and a "3 of 5" pill, then a growth bar with
-   "312 words remembered" (left) and "138 to Tree" (right).
+   green glow. Under it: stage name in Korean + English (no "3 of 5" pill: users don't need to know the number of stages, Gabe Dec 12), then "312 words remembered" and,
+   only on days it grew, a green "+3 today" chip. **No bar toward the next stage and no "138 to Tree"**
+   (Gabe, Dec 12): a bar you can't fill in one night feels unfulfilling every day.
 3. **Daily meter (screens 14/15)** in the companion's theme, replacing step pills:
-   - Plant: "Today" + 3 water drops (filled = wave done) + "1 of 3 waves".
+   - Plant (Gabe, Dec 12): drawn **inside the plant panel**, not a separate card, so the waves visibly water the plant.
+     A watering can above the plant holds tonight's drops (one per wave); a finished wave pours its drop into the pot
+     and that wave's band of soil turns dark and wet (the drop falls once when Home appears after the wave). Under
+     the stage line: "1 of 3 waves watered" → "Watered today ✓". Can and pot are placeholders until final art.
    - Warrior: small foe icon + "Today's foe" + a red health bar in 3 segments + "2 hits left".
    Only required waves 1–3 count. Fewer segments if a wave has no cards today.
    **Hardest first:** each drop / health part is sized by that wave's estimated minutes, so Wave 1 (Tricky)
