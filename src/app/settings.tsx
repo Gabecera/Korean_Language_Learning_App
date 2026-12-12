@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { getPreviewDone, setPreviewDone } from '../lib/today';
 import { nav } from '../lib/nav';
 import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../constants/colors';
@@ -37,6 +38,7 @@ export default function SettingsScreen() {
     const t = setTimeout(() => setStorage(audioStorage()), 0);
     return () => clearTimeout(t);
   }, []);
+  const [previewDone, setPreviewDoneState] = useState(() => getPreviewDone());
   const [testGroups, setTestGroups] = useState(() => (__DEV__ ? testGroupCount() : 0));
   const [captchaResult, setCaptchaResult] = useState<string | null>(null);
   const [newPerDay, setNew] = useState(() => getNewPerDay());
@@ -216,6 +218,12 @@ export default function SettingsScreen() {
         <>
           <Text style={label}>TESTING (DEVELOPMENT ONLY)</Text>
           <View style={card}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: c.ink }}>Preview Home: done for today</Text>
+              <Switch value={previewDone} accessibilityLabel="Preview Home done state"
+                onValueChange={(on) => { setPreviewDone(on); setPreviewDoneState(on); }} />
+            </View>
+            <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
             <Pressable onPress={() => { setCaptchaResult('Testing…'); void testCaptcha().then(setCaptchaResult); }}>
               <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Test CAPTCHA</Text>
             </Pressable>

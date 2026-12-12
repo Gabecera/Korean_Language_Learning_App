@@ -91,3 +91,20 @@ export const RELEARN_WINDOW_MS = 20 * 60 * 1000;
 // Where "Email it" sends problem reports. Leave empty to only save reports on the phone.
 // (Use a support address here before sharing the app, not a personal one.)
 export const SUPPORT_EMAIL = '';
+
+// ---------- Growth (docs/plans/simple-home-and-add.md, Part 2) ----------
+// What grows on Home (chosen on the "Choose what grows" screen later; Plant until then), and the
+// highest stage reached, so the companion never shrinks when a remembered word lapses.
+export type Companion = 'plant' | 'warrior';
+export function getCompanion(): Companion {
+  return read('companion') === 'warrior' ? 'warrior' : 'plant';
+}
+export function setCompanion(c: Companion) {
+  write('companion', c);
+}
+export function getMaxStage(): number {
+  return readNumber('growthMaxStage', 1, 1, 5);
+}
+export function setMaxStage(n: number) {
+  write('growthMaxStage', String(Math.min(5, Math.max(1, Math.round(n)))));
+}
