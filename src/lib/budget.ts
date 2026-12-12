@@ -1,12 +1,14 @@
 import type { Word } from '../data/words';
 import { getCourseSettings } from './course-settings';
-import { db } from './db';
+import { db, loadSavedCards } from './db';
 import { busyTonight, catchUpDay, catchUpSkipped, type CourseEvent } from './events';
 import { homeworkDoneToday, tonight } from './homework';
 import { getGroups } from './groups';
 import { reviewSecondsPerCard, spentTodaySec } from './timing';
 import { isUserGroup } from './user-words';
-import { buildWaves } from './waves';
+import { buildWaves, type WaveCard } from './waves';
+import { prepLeftToday } from './prep';
+import { recallChance } from './scheduler';
 
 // Vocab time budget (review waves Part 3): each course's "Vocab time a day" (default 45 min)
 // covers tonight's homework + Today's review waves 1–3. Today's review uses the budget of the
@@ -62,8 +64,29 @@ export function tonightBudget(): TonightBudget {
   };
 }
 
-// Today's review across every group (Home), with the budget applied
+// Today's review across every group (Home), with the budget applied.
+// Exam prep (Part 3c) is part of it: today's prep words (lib/prep.ts, already capped per day) join
+// Wave 3 · Keep fresh, so a night is still just three waves. A prep word that's due anyway moves
+// up from the bonus/leftover; one that isn't due is added. Busy nights leave them out too.
 export function todaysWaves(allWords: Word[]) {
   const b = tonightBudget();
-  return { ...buildWaves(allWords, b.leftSec, b.secPerCard, !!b.busy), budget: b };
+  const w = buildWaves(allWords, b.leftSec, b.secPerCard, !!b.busy);
+  if (b.busy) return { ...w, budget: b };
+  const byId = new Map(allWords.map((x) => [x.id, x] as const));
+  const prep = prepLeftToday().filter((i) => byId.has(i.id));
+  if (!prep.length) return { ...w, budget: b };
+  const inRequired = new Set(w.required.map((c) => c.word.id));
+  const prepIds = new Set(prep.map((i) => i.id).filter((id) => !inRequired.has(id)));
+  const saved = loadSavedCards();
+  const now = Date.now();
+  const added: WaveCard[] = [...prepIds].map((id) => ({
+    word: byId.get(id)!, wave: 3, recall: saved.has(id) ? recallChance(saved.get(id)!.fsrs, now) : 0,
+  }));
+  const required = [...w.required, ...added].sort((x, y) => x.wave - y.wave || x.recall - y.recall);
+  return {
+    required,
+    leftover: w.leftover.filter((c) => !prepIds.has(c.word.id)),
+    bonus: w.bonus.filter((c) => !prepIds.has(c.word.id)),
+    budget: b,
+  };
 }

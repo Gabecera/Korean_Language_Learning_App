@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Alert, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -12,7 +12,10 @@ import { growth } from '../../lib/growth';
 import { prefetchHanja } from '../../lib/hanja';
 import { prepareMasteryClips } from '../../lib/mastery';
 import { nav } from '../../lib/nav';
-import { skipQuizMisses, startHomeworkHref, today } from '../../lib/today';
+import { skipQuizMisses, skipWarmup, startHomeworkHref, startWarmupHref, today } from '../../lib/today';
+import { examStatus, forecastSummary } from '../../lib/exam-status';
+import { streak } from '../../lib/streak';
+import { ExamPill, StreakPill } from '../../components/home/header-pills';
 
 // Home (screen 14, docs/plans/simple-home-and-add.md): progress and what to do, nothing else.
 // Date + avatar, the growing companion, today's waves as water drops, and the one Next thing.
@@ -22,9 +25,11 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const [g, setG] = useState(() => growth());
   const [t, setT] = useState(() => today());
+  const [exam, setExam] = useState(() => examStatus());
+  const [st, setSt] = useState(() => streak()); // after today(), which marks a finished day
 
   // Fresh numbers every time Home appears (e.g. after a review)
-  const refresh = useCallback(() => { setG(growth()); setT(today()); }, []);
+  const refresh = useCallback(() => { setG(growth()); setT(today()); setExam(examStatus()); setSt(streak()); }, []);
   useFocusEffect(useCallback(() => { refresh(); void prefetchHanja(); void prepareMasteryClips(); }, [refresh]));
 
   const date = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
@@ -35,16 +40,30 @@ export default function HomeScreen() {
     if (next.kind === 'homework') {
       const href = startHomeworkHref();
       if (href) nav.push(href);
+    } else if (next.kind === 'warmup') {
+      const href = startWarmupHref(next.examId);
+      if (href) nav.push(href);
     } else nav.push(next.href);
+  }
+  function skip() {
+    if (next.kind === 'quiz') skipQuizMisses(next.examId);
+    if (next.kind === 'warmup') skipWarmup(next.examId);
+    refresh();
   }
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <ScrollView contentInsetAdjustmentBehavior="never"
         contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 16, gap: 16 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text style={{ fontSize: 17, fontWeight: '600', color: c.textSecondary }}>{date}</Text>
-          <AvatarButton />
+        {/* Date (or the exam pill inside an exam's window) · streak · avatar */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          {exam
+            ? <ExamPill s={exam} onPress={() => Alert.alert(exam.exam.name, forecastSummary(exam))} />
+            : <Text style={{ fontSize: 17, fontWeight: '600', color: c.textSecondary }}>{date}</Text>}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <StreakPill s={st} />
+            <AvatarButton />
+          </View>
         </View>
 
         <GrowthSection g={g} meter={t.meter} wavesDone={t.wavesDone} />
@@ -52,11 +71,10 @@ export default function HomeScreen() {
         {/* Hugs the plant: no big empty gap (plan doc, Light mode). Today's waves are the can's drops above. */}
         <View style={{ gap: 16 }}>
           {next.kind === 'done' ? (
-            <DoneCard optional={t.optional} onOpen={(o) => nav.push(o.href)}
+            <DoneCard optional={t.optional} onOpen={(o) => nav.push(o.href)} note={t.note}
               goOverAgain={t.goOverAgain ? () => nav.push(t.goOverAgain!) : null} />
           ) : (
-            <NextCard step={next} onGo={go}
-              onSkipQuiz={() => { if (next.kind === 'quiz') { skipQuizMisses(next.examId); refresh(); } }} />
+            <NextCard step={next} onGo={go} onSkip={skip} note={t.note} />
           )}
         </View>
       </ScrollView>

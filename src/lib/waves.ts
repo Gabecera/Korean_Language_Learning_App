@@ -12,7 +12,7 @@ import { allTricky } from './tricky';
 // A word is in the first wave it qualifies for; within a wave, the least likely to be remembered
 // comes first. Only reviews: today's new words and their learning steps are a separate session.
 // Quiz misses (Part 4, lib/quiz-misses.ts) arrive here as tricky words due now, so they're in wave 1.
-// Not yet: prep words (Start prep stays separate).
+// Exam prep words join wave 3 in budget.ts todaysWaves (Part 3c).
 
 export type Wave = 1 | 2 | 3 | 4;
 // Names shown everywhere (plan doc): 1 = tricky now, 2 = once tricky (one answer each), 3 = at risk

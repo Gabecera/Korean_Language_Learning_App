@@ -4,12 +4,13 @@ import { db } from './db';
 import { getGroups } from './groups';
 import { todaysWaves } from './budget';
 import { newWordsSession, requiredReviewedToday, type Wave } from './waves';
-import { startSession, tonight, unitWords } from './homework';
-import { prepLeftToday } from './prep';
-import { daysUntil, listExams, type Exam } from './exams';
+import { homeworkDoneToday, startSession, tonight, unitWords } from './homework';
+import { daysUntil, examWords, listExams, scopeLabel, type Exam } from './exams';
+import { examStatus, examTitle, warmupWords, WARMUP_WORDS } from './exam-status';
+import { markStreakDay } from './streak';
 import { markedMisses } from './quiz-misses';
 import { masteryOffer } from './mastery';
-import { listUserGroups } from './user-words';
+import { listUnits, listUserGroups } from './user-words';
 import { startOfToday } from './scheduler';
 
 // Home (docs/plans/simple-home-and-add.md, "Home tab"): the Today meter and the one Next thing.
@@ -49,9 +50,11 @@ export function startHomeworkHref(): Href | null {
 }
 
 // ---------- Next card ----------
+// quiz = mark the words you missed (any exam kind); warmup = exam day's optional 10 shakiest words.
+// Both have a quiet skip link (`skip`).
 export type NextStep =
-  | { kind: 'quiz'; title: string; detail: string; button: string; href: Href; examId: string }
-  | { kind: 'homework' | 'wave' | 'prep' | 'new'; title: string; detail: string; button: string; href: Href }
+  | { kind: 'quiz' | 'warmup'; title: string; detail: string; button: string; href: Href; examId: string; skip: string }
+  | { kind: 'homework' | 'wave' | 'new'; title: string; detail: string; button: string; href: Href }
   | { kind: 'done' };
 
 export type Optional = { label: string; minutes: number; href: Href; icon: 'bolt.fill' | 'headphones' };
@@ -62,6 +65,7 @@ export type Today = {
   next: NextStep;
   optional: Optional[];      // done state: at most two small pills
   goOverAgain: Href | null;  // done state: quiet link
+  note: string | null;       // small line, e.g. "Quiz tomorrow · 3과–5과" (quizzes get no pill)
 };
 
 // Development only (Settings → Testing): show Home's Done state without finishing every review.
@@ -84,25 +88,53 @@ function previewDone(t: Today): Today {
     { label: 'Easy words', minutes: 1, icon: 'bolt.fill', href: review },
     { label: 'Real-speech check', minutes: 12, icon: 'headphones', href: review },
   ];
-  return { meter, wavesDone: meter.length, next: { kind: 'done' }, optional, goOverAgain: t.goOverAgain ?? review };
+  return { ...t, meter, wavesDone: meter.length, next: { kind: 'done' }, optional, goOverAgain: t.goOverAgain ?? review };
 }
 
-// Skipping "Mark the words you missed" (nothing missed): remembered per quiz
+// Skipping "Mark the words you missed" (nothing missed): remembered per exam
 const quizSkipKey = (id: string) => `home.quizNoMisses.${id}`;
 export function skipQuizMisses(examId: string) {
   localStorage.setItem(quizSkipKey(examId), '1');
 }
+// The exam-day warm-up: gone once started or skipped
+const warmupKey = (id: string) => `home.warmup.${id}`;
+export function skipWarmup(examId: string) {
+  localStorage.setItem(warmupKey(examId), '1');
+}
+// Start the warm-up: an exam review of the 10 shakiest words (made only when you tap)
+export function startWarmupHref(examId: string): Href | null {
+  const s = examStatus();
+  if (!s || s.exam.id !== examId) return null;
+  const ids = warmupWords(s.exam);
+  if (!ids.length) return null;
+  skipWarmup(examId);
+  const session = startSession(s.exam.groupId, s.exam.id, ids, 'exam-shaky');
+  return { pathname: '/review', params: { mode: 'exam', group: s.exam.groupId, exam: s.exam.id, session } };
+}
 
-// A quiz in the last 2 days (or today) whose misses haven't been marked yet
-function quizToMark(): Exam | null {
+// An exam whose misses haven't been marked yet: a quiz from its day on, any other exam from the
+// day after (exam day is for the warm-up); up to 2 days later
+function examToMark(): Exam | null {
   for (const g of listUserGroups()) {
     for (const e of listExams(g.id)) {
-      if (e.kind !== 'quiz' || e.date === null) continue;
+      if (e.date === null) continue;
       const d = daysUntil(e.date);
-      if (d > 0 || d < -2) continue;
+      if (d > (e.kind === 'quiz' ? 0 : -1) || d < -2) continue;
       if (localStorage.getItem(quizSkipKey(e.id))) continue;
       if (markedMisses(e.id).size > 0) continue;
       return e;
+    }
+  }
+  return null;
+}
+
+// "Quiz tomorrow · 3과–5과"
+function quizTomorrow(): string | null {
+  for (const g of listUserGroups()) {
+    for (const e of listExams(g.id)) {
+      if (e.kind === 'quiz' && e.date !== null && daysUntil(e.date) === 1) {
+        return `Quiz tomorrow · ${scopeLabel(e, listUnits(g.id))}`;
+      }
     }
   }
   return null;
@@ -124,17 +156,29 @@ export function today(): Today {
   }
   const wavesDone = meter.filter((m) => m.done).length;
 
-  // The single next thing, in order: quiz misses → homework → wave 1 → 2 → 3 → prep → new words → done
+  // The single next thing, in order: exam-day warm-up → missed words after an exam → homework →
+  // wave 1 → 2 → 3 (today's exam prep is inside wave 3) → new words → done
   let next: NextStep = { kind: 'done' };
-  const quiz = quizToMark();
+  const status = examStatus();
+  const warm = status && status.days === 0 && !localStorage.getItem(warmupKey(status.exam.id)) ? status.exam : null;
+  const quiz = examToMark();
   const hw = tonight();
   const wave = meter.find((m) => !m.done);
-  const prep = prepLeftToday().length;
   const fresh = newWordsSession(all).length;
-  if (quiz) {
+  if (warm && warmupWords(warm).length) {
+    const n = Math.min(WARMUP_WORDS, warmupWords(warm).length);
     next = {
-      kind: 'quiz', examId: quiz.id, title: 'Mark the words you missed', detail: `${quiz.name} · about 1 min`,
-      button: 'Mark missed words', href: { pathname: '/quiz-misses', params: { exam: quiz.id } },
+      kind: 'warmup', examId: warm.id, title: `Warm-up before the ${examTitle(warm).toLowerCase()}`,
+      detail: `Optional · your ${n} shakiest words · ${mins(n * sec * 1.5)} min`,
+      button: 'Start warm-up', href: '/', skip: 'Skip warm-up', // href replaced on tap by startWarmupHref()
+    };
+  } else if (quiz) {
+    const isQuiz = quiz.kind === 'quiz';
+    next = {
+      kind: 'quiz', examId: quiz.id,
+      title: isQuiz ? 'Mark the words you missed' : 'How did it go?',
+      detail: isQuiz ? `${quiz.name} · about 1 min` : `Mark the words you missed on the ${examTitle(quiz).toLowerCase()} · about 1 min`,
+      button: 'Mark missed words', href: { pathname: '/quiz-misses', params: { exam: quiz.id } }, skip: 'I didn’t miss any',
     };
   } else if (hw) {
     next = {
@@ -143,15 +187,17 @@ export function today(): Today {
       button: 'Continue', href: '/homework', // replaced on tap by startHomeworkHref()
     };
   } else if (wave) {
+    // "· 4 are midterm words" during the exam window
+    let onExam = '';
+    if (status && status.days > 0) {
+      const examIds = new Set(examWords(status.exam).map((x) => x.id));
+      const n = waves.required.filter((c) => c.wave === wave.wave && examIds.has(c.word.id)).length;
+      if (n > 0) onExam = ` · ${n} ${n === 1 ? 'is a' : 'are'} ${examTitle(status.exam).toLowerCase()} ${n === 1 ? 'word' : 'words'}`;
+    }
     next = {
       kind: 'wave', title: `Next: ${WAVE_LABELS[wave.wave].next}`,
-      detail: `Wave ${wave.wave} · ${wave.left} ${wave.left === 1 ? 'card' : 'cards'} · about ${mins(wave.left * sec)} min`,
+      detail: `Wave ${wave.wave} · ${wave.left} ${wave.left === 1 ? 'card' : 'cards'}${onExam || ` · about ${mins(wave.left * sec)} min`}`,
       button: 'Continue', href: { pathname: '/review', params: { group: 'all' } },
-    };
-  } else if (prep > 0) {
-    next = {
-      kind: 'prep', title: 'Next: exam prep', detail: `${prep} words · about ${mins(prep * sec)} min`,
-      button: 'Continue', href: { pathname: '/review', params: { mode: 'prep', group: 'all' } },
     };
   } else if (fresh > 0) {
     next = {
@@ -177,6 +223,13 @@ export function today(): Today {
     ? { pathname: '/review', params: { group: 'all', mode: 'practice', ids: again.join(',') } }
     : null;
 
-  const result: Today = { meter, wavesDone, next, optional, goOverAgain };
+  // The day counts for the streak once the required waves (or homework) are done; a day with
+  // nothing due counts if you studied anything
+  const studied = (db.getFirstSync<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM review_log WHERE mode IN ('review', 'homework') AND reviewed_at >= ?`, [startOfToday()],
+  )?.n ?? 0) > 0;
+  if ((meter.length > 0 && wavesDone === meter.length) || homeworkDoneToday() || (next.kind === 'done' && studied)) markStreakDay();
+
+  const result: Today = { meter, wavesDone, next, optional, goOverAgain, note: quizTomorrow() };
   return getPreviewDone() ? previewDone(result) : result;
 }

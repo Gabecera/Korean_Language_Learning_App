@@ -74,8 +74,12 @@ Say which and why before building.
 
 ## Home tab (screens 14 and 15; 11/12 show the same layout before the meter)
 Top to bottom, nothing else:
-1. **Header:** date (secondary text) on the left; avatar on the right. **No streak counter**: it's the one
-   thing that can be taken away, which is the "behind" feeling this design avoids.
+1. **Header:** date (secondary text) on the left; on the right a **day streak** pill (🔥 flame + number of days)
+   and the avatar. Streak rules, so it never brings back the "behind" feeling:
+   - A day counts when the required waves (or homework) are done.
+   - **One free rest day per week**: missing a single day doesn't reset it (the pill shows "rest day used").
+   - If it does reset, show nothing negative: the pill just starts again at 1. No "you lost your streak" message.
+   - Tapping it shows the longest streak and this week's days (●●●●○○○).
 2. **Growth:** the user's chosen companion (Plant or Warrior) at its current stage, about 240pt, on a soft
    green glow. Under it: stage name in Korean + English (no "3 of 5" pill: users don't need to know the number of stages, Gabe Dec 12), then "312 words remembered" and,
    only on days it grew, a green "+3 today" chip. **No bar toward the next stage and no "138 to Tree"**
