@@ -32,7 +32,7 @@ accessibility settings. Mostly fixes in shared places, then a screen-by-screen c
 3. **Leftovers**: Undo toast as a glass pill (blurred, with a green Undo), + menu labels in `ink` / `good`,
    `accent` → `goodText` for the ✓ lines. YouGlish test stays (dev only, on hold).
 
-## 6b. Light mode on the phone
+## 6b. Light mode on the phone ✅ done (Dec 12, 2026: soft sun light, tab labels fit)
 iPhone Settings → Display & Brightness → Light. Go through this list and send a screenshot of anything
 that looks off (washed out, invisible, too dark a glow); I fix each.
 - Tabs: Home (plant and warrior, Next card, Done card, exam pill, streak pill), Review, Homework, Exams,
@@ -41,7 +41,7 @@ that looks off (washed out, invisible, too dark a glow); I fix each.
 - Group page, Add sheets, Add words, Settings, Progress, Exam details (chart + milestones),
   Course settings, Edit word, Hints, Writing, Write, Mastery, Choose what grows.
 
-## 6c. Accessibility settings on the phone
+## 6c. Accessibility settings on the phone ✅ done (Dec 12, 2026: titles capped at 1.3× and wrap by Korean word; pills, tab bar, chart labels, rating buttons, review header capped; Done card pills wrap)
 1. **Reduce Transparency** (Accessibility → Display & Text Size): every card and chip solid, text readable,
    no aurora.
 2. **Reduce Motion** (Accessibility → Motion): no falling drop, no lunge, no dummy fall (it just lies
