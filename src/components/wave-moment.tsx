@@ -62,7 +62,7 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
   }, [fade]);
 
   // After the last wave (and the bonus): a short sparkle once the water has landed
-  const showSparkle = info.last || isBonus;
+  const showSparkle = (info.last && !info.parts.some((p) => p.homework && !p.done)) || isBonus;
   useEffect(() => {
     if (!showSparkle || !(landed || skip || isBonus)) return; // the bonus has no pour: sun right away
     void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
@@ -71,12 +71,17 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
     });
   }, [showSparkle, landed, skip, isBonus, sparkle]);
 
+  // The last wave ends the night only if homework isn't still waiting (homework = the gold part)
+  const hwLeft = info.parts.some((p) => p.homework && !p.done);
+  const allDone = info.last && !hwLeft;
   const title = isBonus ? 'Bonus done ✓'
-    : info.last ? (warrior ? (boss ? 'Boss down for tonight ✓' : 'Foe defeated ✓') : 'Watered today ✓')
+    : allDone ? (warrior ? (boss ? 'Boss down for tonight ✓' : 'Foe defeated ✓') : 'Watered today ✓')
     : TITLES[info.wave as 1 | 2 | 3];
-  const n = info.parts.length;
+  const n = info.parts.filter((p) => !p.homework).length; // waves
   const sub = warrior ? (isBonus
     ? 'Bonus loot. Nothing more needed tonight.'
+    : info.last && hwLeft
+      ? `All ${n} ${n === 1 ? 'wave' : 'waves'}. Homework lands the last hit.`
     : info.last
       ? boss ? `All ${n} ${n === 1 ? 'wave' : 'waves'}. The ${boss.name.toLowerCase()} boss took a big hit.` : `All ${n} ${n === 1 ? 'wave' : 'waves'}. Today’s foe is down.`
       : info.wave === 1
@@ -84,6 +89,8 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
         : `Wave ${info.wave} · ${info.wave === 2 ? 'Quick check' : 'Keep fresh'}. Another hit.`)
     : isBonus
     ? `Extra sunshine for your ${plant}. Nothing more needed tonight.`
+    : info.last && hwLeft
+      ? `All ${n} ${n === 1 ? 'wave' : 'waves'}. Homework is the last drop.`
     : info.last
       ? `Wave ${info.wave} · Keep fresh. Your ${plant} is watered for today.`
       : info.wave === 1
@@ -110,8 +117,8 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
           backgroundImage: dark ? 'radial-gradient(circle at 50% 62%, rgba(124,227,166,0.22), transparent 62%)' : 'radial-gradient(circle at 50% 62%, rgba(255,255,255,0.7), transparent 62%)',
         }} />
         <View accessible accessibilityLabel={warrior
-          ? (isBonus ? 'Bonus loot' : `${done} of ${n} hits landed`)
-          : (isBonus ? 'The plant in the sun' : `${done} of ${n} waves watered`)}>
+          ? (isBonus ? 'Bonus loot' : `${done} of ${info.parts.length} hits landed`)
+          : (isBonus ? 'The plant in the sun' : `${done} of ${info.parts.length} watered`)}>
           {warrior ? (
             <Training parts={info.parts} done={done} stage={info.growth.stage} pop={pop} scale={1.25}
               boss={!!boss} gear={boss?.gear ?? []}
@@ -135,10 +142,10 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
         {/* The day's drops, sized by effort (not after the bonus: no meter, nothing to fail) */}
         {!isBonus && !warrior && (
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 14, marginTop: 14 }}>
-            {info.parts.map((p) => (
-              <SymbolView key={p.wave} name={p.done ? 'drop.fill' : 'drop'}
+            {info.parts.map((p, i) => (
+              <SymbolView key={i} name={p.done ? 'drop.fill' : 'drop'}
                 size={DROP.min + (DROP.max - DROP.min) * (p.minutes / most)}
-                tintColor={p.done ? c.dropFull : c.dropEmpty} />
+                tintColor={p.homework ? c.flame : p.done ? c.dropFull : c.dropEmpty} />
             ))}
           </View>
         )}

@@ -29,8 +29,19 @@ const SHOWINGS_PER_NEW = 3;
 // ---------- Today meter ----------
 // One segment per required wave (1–3) that has cards today (done today + still to do).
 // minutes = that wave's estimated effort, used to size its drop: hardest first, so Wave 1 is
-// usually the biggest. Homework isn't in the meter.
-export type MeterPart = { wave: 1 | 2 | 3; cards: number; left: number; minutes: number; done: boolean };
+// usually the biggest. Homework isn't in the meter, but it is in the scene (below).
+// homework = tonight's homework as a scene part (a gold drop / gold health segment); its `wave` is 1 but unused.
+export type MeterPart = { wave: 1 | 2 | 3; cards: number; left: number; minutes: number; done: boolean; homework?: boolean };
+
+// Tonight's homework as a scene part: done once a homework session finished today (even if another
+// set is waiting), else the suggested set still to do; null = no homework tonight
+export function homeworkPart(): MeterPart | null {
+  const doneToday = homeworkDoneToday();
+  if (doneToday) return { wave: 1, homework: true, cards: doneToday.words, left: 0, minutes: Math.max(1, doneToday.minutes), done: true };
+  const hw = tonight();
+  if (hw) return { wave: 1, homework: true, cards: hw.words, left: hw.words, minutes: hw.minutes, done: false };
+  return null;
+}
 
 function answeredByWave(): Map<number, number> {
   const rows = db.getAllSync<{ wave: number; n: number }>(
@@ -62,9 +73,13 @@ export type Optional = { label: string; minutes: number; href: Href; icon: 'bolt
 export type Today = {
   meter: MeterPart[];
   wavesDone: number;
+  scene: MeterPart[];        // Home's plant / warrior: tonight's homework (if any) first, then the waves
+  sceneDone: number;         // parts of the scene done
   next: NextStep;
   optional: Optional[];      // at most two small pills (Home: done state only; Review tab: always)
   goOverAgain: Href | null;  // done state: quiet link
+  finished: boolean;         // today's tasks done: every wave + homework (a session finished today counts,
+                             // even if another set is waiting). Knocks the warrior's dummy / boss down.
   note: string | null;       // small line, e.g. "Quiz tomorrow · 3과–5과" (quizzes get no pill)
 };
 
@@ -88,7 +103,11 @@ function previewDone(t: Today): Today {
     { label: 'Easy words', minutes: 1, icon: 'bolt.fill', href: review },
     { label: 'Real-speech check', minutes: 12, icon: 'headphones', href: review },
   ];
-  return { ...t, meter, wavesDone: meter.length, next: { kind: 'done' }, optional, goOverAgain: t.goOverAgain ?? review };
+  const hw: MeterPart = { wave: 1, homework: true, cards: 12, left: 0, minutes: 8, done: true };
+  return {
+    ...t, meter, wavesDone: meter.length, scene: [hw, ...meter], sceneDone: meter.length + 1,
+    next: { kind: 'done' }, optional, goOverAgain: t.goOverAgain ?? review, finished: true,
+  };
 }
 
 // Skipping "Mark the words you missed" (nothing missed): remembered per exam
@@ -264,6 +283,12 @@ export function today(): Today {
   )?.n ?? 0) > 0;
   if ((meter.length > 0 && wavesDone === meter.length) || homeworkDoneToday() || (next.kind === 'done' && studied)) markStreakDay();
 
-  const result: Today = { meter, wavesDone, next, optional, goOverAgain, note: quizTomorrow() };
+  const hwToday = !!homeworkDoneToday();
+  const finished = wavesDone === meter.length && (next.kind !== 'homework' || hwToday)
+    && (meter.length > 0 || hwToday || next.kind === 'done');
+  const hwPart = homeworkPart();
+  const scene = hwPart ? [hwPart, ...meter] : meter;
+  const sceneDone = wavesDone + (hwPart?.done ? 1 : 0);
+  const result: Today = { meter, wavesDone, scene, sceneDone, next, optional, goOverAgain, finished, note: quizTomorrow() };
   return getPreviewDone() ? previewDone(result) : result;
 }

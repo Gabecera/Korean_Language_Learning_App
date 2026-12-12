@@ -1,0 +1,189 @@
+import { useEffect, useState } from 'react';
+import { AccessibilityInfo, Animated, Pressable, ScrollView, Text, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { SymbolView } from 'expo-symbols';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { typography, useTheme } from '../constants/colors';
+import type { Word } from '../data/words';
+import { CHECKPOINTS, earnedGear } from '../lib/exam-projection';
+import { examStatus } from '../lib/exam-status';
+import { daysUntil, examWhen, examWords, nextExamFor } from '../lib/exams';
+import { growth } from '../lib/growth';
+import { finishedHomework } from '../lib/homework';
+import { nav } from '../lib/nav';
+import { streak } from '../lib/streak';
+import { startHomeworkHref, startWarmupHref, today } from '../lib/today';
+import { getSet, listUnits } from '../lib/user-words';
+import { AuroraBackground } from './glass/aurora-background';
+import { Glass } from './glass/glass';
+import { GlowButton } from './glass/glow-button';
+import { Flame } from './home/header-pills';
+import { Training } from './home/training';
+import { PlantWatering } from './home/watering';
+
+// The homework done screen (a real homework set, not a tricky-words or exam session):
+// 1. the homework hit: the warrior lands it on the dummy's gold segment (or the gold drop falls into
+//    the pot); if it was tonight's last task, the dummy falls right here.
+// 2. what it earned, as gains: words done, minutes, tricky words caught, and for an exam within a
+//    week "Quiz Fri: 8 of 12 words practised".
+// 3. one next step: "Next: Tricky words" (tonight's next task) or "All done tonight ✓" + the streak.
+
+export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tricky, onAgain }: {
+  groupId: string;
+  pileKey: string;        // the set id (or unit / none) this homework was for
+  title: string;          // "Set 2 · Unit 5"
+  wordsDone: number;
+  minutes: number;
+  tricky: Word[];
+  onAgain: () => void;    // go through the tricky words again
+}) {
+  const c = useTheme();
+  const insets = useSafeAreaInsets();
+  // Worked out once, when the screen appears (the session is already saved as finished)
+  const [data] = useState(() => {
+    const t = today();
+    const g = growth();
+    const ex = examStatus();
+    const buds = ex && ex.total > 0 ? earnedGear(ex.ready / ex.total) : null;
+    // The nearest exam within a week that covers this set's unit
+    const set = getSet(pileKey);
+    const unit = set ? listUnits(groupId).find((u) => u.id === set.unitId) ?? null
+      : listUnits(groupId).find((u) => u.id === pileKey) ?? null;
+    const exam = unit ? nextExamFor(groupId, unit) : null;
+    let examLine: string | null = null;
+    if (exam && exam.date !== null && daysUntil(exam.date) <= 7) {
+      const words = examWords(exam);
+      const done = finishedHomework();
+      const n = words.filter((w) => done.has(w.id)).length;
+      if (words.length) examLine = `${examWhen(exam)}: ${n} of ${words.length} words practised`;
+    }
+    return { t, g, buds, examLine, streakDays: t.finished ? streak().days : 0 };
+  });
+  const { t, g, buds } = data;
+  const warrior = g.companion === 'warrior';
+  const gear = buds ? CHECKPOINTS.filter((_, i) => buds[i]).map((cp) => cp.key) : [];
+  const [pop] = useState(() => new Animated.Value(1));
+  const [landed, setLanded] = useState(false);
+  const [flame] = useState(() => new Animated.Value(0));
+
+  // The title springs in with a success tap; the streak chip pops once the hit / drop has landed
+  const [titleIn] = useState(() => new Animated.Value(0.85));
+  useEffect(() => {
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (reduce) { titleIn.setValue(1); return; }
+      Animated.spring(titleIn, { toValue: 1, useNativeDriver: true, damping: 10, stiffness: 180 }).start();
+    });
+  }, [titleIn]);
+  useEffect(() => {
+    if (!landed || !data.streakDays) return;
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (reduce) { flame.setValue(1); return; }
+      Animated.spring(flame, { toValue: 1, useNativeDriver: true, damping: 8, stiffness: 200 }).start();
+    });
+  }, [landed, data.streakDays, flame]);
+
+  const next = t.next;
+  const allDone = t.finished;
+  function goNext() {
+    if (next.kind === 'done') return nav.back();
+    if (next.kind === 'homework') {
+      const href = startHomeworkHref();
+      return href ? nav.replace(href) : nav.back();
+    }
+    if (next.kind === 'warmup') {
+      const href = startWarmupHref(next.examId);
+      return href ? nav.replace(href) : nav.back();
+    }
+    nav.replace(next.href);
+  }
+  const nextLabel = next.kind === 'done' ? (allDone ? 'All done tonight ✓' : 'Done')
+    : next.kind === 'wave' ? `${next.title} · ${next.detail.split(' · ').pop()}`
+    : next.title;
+
+  const chip = (text: string, good = false) => (
+    <View key={text} style={{
+      paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, borderWidth: 1,
+      backgroundColor: good ? c.goodBg : c.glassFill, borderColor: good ? c.goodEdge : c.glassEdge,
+    }}>
+      <Text style={{ fontSize: 13, fontWeight: '600', color: good ? c.goodText : c.textSecondary }}>{text}</Text>
+    </View>
+  );
+
+  return (
+    <AuroraBackground variant="session">
+      <View style={{ flex: 1, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 12, paddingHorizontal: 20 }}>
+        <ScrollView contentContainerStyle={{ alignItems: 'center', gap: 8, paddingBottom: 16 }}>
+          <Animated.Text accessibilityRole="header" style={{
+            fontSize: 32, fontWeight: '700', letterSpacing: -0.5, color: c.ink, textAlign: 'center', transform: [{ scale: titleIn }],
+          }}>Homework done ✓</Animated.Text>
+          <Text style={{ fontSize: 16, color: c.textSecondary, textAlign: 'center' }}>
+            {title} · {allDone ? (warrior ? 'that was the last hit tonight.' : 'that was the last drop tonight.') : (warrior ? 'a big hit landed.' : 'the gold drop is in.')}
+          </Text>
+
+          {/* 1. The homework hit / drop */}
+          <Glass radius={36} style={{ marginTop: 10, width: 320, height: 250, alignItems: 'center', justifyContent: 'center' }}>
+            {warrior ? (
+              <Training parts={t.scene} done={t.sceneDone} stage={g.stage} pop={pop} scale={1.1}
+                boss={!!buds} gear={gear} finished={t.finished} onLanded={() => setLanded(true)} />
+            ) : (
+              <PlantWatering parts={t.scene} done={t.sceneDone} art={g.art} tree={g.stage === 5} pop={pop} scale={1.1}
+                buds={buds} budKind={g.stage <= 2 ? 'dew' : 'bud'} onLanded={() => setLanded(true)} />
+            )}
+          </Glass>
+
+          {/* 2. What it earned */}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 8 }}>
+            {chip(`${wordsDone} ${wordsDone === 1 ? 'word' : 'words'} done`, true)}
+            {chip(`${minutes} min`)}
+            {tricky.length > 0 && chip(`${tricky.length} tricky ${tricky.length === 1 ? 'word' : 'words'} caught`)}
+            {data.examLine && chip(data.examLine)}
+          </View>
+          {data.streakDays > 0 && (
+            <Animated.View style={{
+              flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, paddingHorizontal: 12, paddingVertical: 6,
+              borderRadius: 14, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip,
+              opacity: flame, transform: [{ scale: flame.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }],
+            }}>
+              <Flame size={18} />
+              <Text style={{ fontSize: 14, fontWeight: '700', color: c.ink }}>{data.streakDays}-day streak</Text>
+            </Animated.View>
+          )}
+
+          {/* Tricky words, with hanja hints */}
+          {tricky.length > 0 && (
+            <Glass radius={22} blur={false} style={{ alignSelf: 'stretch', padding: 14, gap: 10, marginTop: 12 }}>
+              <Text style={{ ...typography.label, color: c.muted }}>Tricky words ({tricky.length})</Text>
+              {tricky.map((w) => (
+                <Pressable key={w.id} onPress={() => nav.push({ pathname: '/hints', params: { ids: w.id } })}
+                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                  <Text style={{ color: c.ink, fontSize: 17, fontWeight: '600' }}>{w.word}</Text>
+                  <Text style={{ color: c.textSecondary, fontSize: 15, flexShrink: 1, textAlign: 'right' }} numberOfLines={2}>{w.meaning}</Text>
+                  <SymbolView name="lightbulb" size={15} tintColor={c.textSecondary} />
+                </Pressable>
+              ))}
+              <Text style={{ color: c.textSecondary, fontSize: 13 }}>You pressed Repeat or Hard on these at least twice.</Text>
+            </Glass>
+          )}
+        </ScrollView>
+
+        {/* 3. One next step */}
+        <View style={{ gap: 8 }}>
+          <GlowButton label={nextLabel} size="lg" onPress={goNext} />
+          {tricky.length > 0 && (
+            <Pressable onPress={onAgain} accessibilityRole="button"
+              style={({ pressed }) => ({ alignItems: 'center', justifyContent: 'center', minHeight: 48, borderRadius: 24, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
+              <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Go through tricky words again</Text>
+            </Pressable>
+          )}
+          {next.kind !== 'done' && (
+            <Pressable onPress={() => nav.back()} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 4 }}>
+              <Text style={{ fontSize: 15, color: c.textSecondary }}>Done for now</Text>
+            </Pressable>
+          )}
+        </View>
+      </View>
+    </AuroraBackground>
+  );
+}

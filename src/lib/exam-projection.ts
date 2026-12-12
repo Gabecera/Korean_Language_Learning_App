@@ -1,7 +1,8 @@
 import { getCourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
 import { BOOST_STEPS, allBoosts, getBoost, putBoost, removeBoost, wordsPerNight } from './exam-boost';
-import { dayStart, daysUntil, getExam, listExams, relativeDay, scopeLabel, type Exam } from './exams';
+import { coversAll, dayStart, daysUntil, examUnits, examWords, getExam, listExams, relativeDay, scopeLabel, type Exam } from './exams';
+import { isKept } from '../data/words';
 import { PREP, examPrep, todaysPrep, type PrepWord } from './prep';
 import { listUnits, listUserGroups } from './user-words';
 
@@ -45,10 +46,24 @@ export type Projection = {
   prepStart: number;       // first prep day (local midnight)
   history: Point[];        // You line, up to today (or exam day for past exams)
   forecastLine: Point[];   // today → exam day
-  goalLine: [Point, Point];
+  goalLine: Point[];       // start → each milestone's goal → exam goal
   start: number;           // chart's first day
   boost: BoostState | null; // "Add 5 min tonight" (null = can't be offered: no prep, not in the window, exam day)
   amber: boolean;          // status color: short, unless the extra minutes on now get there
+  milestones: Milestone[]; // the smaller exams on the way (unit quizzes), with their goals (docs/plans/exam-milestones.md)
+};
+
+// A milestone on the way to a midterm / final: a smaller exam before it whose units are all inside it.
+// goal = the exam's goal share of its words in every unit covered by milestones so far (cumulative).
+export type Milestone = {
+  exam: Exam;
+  day: number;             // its date (local midnight)
+  short: string;           // chart label: "Q3"
+  scope: string;           // "Unit 3" / "4A"
+  goal: number;            // words that should be ready by then
+  value: number | null;    // past: your count that day; later: the forecast for that day
+  past: boolean;
+  ok: boolean;             // value reaches the goal
 };
 
 // Extra minutes a night (Part 3c-3, docs/plans/exam-boost.md)
@@ -96,6 +111,48 @@ export function setPretendShort(on: boolean) {
   cache.clear();
 }
 
+// The milestones of exam e (none for quizzes): see Milestone. history / forecastLine give the values.
+function milestonesFor(e: Exam, saved: ReturnType<typeof loadSavedCards>, history: Point[], forecastLine: Point[]): Milestone[] {
+  if (e.kind === 'quiz' || e.date === null) return [];
+  const examDay = dayStart(e.date);
+  const units = listUnits(e.groupId);
+  const inside = new Set(examUnits(e, units).map((u) => u.id));
+  const smaller = listExams(e.groupId)
+    .filter((m) => m.id !== e.id && m.date !== null && dayStart(m.date) < examDay && !coversAll(m))
+    .map((m) => ({ m, ids: examUnits(m, units).map((u) => u.id) }))
+    .filter(({ ids }) => ids.length > 0 && ids.every((id) => inside.has(id)))
+    .sort((a, b) => a.m.date! - b.m.date!);
+  if (!smaller.length) return [];
+  // Studied Keep words of the exam, by unit (the words the exam's goal counts)
+  const byUnit = new Map<string, number>();
+  for (const w of examWords(e)) {
+    if (!isKept(w) || !saved.has(w.id) || !w.unitId) continue;
+    byUnit.set(w.unitId, (byUnit.get(w.unitId) ?? 0) + 1);
+  }
+  const today = dayStart(Date.now());
+  const valueOn = (day: number): number | null => {
+    if (day >= today) {
+      const f = forecastLine.find((pt) => pt.day >= day) ?? forecastLine.at(-1);
+      return f ? f.value : null;
+    }
+    const h = [...history].reverse().find((pt) => pt.day <= day);
+    return h ? h.value : null;
+  };
+  const covered = new Set<string>();
+  let quizNo = 0;
+  return smaller.map(({ m, ids }) => {
+    ids.forEach((id) => covered.add(id));
+    const words = [...covered].reduce((n, id) => n + (byUnit.get(id) ?? 0), 0);
+    const goal = Math.ceil(words * GOAL_SHARE);
+    const day = dayStart(m.date!);
+    const value = valueOn(day);
+    if (m.kind === 'quiz') quizNo++;
+    const num = m.name.match(/\d+/)?.[0];
+    const short = m.kind === 'quiz' ? `Q${num ?? quizNo}` : m.name.slice(0, 3);
+    return { exam: m, day, short, scope: scopeLabel(m, units), goal, value, past: day < today, ok: value !== null && value >= goal };
+  });
+}
+
 // null = no date, or none of its words studied yet. fresh = skip the 3-second cache (right after answers)
 export function projection(e: Exam, saved = loadSavedCards(), fresh = false): Projection | null {
   const hit = cache.get(e.id);
@@ -125,6 +182,7 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
       exam: e, days, total: row.total, notStudied: 0, ready: last.value, forecast: last.value, goal,
       short: last.value < goal, planned: 0, pool: [], hasPrep, prepStart, boost: null, amber: last.value < goal,
       history: h, forecastLine: [], goalLine: [{ day: h[0].day, value: h[0].value }, { day: examDay, value: goal }], start: h[0].day,
+      milestones: [],
     };
   }
 
@@ -187,10 +245,20 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
       tonight: on && b!.day === today && b!.ids ? b!.ids.length : wordsPerNight(minutes),
     };
   }
+  // Milestones (unit quizzes on the way): the goal path steps up through their goals. The line never
+  // goes down: when you're already past a milestone's goal it stays level (the diamond sits below it).
+  const historyPts = h.length ? h : [{ day: today, value: ready }];
+  const milestones = milestonesFor(e, saved, historyPts, forecastLine);
+  const goalLine: Point[] = [{ day: first.day, value: first.value }];
+  for (const m of milestones) {
+    if (m.day <= first.day) continue;
+    goalLine.push({ day: m.day, value: Math.max(goalLine.at(-1)!.value, Math.min(goal, m.goal)) });
+  }
+  goalLine.push({ day: examDay, value: Math.max(goalLine.at(-1)!.value, goal) });
   return {
     exam: e, days, total, notStudied: p.notStudied, ready, forecast, goal, short,
-    planned, pool, hasPrep, prepStart, history: h.length ? h : [{ day: today, value: ready }],
-    forecastLine, goalLine: [{ day: first.day, value: first.value }, { day: examDay, value: goal }], start,
+    planned, pool, hasPrep, prepStart, history: historyPts,
+    forecastLine, goalLine, start, milestones,
     boost, amber: short && !(boost?.on && boost.reachable),
   };
 }

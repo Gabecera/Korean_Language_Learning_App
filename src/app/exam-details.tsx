@@ -13,7 +13,7 @@ import { GlowButton } from '../components/glass/glow-button';
 import { UndoToast } from '../components/undo-toast';
 import { CHECKPOINTS, examHeading, examSubtitle, projection, readyShare, startBoost, stopBoost, type Projection } from '../lib/exam-projection';
 import { forgetExamStatus } from '../lib/exam-status';
-import { getExam, type Exam } from '../lib/exams';
+import { getExam, relativeDay, type Exam } from '../lib/exams';
 import { nav } from '../lib/nav';
 import { offerUndo } from '../lib/undo';
 
@@ -117,6 +117,33 @@ export default function ExamDetails() {
               </View>
               <ExamChart p={p} />
             </Glass>
+
+            {/* Milestones: the unit quizzes on the way, each with its goal (docs/plans/exam-milestones.md) */}
+            {p.milestones.length > 0 && (
+              <Glass radius={24} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 12 }}>
+                <Text style={{ ...typography.label, color: c.muted }}>Milestones</Text>
+                {p.milestones.map((m) => {
+                  const v = m.value ?? 0;
+                  const line = m.past
+                    ? `Goal ${m.goal} · you had ${v}${m.ok ? ' ✓' : ''}`
+                    : `Goal ${m.goal} · forecast ${v}${m.ok ? ' ✓' : ` · ${m.goal - v} short`}`;
+                  return (
+                    <Pressable key={m.exam.id} onPress={() => nav.push({ pathname: '/exam-details', params: { id: m.exam.id } })}
+                      accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, opacity: pressed ? 0.7 : 1 })}>
+                      <View style={{ width: 10, height: 10, marginHorizontal: 2, backgroundColor: m.ok ? c.good : c.amberLine, transform: [{ rotate: '45deg' }] }} />
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }} numberOfLines={1}>
+                          {m.exam.name} · <Text style={{ fontWeight: '400', color: c.textSecondary }}>{m.past ? new Date(m.day).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : relativeDay(m.day)} · {m.scope}</Text>
+                        </Text>
+                        <Text style={{ fontSize: 13, fontWeight: '600', color: m.ok ? c.goodText : c.amberText }}>{line}</Text>
+                      </View>
+                      <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
+                    </Pressable>
+                  );
+                })}
+                <Text style={{ fontSize: 12, color: c.muted }}>By each quiz, the words of every unit so far should be ready. The goal path on the chart steps through them.</Text>
+              </Glass>
+            )}
 
             <Glass radius={24} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 12 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>

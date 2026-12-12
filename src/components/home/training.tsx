@@ -40,6 +40,10 @@ export function trainingLine(parts: MeterPart[], done: number, boss: boolean, fi
   if (finished) return boss ? 'Boss down for tonight ✓' : 'Foe defeated ✓';
   if (parts.length === 0) return 'No foe today';
   if (done >= parts.length) return 'Homework left';
+  if (parts.some((p) => p.homework && !p.done)) {
+    const waves = parts.filter((p) => !p.homework && !p.done).length;
+    return waves ? `Homework + ${waves} ${waves === 1 ? 'hit' : 'hits'} left` : 'Homework hit left';
+  }
   const left = parts.length - done;
   return `${left} ${left === 1 ? 'hit' : 'hits'} left`;
 }
@@ -93,7 +97,7 @@ function Dummy({ boss }: { boss: boolean }) {
   );
 }
 
-export function Training({ parts, done, stage, pop, scale = 1, from, skip = false, onLanded, boss = false, gear = [], finished }: {
+export function Training({ parts, done, stage, pop, scale = 1, from, skip = false, onLanded, boss = false, gear = [], finished, test = false }: {
   parts: MeterPart[]; done: number; stage: number; pop: Animated.Value;
   scale?: number;          // 1 = Home size
   from?: number;           // finished waves already drained at the start (default: what Home last showed)
@@ -102,10 +106,18 @@ export function Training({ parts, done, stage, pop, scale = 1, from, skip = fals
   boss?: boolean;          // exam window: the boss instead of the dummy
   gear?: GearKey[];        // earned gear, shown next to the warrior
   finished?: boolean;      // today's tasks are all done (Home: waves + homework); default = every wave done
+  test?: boolean;          // dev test page: never marks Home's hits as seen
 }) {
   const c = useTheme();
   const [landedState, setLanded] = useState(() => Math.min(done, from ?? readSeen()));
   const landed = skip ? done : Math.min(landedState, done);
+  // Which parts are emptied: a snapshot of the done parts when the last hit / drop landed, so finishing
+  // an earlier part (homework after the waves) never refills a later one while the new hit plays
+  const doneKey = parts.map((p) => (p.done ? '1' : '0')).join('');
+  const [emptied, setEmptied] = useState(() => {
+    let left = Math.min(done, from ?? readSeen());
+    return parts.map((p) => p.done && left-- > 0);
+  });
   // Knocked down once today's tasks are done and the last hit has landed (the exam boss too:
   // down for tonight, back up tomorrow)
   const allDown = (finished ?? parts.length > 0) && landed >= parts.length;
@@ -114,6 +126,10 @@ export function Training({ parts, done, stage, pop, scale = 1, from, skip = fals
   const [spark] = useState(() => new Animated.Value(0));
   const [tip] = useState(() => new Animated.Value(allDown ? 1 : 0));
   const hitFor = useRef(-1); // each hit runs once, even though `parts` is new on every render
+  // The health lost by the last hit: a white chunk at the right end of the bar that shrinks away
+  const minutesKey = parts.map((p) => p.minutes).join(',');
+  const [damage, setDamage] = useState(0); // minutes
+  const [dmg] = useState(() => new Animated.Value(0));
 
   // The dummy's pose follows allDown: it tips over just after the last hit lands (or as soon as the
   // last task, e.g. homework, is done), and stands up again on a new day. Skip / Reduce Motion = no fall.
@@ -134,16 +150,30 @@ export function Training({ parts, done, stage, pop, scale = 1, from, skip = fals
   useEffect(() => {
     if (done <= landed || hitFor.current === done) return;
     hitFor.current = done;
-    writeSeen(done); // Home won't play this hit again
+    const settle = (trail: boolean) => {
+      const now = doneKey.split('').map((x) => x === '1');
+      const mins = minutesKey.split(',').map(Number);
+      const lost = now.reduce((n, d, i) => n + (d && !emptied[i] ? mins[i] : 0), 0);
+      setLanded(done);
+      setEmptied(now);
+      if (!trail || lost <= 0) return;
+      setDamage(lost);
+      dmg.setValue(1);
+      Animated.sequence([
+        Animated.delay(260),
+        Animated.timing(dmg, { toValue: 0, duration: 450, useNativeDriver: false }),
+      ]).start(() => setDamage(0));
+    };
+    if (!test) writeSeen(done); // Home won't play this hit again
     void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
       if (reduce) {
-        setLanded(done);
+        settle(false);
         onLanded?.();
         return;
       }
       Animated.timing(lunge, { toValue: 1, duration: 220, useNativeDriver: true }).start(({ finished }) => {
-        if (!finished) return;
-        setLanded(done);
+        settle(finished); // even if the lunge was cut short (e.g. Home was left mid-hit), the hit counts
+        if (!finished) { lunge.setValue(0); onLanded?.(); return; }
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         onLanded?.();
         spark.setValue(0);
@@ -162,11 +192,10 @@ export function Training({ parts, done, stage, pop, scale = 1, from, skip = fals
         ]).start();
       });
     });
-  }, [done, landed, lunge, spark, wobble, onLanded]);
+  }, [done, landed, lunge, spark, wobble, onLanded, test, doneKey, minutesKey, emptied, dmg]);
 
   const total = parts.reduce((n, p) => n + p.minutes, 0) || 1;
-  let drainedLeft = landed;
-  const drained = parts.map((p) => p.done && drainedLeft-- > 0);
+  const drained = parts.map((p, i) => p.done && (landed >= done || !!emptied[i]));
 
   const foeRotate = Animated.add(
     wobble.interpolate({ inputRange: [-1, 1], outputRange: [-8, 8] }),
@@ -213,20 +242,31 @@ export function Training({ parts, done, stage, pop, scale = 1, from, skip = fals
         transform: [{ translateY: spark.interpolate({ inputRange: [0, 2], outputRange: [8, -18] }) }],
       }}>-1</Animated.Text>
 
-      {/* Health: one red segment per wave (width by minutes); a landed hit empties its segment */}
+      {/* Health, like a game's: what's left stays packed from the left (one piece per task, width by
+          minutes; homework = gold, waves = red), whatever order you finish them in. The piece a hit
+          takes off flashes white at the right end, then shrinks away. */}
       {parts.length > 0 && (
-        <View style={{
-          position: 'absolute', left: FOE.x + (FOE.w - BAR.w) / 2, bottom: 0, width: BAR.w, height: BAR.h,
-          flexDirection: 'row', gap: 2,
-        }}>
-          {parts.map((p, i) => (
-            <View key={p.wave} style={{
-              flex: p.minutes / total, borderRadius: 3, borderWidth: 1,
-              borderColor: drained[i] ? c.chartGrid : c.foe,
-              backgroundColor: drained[i] ? 'transparent' : c.foe,
-              boxShadow: drained[i] ? undefined : `0 0 6px ${c.foe}`,
-            }} />
-          ))}
+        <View style={{ position: 'absolute', left: FOE.x + (FOE.w - BAR.w) / 2, bottom: 0, width: BAR.w, height: BAR.h }}>
+          <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 3, borderWidth: 1, borderColor: c.chartGrid }} />
+          <View style={{ flexDirection: 'row', height: BAR.h }}>
+            {parts.map((p, i) => {
+              if (drained[i]) return null;
+              const fill = p.homework ? c.flame : c.foe;
+              return (
+                <View key={i} style={{
+                  width: Math.max(2, (p.minutes / total) * BAR.w - 2), marginRight: 2, borderRadius: 3,
+                  backgroundColor: fill, boxShadow: `0 0 6px ${fill}`,
+                }} />
+              );
+            })}
+            {damage > 0 && (
+              <Animated.View style={{
+                width: dmg.interpolate({ inputRange: [0, 1], outputRange: [0, Math.max(2, (damage / total) * BAR.w - 2)] }),
+                opacity: dmg.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 1, 1] }),
+                borderRadius: 3, backgroundColor: '#FFFFFF',
+              }} />
+            )}
+          </View>
         </View>
       )}
     </View>

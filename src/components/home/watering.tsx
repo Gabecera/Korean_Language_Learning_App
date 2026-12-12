@@ -35,6 +35,13 @@ function writeSeen(count: number) {
 export function wateredLine(parts: MeterPart[], done: number): string {
   if (parts.length === 0) return 'Nothing to water today';
   if (done >= parts.length) return 'Watered today ✓';
+  const hw = parts.find((p) => p.homework);
+  if (hw) { // homework is the gold drop
+    const waves = parts.filter((p) => !p.homework);
+    const wavesDone = done - (hw.done ? 1 : 0);
+    if (!hw.done) return waves.length ? `Homework + ${waves.length - wavesDone} ${waves.length - wavesDone === 1 ? 'wave' : 'waves'} to water` : 'Homework to water';
+    return `Homework watered ✓ · ${wavesDone} of ${waves.length} ${waves.length === 1 ? 'wave' : 'waves'}`;
+  }
   return `${done} of ${parts.length} ${parts.length === 1 ? 'wave' : 'waves'} watered`;
 }
 
@@ -56,6 +63,13 @@ export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = f
   // How many finished waves already show as wet soil (the newest one waits for its drop to land)
   const [landedState, setLanded] = useState(() => Math.min(done, from ?? readSeen()));
   const landed = skip ? done : Math.min(landedState, done); // a new day or fewer waves: just follow
+  // Which parts are emptied: a snapshot of the done parts when the last drop landed, so finishing
+  // an earlier part (homework after the waves) never refills a later one while the new hit plays
+  const doneKey = parts.map((p) => (p.done ? '1' : '0')).join('');
+  const [emptied, setEmptied] = useState(() => {
+    let left = Math.min(done, from ?? readSeen());
+    return parts.map((p) => p.done && left-- > 0);
+  });
   const [fall] = useState(() => new Animated.Value(0));
   const [tilt] = useState(() => new Animated.Value(parts.some((p) => !p.done) || landedState < done ? 1 : 0));
   const [fallingState, setFalling] = useState(false);
@@ -65,15 +79,16 @@ export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = f
   useEffect(() => {
     if (done <= landed || pouredFor.current === done) return;
     pouredFor.current = done;
+    const settle = () => { setLanded(done); setEmptied(doneKey.split('').map((x) => x === '1')); };
     writeSeen(done); // Home won't pour this drop again
     const land = () => {
       setFalling(false);
-      setLanded(done);
+      settle();
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       onLanded?.();
     };
     void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
-      if (reduce) { setLanded(done); onLanded?.(); return; }
+      if (reduce) { settle(); onLanded?.(); return; }
       const emptyAfter = parts.every((p) => p.done);
       setFalling(true);
       fall.setValue(0);
@@ -81,24 +96,25 @@ export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = f
         Animated.timing(tilt, { toValue: 1, duration: 220, useNativeDriver: true }),
         Animated.timing(fall, { toValue: 1, duration: FALL_MS, useNativeDriver: true }),
       ]).start(({ finished }) => {
-        if (!finished) return;
-        land();
+        land(); // even if the pour was cut short (Home left mid-pour), the drop counts
+        if (!finished) { setFalling(false); return; }
         // The plant bounces as the water lands; an empty can goes back upright
         pop.setValue(0.92);
         Animated.spring(pop, { toValue: 1, useNativeDriver: true, damping: 8, stiffness: 220 }).start();
         if (emptyAfter) Animated.timing(tilt, { toValue: 0, duration: 260, useNativeDriver: true }).start();
       });
     });
-  }, [done, landed, fall, tilt, pop, parts, onLanded]);
+  }, [done, landed, fall, tilt, pop, parts, onLanded, doneKey]);
 
   const most = Math.max(1, ...parts.map((p) => p.minutes));
   const total = parts.reduce((n, p) => n + p.minutes, 0) || 1;
   const size = (p: MeterPart) => DROP.min + (DROP.max - DROP.min) * (p.minutes / most);
   const hanging = parts.filter((p) => !p.done);
+  const dropColor = (p: MeterPart | undefined) => (p?.homework ? c.flame : c.dropFull); // homework = gold
+  const fallingPart = parts.find((p, i) => p.done && !emptied[i]); // the drop now falling
   const rotate = tilt.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '24deg'] });
   // Which bands are wet: the first `landed` finished waves
-  let wetLeft = landed;
-  const wet = parts.map((p) => (p.done && wetLeft-- > 0));
+  const wet = parts.map((p, i) => p.done && (landed >= done || !!emptied[i]));
 
   const soilWet = dark ? '#4A3222' : '#5A3E2B';
   const soilDry = dark ? '#8A6F58' : '#C8AE93';
@@ -141,13 +157,13 @@ export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = f
 
       {/* Drops still to pour, hanging under the spout */}
       <View style={{ position: 'absolute', left: SPOUT.x, top: SPOUT.y, flexDirection: 'row', alignItems: 'flex-start', gap: 4 }}>
-        {hanging.map((p) => <SymbolView key={p.wave} name="drop.fill" size={size(p)} tintColor={c.dropFull} />)}
+        {hanging.map((p, i) => <SymbolView key={i} name="drop.fill" size={size(p)} tintColor={dropColor(p)} />)}
       </View>
 
       {/* The drop of a just-finished wave falling into the pot */}
       {falling && (
         <Animated.View style={{ position: 'absolute', left: SPOUT.x, top: SPOUT.y, opacity, transform: [{ translateY }] }}>
-          <SymbolView name="drop.fill" size={fallSize} tintColor={c.dropFull} />
+          <SymbolView name="drop.fill" size={fallSize} tintColor={dropColor(fallingPart)} />
         </Animated.View>
       )}
 
@@ -172,7 +188,7 @@ export function PlantWatering({ parts, done, art, pop, scale = 1, from, skip = f
         <View style={{ height: SOIL_H + 6, borderRadius: 7, backgroundColor: pot, paddingHorizontal: 6, paddingVertical: 3 }}>
           <View style={{ flex: 1, flexDirection: 'row', borderRadius: 4, overflow: 'hidden', backgroundColor: parts.length ? soilDry : soilWet }}>
             {parts.map((p, i) => (
-              <View key={p.wave} style={{ flex: p.minutes / total, backgroundColor: wet[i] ? soilWet : soilDry, borderLeftWidth: i ? 1 : 0, borderLeftColor: pot }} />
+              <View key={i} style={{ flex: p.minutes / total, backgroundColor: wet[i] ? soilWet : soilDry, borderLeftWidth: i ? 1 : 0, borderLeftColor: pot }} />
             ))}
           </View>
         </View>

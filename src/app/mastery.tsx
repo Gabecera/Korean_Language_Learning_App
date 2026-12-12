@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { typography, useTheme } from '../constants/colors';
 import { AuroraBackground } from '../components/glass/aurora-background';
 import { GlowButton } from '../components/glass/glow-button';
-import { Orb } from '../components/glass/orb';
+import { PlayButton } from '../components/glass/play-button';
 import { CloseButton, capsule, chipStyle, chipText, glassCard, glassInput } from '../components/glass/form';
 import type { Word } from '../data/words';
 import { clipFiles, clipsForWord, type Clip } from '../lib/clip-audio';
@@ -325,11 +325,9 @@ function WordCheck({ id, fromCard, queued, step, onDone }: {
       {word && clip && phase === 'listen' && (
         <>
           <View style={[card, { alignItems: 'center', gap: 16, paddingVertical: 24 }]}>
-            {/* The listening orb: breathes while the clip plays, dims when no replays are left */}
-            <View style={{ opacity: playsLeft > 0 ? 1 : 0.4 }}>
-              <Orb size={104} icon={playing ? 'speaker.wave.3.fill' : 'play.fill'} breathing={playing}
-                onPress={playsLeft > 0 ? play : undefined} accessibilityLabel="Play the clip" />
-            </View>
+            {/* Play button: rings ripple while the clip plays, dims when no replays are left */}
+            <PlayButton size={96} icon={playing ? 'speaker.wave.2.fill' : 'play.fill'} playing={playing}
+              onPress={play} disabled={playsLeft <= 0} accessibilityLabel="Play the clip" />
             <Text style={{ fontSize: 15, color: c.textSecondary }}>
               {playsLeft > 0 ? `Replay · ${playsLeft} left` : 'No replays left'}
               {clip.lines.length > 1 ? ` · ${clip.lines.length} lines, 2 speakers` : ''}

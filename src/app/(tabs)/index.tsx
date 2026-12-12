@@ -84,9 +84,7 @@ export default function HomeScreen() {
           <Text style={{ fontSize: 15, color: c.textSecondary, marginTop: 2 }}>{hello.en}</Text>
         </View>
 
-        {/* finished: every wave done and no homework left (or nothing left at all) */}
-        <GrowthSection g={g} meter={t.meter} wavesDone={t.wavesDone}
-          finished={t.wavesDone >= t.meter.length && next.kind !== 'homework' && (t.meter.length > 0 || next.kind === 'done')}
+        <GrowthSection g={g} meter={t.scene} wavesDone={t.sceneDone} finished={t.finished}
           buds={exam && exam.total > 0 ? earnedGear(exam.ready / exam.total) : null} />
 
         {/* The Next card sits at the bottom, just above the tab bar (scrolls on a short phone) */}

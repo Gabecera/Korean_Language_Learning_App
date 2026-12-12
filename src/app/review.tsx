@@ -34,12 +34,13 @@ import { SoundWave } from '../components/sound-wave';
 import { AuroraBackground } from '../components/glass/aurora-background';
 import { Glass } from '../components/glass/glass';
 import { GlowButton } from '../components/glass/glow-button';
-import { Orb } from '../components/glass/orb';
+import { PlayButton } from '../components/glass/play-button';
 import { useReduceMotion } from '../components/glass/accessibility';
 import { WaveMoment, type WaveMomentInfo } from '../components/wave-moment';
 import { growth, rememberedCount } from '../lib/growth';
 import { reviewSecondsPerCard } from '../lib/timing';
-import type { MeterPart } from '../lib/today';
+import { homeworkPart, type MeterPart } from '../lib/today';
+import { HomeworkMoment } from '../components/homework-moment';
 
 type Side = 'audio' | 'written';
 type Kind = 'word' | 'sentence';
@@ -421,6 +422,9 @@ export default function ReviewScreen() {
       const done = wave === 4 || w <= wave;
       parts.push({ wave: w, cards: n, left: done ? 0 : n, minutes: Math.max(1, Math.round((n * sec) / 60)), done });
     }
+    // Tonight's homework is the gold part, first, as on Home (so Home's hits / drops line up)
+    const hwPart = homeworkPart();
+    if (hwPart) parts.unshift(hwPart);
     const rescued = [...firstChoice.current].filter(([id, ch]) => waveOf.get(id) === wave && (ch === 'okay' || ch === 'easy')).length;
     const now = rememberedCount();
     const gained = Math.max(0, now - rememberedAt.current);
@@ -437,7 +441,7 @@ export default function ReviewScreen() {
       growth: growth(),
       rescued,
       gained,
-      minutesLeft: parts.filter((p) => !p.done).reduce((m, p) => m + p.minutes, 0),
+      minutesLeft: parts.filter((p) => !p.done && !p.homework).reduce((m, p) => m + p.minutes, 0),
       next: nextWave && nextWave < 4 ? WAVE_NAMES[nextWave] : null,
       exam: last ? tonightGain(windowExam()) : null, // once a night, only when it went up
       boss: st ? { name: examTitle(st.exam), gear: CHECKPOINTS.filter((_, i) => earnedGear(share)[i]).map((cp) => cp.key) } : null,
@@ -580,6 +584,16 @@ export default function ReviewScreen() {
       const id = startSession(wholeGroup.id, unitId ?? 'none', ids, 'tricky');
       nav.replace({ pathname: '/review', params: { mode: 'homework', group: wholeGroup.id, unit: unitId ?? 'none', session: id } });
     };
+    // A real homework set: the homework moment (the hit / gold drop, gains, one next step)
+    if (hw && homework && hw.kind === 'unit') {
+      return (
+        <>
+          <Stack.Screen options={{ headerShown: false }} />
+          <HomeworkMoment groupId={wholeGroup.id} pileKey={unitId ?? 'none'} title={unitName ?? group.name}
+            wordsDone={hw.state.done.length} minutes={minutes} tricky={tricky} onAgain={again} />
+        </>
+      );
+    }
     const word = examMode ? 'Shaky' : 'Tricky';
     const title = !hw
       ? `This ${examMode ? 'review' : 'homework'} no longer exists.`
@@ -954,7 +968,7 @@ export default function ReviewScreen() {
           <View style={{ flex: 1, justifyContent: 'center' }}>
             <Glass radius={34} style={{ paddingVertical: keyboardUp ? 16 : 24, paddingHorizontal: 20, alignItems: 'center', gap: keyboardUp ? 8 : 16 }}>
               {!keyboardUp && <SoundWave seed={card.id} progress={sweep} />}
-              <Orb size={keyboardUp ? 64 : 112} icon="speaker.wave.2.fill" breathing={playing}
+              <PlayButton size={keyboardUp ? 64 : 104} playing={playing}
                 onPress={() => play('word')} accessibilityLabel="Play the word again" />
               {!keyboardUp && <Text style={{ fontSize: 14, color: c.textSecondary }}>Tap to play again</Text>}
               {!keyboardUp && (
