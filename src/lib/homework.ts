@@ -2,10 +2,10 @@ import type { Word } from '../data/words';
 import { homeworkSecondsPerWord } from './timing';
 import { getCourseSettings, type CourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
-import { dayStart, examWhen, nextExamFor } from './exams';
+import { coversUnit, dayStart, examWhen, listExams, nextExamFor, type Exam } from './exams';
 import { getGroups } from './groups';
 import type { Choice } from './scheduler';
-import { getSet, listSets, listUnits, listUserGroups } from './user-words';
+import { getSet, listSets, listUnits, listUserGroups, type Unit } from './user-words';
 
 // Homework mode (Phase 2): learn a homework set (Phase 4a: a unit's daily vocab set) in one sitting, like a stack of paper
 // flashcards where the ones you miss go back into the pile.
@@ -198,69 +198,76 @@ export type Tonight = {
   words: number;         // words in the session (or left, when resuming)
   doneCount: number;     // when resuming: words already done
   minutes: number;
-  examDate: number | null;  // the nearest upcoming exam covering the unit
+  examDate: number | null;  // the set's next exam (quiz, midterm…); null when late or none
   examLabel: string | null; // "Quiz tomorrow", "Midterm Thu 12/4"
   sessionId: string | null; // set when there's homework to resume
+  late: boolean;            // its quiz has passed and it isn't finished (bot findings, Batch 1)
 };
 
-// Which homework to suggest tonight:
-// 1. homework you started and didn't finish;
-// 2. else a set with words you've never studied that haven't been through homework:
-//    one in the unit with the nearest upcoming exam (quiz, midterm…) first, otherwise the newest set.
-// Each course's "Show Tonight card" setting can limit this to units with an exam coming up, or turn it off.
-// Exam review sessions (kind 'exam…', same table) aren't homework and are skipped.
-export function tonight(): Tonight | null {
+type Candidate = Tonight & { position: number; started: boolean };
+
+// The exam a set is for: the first dated exam covering its unit after the set's day (words taught on
+// quiz day weren't on that quiz). late = that exam has passed; otherwise exam = the first one from today on.
+function setExam(exams: Exam[], unit: Unit, setDay: number): { exam: Exam | null; late: boolean } {
+  const today = dayStart(Date.now());
+  const after = exams.filter((e) => e.date !== null && e.date > setDay && coversUnit(e, unit));
+  if (after.length && after[0].date! < today) return { exam: null, late: true };
+  return { exam: after.find((e) => e.date! >= today) ?? null, late: false };
+}
+
+// Every piece of homework waiting, most urgent first (bot findings, Batch 1):
+// - candidates: homework you started and didn't finish, and sets with words you've never studied that
+//   haven't been through homework (a started set counts once, as the started one);
+// - order: not late first; then the soonest exam; on a tie a started one, then the newest set.
+// Late sets (their quiz passed) only come first when nothing else is waiting.
+// Each course's "Show Tonight card" setting can limit this to units with an exam coming up, or turn it off
+// (`only` = one course's page, which ignores that setting). Exam review sessions (kind 'exam…') are skipped.
+function candidates(only?: string): Candidate[] {
   const groups = new Map(getGroups().map((g) => [g.id, g]));
   // Your real time per homework word (lib/timing.ts), or the course's Time per word until there's enough history
   const minutes = (n: number, s: CourseSettings) => Math.max(1, Math.round((n * homeworkSecondsPerWord(s.secondsPerWord)) / 60));
+  const studied = loadSavedCards();
+  const finished = finishedHomework();
+  const examsOf = new Map<string, Exam[]>();
+  const exams = (groupId: string) => {
+    if (!examsOf.has(groupId)) examsOf.set(groupId, listExams(groupId));
+    return examsOf.get(groupId)!;
+  };
+  const out: Candidate[] = [];
+  const startedKeys = new Set<string>();
 
-  // 1. Unfinished homework
-  const open = db.getAllSync<Row>(`SELECT * FROM homework_sessions WHERE finished_at IS NULL AND kind IN ('unit', 'tricky') ORDER BY updated_at DESC`);
+  // 1. Homework you started
+  const kinds = only ? `('unit')` : `('unit', 'tricky')`;
+  const open = db.getAllSync<Row>(
+    `SELECT * FROM homework_sessions WHERE finished_at IS NULL AND kind IN ${kinds}${only ? ' AND group_id = ?' : ''} ORDER BY updated_at DESC`,
+    only ? [only] : [],
+  );
   for (const row of open) {
     const session = toSession(row);
     const group = groups.get(row.group_id);
-    if (!session || !group) continue;
+    if (!session || !group || startedKeys.has(session.unitId)) continue;
     const s = getCourseSettings(group.id);
-    if (s.tonightCard === 'off') continue;
+    if (!only && s.tonightCard === 'off') continue;
     const exists = new Set(group.words.map((w) => w.id));
     const left = new Set(session.state.queue.filter((id) => exists.has(id))).size;
     if (left === 0) continue;
     const name = pileName(group.id, session.unitId);
     if (!name) continue;
-    const exam = nextExamFor(group.id, pileUnit(group.id, session.unitId));
-    return {
+    const unit = pileUnit(group.id, session.unitId);
+    const set = getSet(session.unitId);
+    // A set's session follows its set's exam; old whole-unit sessions and tricky piles the unit's next exam
+    const ex = set && unit ? setExam(exams(group.id), unit, set.day) : { exam: nextExamFor(group.id, unit), late: false };
+    startedKeys.add(session.unitId);
+    out.push({
       groupId: group.id, unitId: session.unitId, sessionId: session.id,
       title: `${name} · ${group.name}`,
       words: left, doneCount: session.state.done.length, minutes: minutes(left, s),
-      examDate: exam?.date ?? null, examLabel: exam ? examWhen(exam) : null,
-    };
+      examDate: ex.exam?.date ?? null, examLabel: ex.exam ? examWhen(ex.exam) : null, late: ex.late,
+      position: set && unit ? unit.position * 10_000 + set.position : unit ? unit.position * 10_000 : -1, started: true,
+    });
   }
 
-  // 2. A set with homework to do
-  const best = setCandidates()[0];
-  if (!best) return null;
-  const { position: _position, ...rest } = best;
-  return rest;
-}
-
-// The Homework tab's "Coming up": the next sets with homework to do (same order as tonight's pick),
-// without tonight's own
-export function upcomingHomework(limit = 5): Tonight[] {
-  const t = tonight();
-  return setCandidates()
-    .filter((x) => x.unitId !== t?.unitId)
-    .slice(0, limit)
-    .map(({ position: _position, ...rest }) => rest);
-}
-
-// Sets with words never studied and not through homework yet: nearest exam first, else the newest set
-function setCandidates(only?: string): (Tonight & { position: number })[] {
-  const groups = new Map(getGroups().map((g) => [g.id, g]));
-  const minutes = (n: number, s: CourseSettings) => Math.max(1, Math.round((n * homeworkSecondsPerWord(s.secondsPerWord)) / 60));
-  const studied = loadSavedCards();
-  const finished = finishedHomework();
-  type Candidate = Tonight & { position: number };
-  const candidates: Candidate[] = [];
+  // 2. Sets with homework to do
   for (const { id: groupId } of listUserGroups()) {
     if (only && groupId !== only) continue;
     const group = groups.get(groupId);
@@ -268,48 +275,68 @@ function setCandidates(only?: string): (Tonight & { position: number })[] {
     const s = getCourseSettings(groupId);
     if (!only && s.tonightCard === 'off') continue; // one course's page ignores the Tonight card setting
     for (const unit of listUnits(groupId)) {
-      const exam = nextExamFor(groupId, unit);
-      if (!only && s.tonightCard === 'quiz' && !exam) continue;
+      if (!only && s.tonightCard === 'quiz' && !nextExamFor(groupId, unit)) continue;
       for (const set of listSets(unit.id)) {
+        if (startedKeys.has(set.id)) continue;
         const words = group.words.filter((w) => w.setId === set.id && w.track !== 'known');
         const todo = words.some((w) => !studied.has(w.id) && !finished.has(w.id));
         if (!todo) continue;
-        candidates.push({
+        const ex = setExam(exams(groupId), unit, set.day);
+        out.push({
           groupId, unitId: set.id, sessionId: null, title: `${set.name} · ${unit.name} · ${group.name}`,
           words: words.length, doneCount: 0, minutes: minutes(words.length, s),
-          examDate: exam?.date ?? null, examLabel: exam ? examWhen(exam) : null,
-          position: unit.position * 10_000 + set.position, // the newest set of the last unit wins
+          examDate: ex.exam?.date ?? null, examLabel: ex.exam ? examWhen(ex.exam) : null, late: ex.late,
+          position: unit.position * 10_000 + set.position, // the newest set of the last unit wins a tie
+          started: false,
         });
       }
     }
   }
-  candidates.sort((a, b) =>
-    a.examDate !== null && b.examDate !== null ? a.examDate - b.examDate
-      : a.examDate !== null ? -1
-      : b.examDate !== null ? 1
-      : b.position - a.position,
+
+  const NONE = Number.MAX_SAFE_INTEGER;
+  return out.sort((a, b) =>
+    Number(a.late) - Number(b.late)
+    || (a.examDate ?? NONE) - (b.examDate ?? NONE)
+    || Number(b.started) - Number(a.started)
+    || b.position - a.position,
   );
-  return candidates;
 }
 
-// The course page's one main button (docs/plans/course-path.md): this course's unfinished homework,
-// else its next set with homework to do (same order as tonight's pick), else null
+const plain = ({ position: _p, started: _s, ...rest }: Candidate): Tonight => rest;
+
+// Home's homework, the Homework tab's Coming up and Late: computed together
+function homeworkLists(only?: string): { tonight: Tonight | null; upcoming: Tonight[]; late: Tonight[] } {
+  const list = candidates(only);
+  const pick = list.find((x) => !x.late) ?? list[0] ?? null; // a late set only when nothing else waits
+  const rest = list.filter((x) => x !== pick);
+  return {
+    tonight: pick ? plain(pick) : null,
+    upcoming: rest.filter((x) => !x.late).map(plain),
+    late: rest.filter((x) => x.late).map(plain),
+  };
+}
+
+// Which homework to suggest tonight: the most urgent (see candidates())
+export function tonight(): Tonight | null {
+  return homeworkLists().tonight;
+}
+
+// The Homework tab's "Coming up": the next homework in the same order, without tonight's and late sets
+export function upcomingHomework(limit = 5): Tonight[] {
+  return homeworkLists().upcoming.slice(0, limit);
+}
+
+// Late sets (their quiz passed, not finished), newest first, without tonight's: the Homework tab's
+// "Late" list and Home's small "1 late set" line
+export function lateHomework(): Tonight[] {
+  return homeworkLists().late;
+}
+
+// The course page's one main button (docs/plans/course-path.md): this course's most urgent homework
+// (same order as tonight's pick), else null
 export function courseHomework(groupId: string): { key: string; sessionId: string | null; done: number; total: number } | null {
-  const group = getGroups().find((g) => g.id === groupId);
-  if (!group) return null;
-  const exists = new Set(group.words.map((w) => w.id));
-  const open = db.getAllSync<Row>(
-    `SELECT * FROM homework_sessions WHERE finished_at IS NULL AND kind = 'unit' AND group_id = ? ORDER BY updated_at DESC`, [groupId],
-  );
-  for (const row of open) {
-    const session = toSession(row);
-    if (!session) continue;
-    const left = new Set(session.state.queue.filter((id) => exists.has(id))).size;
-    if (left === 0 || !pileName(groupId, session.unitId)) continue;
-    return { key: session.unitId, sessionId: session.id, done: session.state.done.length, total: session.state.words.length };
-  }
-  const next = setCandidates(groupId)[0];
-  return next ? { key: next.unitId, sessionId: null, done: 0, total: next.words } : null;
+  const next = homeworkLists(groupId).tonight;
+  return next ? { key: next.unitId, sessionId: next.sessionId, done: next.doneCount, total: next.doneCount + next.words } : null;
 }
 
 // ---------- Home's "Homework done" card ----------

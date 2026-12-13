@@ -8,6 +8,8 @@ import { typography, useTheme } from '../constants/colors';
 import { AuroraBackground } from '../components/glass/aurora-background';
 import { GlowButton } from '../components/glass/glow-button';
 import { capsule, chipStyle, chipText as glassChipText, CloseButton, glassCard, glassInput } from '../components/glass/form';
+import { ExamTimeRow } from '../components/exam-time';
+import { offerUndo } from '../lib/undo';
 import { listUnits, type Unit } from '../lib/user-words';
 import { canMarkMisses, markedMisses } from '../lib/quiz-misses';
 import {
@@ -31,7 +33,7 @@ export default function ExamScreen() {
   // Units grouped by book, then units with no book
   const books = [...new Set(units.map((u) => u.book).filter((b): b is string => !!b))];
   const noBook = units.filter((u) => !u.book);
-  const words = examWords({ id: '', groupId, ...draft }).length;
+  const words = examWords({ id: '', groupId, ...draft, time: draft.time ?? null }).length;
 
   function toggleBook(book: string) {
     if (draft.books.includes(book)) {
@@ -57,8 +59,15 @@ export default function ExamScreen() {
 
   function save() {
     if (!draft.name.trim()) return;
-    if (existing) updateExam(existing.id, draft);
-    else addExam(groupId, draft);
+    // Undo on the screen you go back to (exam details, the course page, the Exams tab)
+    const name = draft.name.trim();
+    if (existing) {
+      updateExam(existing.id, draft);
+      offerUndo(`Saved ${name}`, () => updateExam(existing.id, existing));
+    } else {
+      const newId = addExam(groupId, draft);
+      offerUndo(`Added ${name}`, () => deleteExam(newId));
+    }
     nav.back();
   }
 
@@ -126,7 +135,8 @@ export default function ExamScreen() {
               onDateChange={(d) => set({ date: dayStart(d.getTime()) })} />
           </Host>
         )}
-        <Text style={note}>With a date, the exam shows on its units and on Home as it gets close.</Text>
+        {draft.date !== null && <ExamTimeRow value={draft.time ?? null} onChange={(time) => set({ time })} />}
+        <Text style={note}>With a date, the exam shows on its units and on Home as it gets close. With a time, Home asks about missed words right after it.</Text>
       </View>
 
       <Text style={label}>COVERS</Text>

@@ -1,4 +1,4 @@
--- All schema scripts 01–23 for the TEST project, in number order.
+-- All schema scripts 01–24 for the TEST project, in number order.
 -- Made from the files in supabase/sql. Left out: 03 and 11 (the background job scripts),
 -- 22-dev-account.sql (test accounts must never get the developer flag), the make-audio job
 -- at the end of 21-dictionary-voice.sql, and one comment in 10 about running script 11.
@@ -742,3 +742,14 @@ create trigger user_reports_status_at before update on public.user_reports
   for each row execute function public.user_reports_status_at();
 
 grant select, insert, update on public.user_reports to authenticated;
+
+
+-- ============================================================
+-- 24-exam-time.sql
+-- ============================================================
+
+-- An exam's optional time of day (bot findings, Batch 1). Minutes after midnight on the exam day,
+-- e.g. 7:00 PM = 1140; null = no time. Home asks about missed words from that time (without one,
+-- from 4 AM the next day). Run once in the dashboard's SQL Editor; safe to run again.
+alter table public.user_exams
+  add column if not exists exam_time smallint check (exam_time between 0 and 1439);

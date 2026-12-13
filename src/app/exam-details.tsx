@@ -15,6 +15,7 @@ import { CHECKPOINTS, examHeading, examSubtitle, projection, readyShare, startBo
 import { forgetExamStatus } from '../lib/exam-status';
 import { getExam, relativeDay, type Exam } from '../lib/exams';
 import { nav } from '../lib/nav';
+import { markedMisses, missedLinkOpen } from '../lib/quiz-misses';
 import { getCompanion } from '../lib/settings';
 import { offerUndo } from '../lib/undo';
 
@@ -193,10 +194,21 @@ export default function ExamDetails() {
           {exam.date !== null && (p?.days ?? 0) >= 0 && (
             <Pill icon="play.fill" label="Review now" onPress={() => nav.push({ pathname: '/exam-start', params: { exam: exam.id } })} />
           )}
+          {/* For 7 days after the exam, even if Home's card was closed with "I didn't miss any" */}
+          {missedLinkOpen(exam) && (() => {
+            const n = markedMisses(exam.id).size;
+            return <Pill icon="xmark.circle" label={n ? `Missed ${n}` : 'Mark missed words'}
+              onPress={() => nav.push({ pathname: '/quiz-misses', params: { exam: exam.id } })} />;
+          })()}
           <Pill icon="pencil" label="Edit exam" onPress={() => nav.push({ pathname: '/exam', params: { group: exam.groupId, id: exam.id } })} />
         </View>
       </ScrollView>
-      <UndoToast onUndo={() => redraw(exam)} />
+      <UndoToast onUndo={() => {
+        // Undo of extra minutes or of an exam edit (src/app/exam.tsx): read the exam again
+        const e = getExam(id);
+        setExam(e);
+        if (e) redraw(e);
+      }} />
     </AuroraBackground>
   );
 }

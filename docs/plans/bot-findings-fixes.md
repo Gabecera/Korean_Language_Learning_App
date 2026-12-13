@@ -1,6 +1,6 @@
 # Bot findings: fixes
 
-Status: planned (Dec 13, 2026). Nothing built yet.
+Status: Batch 1 built (Dec 13, 2026; not committed yet). Batches 2–5 planned.
 
 Source: the bot simulator (`scripts/sim/`), run `scripts/sim/runs/2026-12-13-seed1/` and the variant
 `2026-12-13-seed1-rosa-skips-hospital-homework/`. Six bots (Ava, Marcus, Priya, Tom, Rosa, Danny) went
@@ -54,6 +54,12 @@ Defaults I picked (change them if you disagree):
 ---
 
 ## Batch 1: Home and homework (problems 2 and 3)
+
+Built: homework ranking with late sets (`candidates()` / `lateHomework()` in homework.ts, Homework tab "Late",
+Home's "1 late set" line), optional exam time (`exams.exam_time`, SQL 24, `components/exam-time.tsx`),
+missed-words card from `examHappenedAt` (time, else 4 AM next day), exam details pill for 7 days. Gabe's calls:
+exams get an optional time; a late set may take Home's card when nothing newer waits. Simulator: Rosa, Danny,
+Ava and Priya enter their class time, Marcus and Tom don't.
 
 ```
 Read docs/plans/bot-findings-fixes.md (Batch 1). Use plan mode first.

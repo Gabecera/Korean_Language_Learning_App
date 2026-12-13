@@ -122,14 +122,15 @@ export async function pasteList(groupId, unitId, builtWords) {
   return { words, refused };
 }
 
-// ---------- + → Add quiz: src/app/add/[kind].tsx QuizSheet (the bot edits name, date and units) ----------
-export function addQuiz(groupId, { name, date, unitIds }) {
-  const draft = { ...suggestQuiz(groupId), name, date: dayStart(date), unitIds, books: [] };
+// ---------- + → Add quiz: src/app/add/[kind].tsx QuizSheet (the bot edits name, date, time and units) ----------
+// time = minutes after midnight (the "Has a time" row, components/exam-time.tsx), or null
+export function addQuiz(groupId, { name, date, time = null, unitIds }) {
+  const draft = { ...suggestQuiz(groupId), name, date: dayStart(date), time, unitIds, books: [] };
   return addExam(groupId, { ...draft, name: draft.name.trim() || suggestQuiz(groupId).name });
 }
 // ---------- Course ⋯ → Add exam: src/app/exam.tsx (new midterm / final / other) ----------
-export function addBigExam(groupId, kind, { name, date, unitIds }) {
-  const draft = { ...suggestExam(groupId, kind), name, date: dayStart(date), unitIds, books: [] };
+export function addBigExam(groupId, kind, { name, date, time = null, unitIds }) {
+  const draft = { ...suggestExam(groupId, kind), name, date: dayStart(date), time, unitIds, books: [] };
   if (!draft.name.trim()) return null;
   return addExam(groupId, draft);
 }

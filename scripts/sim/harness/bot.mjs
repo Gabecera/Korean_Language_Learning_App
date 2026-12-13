@@ -13,7 +13,7 @@ import { makeMemory } from './memory.mjs';
 import { makeCalendar, localAt, todayIso } from './calendar.mjs';
 import * as screen from './screens.mjs';
 import { db } from '../../../src/lib/db';
-import { tonight, upcomingHomework } from '../../../src/lib/homework';
+import { lateHomework, tonight, upcomingHomework } from '../../../src/lib/homework';
 import { getExam, dayStart } from '../../../src/lib/exams';
 import { projection } from '../../../src/lib/exam-projection';
 import { streak } from '../../../src/lib/streak';
@@ -123,11 +123,15 @@ async function addDueWords(date) {
 }
 
 // Quizzes and exams go into the app once all their units exist, before the exam day
+const ENTERS_EXAM_TIME = new Set(['rosa', 'danny', 'ava', 'priya']);
 function addDueExams(date) {
   for (const a of cal.exams) {
     if (examIds.has(a.id) || a.date < date) continue;
     if (!a.covers.every((k) => unitIds.has(k))) continue;
-    const input = { name: a.name, date: localAt(a.date, '00:00'), unitIds: a.covers.map((k) => unitIds.get(k)) };
+    // Rosa, Danny, Ava and Priya type in the class time; Marcus and Tom leave it blank (Home then asks at 4 AM the next day)
+    const [hh, mm] = cal.classTime.split(':').map(Number);
+    const time = ENTERS_EXAM_TIME.has(BOT) ? hh * 60 + mm : null;
+    const input = { name: a.name, date: localAt(a.date, '00:00'), time, unitIds: a.covers.map((k) => unitIds.get(k)) };
     const id = a.type === 'quiz' ? screen.addQuiz(groupId, input) : screen.addBigExam(groupId, a.type, input);
     if (id) examIds.set(a.id, id);
   }
@@ -264,7 +268,7 @@ async function session(minutes, date) {
     const h = screen.homeFocus();
     timings.push({ date, first: step === 0, ms: h.todayMs });
     if (sessionDone(h.t, answers.length, started)) day.done = true;
-    homeOffers.push({ date, step, next: h.t.next.kind, tonight: tonight()?.unitId ?? null, upcoming: upcomingHomework(5).map((x) => x.unitId) });
+    homeOffers.push({ date, step, next: h.t.next.kind, tonight: tonight()?.unitId ?? null, upcoming: upcomingHomework(5).map((x) => x.unitId), late: lateHomework().map((x) => x.unitId) });
     if (h.needsCompanion) {
       screen.chooseCompanion(persona.companion);
       continue;
@@ -311,7 +315,7 @@ async function session(minutes, date) {
         if (n === 0) screen.skip(next); // nothing missed: "I didn't miss any"
         continue;
       }
-      // The quiz hasn't happened yet (Home asks from the morning of quiz day): leave the card alone
+      // The quiz hasn't happened yet (shouldn't happen since Batch 1: Home asks only once it's over): leave the card alone
       // and use the Homework tab, then the Review tab
       if (!quizEarly.has(next.examId)) {
         quizEarly.add(next.examId);

@@ -5,8 +5,8 @@ import { getGroups } from './groups';
 import { todaysWaves } from './budget';
 import { newWordBacklog } from './stats';
 import { newWordsSession, requiredReviewedToday, type Wave } from './waves';
-import { homeworkDoneToday, startSession, tonight, unitWords } from './homework';
-import { daysUntil, examWords, getExam, listExams, scopeLabel, type Exam } from './exams';
+import { homeworkDoneToday, lateHomework, startSession, tonight, unitWords } from './homework';
+import { daysUntil, examHappenedAt, examWords, getExam, listExams, scopeLabel, type Exam } from './exams';
 import { examStatus, examTitle, warmupWords, WARMUP_WORDS } from './exam-status';
 import { markStreakDay } from './streak';
 import { markedMisses } from './quiz-misses';
@@ -84,6 +84,7 @@ export type Today = {
                              // even if another set is waiting). Knocks the warrior's dummy / boss down.
   note: string | null;       // small line, e.g. "Quiz tomorrow · 3과–5과" (quizzes get no pill)
   backlog: string | null;    // Done card: "adding faster than learning" (lib/stats.ts newWordBacklog), else null
+  late: number;              // late homework sets not on the card: one small line under it ("1 late set")
 };
 
 // Development only (Settings → Developer tools): show Home's Done state without finishing every review.
@@ -149,6 +150,7 @@ function warmupExam(): Exam | null {
       const d = daysUntil(e.date);
       if (preview ? d < 0 : d !== 0) continue;
       if (!preview && localStorage.getItem(warmupKey(e.id))) continue;
+      if (!preview && e.time !== null && Date.now() >= (examHappenedAt(e) ?? Infinity)) continue; // it's over: missed words next
       if (best && best.d <= d) continue;
       if (!warmupWords(e).length) continue;
       best = { e, d };
@@ -167,14 +169,14 @@ export function startWarmupHref(examId: string): Href | null {
   return { pathname: '/review', params: { mode: 'exam', group: e.groupId, exam: e.id, session } };
 }
 
-// An exam whose misses haven't been marked yet: a quiz from its day on, any other exam from the
-// day after (exam day is for the warm-up); up to 2 days later
+// An exam whose misses haven't been marked yet (any kind): from when it's over (its time, or without a
+// time 4 AM the next day: examHappenedAt) to the end of the 2nd day after it. Never before it happened.
 function examToMark(): Exam | null {
+  const now = Date.now();
   for (const g of listUserGroups()) {
     for (const e of listExams(g.id)) {
-      if (e.date === null) continue;
-      const d = daysUntil(e.date);
-      if (d > (e.kind === 'quiz' ? 0 : -1) || d < -2) continue;
+      const at = examHappenedAt(e);
+      if (e.date === null || at === null || now < at || daysUntil(e.date) < -2) continue;
       if (localStorage.getItem(quizSkipKey(e.id))) continue;
       if (markedMisses(e.id).size > 0) continue;
       return e;
@@ -297,6 +299,7 @@ export function today(): Today {
   const scene = hwPart ? [hwPart, ...meter] : meter;
   const sceneDone = wavesDone + (hwPart?.done ? 1 : 0);
   const backlog = next.kind === 'done' ? newWordBacklog().message : null;
-  const result: Today = { meter, wavesDone, scene, sceneDone, next, optional, goOverAgain, finished, note: quizTomorrow(), backlog };
+  const late = lateHomework().length;
+  const result: Today = { meter, wavesDone, scene, sceneDone, next, optional, goOverAgain, finished, note: quizTomorrow(), backlog, late };
   return getPreviewDone() ? previewDone(result) : result;
 }

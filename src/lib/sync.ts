@@ -260,10 +260,10 @@ const TABLES = {
     read: (ids: string[]) =>
       db
         .getAllSync<{
-          id: string; group_id: string; name: string; kind: string; exam_date: number | null;
+          id: string; group_id: string; name: string; kind: string; exam_date: number | null; exam_time: number | null;
           unit_ids: string; books: string; created_at: number;
         }>(
-          `SELECT id, group_id, name, kind, exam_date, unit_ids, books, created_at FROM exams WHERE id IN (${marks(ids)})`,
+          `SELECT id, group_id, name, kind, exam_date, exam_time, unit_ids, books, created_at FROM exams WHERE id IN (${marks(ids)})`,
           ids,
         )
         .map((r) => ({

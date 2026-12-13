@@ -10,7 +10,7 @@ import { nav } from '../../lib/nav';
 // Home's Next card (screen 14; glass look from YourHome2.dc.html): "UP NEXT", the single next thing
 // and one glowing Continue button. Done state (screen 2): "수고했어요! Done for today ✓", optional
 // small glass pills, a quiet link.
-export function NextCard({ step, onGo, onSkip, note }: { step: Exclude<NextStep, { kind: 'done' }>; onGo: () => void; onSkip: () => void; note: string | null }) {
+export function NextCard({ step, onGo, onSkip, note, late = 0 }: { step: Exclude<NextStep, { kind: 'done' }>; onGo: () => void; onSkip: () => void; note: string | null; late?: number }) {
   const c = useTheme();
   return (
     <Glass style={{ padding: 18, gap: 4 }}>
@@ -24,7 +24,25 @@ export function NextCard({ step, onGo, onSkip, note }: { step: Exclude<NextStep,
         </Pressable>
       )}
       {note && <NoteLine text={note} />}
+      <LateLine count={late} />
     </Glass>
+  );
+}
+
+// Late homework sets (their quiz passed, not finished) that aren't on the card: one quiet line,
+// tap = the Homework tab, where they're listed under "Late". No red, no "missed".
+function LateLine({ count }: { count: number }) {
+  const c = useTheme();
+  if (count <= 0) return null;
+  const text = `${count} late ${count === 1 ? 'set' : 'sets'}`;
+  return (
+    <Pressable onPress={() => nav.push('/homework')} accessibilityRole="button" accessibilityLabel={text}
+      accessibilityHint="Opens the Homework tab" hitSlop={8}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', marginTop: 10, opacity: pressed ? 0.6 : 1 })}>
+      <SymbolView name="clock" size={13} tintColor={c.textSecondary} />
+      <Text style={{ fontSize: 13, color: c.textSecondary }}>{text}</Text>
+      <SymbolView name="chevron.right" size={10} tintColor={c.muted} />
+    </Pressable>
   );
 }
 
@@ -45,7 +63,7 @@ function NoteLine({ text }: { text: string }) {
   );
 }
 
-export function DoneCard({ optional, onOpen, goOverAgain, note, backlog }: { optional: Optional[]; onOpen: (o: Optional) => void; goOverAgain: (() => void) | null; note: string | null; backlog?: string | null }) {
+export function DoneCard({ optional, onOpen, goOverAgain, note, backlog, late = 0 }: { optional: Optional[]; onOpen: (o: Optional) => void; goOverAgain: (() => void) | null; note: string | null; backlog?: string | null; late?: number }) {
   const c = useTheme();
   return (
     <Glass style={{ padding: 18, gap: 12 }}>
@@ -74,6 +92,7 @@ export function DoneCard({ optional, onOpen, goOverAgain, note, backlog }: { opt
         </Pressable>
       )}
       {note && <NoteLine text={note} />}
+      <LateLine count={late} />
       {/* New words piling up faster than you learn them: a quiet line, tap = Settings (New words a day) */}
       {backlog && (
         <Pressable onPress={() => nav.push('/settings')} accessibilityRole="button" accessibilityHint="Opens Settings, where you can change new words a day"

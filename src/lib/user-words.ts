@@ -83,6 +83,9 @@ db.execSync(`
   );
   CREATE INDEX IF NOT EXISTS idx_exams_group ON exams(group_id);
 `);
+// Bot findings Batch 1: an exam's optional time of day (minutes after midnight); Home asks about missed words from then
+const examColumns = db.getAllSync<{ name: string }>('PRAGMA table_info(exams)').map((c) => c.name);
+if (!examColumns.includes('exam_time')) db.execSync('ALTER TABLE exams ADD COLUMN exam_time INTEGER');
 
 // Course settings for a group made in the app (Phase 2: the homework numbers).
 // settings = JSON with only the values you changed; see course-settings.ts for the defaults.

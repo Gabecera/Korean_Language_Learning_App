@@ -11,6 +11,7 @@ import { loadSavedCards } from '../../lib/db';
 import { allExams, examHeading, examSubtitle, projection, type Projection } from '../../lib/exam-projection';
 import type { Exam } from '../../lib/exams';
 import { nav } from '../../lib/nav';
+import { UndoToast } from '../../components/undo-toast';
 
 // The Exams tab (docs/plans/exams-tab.md; the aurora behind it is the tabs layout's): one glass card per upcoming dated exam, nearest first,
 // across every course, each with its status and a small goal-vs-you chart. Tap = exam details.
@@ -22,7 +23,7 @@ export default function ExamsTab() {
   const [proj, setProj] = useState<Map<string, Projection | null> | null>(null);
   const [showPast, setShowPast] = useState(false);
 
-  useFocusEffect(useCallback(() => {
+  const refresh = useCallback(() => {
     const l = allExams();
     setList(l);
     const t = setTimeout(() => {
@@ -30,7 +31,8 @@ export default function ExamsTab() {
       setProj(new Map([...l.upcoming, ...l.past].map((e) => [e.id, projection(e, saved)] as const)));
     }, 0);
     return () => clearTimeout(t);
-  }, []));
+  }, []);
+  useFocusEffect(refresh);
 
   const { upcoming, undated, past, groupNames } = list;
   const empty = !upcoming.length && !undated.length && !past.length;
@@ -77,6 +79,8 @@ export default function ExamsTab() {
           </Glass>
         )}
       </ScrollView>
+      {/* Undo after saving or adding an exam (src/app/exam.tsx) */}
+      <UndoToast onUndo={() => { refresh(); }} aboveTabBar />
     </View>
   );
 }

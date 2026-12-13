@@ -8,9 +8,11 @@ import { typography, useTheme, type Theme } from '../../constants/colors';
 import { AuroraBackground } from '../../components/glass/aurora-background';
 import { GlowButton } from '../../components/glass/glow-button';
 import { capsule, chipStyle, chipText, glassCard, glassInput } from '../../components/glass/form';
+import { ExamTimeRow } from '../../components/exam-time';
 import { PasteList } from '../../components/paste-list';
 import { COURSE_LEVELS, getCourseSettings, setCourseSetting, type CourseLevel } from '../../lib/course-settings';
-import { addExam, dayStart, suggestQuiz } from '../../lib/exams';
+import { addExam, dayStart, deleteExam, suggestQuiz } from '../../lib/exams';
+import { offerUndo } from '../../lib/undo';
 import { startSession, unitWords } from '../../lib/homework';
 import { nav } from '../../lib/nav';
 import { groupSummaries } from '../../lib/stats';
@@ -218,12 +220,14 @@ function QuizSheet({ title }: { title: string }) {
   const toggle = (id: string) =>
     setDraft({ ...draft, unitIds: draft.unitIds.includes(id) ? draft.unitIds.filter((u) => u !== id) : [...draft.unitIds, id] });
   const add = () => {
-    addExam(groupId, { ...draft, name: draft.name.trim() || suggestQuiz(groupId).name });
+    const name = draft.name.trim() || suggestQuiz(groupId).name;
+    const id = addExam(groupId, { ...draft, name });
+    offerUndo(`Added ${name}`, () => deleteExam(id)); // shown on the course page
     nav.replace(`/group/${groupId}`);
   };
   const units = listUnits(groupId);
   return (
-    <Shell title={title} note="After the quiz, you'll mark the words you missed."
+    <Shell title={title} note="After the quiz, you'll mark the words you missed. With a time, Home asks right after it; without one, the next morning."
       button={<GlowButton label="Add quiz" onPress={add} />}>
       <CoursePicker groups={groups} groupId={groupId} onPick={pick} />
       <Field title="Name">
@@ -236,6 +240,9 @@ function QuizSheet({ title }: { title: string }) {
             <DatePicker selection={new Date(draft.date ?? 0)} displayedComponents={['date']}
               onDateChange={(d) => setDraft({ ...draft, date: dayStart(d.getTime()) })} />
           </Host>
+        </View>
+        <View style={[glassCard(c), { paddingVertical: 10 }]}>
+          <ExamTimeRow value={draft.time ?? null} onChange={(time) => setDraft({ ...draft, time })} />
         </View>
       </Field>
       {units.length > 0 && (

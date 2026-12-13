@@ -26,15 +26,16 @@ export type Exam = {
   name: string;
   kind: ExamKind;
   date: number | null; // local midnight of the exam day
+  time: number | null; // optional time of day, minutes after midnight (e.g. 19:00 = 1140)
   unitIds: string[];
   books: string[];
 };
 
-type Row = { id: string; group_id: string; name: string; kind: string; exam_date: number | null; unit_ids: string; books: string };
+type Row = { id: string; group_id: string; name: string; kind: string; exam_date: number | null; exam_time: number | null; unit_ids: string; books: string };
 const toExam = (r: Row): Exam => ({
   id: r.id, groupId: r.group_id, name: r.name,
   kind: (['quiz', 'midterm', 'final'].includes(r.kind) ? r.kind : 'other') as ExamKind,
-  date: r.exam_date, unitIds: parseList(r.unit_ids), books: parseList(r.books),
+  date: r.exam_date, time: r.exam_date === null ? null : r.exam_time ?? null, unitIds: parseList(r.unit_ids), books: parseList(r.books),
 });
 
 function newId() {
@@ -67,15 +68,18 @@ export function getExam(id: string): Exam | null {
   return r ? toExam(r) : null;
 }
 
-export type ExamInput = { name: string; kind: ExamKind; date: number | null; unitIds: string[]; books: string[] };
+export type ExamInput = { name: string; kind: ExamKind; date: number | null; time?: number | null; unitIds: string[]; books: string[] };
+
+// The time to save: only with a date, a whole minute of the day
+const timeOf = (e: ExamInput) => (e.date === null || e.time == null ? null : Math.max(0, Math.min(1439, Math.round(e.time))));
 
 export function addExam(groupId: string, e: ExamInput): string {
   const id = newId();
   const now = Date.now();
   db.runSync(
-    `INSERT INTO exams (id, group_id, name, kind, exam_date, unit_ids, books, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [id, groupId, e.name.trim(), e.kind, e.date === null ? null : dayStart(e.date),
+    `INSERT INTO exams (id, group_id, name, kind, exam_date, exam_time, unit_ids, books, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, groupId, e.name.trim(), e.kind, e.date === null ? null : dayStart(e.date), timeOf(e),
       JSON.stringify(e.unitIds), JSON.stringify(e.books), now, now],
   );
   queueChange('exam', id, 'upsert');
@@ -84,8 +88,8 @@ export function addExam(groupId: string, e: ExamInput): string {
 
 export function updateExam(id: string, e: ExamInput) {
   db.runSync(
-    'UPDATE exams SET name = ?, kind = ?, exam_date = ?, unit_ids = ?, books = ?, updated_at = ? WHERE id = ?',
-    [e.name.trim(), e.kind, e.date === null ? null : dayStart(e.date),
+    'UPDATE exams SET name = ?, kind = ?, exam_date = ?, exam_time = ?, unit_ids = ?, books = ?, updated_at = ? WHERE id = ?',
+    [e.name.trim(), e.kind, e.date === null ? null : dayStart(e.date), timeOf(e),
       JSON.stringify(e.unitIds), JSON.stringify(e.books), Date.now(), id],
   );
   queueChange('exam', id, 'upsert');
@@ -151,6 +155,25 @@ export function examWhen(e: Pick<Exam, 'kind' | 'name' | 'date'>): string {
   if (days === 0) return `${label} today`;
   if (days === 1) return `${label} tomorrow`;
   return `${label} ${new Date(e.date).toLocaleDateString(undefined, { weekday: 'short', month: 'numeric', day: 'numeric' })}`;
+}
+
+// When the exam is over (bot findings, Batch 1): its day at its time, or without a time 4 AM the next
+// day (the study day starts at 4 AM). null without a date. setHours keeps daylight-saving days right.
+export function examHappenedAt(e: Pick<Exam, 'date' | 'time'>): number | null {
+  if (e.date === null) return null;
+  const d = new Date(e.date);
+  if (e.time != null) d.setHours(Math.floor(e.time / 60), e.time % 60, 0, 0);
+  else {
+    d.setDate(d.getDate() + 1);
+    d.setHours(4, 0, 0, 0);
+  }
+  return d.getTime();
+}
+
+// "7:00 PM" for an exam time (minutes after midnight)
+export function timeLabel(minutes: number): string {
+  const d = new Date(2000, 0, 1, Math.floor(minutes / 60), minutes % 60);
+  return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
 // "today", "tomorrow", "in 6 days", "3 days ago"

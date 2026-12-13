@@ -1,6 +1,6 @@
 import { isKept } from '../data/words';
 import { db, loadSavedCard, saveCard } from './db';
-import { daysUntil, examWords, getExam, type Exam } from './exams';
+import { daysUntil, examHappenedAt, examWords, getExam, type Exam } from './exams';
 import { applyRating, cardFor } from './scheduler';
 import { noteAnswer, restoreTricky, trickySnapshot } from './tricky';
 
@@ -20,9 +20,18 @@ db.execSync(`
   );
 `);
 
-// The button shows from the exam's day on (or always if it has no date)
+// The button shows once the exam is over (its time, or 4 AM the next day: examHappenedAt), or always
+// if it has no date
 export function canMarkMisses(e: Exam): boolean {
-  return e.date === null || daysUntil(e.date) <= 0;
+  const at = examHappenedAt(e);
+  return at === null || Date.now() >= at;
+}
+
+// The exam details page's "Mark missed words" pill: from when the exam is over until the end of the
+// 7th day after it (Home's card may have been closed with "I didn't miss any")
+export function missedLinkOpen(e: Exam): boolean {
+  const at = examHappenedAt(e);
+  return at !== null && e.date !== null && Date.now() >= at && daysUntil(e.date) >= -7;
 }
 
 export function markedMisses(examId: string): Set<string> {

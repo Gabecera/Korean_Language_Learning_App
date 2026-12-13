@@ -7,18 +7,21 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { typography, useTheme } from '../../constants/colors';
 import { Glass } from '../../components/glass/glass';
 import { GlowButton } from '../../components/glass/glow-button';
-import { startSession, tonight, unitWords, upcomingHomework } from '../../lib/homework';
+import { lateHomework, startSession, tonight, unitWords, upcomingHomework, type Tonight } from '../../lib/homework';
+import { getSet } from '../../lib/user-words';
 import { nav } from '../../lib/nav';
 
 // The Homework tab (screen 3 of docs/plans/simple-home-and-add.md; glass Part 4a): tonight's homework in a
 // glass card (exam badge, set name, words and minutes, progress when resuming, one GlowButton), then
-// "Coming up": up to 5 next sets with homework to do, nearest exam first (`upcomingHomework`).
+// "Coming up": up to 5 next sets with homework to do, nearest exam first (`upcomingHomework`), then "Late":
+// sets whose quiz has passed and aren't finished (`lateHomework`, bot findings Batch 1; tap = the set's page).
 export default function HomeworkTab() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const [hw, setHw] = useState(() => tonight());
   const [next, setNext] = useState(() => upcomingHomework());
-  useFocusEffect(useCallback(() => { setHw(tonight()); setNext(upcomingHomework()); }, []));
+  const [late, setLate] = useState(() => lateHomework());
+  useFocusEffect(useCallback(() => { setHw(tonight()); setNext(upcomingHomework()); setLate(lateHomework()); }, []));
 
   // Same as Home's homework step: resume, or start the set
   function start() {
@@ -69,29 +72,41 @@ export default function HomeworkTab() {
         )}
       </Glass>
 
-      {next.length > 0 && (
-        <View style={{ gap: 10 }}>
-          <Text style={{ ...typography.label, color: c.muted }}>Coming up</Text>
-          <Glass style={{ paddingVertical: 4 }}>
-            {next.map((n, i) => (
-              <Pressable key={n.unitId} onPress={() => nav.push({ pathname: '/group/[id]', params: { id: n.groupId } })}
-                accessibilityRole="button" accessibilityLabel={`${n.title}, ${n.words} words${n.examLabel ? `, ${n.examLabel}` : ''}`}
-                style={({ pressed }) => ({
-                  flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingVertical: 14, opacity: pressed ? 0.6 : 1,
-                  borderTopWidth: i ? 1 : 0, borderTopColor: c.glassEdge,
-                })}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }} numberOfLines={1}>{n.title}</Text>
-                  <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={1}>
-                    {n.words} words · about {n.minutes} min{n.examLabel ? ` · ${n.examLabel}` : ''}
-                  </Text>
-                </View>
-                <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
-              </Pressable>
-            ))}
-          </Glass>
-        </View>
-      )}
+      <HomeworkList title="Coming up" items={next} />
+      <HomeworkList title="Late" items={late} />
     </ScrollView>
+  );
+}
+
+// "Coming up" or "Late": rows with the set's name, words and minutes (and its exam). A set opens its
+// page (Start homework is there); old whole-unit homework opens the course.
+function HomeworkList({ title, items }: { title: string; items: Tonight[] }) {
+  const c = useTheme();
+  if (!items.length) return null;
+  const open = (n: Tonight) => getSet(n.unitId)
+    ? nav.push({ pathname: '/set/[id]', params: { id: n.unitId, group: n.groupId } })
+    : nav.push({ pathname: '/group/[id]', params: { id: n.groupId } });
+  return (
+    <View style={{ gap: 10 }}>
+      <Text style={{ ...typography.label, color: c.muted }}>{title}</Text>
+      <Glass style={{ paddingVertical: 4 }}>
+        {items.map((n, i) => (
+          <Pressable key={n.unitId} onPress={() => open(n)}
+            accessibilityRole="button" accessibilityLabel={`${n.title}, ${n.words} words${n.examLabel ? `, ${n.examLabel}` : ''}`}
+            style={({ pressed }) => ({
+              flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingVertical: 14, opacity: pressed ? 0.6 : 1,
+              borderTopWidth: i ? 1 : 0, borderTopColor: c.glassEdge,
+            })}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }} numberOfLines={1}>{n.title}</Text>
+              <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={1}>
+                {n.sessionId ? `${n.words} left` : `${n.words} words`} · about {n.minutes} min{n.examLabel ? ` · ${n.examLabel}` : ''}
+              </Text>
+            </View>
+            <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
+          </Pressable>
+        ))}
+      </Glass>
+    </View>
   );
 }
