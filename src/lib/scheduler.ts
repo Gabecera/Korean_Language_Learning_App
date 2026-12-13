@@ -1,6 +1,6 @@
 import { createEmptyCard, fsrs, generatorParameters, Rating, State, type Card, type Grade } from 'ts-fsrs';
 import { isKept, type Word } from '../data/words';
-import { countToday, loadSavedCard, loadSavedCards, logReview, newToday, saveCard, wordsInOpenHomework, type LogMode } from './db';
+import { countToday, db, loadSavedCard, loadSavedCards, logReview, newToday, saveCard, wordsInOpenHomework, type LogMode } from './db';
 import { studyDay, studyDayEnd } from './day';
 import { getNewPerDay, getReviewsPerDay, getTargetRecall } from './settings';
 import { comebackCap } from './comeback';
@@ -115,6 +115,49 @@ export function recallChance(fsrsJson: string, now: number): number {
   } catch {
     return 0;
   }
+}
+
+// Past days of an exam chart (Dec 13): replays each word's logged answers through FSRS, with the rules the
+// app used when they were given (homework moves a word only while it's still learning, mastery checks only a
+// graduated word, exam review only if the course lets it, writing never), and returns for each moment in
+// `ends` the average recall at `at` (the exam) with no more reviews = that evening's Earned so far.
+// Never-answered words count 0. An approximation: Target recall is today's, and words count from today's scope.
+export function replayEarned(wordIds: string[], ends: number[], at: number, examChanges: boolean): number[] {
+  const sums = ends.map(() => 0);
+  if (!wordIds.length || !ends.length) return sums;
+  const s = steadyScheduler();
+  const logs = new Map<string, { rating: number; mode: string; t: number }[]>();
+  for (let i = 0; i < wordIds.length; i += 500) {
+    const ids = wordIds.slice(i, i + 500);
+    for (const r of db.getAllSync<{ word_id: string; rating: number; mode: string; t: number }>(
+      `SELECT word_id, rating, mode, reviewed_at AS t FROM review_log WHERE word_id IN (${ids.map(() => '?').join(',')}) ORDER BY reviewed_at, id`, ids,
+    )) {
+      const list = logs.get(r.word_id) ?? [];
+      list.push(r);
+      logs.set(r.word_id, list);
+    }
+  }
+  const moves = (mode: string, card: Card) =>
+    mode === 'homework' ? card.state === State.New || card.state === State.Learning
+    : mode === 'mastery' ? card.state === State.Review || card.state === State.Relearning
+    : mode === 'exam' ? examChanges
+    : mode !== 'writing';
+  for (const list of logs.values()) {
+    let card: Card | null = null;
+    let k = 0;
+    ends.forEach((end, j) => {
+      for (; k < list.length && list[k].t < end && list[k].t < at; k++) {
+        const r = list[k];
+        const c: Card = card ?? createEmptyCard(new Date(r.t));
+        if (!moves(r.mode, c) || r.rating < 1 || r.rating > 4) continue;
+        try { card = s.next(c, new Date(r.t), r.rating as Grade).card; } catch { /* a bad row is skipped */ }
+      }
+      if (card) {
+        try { sums[j] += s.retrievability(card, new Date(Math.max(at, end))); } catch { /* counts 0 */ }
+      }
+    });
+  }
+  return sums.map((x) => x / wordIds.length);
 }
 
 // Same settings without fuzz, so a prediction gives the same answer every time

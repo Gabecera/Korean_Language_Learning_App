@@ -15,13 +15,14 @@ import * as screen from './screens.mjs';
 import { db } from '../../../src/lib/db';
 import { lateHomework, tonight, upcomingHomework } from '../../../src/lib/homework';
 import { homeworkPart } from '../../../src/lib/today';
-import { getExam, dayStart, examHappenedAt, examWords } from '../../../src/lib/exams';
+import { getExam, dayStart, examHappenedAt, examMoment, examWords } from '../../../src/lib/exams';
 import { isKept } from '../../../src/data/words';
 import { projection } from '../../../src/lib/exam-projection';
 import { CRAM_BACK_DAYS, settleCrams } from '../../../src/lib/cram';
 import { streak } from '../../../src/lib/streak';
 import { activeTricky } from '../../../src/lib/tricky';
-import { recallChance } from '../../../src/lib/scheduler';
+import { recallChance, replayEarned } from '../../../src/lib/scheduler';
+import { getCourseSettings } from '../../../src/lib/course-settings';
 import { getMaxStage, getNewPerDay, getReviewsPerDay } from '../../../src/lib/settings';
 import { studyDay } from '../../../src/lib/day';
 import { restoreCheck } from './restore-check.mjs';
@@ -633,7 +634,11 @@ function recordDay(date, life) {
     const words = pe?.words ?? null;
     const sameWords = examWordsSeen.has(wk.exam.id) && examWordsSeen.get(wk.exam.id) === words;
     examWordsSeen.set(wk.exam.id, words);
+    // Check 15: the exam chart's rebuilt past days (replaying the answer log) against the live Earned so far
+    const ids = examWords(wk.exam).filter(isKept).map((w) => w.id);
+    const replay = pe ? replayEarned(ids, [Date.now()], examMoment(wk.exam), getCourseSettings(wk.exam.groupId).examChangesSchedule)[0] : null;
     weekLines.push({
+      replay,
       date, exam: wk.exam.name, examId: wk.exam.id, size: wk.size, goal: wk.goalToday, behindLine: wk.behindLine, studied: day.studied,
       actions: wk.today.actions, total: wk.today.total, net: wk.today.net,
       start: row ? row.start : null, end: pe ? pe.earned : null, sameWords, examDay: pe ? pe.days === 0 : false,

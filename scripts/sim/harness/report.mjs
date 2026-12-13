@@ -264,6 +264,20 @@ export function checkCram(reports) {
   return ok(`${rows.length} crams: Earned so far went up on ${up.length} and never down (average +${pts(gain)} points${fgain != null ? `; the forecast moved +${pts(fgain)}` : ''}), and no cram answer counted against the limit.`, detail);
 }
 
+// 15 (Dec 13): an exam chart's past days are rebuilt from the answer log (scheduler.ts replayEarned) when the
+// app never saved them. Each evening before the exam day the replay must match the live Earned so far within 2 points on 95% of days.
+export function checkReplay(reports) {
+  // Exam days aren't rebuilt (the chart saves them live, and after the exam the live number keeps moving)
+  const rows = reports.flatMap((r) => (r.batch6?.weekLines ?? []).filter((w) => w.replay != null && w.end != null && !w.examDay).map((w) => ({ bot: r.bot, ...w })));
+  if (!rows.length) return skip('No exam days in this run.');
+  const gap = (w) => Math.abs(w.replay - w.end) * 100;
+  const off = rows.filter((w) => gap(w) > 2);
+  const avg = sum(rows.map(gap)) / rows.length;
+  const detail = off.sort((a, b) => gap(b) - gap(a)).slice(0, 15).map((w) => `${w.bot} ${w.date} ${w.exam}: rebuilt ${(w.replay * 100).toFixed(1)}% vs live ${(w.end * 100).toFixed(1)}%`);
+  const msg = `${rows.length - off.length} of ${rows.length} evenings within 2 points (average gap ${avg.toFixed(2)})`;
+  return off.length / rows.length > 0.05 ? bad(`${msg}.`, detail) : ok(`${msg}.`, detail);
+}
+
 // 14: words crammed for an exam come back soon after it. Once the exam is over the app (settleCrams) makes every
 // crammed word due no later than 3 days after it; measured the first time the app settled that exam.
 export function checkCramFollowUp(reports) {
@@ -411,6 +425,7 @@ export const CHECKS = [
   ['6a', '6a. Exams: forecast vs FSRS recall'], ['6b', '6b. Exams: forecast vs bot score'],
   ['7', '7. Danny: limits + speed'], ['8', '8. Rosa: hospital homework'], ['9', '9. Same seed, same summary'],
   ['10', '10. Make-up days'], ['11', '11. Extra minutes: words a night'], ['12', '12. Cram'], ['13', '13. THIS WEEK points add up'], ['14', '14. Crammed words come back after the exam'],
+  ['15', '15. Exam chart past days rebuilt'],
 ];
 
 // Checks 2 and 4–8 come only from the run's data, so they make the hash for check 9
@@ -418,7 +433,7 @@ export function dataChecks(reports, { maskTimings = false } = {}) {
   return {
     2: checkSync(reports), 4: checkLimits(reports), 5: checkStreak(reports), '6a': checkForecastRecall(reports), '6b': checkExams(reports),
     7: checkDanny(reports, { maskTimings }), 8: checkRosa(reports),
-    10: checkMakeup(reports), 11: checkBoostNights(reports), 12: checkCram(reports), 13: checkCatchUp(reports), 14: checkCramFollowUp(reports),
+    10: checkMakeup(reports), 11: checkBoostNights(reports), 12: checkCram(reports), 13: checkCatchUp(reports), 14: checkCramFollowUp(reports), 15: checkReplay(reports),
   };
 }
 export function hashOf(reports) {

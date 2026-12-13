@@ -216,7 +216,7 @@ export default function ExamDetails() {
                     </Pressable>
                   );
                 })}
-                <Text style={{ fontSize: 12, color: c.muted }}>By each quiz, the units so far should be on track for {pct(p.goal)} on exam day.</Text>
+                <Text style={{ fontSize: 12, color: c.muted }}>Each goal is the {p.exam.name} average you need by that quiz: {pct(p.goal)} of the words covered so far, so the goals climb to {pct(p.goal)} on exam day.</Text>
               </Glass>
             )}
 

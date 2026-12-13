@@ -52,3 +52,9 @@ A MILESTONES card under the chart, one row per milestone, nearest first:
 ## Not in this step
 - Home pill wording per milestone ("Quiz 3 Fri · on track for the midterm").
 - Milestones for exams in other courses.
+
+## Dec 13: goals in the big exam's terms
+Gabe: each milestone should sit at the midterm/final average needed by that quiz's date, so the diamonds climb
+steadily. Now goal = 90% × (the big exam's Keep words in the units covered so far ÷ all its Keep words), value =
+the big exam's own line that day (saved history for past quizzes, the forecast for later ones), and the goal path
+runs start → each diamond → 90% on exam day. Extra minutes add their gain over the whole exam (÷ all its words).
