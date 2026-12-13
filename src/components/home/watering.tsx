@@ -112,6 +112,14 @@ export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale 
   const [fallingState, setFalling] = useState(false);
   const falling = fallingState && !skip;
   const pouredFor = useRef(-1); // each pour runs once, even though `parts` is new on every render
+  // Every wave watered and its drop in the pot: the empty can goes away (it fades out after the last
+  // pour; already gone when Home opens later; back the next day when there are new drops)
+  const allWatered = parts.length > 0 && parts.every((p) => p.done) && landed >= done;
+  const [canShown] = useState(() => new Animated.Value(allWatered ? 0 : 1));
+  useEffect(() => {
+    if (!allWatered) canShown.setValue(1);
+    else if (skip) canShown.setValue(0);
+  }, [allWatered, skip, canShown]);
 
   useEffect(() => {
     if (done <= landed || pouredFor.current === done) return;
@@ -125,8 +133,8 @@ export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale 
       onLanded?.();
     };
     void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
-      if (reduce) { settle(); onLanded?.(); return; }
       const emptyAfter = parts.every((p) => p.done);
+      if (reduce) { settle(); if (emptyAfter) canShown.setValue(0); onLanded?.(); return; }
       setFalling(true);
       fall.setValue(0);
       Animated.sequence([
@@ -134,14 +142,18 @@ export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale 
         Animated.timing(fall, { toValue: 1, duration: FALL_MS, useNativeDriver: true }),
       ]).start(({ finished }) => {
         land(); // even if the pour was cut short (Home left mid-pour), the drop counts
-        if (!finished) { setFalling(false); return; }
-        // The plant bounces as the water lands; an empty can goes back upright
+        if (!finished) { setFalling(false); if (emptyAfter) canShown.setValue(0); return; }
+        // The plant bounces as the water lands; an empty can goes back upright, then fades away
         pop.setValue(0.92);
         Animated.spring(pop, { toValue: 1, useNativeDriver: true, damping: 8, stiffness: 220 }).start();
-        if (emptyAfter) Animated.timing(tilt, { toValue: 0, duration: 260, useNativeDriver: true }).start();
+        if (emptyAfter) Animated.sequence([
+          Animated.timing(tilt, { toValue: 0, duration: 260, useNativeDriver: true }),
+          Animated.delay(250),
+          Animated.timing(canShown, { toValue: 0, duration: 450, useNativeDriver: true }),
+        ]).start();
       });
     });
-  }, [done, landed, fall, tilt, pop, parts, onLanded, doneKey, test]);
+  }, [done, landed, fall, tilt, pop, parts, onLanded, doneKey, test, canShown]);
 
   const most = Math.max(1, ...parts.map((p) => p.minutes));
   const total = parts.reduce((n, p) => n + p.minutes, 0) || 1;
@@ -204,8 +216,8 @@ export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale 
         </>
       )}
 
-      {/* Watering can: tilted to pour while there are drops left, upright when empty */}
-      <Animated.View style={{ position: 'absolute', left: 18, top: 6, width: 84, height: 54, transform: [{ rotate: skip && parts.every((p) => p.done) ? '0deg' : rotate }] }}
+      {/* Watering can: tilted to pour while there are drops left, gone once every wave is watered */}
+      <Animated.View style={{ position: 'absolute', left: 18, top: 6, width: 84, height: 54, opacity: canShown, transform: [{ rotate: skip && parts.every((p) => p.done) ? '0deg' : rotate }] }}
         accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {/* handle */}
         <View style={{ position: 'absolute', left: 4, top: 2, width: 30, height: 26, borderRadius: 14, borderWidth: 5, borderColor: metal }} />
