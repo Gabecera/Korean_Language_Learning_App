@@ -12,28 +12,48 @@
 // --check-adds                      add every course word on a fresh phone and count the refusals; no login, no study
 // --no-restore / --no-repeat        skip report card check 3 (restore) / check 9 (the second run with the same seed)
 // --rosa-skips-hospital-homework    check 8, second version: Rosa never does the set taught while she's in hospital
+// --compare <old run>               side by side with an older run (a folder name in runs/, e.g. 2026-12-13-seed1):
+//                                   after this run, or on its own (no --bot/--all) for the newest other run
 //
 // Each bot runs in its own process with a fresh database in scripts/sim/runs/<date>-seed<n>/<bot>/. Then the
 // restore check (a wiped phone restores the backup) and, for check 9, the same run again in repeat/.
 // The report card: summary.md (checks 1–9, PASS/FAIL), days.csv, <bot>.log, <bot>-diary.json.
 // Never prints passwords or keys.
 import { spawn } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ACCOUNTS, ROOT, requireAccountsIgnored, stop, testProject } from './safety.mjs';
 import { bundleBot } from './harness/build.mjs';
 import { makeCalendar } from './harness/calendar.mjs';
 import { daysCsv, summaryMd } from './harness/report.mjs';
 import { reviewsMd } from './harness/reviews.mjs';
+import { compareRuns } from './harness/compare.mjs';
 
 const DEFAULT_START = '2026-09-07'; // a Monday, for courses without real dates (week numbers and weekdays are kept)
-const FLAGS = ['--bot', '--days', '--start', '--seed', '--all', '--until-final', '--keep-remote', '--check-adds', '--no-restore', '--no-repeat', '--rosa-skips-hospital-homework'];
+const FLAGS = ['--bot', '--days', '--start', '--seed', '--all', '--until-final', '--keep-remote', '--check-adds', '--no-restore', '--no-repeat', '--rosa-skips-hospital-homework', '--compare'];
 const argv = process.argv.slice(2);
 const opt = (name) => {
   const i = argv.indexOf(`--${name}`);
   return i >= 0 ? argv[i + 1] : undefined;
 };
 const has = (name) => argv.includes(`--${name}`);
+
+// --compare <old run> on its own: the newest other run against it, nothing is run
+const RUNS = join(ROOT, 'scripts', 'sim', 'runs');
+const runPath = (name) => {
+  const p = existsSync(name) ? name : join(RUNS, name);
+  if (!existsSync(join(p, 'summary.md'))) stop(`--compare: no summary.md in ${p}`);
+  return p;
+};
+if (has('compare') && !has('all') && !has('bot')) {
+  const old = runPath(opt('compare') ?? '');
+  const newest = readdirSync(RUNS).map((d) => join(RUNS, d)).filter((d) => d !== old && existsSync(join(d, 'summary.md')))
+    .sort((x, y) => statSync(join(x, 'summary.md')).mtimeMs - statSync(join(y, 'summary.md')).mtimeMs).at(-1);
+  if (!newest) stop('--compare: no newer run with a summary.md to compare.');
+  console.log(compareRuns(old, newest));
+  process.exit(0);
+}
+const compareTo = has('compare') ? runPath(opt('compare') ?? '') : null;
 for (const a of argv) if (a.startsWith('--') && !FLAGS.includes(a)) stop(`Unknown option ${a}. Options: ${FLAGS.join(' ')}`);
 
 const accounts = existsSync(ACCOUNTS) ? JSON.parse(readFileSync(ACCOUNTS, 'utf8')) : null;
@@ -196,5 +216,10 @@ const diaries = Object.fromEntries(bots.map((b) => [b, readJson(join(runDir, `${
 writeFileSync(join(runDir, 'reviews.md'), reviewsMd({ meta: { seed, runId }, reports, diaries }));
 console.log(`\nReport card: scripts/sim/runs/${runId}/summary.md (bot reviews: reviews.md)`);
 for (let i = 1; i <= 9; i++) console.log(`  ${i}. ${checks[i].pass === true ? 'PASS' : checks[i].pass === false ? 'FAIL' : 'SKIP'}  ${checks[i].reason}`);
+if (compareTo) {
+  const cmp = compareRuns(compareTo, runDir);
+  writeFileSync(join(runDir, 'compare.md'), `\`\`\`\n${cmp}\`\`\`\n`);
+  console.log(`\n${cmp}`);
+}
 const crashed = exits.filter((r) => r.code !== 0);
 process.exit(crashed.length ? 1 : 0);

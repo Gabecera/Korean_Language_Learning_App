@@ -4,13 +4,19 @@ Status: planned (Dec 13, 2026). Nothing built yet.
 
 Source: the bot simulator (`scripts/sim/`), run `scripts/sim/runs/2026-12-13-seed1/` and the variant
 `2026-12-13-seed1-rosa-skips-hospital-homework/`. Six bots (Ava, Marcus, Priya, Tom, Rosa, Danny) went
-through a whole real course each, from day 1 to the day after the final. Baseline summary hash: `4f4027a447f2`.
+through a whole real course each, from day 1 to the day after the final. The baseline run is
+`scripts/sim/runs/2026-12-13-seed1/` (summary hash `4f4027a447f2`).
 
 ## How to use this plan
 
 - One batch per Claude Code session. Use plan mode first.
-- After each batch: `node scripts/sim/sim.mjs --all --until-final --seed 1`, and compare its summary.md with
-  the baseline run. The batch's target check should go from FAIL to PASS, and no other check should get worse.
+- After each batch: `node scripts/sim/sim.mjs --all --until-final --seed 1 --compare 2026-12-13-seed1`. It
+  prints each check's PASS/FAIL and the key numbers of both runs side by side, marks what got better or worse,
+  and saves that as compare.md in the new run. The batch's target check should go from FAIL to PASS, and no
+  other check or number should get worse. (`node scripts/sim/sim.mjs --compare 2026-12-13-seed1` on its own
+  compares the newest run.)
+- The summary hash (check 9) only proves that two runs are identical. Any fix changes the bots' days, so the
+  hash will change after every batch: that's expected. Compare runs with `--compare`, not by hash.
 - If a batch changes the order of calls on a screen, update the simulator's screen steps
   (`scripts/sim/harness/`) in the same batch, or the bots will keep using the old flow.
 - Commit after each batch passes.
@@ -66,14 +72,18 @@ Read docs/plans/bot-findings-fixes.md (Batch 1). Use plan mode first.
    words" link for 7 days after the quiz.
 3. Update the simulator's screen steps if the Home flow changed.
 4. Run: node scripts/sim/sim.mjs --bot rosa --until-final --seed 1
-   --rosa-skips-hospital-homework, then --all --until-final --seed 1.
-   Check 8 must pass in both. Show me both summaries.
+   --rosa-skips-hospital-homework, then --all --until-final --seed 1
+   --compare 2026-12-13-seed1. Check 8 must pass in both. Show me both
+   summaries and the comparison.
 ```
 
 ## Batch 2: study day and streak (problems 4, 5 and 6)
 
 ```
 Read docs/plans/bot-findings-fixes.md (Batch 2). Use plan mode first.
+
+Order: the app changes first (steps 1–3), then the simulator (step 4), which uses the new away event through
+the app's own functions, the way the event screen does.
 
 1. Study day starts at 4 AM. Add one helper, studyDay(t) =
    dayStart(t − 4 hours), and use it everywhere the app means "today's
@@ -88,11 +98,13 @@ Read docs/plans/bot-findings-fixes.md (Batch 2). Use plan mode first.
 3. Nothing required = the day counts: if Home opens on a study day
    when nothing is required (no due waves, no homework), mark the
    streak day.
-4. Simulator: Rosa marks her hospital stay as away days in the app;
-   Tom does not (he just disappears). Update check 5 to the new rules
-   (4 AM study day, away days).
-5. Run --all --until-final --seed 1. Check 5 must pass. Show me
-   Rosa's, Danny's and Marcus's streaks next to the old run.
+4. Only after 1–3 work: the simulator. Rosa adds her hospital stay as
+   an away event in the app (the same functions the event screen
+   calls); Tom doesn't (he just disappears). Update check 5 to the new
+   rules (4 AM study day, away days).
+5. Run --all --until-final --seed 1 --compare 2026-12-13-seed1.
+   Check 5 must pass. Show me Rosa's, Danny's and Marcus's streaks
+   next to the old run.
 ```
 
 ## Batch 3: review limit and comebacks (problems 7 and 8)
@@ -115,7 +127,8 @@ Read docs/plans/bot-findings-fixes.md (Batch 3). Use plan mode first.
 3. Simulator: check 4 passes only if no day goes over the limit
    without the bot taking the bonus wave. Also print each bot's
    biggest day after a break, old run vs new.
-4. Run --all --until-final --seed 1. Show me check 4 and the
+4. Run --all --until-final --seed 1 --compare 2026-12-13-seed1.
+   Show me check 4 and the
    biggest-day table.
 ```
 
@@ -153,7 +166,8 @@ Use plan mode first.
    6a: forecast within 3 points of the app's own average FSRS recall
    (must PASS); 6b: forecast vs bot score, reported only (the bots'
    memory model is made up, so it can't prove the right number).
-8. Run --all --until-final --seed 1. Show me the exams table
+8. Run --all --until-final --seed 1 --compare 2026-12-13-seed1.
+   Show me the exams table
    (forecast, FSRS recall, bot score, trophy) next to the old run.
 ```
 
@@ -167,7 +181,7 @@ Use it everywhere ids are made that way now (user-words, homework,
 exams, events, mastery, sync). Old ids stay as they are.
 Simulator: remove the 2 ms clock step per pasted word, and run
 Danny's 1,800-word paste with a frozen clock. It must not crash.
-Then --all --until-final --seed 1.
+Then --all --until-final --seed 1 --compare 2026-12-13-seed1.
 ```
 
 ## Later: words that already exist (problem 10)
