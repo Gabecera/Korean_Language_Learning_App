@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Pressable, Text, View, useColorScheme } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, Easing, Pressable, Text, View, useColorScheme } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -7,8 +7,9 @@ import { useTheme } from '../constants/colors';
 import { earnedGear, type GearKey, type TonightGain } from '../lib/exam-projection';
 import type { Growth } from '../lib/growth';
 import type { MeterPart } from '../lib/today';
+import { FoeMeter } from './foe-meter';
 import { Training } from './home/training';
-import { PlantWatering } from './home/watering';
+import { PlantWatering, newestWave, soilBandCenter, wateredLine } from './home/watering';
 import { gearLabel } from './exam-gear';
 import { ReadyGain } from './ready-gain';
 import { AuroraBackground } from './glass/aurora-background';
@@ -20,6 +21,10 @@ import { GlowButton } from './glass/glow-button';
 // pot (about 1.2 s; tap anywhere to skip; Reduce Motion = no fall), the drops row sized by effort,
 // progress chips, one button. After the optional bonus wave: sunshine only, nothing to fail.
 // Glass look (Part 3, docs/design/glass/YourWaveDone.dc.html): aurora, the scene in a glass panel, GlowButton.
+// Close-up camera (Dec 13, the "2 · Close-up" boards): the scene zooms 1 → 1.6 on this wave's soil band
+// (plant) or the dummy's lower body (warrior), holds until the drop / hit lands plus a beat to see the
+// result, then pulls back; the meter under the panel (drops + "1 of 3 waves watered", or the big foe bar)
+// fades up after that and plays this wave's landing itself. Tap = jump to the end; Reduce Motion = no move.
 
 export type WaveMomentInfo = {
   wave: 1 | 2 | 3 | 4;        // 4 = the optional bonus
@@ -33,10 +38,16 @@ export type WaveMomentInfo = {
   exam: TonightGain | null;   // last wave in an exam window: tonight's readiness gain, once a night (3c-4)
   boss: { name: string; gear: GearKey[] } | null; // exam window: the Warrior faces this boss ("Midterm")
   practice?: boolean;         // going over today's words again: same scene, nothing saved or marked on Home
+  test?: boolean;             // dev test screen: real copy, but Home's pours / hits are never marked as seen
 };
 
 const TITLES: Record<1 | 2 | 3, string> = { 1: 'Hardest part done ✓', 2: 'Quick check done ✓', 3: 'Words kept fresh ✓' };
 const DROP = { min: 22, max: 40 };
+const STAGE_SCALE = 1.25;      // the scene's size in the panel
+const ZOOM = 1.6;
+const EASE = Easing.bezier(0.45, 0, 0.2, 1);
+const HOLD = { plant: 450, warrior: 750 }; // after landing: the band turning dark / the white chunk shrinking
+const WARRIOR_SPOT = { x: 190, y: 160 };   // the dummy's lower body, between the spark and its bar
 
 export function WaveMoment({ info, onNext, onDone, bonus }: {
   info: WaveMomentInfo;
@@ -62,6 +73,66 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
   useEffect(() => {
     Animated.timing(fade, { toValue: 1, duration: 220, useNativeDriver: true }).start();
   }, [fade]);
+
+  // ---- The close-up camera (not after the bonus: nothing lands there) ----
+  const [reduce, setReduce] = useState<boolean | null>(null);
+  useEffect(() => { void AccessibilityInfo.isReduceMotionEnabled().then(setReduce); }, []);
+  const [cam] = useState(() => new Animated.Value(1));
+  const [meter] = useState(() => new Animated.Value(0));
+  const [pulledBack, setPulledBack] = useState(false);
+  const zoomStart = useRef(0);
+  const camera = !isBonus && reduce === false && !skip;
+  // Zoom point, in the camera's own coordinates (the 250 × 200 stage × 1.25)
+  const waveIdx = newestWave(info.parts); // among the waves only
+  const spot = warrior ? WARRIOR_SPOT : soilBandCenter(info.parts, Math.max(0, waveIdx));
+  // On mount: 1 → 1.6 over 550 ms
+  useEffect(() => {
+    if (reduce !== false || isBonus) return;
+    zoomStart.current = Date.now();
+    Animated.timing(cam, { toValue: ZOOM, duration: 550, easing: EASE, useNativeDriver: true }).start();
+  }, [reduce, isBonus, cam]);
+  // Hold until it lands, plus a beat, then pull back (never before the zoom-in has finished). If nothing
+  // ever lands, pull back after 2.5 s anyway.
+  useEffect(() => {
+    if (!camera) return;
+    const since = Date.now() - zoomStart.current;
+    const wait = landed ? Math.max(warrior ? HOLD.warrior : HOLD.plant, 550 - since) : Math.max(0, 2500 - since);
+    const t = setTimeout(() => {
+      Animated.timing(cam, { toValue: 1, duration: 500, easing: EASE, useNativeDriver: true })
+        .start(({ finished }) => { if (finished) setPulledBack(true); });
+    }, wait);
+    return () => clearTimeout(t);
+  }, [camera, landed, warrior, cam]);
+  // Tap to skip: straight to scale 1 and the meter; Reduce Motion: the meter right away
+  const meterShown = pulledBack || skip || reduce === true;
+  useEffect(() => {
+    if (!skip && reduce !== true) return;
+    cam.stopAnimation();
+    cam.setValue(1);
+  }, [skip, reduce, cam]);
+  // The meter fades up (0 → 1, 6 pt up, 350 ms); skipped / Reduce Motion = just there
+  useEffect(() => {
+    if (!meterShown) return;
+    if (skip || reduce) { meter.setValue(1); return; }
+    Animated.timing(meter, { toValue: 1, duration: 350, useNativeDriver: true }).start();
+  }, [meterShown, skip, reduce, meter]);
+  // The meter plays this wave's landing once it's on screen (the drop fills with a pop / the bar's chunk)
+  const meterLanded = (landed || skip) && meterShown;
+  const meterMoves = !skip && reduce === false;
+  const [dropPop] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    if (!meterLanded || !meterMoves || warrior) return;
+    dropPop.setValue(0.6);
+    Animated.sequence([
+      Animated.timing(dropPop, { toValue: 1.12, duration: 150, useNativeDriver: true }),
+      Animated.timing(dropPop, { toValue: 1, duration: 150, useNativeDriver: true }),
+    ]).start();
+  }, [meterLanded, meterMoves, warrior, dropPop]);
+  // The big foe bar's piece for this wave (index in info.parts)
+  const hitIdx = (() => {
+    for (let i = info.parts.length - 1; i >= 0; i--) if (!info.parts[i].homework && info.parts[i].done) return i;
+    return -1;
+  })();
 
   // After the last wave (and the bonus): a short sparkle once the water has landed
   const showSparkle = (info.last && !info.parts.some((p) => p.homework && !p.done)) || isBonus;
@@ -115,23 +186,26 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
         <Text accessibilityRole="header" style={{ fontSize: 32, fontWeight: '700', letterSpacing: -0.5, color: c.ink, textAlign: 'center' }}>{title}</Text>
         <Text style={{ fontSize: 16, color: c.textSecondary, textAlign: 'center' }}>{sub}</Text>
 
-        {/* The scene in a glass panel (330 × 300, radius 40) with a soft green glow */}
+        {/* The scene in a glass panel (330 × 300, radius 40) with a soft green glow; the panel clips the
+            close-up camera so the zoom stays inside the glass */}
         <Glass radius={40} style={{ marginTop: 14, width: 330, height: 300, alignItems: 'center', justifyContent: 'center' }}>
         <View pointerEvents="none" style={{
           position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 40,
           backgroundImage: dark ? 'radial-gradient(circle at 50% 62%, rgba(124,227,166,0.22), transparent 62%)' : 'radial-gradient(circle at 50% 62%, rgba(255,255,255,0.7), transparent 62%)',
         }} />
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 40, borderCurve: 'continuous', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+        <Animated.View style={{ transformOrigin: [spot.x * STAGE_SCALE, spot.y * STAGE_SCALE, 0], transform: [{ scale: cam }] }}>
         <View accessible accessibilityLabel={warrior
           ? (isBonus ? 'Bonus loot' : `${done} of ${info.parts.length} hits landed`)
           : (isBonus ? 'The plant in the sun' : `${done} of ${info.parts.length} watered`)}>
           {warrior ? (
-            <Training parts={info.parts} done={done} stage={info.growth.stage} pop={pop} scale={1.25}
-              boss={!!boss} gear={boss?.gear ?? []}
-              from={isBonus ? done : Math.max(0, done - 1)} skip={skip} onLanded={() => setLanded(true)} test={practice} />
+            <Training parts={info.parts} done={done} stage={info.growth.stage} pop={pop} scale={STAGE_SCALE}
+              boss={!!boss} gear={boss?.gear ?? []} closeUp
+              from={isBonus ? done : Math.max(0, done - 1)} skip={skip} onLanded={() => setLanded(true)} test={practice || !!info.test} />
           ) : (
-          <PlantWatering parts={info.parts} done={done} art={info.growth.art} tree={info.growth.companion === 'plant' && info.growth.stage === 5} pop={pop} scale={1.25}
+          <PlantWatering parts={info.parts} done={done} art={info.growth.art} tree={info.growth.companion === 'plant' && info.growth.stage === 5} pop={pop} scale={STAGE_SCALE} closeUp
             buds={info.exam ? earnedGear(info.exam.after) : null} budKind={info.growth.stage <= 2 ? 'dew' : 'bud'}
-            from={isBonus ? done : Math.max(0, done - 1)} skip={skip} onLanded={() => setLanded(true)} test={practice} />
+            from={isBonus ? done : Math.max(0, done - 1)} skip={skip} onLanded={() => setLanded(true)} test={practice || !!info.test} />
           )}
           {showSparkle && (
             <Animated.Text style={{
@@ -142,17 +216,36 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
             </Animated.Text>
           )}
         </View>
+        </Animated.View>
+        </View>
         </Glass>
 
-        {/* The day's drops, sized by effort (not after the bonus: no meter, nothing to fail) */}
-        {!isBonus && !warrior && (
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 14, marginTop: 14 }}>
-            {info.parts.filter((p) => !p.homework).map((p, i) => (
-              <SymbolView key={i} name={p.done ? 'drop.fill' : 'drop'}
-                size={DROP.min + (DROP.max - DROP.min) * (p.minutes / most)}
-                tintColor={p.done ? c.dropFull : c.dropEmpty} />
-            ))}
-          </View>
+        {/* The meter, faded up once the camera has pulled back (not after the bonus: nothing to fail).
+            Plant: the day's drops sized by effort, this wave's filling when it lands, and "1 of 3 waves
+            watered". Warrior: the big copy of the dummy's health bar. */}
+        {!isBonus && (
+          <Animated.View style={{ alignItems: 'center', marginTop: 14, gap: 8, opacity: meter, transform: [{ translateY: meter.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }}>
+            {warrior ? (
+              <FoeMeter parts={info.parts} done={done} hit={hitIdx} landed={meterLanded} boss={!!boss} animate={meterMoves} />
+            ) : (
+              <>
+                <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 14 }}>
+                  {info.parts.filter((p) => !p.homework).map((p, i) => {
+                    const full = p.done && (i !== waveIdx || meterLanded);
+                    const icon = (
+                      <SymbolView name={full ? 'drop.fill' : 'drop'}
+                        size={DROP.min + (DROP.max - DROP.min) * (p.minutes / most)}
+                        tintColor={full ? c.dropFull : c.dropEmpty} />
+                    );
+                    return i === waveIdx
+                      ? <Animated.View key={i} style={{ transform: [{ scale: dropPop }] }}>{icon}</Animated.View>
+                      : <View key={i}>{icon}</View>;
+                  })}
+                </View>
+                <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{wateredLine(info.parts, done)}</Text>
+              </>
+            )}
+          </Animated.View>
         )}
         {info.exam && <ReadyGain g={info.exam} boss={warrior} />}
         {under && <Text style={{ fontSize: 15, color: c.textSecondary, marginTop: 10 }}>{under}</Text>}

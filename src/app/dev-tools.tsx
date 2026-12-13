@@ -104,6 +104,19 @@ export default function DevTools() {
           <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>Finish waves and homework: the dummy falls, the plant gets watered and the sun comes out. Nothing is saved.</Text>
         </Pressable>
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
+        <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>End-of-wave close-up</Text>
+        <Text style={{ fontSize: 12, color: c.textSecondary }}>The end-of-wave moment with pretend waves. Nothing is marked on Home.</Text>
+        {(['plant', 'warrior'] as const).map((who) => (
+          <View key={who} style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+            {[1, 2, 3].map((w) => (
+              <Pressable key={w} accessibilityRole="button" style={{ ...chipStyle(c, false), paddingHorizontal: 12, paddingVertical: 6 }}
+                onPress={() => nav.push({ pathname: '/wave-moment-test' as never, params: { companion: who, wave: String(w) } })}>
+                <Text style={chipText(c, false)}>{who === 'plant' ? 'Plant' : 'Warrior'} · Wave {w}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ))}
+        <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
         <Pressable accessibilityRole="button" onPress={() => {
           const tiers = ['gold', 'silver', 'bronze', 'ribbon'] as const;
           const options = [...tiers.map((t) => `Warrior · ${t}`), ...tiers.map((t) => `Plant · ${t}`), 'Cancel'];

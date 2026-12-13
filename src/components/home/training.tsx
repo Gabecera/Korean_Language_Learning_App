@@ -8,6 +8,7 @@ import type { GearKey } from '../../lib/exam-projection';
 import { startOfToday } from '../../lib/scheduler';
 import type { MeterPart } from '../../lib/today';
 import { GearIcon } from '../exam-gear';
+import { FoeBar } from '../foe-meter';
 import { WarriorFigure } from './warrior-figure';
 
 // The Warrior's daily scene (docs/plans/warrior-companion.md §2–4): the drawn warrior (warrior-figure.tsx) on
@@ -107,6 +108,8 @@ export function Training({ parts, done, stage, pop, scale = 1, from, skip = fals
   gear?: GearKey[];        // earned gear, shown next to the warrior
   finished?: boolean;      // today's tasks are all done (Home: waves + homework); default = every wave done
   test?: boolean;          // dev test page: never marks Home's hits as seen
+  closeUp?: boolean;       // the end-of-wave close-up camera (wave-moment.tsx); off on Home. Nothing in the
+                           // warrior scene changes for it: the camera and the big FoeMeter do the work
 }) {
   const c = useTheme();
   const [landedState, setLanded] = useState(() => Math.min(done, from ?? readSeen()));
@@ -194,7 +197,6 @@ export function Training({ parts, done, stage, pop, scale = 1, from, skip = fals
     });
   }, [done, landed, lunge, spark, wobble, onLanded, test, doneKey, minutesKey, emptied, dmg]);
 
-  const total = parts.reduce((n, p) => n + p.minutes, 0) || 1;
   const drained = parts.map((p, i) => p.done && (landed >= done || !!emptied[i]));
 
   const foeRotate = Animated.add(
@@ -242,31 +244,10 @@ export function Training({ parts, done, stage, pop, scale = 1, from, skip = fals
         transform: [{ translateY: spark.interpolate({ inputRange: [0, 2], outputRange: [8, -18] }) }],
       }}>-1</Animated.Text>
 
-      {/* Health, like a game's: what's left stays packed from the left (one piece per task, width by
-          minutes; homework = gold, waves = red), whatever order you finish them in. The piece a hit
-          takes off flashes white at the right end, then shrinks away. */}
+      {/* Health, like a game's (FoeBar, foe-meter.tsx; the end-of-wave screen's big bar shares it) */}
       {parts.length > 0 && (
         <View style={{ position: 'absolute', left: FOE.x + (FOE.w - BAR.w) / 2, bottom: 0, width: BAR.w, height: BAR.h }}>
-          <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 3, borderWidth: 1, borderColor: c.chartGrid }} />
-          <View style={{ flexDirection: 'row', height: BAR.h }}>
-            {parts.map((p, i) => {
-              if (drained[i]) return null;
-              const fill = p.homework ? c.flame : c.foe;
-              return (
-                <View key={i} style={{
-                  width: Math.max(2, (p.minutes / total) * BAR.w - 2), marginRight: 2, borderRadius: 3,
-                  backgroundColor: fill, boxShadow: `0 0 6px ${fill}`,
-                }} />
-              );
-            })}
-            {damage > 0 && (
-              <Animated.View style={{
-                width: dmg.interpolate({ inputRange: [0, 1], outputRange: [0, Math.max(2, (damage / total) * BAR.w - 2)] }),
-                opacity: dmg.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 1, 1] }),
-                borderRadius: 3, backgroundColor: '#FFFFFF',
-              }} />
-            )}
-          </View>
+          <FoeBar parts={parts} drained={drained} damage={damage} dmg={dmg} width={BAR.w} height={BAR.h} radius={3} />
         </View>
       )}
     </View>

@@ -36,6 +36,23 @@ function writeSeen(count: number) {
   localStorage.setItem(SEEN_KEY, `${startOfToday()}:${count}`);
 }
 
+// Where a wave's soil band sits, in the 250 × 200 stage (the end-of-wave camera zooms there): the bands
+// share the soil row (pot inset by 6) by minutes, waves only (homework is the sun). y = the soil's middle.
+const SOIL = { left: (W - POT.w) / 2 + 6, width: POT.w - 12, y: H - POT.h + 3 + SOIL_H / 2 };
+export function soilBandCenter(allParts: MeterPart[], index: number): { x: number; y: number } {
+  const parts = allParts.filter((p) => !p.homework);
+  const total = parts.reduce((n, p) => n + p.minutes, 0) || 1;
+  const before = parts.slice(0, Math.max(0, index)).reduce((n, p) => n + p.minutes, 0);
+  const mine = parts[index]?.minutes ?? 0;
+  return { x: SOIL.left + (SOIL.width * (before + mine / 2)) / total, y: SOIL.y };
+}
+// The wave this moment is about: the last finished wave (index among the waves only), -1 = none
+export function newestWave(allParts: MeterPart[]): number {
+  const parts = allParts.filter((p) => !p.homework);
+  for (let i = parts.length - 1; i >= 0; i--) if (parts[i].done) return i;
+  return -1;
+}
+
 export function wateredLine(parts: MeterPart[], done: number): string {
   if (parts.length === 0) return 'Nothing to water today';
   if (done >= parts.length) return 'Watered today ✓';
@@ -54,7 +71,7 @@ export function wateredLine(parts: MeterPart[], done: number): string {
 // The pour: the can tilts in, the drop falls into the pot, its soil band turns wet, the plant bounces.
 // Used on Home (plays once per finished wave, remembered in localStorage) and, bigger, on the
 // end-of-wave screen (components/wave-moment.tsx), which starts from `from` and can `skip` to the end.
-export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale = 1, from: fromAll, skip = false, onLanded, buds, budKind = 'bud', tree = false, test = false }: {
+export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale = 1, from: fromAll, skip = false, onLanded, buds, budKind = 'bud', tree = false, test = false, closeUp = false }: {
   parts: MeterPart[]; done: number; art: string; pop: Animated.Value;
   tree?: boolean;          // the last plant stage: the drawn blossom tree instead of the emoji
   buds?: boolean[] | null;  // exam window (3c-4): one bud per gear checkpoint, open when earned
@@ -64,6 +81,8 @@ export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale 
   skip?: boolean;          // jump to the end (tap to skip on the end-of-wave screen)
   onLanded?: () => void;   // the drop landed (or was skipped)
   test?: boolean;          // dev test page: never marks Home's pours or the sun as seen
+  closeUp?: boolean;       // end-of-wave close-up (wave-moment.tsx): a splash ring where the drop lands, the
+                           // can dips 8° more while it falls, the band turns wet over 300 ms. Off on Home.
 }) {
   const dark = useColorScheme() === 'dark';
   const c = useTheme();
@@ -110,6 +129,11 @@ export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale 
   const [fall] = useState(() => new Animated.Value(0));
   const [tilt] = useState(() => new Animated.Value(parts.some((p) => !p.done) || landedState < done ? 1 : 0));
   const [fallingState, setFalling] = useState(false);
+  // Close-up extras (off on Home): the can's extra dip, the splash ring, the band's wet fade
+  const [dip] = useState(() => new Animated.Value(0));
+  const [splash] = useState(() => new Animated.Value(0));
+  const [wetFade] = useState(() => new Animated.Value(1));
+  const [splashAt, setSplashAt] = useState(-1); // the band the last drop landed in
   const falling = fallingState && !skip;
   const pouredFor = useRef(-1); // each pour runs once, even though `parts` is new on every render
   // Every wave watered and its drop in the pot: the empty can goes away (it fades out after the last
@@ -134,10 +158,19 @@ export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale 
     if (done <= landed || pouredFor.current === done) return;
     pouredFor.current = done;
     pouring.current = true;
+    // The band this drop wets: the first finished wave not wet yet
+    const band = parts.findIndex((p, i) => p.done && !emptied[i]);
     const settle = () => { setLanded(done); setEmptied(doneKey.split('').map((x) => x === '1')); };
     if (!test) writeSeen(done); // Home won't pour this drop again
     const land = () => {
       setFalling(false);
+      if (closeUp && band >= 0) {
+        setSplashAt(band);
+        splash.setValue(0);
+        Animated.timing(splash, { toValue: 1, duration: 500, useNativeDriver: true }).start();
+        wetFade.setValue(0);
+        Animated.timing(wetFade, { toValue: 1, duration: 300, useNativeDriver: true }).start();
+      }
       settle();
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       onLanded?.();
@@ -147,9 +180,15 @@ export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale 
       if (reduce) { pouring.current = false; settle(); if (emptyAfter) canShown.setValue(0); onLanded?.(); return; }
       setFalling(true);
       fall.setValue(0);
+      const drop = Animated.timing(fall, { toValue: 1, duration: FALL_MS, useNativeDriver: true });
       Animated.sequence([
         Animated.timing(tilt, { toValue: 1, duration: 220, useNativeDriver: true }),
-        Animated.timing(fall, { toValue: 1, duration: FALL_MS, useNativeDriver: true }),
+        closeUp
+          ? Animated.parallel([drop, Animated.sequence([
+            Animated.timing(dip, { toValue: 1, duration: FALL_MS / 2, useNativeDriver: true }),
+            Animated.timing(dip, { toValue: 0, duration: FALL_MS / 2, useNativeDriver: true }),
+          ])])
+          : drop,
       ]).start(({ finished }) => {
         land(); // even if the pour was cut short (Home left mid-pour), the drop counts
         if (!finished) { pouring.current = false; setFalling(false); if (emptyAfter) canShown.setValue(0); return; }
@@ -164,13 +203,22 @@ export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale 
         else pouring.current = false;
       });
     });
-  }, [done, landed, fall, tilt, pop, parts, onLanded, doneKey, test, canShown]);
+  }, [done, landed, fall, tilt, pop, parts, onLanded, doneKey, test, canShown, closeUp, dip, splash, wetFade, emptied]);
+  // Skipped: the band is just wet, no ring (the ring isn't drawn while skipped)
+  useEffect(() => {
+    if (!skip) return;
+    dip.setValue(0);
+    wetFade.setValue(1);
+  }, [skip, dip, wetFade]);
 
   const most = Math.max(1, ...parts.map((p) => p.minutes));
   const total = parts.reduce((n, p) => n + p.minutes, 0) || 1;
   const size = (p: MeterPart) => DROP.min + (DROP.max - DROP.min) * (p.minutes / most);
   const hanging = parts.filter((p) => !p.done);
-  const rotate = tilt.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '24deg'] });
+  const rotate = closeUp
+    ? Animated.add(tilt.interpolate({ inputRange: [0, 1], outputRange: [0, 24] }), dip.interpolate({ inputRange: [0, 1], outputRange: [0, 8] }))
+      .interpolate({ inputRange: [0, 90], outputRange: ['0deg', '90deg'] })
+    : tilt.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '24deg'] });
   // Which bands are wet: the first `landed` finished waves
   const wet = parts.map((p, i) => p.done && (landed >= done || !!emptied[i]));
 
@@ -271,13 +319,31 @@ export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale 
       <View style={{ position: 'absolute', bottom: 0, left: (W - POT.w) / 2, width: POT.w, height: POT.h }}>
         <View style={{ height: SOIL_H + 6, borderRadius: 7, backgroundColor: pot, paddingHorizontal: 6, paddingVertical: 3 }}>
           <View style={{ flex: 1, flexDirection: 'row', borderRadius: 4, overflow: 'hidden', backgroundColor: parts.length ? soilDry : soilWet }}>
-            {parts.map((p, i) => (
+            {parts.map((p, i) => closeUp && i === splashAt && wet[i] ? (
+              // Close-up: this wave's band goes from dry to wet over 300 ms
+              <View key={i} style={{ flex: p.minutes / total, backgroundColor: soilDry, borderLeftWidth: i ? 1 : 0, borderLeftColor: pot }}>
+                <Animated.View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: soilWet, opacity: wetFade }} />
+              </View>
+            ) : (
               <View key={i} style={{ flex: p.minutes / total, backgroundColor: wet[i] ? soilWet : soilDry, borderLeftWidth: i ? 1 : 0, borderLeftColor: pot }} />
             ))}
           </View>
         </View>
         <View style={{ flex: 1, marginHorizontal: 8, borderBottomLeftRadius: 18, borderBottomRightRadius: 18, borderTopLeftRadius: 2, borderTopRightRadius: 2, backgroundColor: pot, opacity: 0.92 }} />
       </View>
+
+      {/* Close-up: a thin ring where the drop landed, growing to 2.6× and fading out over 500 ms */}
+      {closeUp && !skip && splashAt >= 0 && (() => {
+        const at = soilBandCenter(parts, splashAt);
+        return (
+          <Animated.View pointerEvents="none" style={{
+            position: 'absolute', left: at.x - 10, top: at.y - 3, width: 20, height: 6, borderRadius: 10,
+            borderWidth: 2, borderColor: c.dropFull,
+            opacity: splash.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
+            transform: [{ scale: splash.interpolate({ inputRange: [0, 1], outputRange: [1, 2.6] }) }],
+          }} />
+        );
+      })()}
     </View>
     </View>
   );
