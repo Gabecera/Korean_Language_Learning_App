@@ -1,7 +1,7 @@
 import { isKept } from '../data/words';
 import { getCourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
-import { projection } from './exam-projection';
+import { pct, projection } from './exam-projection';
 import { dayStart, daysUntil, examWords, getExam, weakestFirst, type Exam } from './exams';
 
 // The exam window on Home (docs/plans/simple-home-and-add.md, "Exam countdown on home", Part 3c).
@@ -74,7 +74,7 @@ export function examPill(s: ExamStatus): { text: string; tone: PillTone } {
   const name = examTitle(s.exam);
   if (s.days === 0) return { text: `${name} today · 화이팅!`, tone: 'green' };
   const when = s.days === 1 ? `${name} tomorrow` : `${name} in ${s.days} days`;
-  const score = `${Math.round(s.score * 100)}%`;
+  const score = pct(s.score);
   if (s.boost?.on) return { text: `${when} · ${score} · +${s.boost.minutes} min a night ✓`, tone: s.days <= 3 ? 'amber' : 'gray' };
   if (s.short) return { text: s.boost ? `${when} · ${score} · +${s.boost.minutes} min tonight` : `${when} · ${score}`, tone: 'amber' };
   return { text: `${when} · ${score} ✓`, tone: s.days <= 3 ? 'amber' : 'gray' };

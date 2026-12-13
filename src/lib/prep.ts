@@ -217,7 +217,7 @@ export function forecastLine(p: ExamPrep): string {
     ? new Date(p.exam.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
     : 'Exam day';
   const parts = [
-    `${date}: about ${Math.round(p.forecast * 100)}% of ${p.total} words remembered`,
+    `${date}: about ${Math.min(99, Math.round(p.forecast * 100))}% of ${p.total} words remembered`,
     `${p.atRisk} at risk`,
     `${p.daysLeft} day${p.daysLeft === 1 ? '' : 's'} of prep left`,
   ];

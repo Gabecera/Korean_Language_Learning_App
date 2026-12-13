@@ -1,6 +1,6 @@
 import { isKept, type Word } from '../data/words';
-import { loadSavedCards } from './db';
-import { daysUntil, examMoment, examWords, type Exam } from './exams';
+import { db, loadSavedCards, saveCard } from './db';
+import { daysUntil, examHappenedAt, examMoment, examWords, getExam, type Exam } from './exams';
 import { examDayRecall } from './scheduler';
 
 // Cram (Batch 6, docs/plans/progress-minutes-cram.md §4): a timed session on one exam's words, lowest
@@ -48,4 +48,40 @@ export function cramOffered(e: Exam | null): boolean {
 // Home's chip: the last 7 days before the exam (exam day included)
 export function cramChip(e: Exam | null): boolean {
   return !!e && e.date !== null && daysUntil(e.date) >= 0 && daysUntil(e.date) <= CRAM_CHIP_DAYS && cramOffered(e);
+}
+
+// ---------- After the exam (check 14) ----------
+// A cram is short-term study: several Okays in one night push a word weeks out, but that memory fades fast.
+// Once an exam is over, every word crammed for it is due no later than 3 days after the exam (never later
+// than its normal due date). Done once per exam (SQLite cram_settled, phone only). Run on Home focus.
+export const CRAM_BACK_DAYS = 3;
+db.execSync('CREATE TABLE IF NOT EXISTS cram_settled (exam_id TEXT PRIMARY KEY NOT NULL, at INTEGER NOT NULL)');
+
+export function settleCrams(now = Date.now()): number {
+  const exams = db.getAllSync<{ exam_id: string }>(
+    `SELECT DISTINCT exam_id FROM review_log WHERE mode = 'cram' AND exam_id IS NOT NULL
+     AND exam_id NOT IN (SELECT exam_id FROM cram_settled)`);
+  let moved = 0;
+  for (const { exam_id } of exams) {
+    const e = getExam(exam_id);
+    const over = e ? examHappenedAt(e) : null;
+    if (e && (over === null || now < over)) continue; // not over yet (or no date: wait for one)
+    if (e && over !== null) {
+      const limit = over + CRAM_BACK_DAYS * 86_400_000;
+      const words = db.getAllSync<{ word_id: string }>(
+        "SELECT DISTINCT word_id FROM review_log WHERE mode = 'cram' AND exam_id = ?", [exam_id]);
+      db.withTransactionSync(() => {
+        for (const { word_id } of words) {
+          const row = db.getFirstSync<{ fsrs: string; due: number }>('SELECT fsrs, due FROM cards WHERE word_id = ?', [word_id]);
+          if (!row || row.due <= limit) continue;
+          const card = JSON.parse(row.fsrs);
+          card.due = new Date(limit).toISOString();
+          saveCard(word_id, JSON.stringify(card), limit);
+          moved++;
+        }
+      });
+    }
+    db.runSync('INSERT OR REPLACE INTO cram_settled (exam_id, at) VALUES (?, ?)', [exam_id, now]);
+  }
+  return moved;
 }

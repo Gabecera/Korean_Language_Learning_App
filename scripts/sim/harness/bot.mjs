@@ -8,17 +8,19 @@ import { join } from 'node:path';
 import { setAppState } from './shims/react-native.mjs';
 import { supabase, signInBot } from './fakes/supabase.mjs';
 import { hash, makeRng } from './rng.mjs';
-import { PERSONAS, EVENTS, checkCatalog } from './personas.mjs';
+import { PERSONAS, EVENTS, SCENARIOS, checkCatalog } from './personas.mjs';
 import { makeMemory } from './memory.mjs';
 import { makeCalendar, localAt, todayIso } from './calendar.mjs';
 import * as screen from './screens.mjs';
 import { db } from '../../../src/lib/db';
 import { lateHomework, tonight, upcomingHomework } from '../../../src/lib/homework';
 import { homeworkPart } from '../../../src/lib/today';
-import { getExam, dayStart, examWords } from '../../../src/lib/exams';
+import { getExam, dayStart, examHappenedAt, examWords } from '../../../src/lib/exams';
 import { isKept } from '../../../src/data/words';
 import { projection } from '../../../src/lib/exam-projection';
+import { CRAM_BACK_DAYS, settleCrams } from '../../../src/lib/cram';
 import { streak } from '../../../src/lib/streak';
+import { activeTricky } from '../../../src/lib/tricky';
 import { recallChance } from '../../../src/lib/scheduler';
 import { getMaxStage, getNewPerDay, getReviewsPerDay } from '../../../src/lib/settings';
 import { studyDay } from '../../../src/lib/day';
@@ -34,7 +36,9 @@ const VARIANT = process.env.SIM_VARIANT || null; // 'rosa-skips-hospital-homewor
 const NO_CRAM = VARIANT === 'marcus-no-cram';
 const built = JSON.parse(readFileSync(process.env.SIM_COURSE, 'utf8'));
 const plan = JSON.parse(readFileSync(process.env.SIM_PLAN, 'utf8'));
-const persona = PERSONAS[BOT];
+// Variant runs (--marcus-no-cram, --rosa-skips-…) leave the Batch 6 scenarios out, so they stay paired with --all
+const scenario = VARIANT ? null : SCENARIOS[BOT] ?? null;
+const persona = { ...PERSONAS[BOT], ...(scenario?.makeup ? { makeup: scenario.makeup } : {}) };
 const events = EVENTS[BOT] ?? [];
 if (!persona) throw new Error(`No persona for ${BOT} in harness/personas.mjs`);
 const rng = makeRng(hash(`${SEED}:${BOT}:habits`));
@@ -89,6 +93,7 @@ const unitIds = new Map(); // unit key → app unit id
 const appWordOf = new Map(); // built word id → app word id
 const addedSets = new Set();
 const refusals = [];
+const movedHere = []; // "Already in <group>" → Move it here (Dec 13)
 const examIds = new Map(); // built exam id → app exam id
 const results = new Map(); // app exam id → { score, missed (app ids) }
 const examLog = [];
@@ -128,6 +133,10 @@ async function addDueWords(date) {
         note('already-have', `The Add screen said ${w.word} (${set.unit}) is already in ${r.refused}.`);
         continue;
       }
+      if (r.moved) {
+        movedHere.push({ word: w.word, unit: set.unit, where: r.moved });
+        note('already-have', `${w.word} (${set.unit}) was already in ${r.moved}: Move it here.`);
+      }
       if (r.skipped) continue;
       appWordOf.set(id, r.word.id);
       if (r.word.setId) builtSetOf.set(r.word.setId, set.id);
@@ -159,7 +168,8 @@ function addDueExams(date) {
 async function importList() {
   const imp = built.import_on_day_1;
   const g = screen.newGroup('KIIP word list', imp.level_band?.split(/[–-]/)[0] ?? '중급');
-  const { words, refused } = await screen.pasteList(g, null, imp.words);
+  const { words, refused, moved } = await screen.pasteList(g, null, imp.words);
+  for (const m of moved) movedHere.push({ word: m.word, unit: 'import', where: m.where });
   for (const w of words) memory.introduce(w.id); // heritage speaker: he knows them by ear
   for (const r of refused) {
     refusals.push({ word: r.word, unit: 'import', where: r.where, day: dayNo });
@@ -170,7 +180,11 @@ async function importList() {
 
 // ---------- Exams in class: the score is the bot's hidden recall on the exam's words ----------
 function sitExams(date) {
-  for (const a of cal.exams.filter((x) => x.date === date)) {
+  for (const a0 of cal.exams.filter((x) => x.date === date)) {
+    // Dec 13: a quiz tests only words taught before it. The course files list a quiz's whole week / unit,
+    // so a Tuesday quiz used to "test" Wednesday–Friday words the class hadn't had yet (counted as misses).
+    const taughtOn = new Map(cal.sets.flatMap((st) => st.word_ids.map((id) => [id, st.date])));
+    const a = { ...a0, word_ids: a0.word_ids.filter((id) => (taughtOn.get(id) ?? '') < a0.date), untaught: a0.word_ids.filter((id) => (taughtOn.get(id) ?? '') >= a0.date).length };
     const appId = examIds.get(a.id);
     const ids = a.word_ids.map((id) => appWordOf.get(id)).filter(Boolean);
     const notInApp = a.word_ids.length - ids.length;
@@ -194,7 +208,32 @@ function sitExams(date) {
       const row = db.getFirstSync('SELECT fsrs FROM cards WHERE word_id = ?', [w.id]);
       return n + (row ? recallChance(row.fsrs, now) : 0);
     }, 0) / kept.length : null;
+    // Question 3 (Dec 13): the class's words for this exam vs the app's exam scope, and why any are outside it
+    const scopeIds = new Set(e ? examWords(e).map((w) => w.id) : []);
+    const examUnits = e ? (e.unitIds ?? []) : [];
+    const unitName = (id) => (id ? db.getFirstSync('SELECT name FROM units WHERE id = ?', [id])?.name ?? id : 'No unit');
+    const builtWord = new Map(built.words.map((w) => [w.id, w]));
+    const setOfWord = new Map(cal.sets.flatMap((st) => st.word_ids.map((id) => [id, st])));
+    const outside = [];
+    const missing = [];
+    for (const id of a.word_ids) {
+      const bw = builtWord.get(id);
+      const taughtSet = setOfWord.get(id);
+      if (!appWordOf.has(id)) {
+        missing.push({ word: bw?.word, unit: bw?.unit, taught: taughtSet?.date ?? null });
+        continue;
+      }
+      const appId = appWordOf.get(id);
+      if (scopeIds.has(appId)) continue;
+      const u = db.getFirstSync('SELECT unit_id, set_id, track, created_at FROM user_words WHERE id = ?', [appId]);
+      outside.push({
+        word: bw?.word, classUnit: bw?.unit, taught: taughtSet?.date ?? null, appUnit: unitName(u?.unit_id),
+        added: u ? todayIso(u.created_at) : null, track: u?.track ?? null, examUnits: examUnits.map(unitName),
+      });
+    }
+    const scope = { untaught: a.untaught, taught: a.word_ids.length, inApp: ids.length, inScope: ids.filter((x) => scopeIds.has(x)).length, scopeSize: scopeIds.size, outside, missing };
     const row = {
+      scope, pretend: pretendDays.has(date), // Priya's scenario: the pretend-short switch was on (forecast capped, not real)
       day: dayNo, date, exam: a.name, type: a.type, words: a.word_ids.length, notInApp, score, expected: t.expected, forecast, ready, avgRecall,
       appRecall, forecast7: appId ? forecast7.get(appId) ?? null : null, trophy: null, appExam: appId ?? null,
     };
@@ -228,6 +267,42 @@ function decide(card) {
 }
 
 // ---------- Today's life ----------
+// Daily goals table (Dec 13): solid words = graduated (FSRS Review), not tricky / improving now, and at least
+// 85% recall a week from now (the Batch 6 plan's rule; prep's default target)
+function solidCount() {
+  const tricky = activeTricky();
+  const at = Date.now() + 7 * DAY_MS;
+  let n = 0;
+  for (const r of db.getAllSync('SELECT word_id, fsrs FROM cards')) {
+    if (tricky.has(r.word_id)) continue;
+    let state = 0;
+    try { state = JSON.parse(r.fsrs).state; } catch {}
+    if (state === 2 && recallChance(r.fsrs, at) >= 0.85) n++;
+  }
+  return n;
+}
+
+// Batch 6 scenarios (personas.mjs SCENARIOS)
+function scenarioDay(week, wd) {
+  if (scenario?.skip?.some((x) => x.week === week && x.days.includes(wd))) return 'skip';
+  if (scenario?.study?.some((x) => x.week === week && x.days.includes(wd))) return 'study';
+  return null;
+}
+// Priya: Developer tools → "Pretend exams are a little short", from N days before the exam until its day
+let pretendOn = false;
+const pretendDays = new Set();
+function pretendShortFor(date) {
+  const b = scenario?.boost;
+  if (!b) return;
+  const a = cal.exams.find((x) => x.type === b.examType);
+  const on = !!a && date >= cal.addDays(a.date, -b.daysBefore) && date < a.date;
+  if (on) pretendDays.add(date);
+  if (on === pretendOn) return;
+  pretendOn = on;
+  screen.pretendShort(on);
+  note('scenario', on ? `Developer tools: pretend exams are a little short (until ${a.name}).` : 'Developer tools: pretend short off.');
+}
+
 function lifeToday(date, week, wd) {
   const out = { away: null, effort: 1, minutes: null, cram: null, cramFor: [] };
   const flu = event('flu');
@@ -300,6 +375,39 @@ const cramLog = [];   // { exam, date, minutes, before, after, counted: [before,
 const boostNights = []; // { date, exam, minutes, want, got, expected }
 const weekLines = [];   // Progress → THIS WEEK at day end (Batch 6c): today's points by action, the goal, start → end
 const examWordsSeen = new Map(); // exam id → word count at the last day end (a change = words added; check 13 skips that day)
+// Check 14: once an exam is over and the app has settled it (settleCrams on Home focus), each word crammed
+// for it must be due no later than 3 days after the exam, unless it already came back in a review since
+const DAY_MS = 86_400_000;
+function measureCram(c) {
+  const limit = c.examAt + CRAM_BACK_DAYS * DAY_MS;
+  const late = [];
+  for (const id of c.words) {
+    const cameUp = db.getFirstSync('SELECT COUNT(*) AS n FROM review_log WHERE word_id = ? AND reviewed_at > ?', [id, c.examAt]).n > 0;
+    const due = db.getFirstSync('SELECT due FROM cards WHERE word_id = ?', [id])?.due ?? null;
+    if (!cameUp && (due == null || due > limit)) late.push({ id, dueDays: due == null ? null : Math.round((due - c.examAt) / DAY_MS) });
+  }
+  c.measured = { at: todayIso(), late };
+}
+function trackCramDues() {
+  for (const c of cramLog) {
+    if (c.measured || c.examAt == null || Date.now() < c.examAt) continue;
+    if (db.getFirstSync('SELECT 1 AS x FROM cram_settled WHERE exam_id = ?', [c.examId])) measureCram(c);
+  }
+}
+// The run ended after an exam but before the next app open: settle as Home would (before the last backup,
+// so the restore check sees the same cards), then measure
+function settleAtEnd() {
+  if (cramLog.some((c) => !c.measured && c.examAt != null && Date.now() >= c.examAt)) {
+    settleCrams();
+    trackCramDues();
+  }
+}
+function cramFollowUp() {
+  return cramLog.map((c) => ({
+    exam: c.exam, date: c.date, examAt: c.examAt == null ? null : new Date(c.examAt).toISOString().slice(0, 10),
+    words: c.words.length, measured: c.measured?.at ?? null, late: c.measured?.late ?? [],
+  }));
+}
 async function cramSession(date, life, deadline, secPerCard) {
   if (!persona.cramSession || NO_CRAM || !life.cramFor.length) return [];
   const out = [];
@@ -315,8 +423,10 @@ async function cramSession(date, life, deadline, secPerCard) {
     const p1 = projection(e, undefined, true);
     const counted1 = screen.reviewsCountedToday();
     // Batch 6b: the cram screen shows Earned so far (no more reviews assumed); the forecast is kept for comparison
+    const words = [...new Set(r.answers.map((a) => a.id))];
     cramLog.push({ exam: e.name, examId: e.id, date, minutes, before: p0.earned, after: p1?.earned ?? p0.earned,
-      forecastBefore: p0.score, forecastAfter: p1?.score ?? p0.score, counted: [counted0, counted1], answers: r.answers.length });
+      forecastBefore: p0.score, forecastAfter: p1?.score ?? p0.score, counted: [counted0, counted1], answers: r.answers.length,
+      words, examAt: examHappenedAt(e) });
     note('cram', `Crammed ${minutes} min for ${e.name}: earned so far ${pct(p0.earned)} → ${pct(p1?.earned ?? p0.earned)} (forecast ${pct(p0.score)} → ${pct(p1?.score ?? p0.score)}).`);
     out.push(...r.answers);
   }
@@ -338,14 +448,14 @@ async function session(minutes, date, life = { cramFor: [] }) {
     const h = screen.homeFocus({ first: step === 0 });
     for (const f of h.filled) {
       const m = makeupLog.find((x) => x.dayMs === f && !x.filled);
-      if (m) m.filled = todayIso();
+      if (m) m.filled = todayIso(studyDay()); // the study night it counts for (past midnight = the night before)
       note('makeup', `${new Date(f).toLocaleDateString('en-US', { weekday: 'long' })} counts again (made up).`);
     }
     if (step === 0) for (const b of screen.boostNight()) boostNights.push({ date, ...b });
     // A missed day this week: Rosa makes it up now, Tom spreads it over 3 nights (Batch 6)
-    if (h.makeup && persona.makeup && !makeupLog.some((x) => x.dayMs === h.makeup.day && (x.how === 'spread' || x.offered === todayIso()))) {
+    if (h.makeup && persona.makeup && !makeupLog.some((x) => x.dayMs === h.makeup.day && (x.how === 'spread' || x.offered === todayIso(studyDay())))) {
       const m = h.makeup;
-      makeupLog.push({ dayMs: m.day, day: todayIso(m.day), offered: todayIso(), how: persona.makeup, cards: m.left.length, filled: null });
+      makeupLog.push({ dayMs: m.day, day: todayIso(m.day), offered: todayIso(studyDay()), how: persona.makeup, cards: m.left.length, filled: null });
       if (persona.makeup === 'spread') {
         screen.makeUpSpread(m);
         note('makeup', `Spread ${m.name}'s ${m.left.length} cards over 3 nights.`);
@@ -393,7 +503,7 @@ async function session(minutes, date, life = { cramFor: [] }) {
     // Exam prep: "Add 5 min tonight" on the exam's page, once per exam
     if (persona.examPrep && h.ex?.short && h.ex.boost && !h.ex.boost.on && !boosted.has(h.ex.exam.id)) {
       boosted.add(h.ex.exam.id);
-      const m = screen.boostIfOffered(h.ex.exam);
+      const m = screen.boostIfOffered(h.ex.exam, scenario?.boost?.minutes);
       if (m) note('exam-prep', `Turned on +${m} min a night for ${h.ex.exam.name}.`);
     }
     const next = h.t.next;
@@ -513,6 +623,7 @@ function recordDay(date, life) {
     const pr = ex ? projection(ex) : null;
     if (pr) forecast7.set(ex.id, pr.score);
   }
+  trackCramDues();
   // Progress → THIS WEEK (check 13): today's points by action should add up to the exam's Earned so far
   // at day end minus the day's start (unless words were added to the exam today)
   const wk = screen.progressScreen();
@@ -523,13 +634,15 @@ function recordDay(date, life) {
     const sameWords = examWordsSeen.has(wk.exam.id) && examWordsSeen.get(wk.exam.id) === words;
     examWordsSeen.set(wk.exam.id, words);
     weekLines.push({
-      date, exam: wk.exam.name, examId: wk.exam.id, goal: wk.goalToday, behindLine: wk.behindLine, studied: day.studied,
+      date, exam: wk.exam.name, examId: wk.exam.id, size: wk.size, goal: wk.goalToday, behindLine: wk.behindLine, studied: day.studied,
       actions: wk.today.actions, total: wk.today.total, net: wk.today.net,
       start: row ? row.start : null, end: pe ? pe.earned : null, sameWords, examDay: pe ? pe.days === 0 : false,
     });
   }
   const st = streak();
+  const solid = solidCount();
   days.push({
+    solid,
     date, tz: process.env.TZ, away: life.away, studied: day.studied, done: day.done,
     minutes: Math.round(day.minutes), new: newWords.size, reviews,
     dueLeft: keepDueBefore(Math.max(Date.now(), localAt(cal.addDays(date, 1), '00:00'))),
@@ -573,15 +686,22 @@ function reportData(left, sync) {
     for (let d = todayIso(r.f); d <= todayIso(r.t ?? r.f); d = cal.addDays(d, 1)) awayDays.push(d);
   }
   return {
-    bot: BOT, seed: SEED, variant: VARIANT, start: cal.start, finalTz: process.env.TZ, days, away, awayDays, exams: examLog,
+    bot: BOT, seed: SEED, variant: VARIANT, scenario, start: cal.start, finalTz: process.env.TZ, days, away, awayDays, exams: examLog,
     limits: { newPerDay: getNewPerDay(), reviewsPerDay: getReviewsPerDay(), byDate: limits },
     streakKeys: keys, timings, homeOffers, sets,
     batch6: {
-      makeups: makeupLog, crams: cramLog, boostNights, weekLines,
+      makeups: makeupLog, crams: cramLog.map(({ words, measured, ...c }) => c), cramFollowUp: cramFollowUp(), boostNights, weekLines,
       madeUp: db.getAllSync('SELECT day FROM streak_days WHERE made_up = 1 ORDER BY day').map((r) => new Date(r.day).toISOString().slice(0, 10)),
     },
     errors, syncQueueLeft: left, sync,
-    words: { inApp: appWordOf.size, imported: built.import_on_day_1?.words.length ?? 0 },
+    words: {
+      inApp: appWordOf.size, imported: built.import_on_day_1?.words.length ?? 0,
+      // Course words taught by the run's end vs course words added to the app; the rest were refused by the Add screen
+      taught: [...addedSets].reduce((n, id) => n + (cal.sets.find((s) => s.id === id)?.word_ids.length ?? 0), 0),
+      courseInApp: appWordOf.size,
+      refused: refusals.filter((r) => r.unit !== 'import').map((r) => ({ word: r.word, unit: r.unit, where: r.where })),
+      moved: movedHere.filter((r) => r.unit !== 'import'),
+    },
   };
 }
 
@@ -741,6 +861,10 @@ async function main() {
     const studyAt = localAt(date, persona.time);
     let study = !life.away && (life.cram != null || habit('study')() < (['Sat', 'Sun'].includes(wd) ? persona.studyChance.weekend : persona.studyChance.weekday));
     if (d === 1) study = true;
+    const sc = scenarioDay(wk, wd);
+    if (sc === 'skip' && !life.away) { study = false; note('scenario', `Skipped ${wd} on purpose (not away): Batch 6 make-up scenario.`); }
+    if (sc === 'study' && !life.away) study = true;
+    pretendShortFor(date);
     const minutes = life.cram ?? life.minutes ?? Math.round(habit('minutes').between(...persona.minutes) * life.effort);
     if (life.away && !diary.some((x) => x.kind === 'away' && x.note.includes(life.away) && x.week === wk)) note('away', `No study: ${life.away}.`);
     // Rosa puts her hospital stay in the app as away days (Sick) on its first morning; Tom just disappears
@@ -777,6 +901,7 @@ async function main() {
   }
   endWeek(cal.addDays(cal.start, DAYS - 1));
 
+  settleAtEnd();
   const left = await drainSync();
   const counts = await remoteCounts();
   const sync = await syncCompare();

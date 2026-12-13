@@ -8,14 +8,14 @@ import { startSync, pushQueue, backupState, fetchAudioFor } from '../../../src/l
 import { startHanjaPrefetch, prefetchHanja } from '../../../src/lib/hanja';
 import { startDevCheck } from '../../../src/lib/dev';
 import { startMasteryPrep, prepareMasteryClips } from '../../../src/lib/mastery';
-import { addUserGroup, addUnit, addUserWord } from '../../../src/lib/user-words';
+import { addUserGroup, addUnit, addUserWord, moveWordHere } from '../../../src/lib/user-words';
 import { setCourseSetting, getCourseSettings, examSessionSettings } from '../../../src/lib/course-settings';
-import { findWord, getGroups } from '../../../src/lib/groups';
+import { existingWord, getGroups } from '../../../src/lib/groups';
 import { searchWord, examplesFor } from '../../../src/lib/krdict';
 import { growth, rememberedCount } from '../../../src/lib/growth';
 import { today, homeworkPart, startHomeworkHref, startWarmupHref, skipQuizMisses, skipWarmup } from '../../../src/lib/today';
 import { examStatus, windowExam } from '../../../src/lib/exam-status';
-import { projection, startBoost, tonightGain } from '../../../src/lib/exam-projection';
+import { projection, startBoost, tonightGain, setPretendShort } from '../../../src/lib/exam-projection';
 import { addExam, suggestExam, suggestQuiz, dayStart, getExam as getExamById } from '../../../src/lib/exams';
 import { saveMisses } from '../../../src/lib/quiz-misses';
 import { streak } from '../../../src/lib/streak';
@@ -35,7 +35,7 @@ import { isKept } from '../../../src/data/words';
 import { noteGain, thisWeek } from '../../../src/lib/daily-goal';
 import { chooseMakeup, heldForMakeup, homeMakeup, makeupLeft, settleMakeups, spreadTonight } from '../../../src/lib/makeup';
 import { allBoosts, wordsPerNight, MAX_BOOST_MIN } from '../../../src/lib/exam-boost';
-import { cramWords, CRAM_COMES_BACK } from '../../../src/lib/cram';
+import { cramWords, CRAM_COMES_BACK, settleCrams } from '../../../src/lib/cram';
 import { todaysPrep } from '../../../src/lib/prep';
 import { studyDay } from '../../../src/lib/day';
 import { countToday } from '../../../src/lib/db';
@@ -82,11 +82,16 @@ export function newUnit(groupId, name) {
 
 // ---------- Add words, "One word": src/app/add-words.tsx lookUp() → choose() → add() ----------
 // Group and unit chosen, set = "today" (setIdForAdd undefined → today's set).
-// { refused: <group name> } when the screen says "<word> is already in <group>".
+// "<word> is already in <group>" (components/already-in.tsx): the bot taps Move it here, so the class word
+// joins this unit with its progress. Returns { word, moved: <group name> }.
 export async function addOneWord(groupId, unitId, built) {
   const q = built.word.trim();
-  const already = findWord(q);
-  if (already) return { refused: already };
+  const ex = existingWord(q);
+  if (ex) {
+    const m = moveWordHere(ex.word, groupId, unitId, undefined);
+    const w = getGroups().find((g) => g.id === groupId)?.words.find((x) => x.id === m.id);
+    return { word: w ?? { ...ex.word, id: m.id }, moved: ex.groupName };
+  }
   const found = await searchWord(q);
   let meaning = '';
   let sentenceKo = '';
@@ -105,15 +110,17 @@ export async function addOneWord(groupId, unitId, built) {
 }
 
 // ---------- Add words, "Paste a list": src/components/paste-list.tsx (look up each row → addAll) ----------
-// Rows already in a group are marked "Already in <group>" and left unticked.
+// Rows already in a group show "Already in <group>": the bot taps Move it here on each.
 export async function pasteList(groupId, unitId, builtWords) {
   const track = getCourseSettings(groupId).defaultTrack;
   const rows = [];
   const refused = [];
+  const moved = [];
   for (const b of builtWords) {
-    const where = findWord(b.word);
-    if (where) {
-      refused.push({ word: b.word, where });
+    const ex = existingWord(b.word);
+    if (ex) {
+      const m = moveWordHere(ex.word, groupId, unitId, undefined);
+      moved.push({ word: b.word, where: ex.groupName, id: m.id });
       continue;
     }
     const senses = await searchWord(b.word);
@@ -128,7 +135,7 @@ export async function pasteList(groupId, unitId, builtWords) {
   const words = rows.map((r) =>
     addUserWord(groupId, { word: r.word, meaning: r.meaning.trim(), sentenceKo: r.sentenceKo.trim(), sentenceEn: '', level: r.level, track: r.track }, unitId, undefined),
   );
-  return { words, refused };
+  return { words, refused, moved };
 }
 
 // ---------- + → Add quiz: src/app/add/[kind].tsx QuizSheet (the bot edits name, date, time and units) ----------
@@ -153,14 +160,23 @@ export function markMisses(examId, ids) {
 
 // ---------- Exam details → the minutes slider + "Add N min a night": src/app/exam-details.tsx (Batch 6) ----------
 // The bot drags the slider to the fewest minutes that reach the goal ("needs +7 min a night"), else to 30.
-export function boostIfOffered(e) {
+// minutes: the exam page's slider set to this many (else the offered amount)
+export function boostIfOffered(e, minutes) {
   const p = projection(e);
   if (p?.boost && !p.boost.on && p.short) {
-    const m = p.boost.needed ?? MAX_BOOST_MIN;
+    const m = minutes ?? p.boost.needed ?? MAX_BOOST_MIN;
     startBoost(e, m);
     return m;
   }
   return 0;
+}
+
+// ---------- Settings → Developer tools → "Pretend exams are a little short" (src/app/dev-tools.tsx) ----------
+// The simulator is a release build (__DEV__ false), so it signs in as the developer account the way the app's
+// dev flag works (localStorage dev.account), then flips the switch
+export function pretendShort(on) {
+  localStorage.setItem('dev.account', on ? '1' : '0');
+  setPretendShort(on);
 }
 
 // ---------- Progress opens: src/app/progress.tsx load() (THIS WEEK) ----------
@@ -222,6 +238,7 @@ export function addAwayEvent(groupId, { name, from, to }) {
 // needsCompanion: Home would open "Choose what grows" now.
 export function homeFocus({ first = false } = {}) {
   const filled = settleMakeups(); // refresh(): a finished make-up fills its day in, before the streak is read
+  settleCrams(); // Home focus: words crammed for an exam that's over come back within 3 days
   const g = growth();
   const t0 = performance.now(); // real time (the fake clock leaves performance alone): how long today() takes
   const t = today();

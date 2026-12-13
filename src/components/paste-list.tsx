@@ -4,21 +4,24 @@ import { SymbolView } from 'expo-symbols';
 import { typography, useTheme } from '../constants/colors';
 import { GlowButton } from './glass/glow-button';
 import { capsule, chipStyle, chipText, glassCard, glassInput } from './glass/form';
-import { findWord } from '../lib/groups';
-import { addUserWord } from '../lib/user-words';
+import { existingWord, type ExistingWord } from '../lib/groups';
+import { addUserWord, deleteWordSoon, moveWordHere, undoDeleteWord } from '../lib/user-words';
+import { offerUndo } from '../lib/undo';
+import { AlreadyIn } from './already-in';
 import type { Track, Word } from '../data/words';
 import { suggestTrack, type CourseLevel } from '../lib/course-settings';
 import { TRACKS, TrackPicker } from './track-picker';
 import { keepCost } from '../lib/stats';
 import { examplesFor, searchWord, type Sense } from '../lib/krdict';
 
-type Status = 'loading' | 'ready' | 'exists' | 'missing' | 'error';
+type Status = 'loading' | 'ready' | 'exists' | 'moved' | 'missing' | 'error';
 type Row = {
   key: string;
   word: string;
   hint: string;
   status: Status;
   note?: string;
+  ex?: ExistingWord; // status exists: where it already is
   senses: Sense[];
   sense: Sense | null;
   examples: string[];
@@ -143,13 +146,37 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
   const update = (key: string, patch: Partial<Row>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
+  // "Already in <group>": Move it here keeps the word and its progress; Delete the original looks it up fresh
+  function moveRow(r: Row) {
+    if (!r.ex) return;
+    const target = resolveTarget();
+    if (!target) return;
+    const ex = r.ex;
+    const m = moveWordHere(ex.word, target.groupId, target.unitId, target.setId);
+    update(r.key, { status: 'moved', note: `Moved here from ${ex.groupName} ✓`, on: false });
+    offerUndo(`Moved ${ex.word.word} here from ${ex.groupName}`, () => {
+      m.undo();
+      update(r.key, { status: 'exists', note: undefined, ex: existingWord(ex.word.word) ?? ex });
+    });
+  }
+  function deleteOriginalRow(r: Row) {
+    if (!r.ex) return;
+    const ex = r.ex;
+    deleteWordSoon(ex.word.id);
+    offerUndo(`Deleted ${ex.word.word} from ${ex.groupName}`, () => {
+      undoDeleteWord(ex.word.id);
+      update(r.key, { status: 'exists', ex, note: undefined, on: false });
+    });
+    void lookUpOne({ ...r, ex: undefined });
+  }
+
   async function lookUpOne(r: Row) {
-    const where = findWord(r.word);
-    if (where) {
-      update(r.key, { status: 'exists', note: `Already in ${where}`, on: false });
+    const ex = existingWord(r.word);
+    if (ex) {
+      update(r.key, { status: 'exists', ex, note: undefined, on: false });
       return;
     }
-    update(r.key, { status: 'loading', note: undefined });
+    update(r.key, { status: 'loading', note: undefined, ex: undefined });
     try {
       let senses = await searchWithRetry(r.word);
       let foundAs: string | undefined;
@@ -283,21 +310,24 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
       )}
 
       {rows.map((r) => (
-        <View key={r.key} style={{ ...glassCard(c), gap: 8, padding: 12, opacity: r.status === 'exists' ? 0.6 : 1 }}>
+        <View key={r.key} style={{ ...glassCard(c), gap: 8, padding: 12, opacity: r.status === 'moved' ? 0.6 : 1 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Pressable onPress={() => update(r.key, { on: !r.on })} disabled={r.status === 'loading' || r.status === 'exists'} hitSlop={8}>
+            <Pressable onPress={() => update(r.key, { on: !r.on })} disabled={r.status === 'loading' || r.status === 'exists' || r.status === 'moved'} hitSlop={8}>
               <SymbolView name={r.on ? 'checkmark.circle.fill' : 'circle'} size={22} tintColor={r.on ? c.good : c.muted} />
             </Pressable>
             <Text style={{ flex: 1, fontSize: 18, fontWeight: '700', color: c.ink }}>{r.word}</Text>
             {r.status === 'loading' && <ActivityIndicator />}
           </View>
-          {r.note && <Text style={{ fontSize: 13, color: r.status === 'exists' ? c.textSecondary : c.amberText }}>{r.note}</Text>}
+          {r.note && <Text style={{ fontSize: 13, color: r.status === 'moved' ? c.goodText : c.amberText }}>{r.note}</Text>}
+          {r.status === 'exists' && r.ex && (
+            <AlreadyIn small word={r.word} where={r.ex.groupName} onMove={() => moveRow(r)} onDelete={() => deleteOriginalRow(r)} />
+          )}
           {(r.status === 'missing' || r.status === 'error') && !busy && (
             <Pressable onPress={() => lookUpOne(r)} hitSlop={6}>
               <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>Try again</Text>
             </Pressable>
           )}
-          {r.status !== 'loading' && r.status !== 'exists' && (
+          {r.status !== 'loading' && r.status !== 'exists' && r.status !== 'moved' && (
             <>
               <TextInput value={r.meaning} onChangeText={(v) => update(r.key, { meaning: v })} placeholder="Meaning in English"
                 placeholderTextColor={c.muted} style={input} />

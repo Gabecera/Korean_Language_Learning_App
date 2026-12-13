@@ -7,12 +7,12 @@ import { AuroraBackground } from '../components/glass/aurora-background';
 import { CloseButton, chipStyle, chipText, glassCard } from '../components/glass/form';
 import { ExamStatusLine } from '../components/exam-chart';
 import { Flame } from '../components/home/header-pills';
-import { GOAL_SHARE, projection } from '../lib/exam-projection';
+import { pct as examPct, projection } from '../lib/exam-projection';
 import { nav } from '../lib/nav';
 import { TIER_LABEL, trophies, trophyBasisLine } from '../lib/trophy';
 import { TrophyCup } from '../components/trophy-cup';
 import { answersByDay, examReadiness, recallLast30, studyStreak, voiceRows, wordCounts } from '../lib/progress';
-import { fmtPct, noteGain, pickWeekExam, thisWeek, type WeekColumn } from '../lib/daily-goal';
+import { noteGain, pickWeekExam, thisWeek, wordsLabel, type WeekColumn } from '../lib/daily-goal';
 import { makeupFor } from '../lib/makeup';
 import { makeupSheet } from '../components/home/makeup-card';
 import { WeekChart } from '../components/progress/week-chart';
@@ -97,12 +97,12 @@ export default function ProgressScreen() {
         {p.week.exam && (
           <View style={{ gap: 2 }}>
             <Text style={{ fontSize: 13, color: c.textSecondary }}>{p.week.chain}</Text>
-            {p.week.earned !== null && (
+            {p.week.earnedWords !== null && (
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
                 {[
-                  ['Now', fmtPct(p.week.earned * 100)],
-                  ['Goal', fmtPct(GOAL_SHARE * 100)],
-                  ['Needed a day', p.week.needPerDay ? `+${fmtPct(p.week.needPerDay)}` : 'Reached ✓'],
+                  ['Now', `${Math.floor(p.week.earnedWords)} of ${p.week.size} words`],
+                  ['Goal', `${Math.ceil(p.week.goalWords)} words`],
+                  ['A day', p.week.needPerDay ? wordsLabel(p.week.needPerDay) : 'Reached ✓'],
                 ].map(([k, v]) => (
                   <View key={k} style={{ flex: 1, borderRadius: 14, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassFill, paddingVertical: 8, paddingHorizontal: 10 }}>
                     <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 11, color: c.textSecondary }}>{k}</Text>
@@ -111,9 +111,9 @@ export default function ProgressScreen() {
                 ))}
               </View>
             )}
-            {p.week.earned !== null && p.week.needPerDay !== null && p.week.needPerDay > 0 && p.week.daysLeft !== null && (
+            {p.week.earnedWords !== null && p.week.needPerDay !== null && p.week.needPerDay > 0 && p.week.daysLeft !== null && (
               <Text style={{ fontSize: 13, color: c.textSecondary }}>
-                {fmtPct((GOAL_SHARE - p.week.earned) * 100)} to go over {p.week.daysLeft} study {p.week.daysLeft === 1 ? 'day' : 'days'} before {p.week.exam.name}.
+                {wordsLabel(Math.max(0, p.week.goalWords - p.week.earnedWords))} to go over {p.week.daysLeft} study {p.week.daysLeft === 1 ? 'day' : 'days'} before {p.week.exam.name}.
               </Text>
             )}
           </View>
@@ -127,8 +127,11 @@ export default function ProgressScreen() {
         <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{p.week.todayLine}</Text>
         {p.week.behindLine && <Text style={{ fontSize: 13, color: c.amberText }}>{p.week.behindLine}</Text>}
         {p.week.exam && (
+          <Text style={{ fontSize: 13, fontWeight: '600', color: c.textSecondary }}>Two words you’re 50% sure of count as one.</Text>
+        )}
+        {p.week.exam && (
           <Text style={small}>
-            Each column is how much that day raised your {p.week.exam.name} score, by what you did. The day’s goal is what you still need, spread over the days left, so it goes up after a missed day. Tap a day for its numbers.
+            Each column is the words that day made ready for {p.week.exam.name}: words you’d remember on exam day, by what you did. The day’s goal is what you still need, spread over the days left, so it goes up after a missed day. Tap a day for its numbers.
           </Text>
         )}
       </View>
@@ -264,7 +267,7 @@ export default function ProgressScreen() {
                   <TrophyCup tier={t.tier} size={72} />
                   <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{t.exam.name}</Text>
                   <Text numberOfLines={1} style={small}>
-                    {new Date(t.exam.date!).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })} · {Math.round(t.value * 100)}%
+                    {new Date(t.exam.date!).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })} · {t.basis === 'score' ? `${Math.round(t.value * 100)}%` : examPct(t.value)}
                   </Text>
                 </Pressable>
               ))}

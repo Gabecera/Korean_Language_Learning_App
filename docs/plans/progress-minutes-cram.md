@@ -10,7 +10,7 @@ warrior animation and the exam gain); nothing in this batch changes it.
 
 ## 1. Daily goal and the 7-day columns (Progress page)
 
-- **Daily goal**: a new setting in Settings → STUDYING, "Daily goal: solid words a day". When the person
+- (Superseded by 6c/6d below: the goal is in exam points, Auto by default.) **Daily goal**: a new setting in Settings → STUDYING, "Daily goal: solid words a day". When the person
   sets it, suggest a number worked out from the next milestone (words still to make solid ÷ study days
   left), rounded. They can type their own. Default before they choose: the suggestion.
 - **Solid word**: the same test the exam page's "N of M words solid" detail line uses. A word counts on the
@@ -131,6 +131,28 @@ Average points a study day: homework 8–34, reviews 0.1–1.6, cram 3.9 (Marcus
 Also in this round: the watering can (no can on a night with no waves; waves no longer refill during the
 evening: a review due before 4 AM counts from the start of the evening, wave 3 judged by recall at 4 AM).
 
+## Batch 6d (Dec 13, 2026): the daily goal, smoothed, and your own number
+
+The 6c goal ((90% − today's start) ÷ study days left) jumped around: 0 once an exam was reached, 79–90 points a
+day right after a new exam's words arrived. Now (`lib/daily-goal.ts`):
+- **Settings → STUDYING → Daily goal**: empty = **Auto** (the default); type a number to use your own points a
+  day (0.1–50, one decimal; app_settings `dailyGoal`, "Back to Auto" clears it). Changing it resets today's goal.
+- **Auto** (`autoGoal`), set once a study day at the day's first look (`noteGain`):
+  - this week's target = what's left to 90% at the week's first look × (this week's study days ÷ study days left
+    to the exam), so the gap is shared evenly between the weeks;
+  - today = (week target − points already earned this week) ÷ study days left this week (4 AM study days, away
+    days skipped, the exam day not counted unless it's today);
+  - capped at **1.5 × your usual day** (average points on the days you studied in the last 14 days, 3+ days;
+    a day's points = the most it added toward one exam, across all exams: weekly quizzes are new every week);
+  - at least **1 word** (`GOAL_FLOOR`, Dec 13; was 0.5 points) on a study day while the exam is coming; 0 on an away day.
+- A missed day still adds nothing, so the week's remaining days get more, up to the cap.
+- New words joining the exam lower Earned so far (the average covers more words); when it's 2+ points below the
+  last look this week, the week starts again from today with the bigger gap.
+- THIS WEEK's "Needed a day" box stays the plain average to the exam.
+
+Simulator: an exam is scored only on words taught before its day (the course files list a quiz's whole week or
+unit, so a Tuesday quiz used to count Wednesday–Friday words as misses).
+
 ## Results (Dec 13, 2026)
 
 Run `2026-12-13-seed1-12` (with 6b) vs `2026-12-13-seed1-11`: every check passes (6b and 11 are INFO). Key numbers:
@@ -156,3 +178,26 @@ average bot score **75% with cramming, 60% without (+15 points)** over 11 exams;
 Points a day (6b run): 10–33 a study day (mostly learned: a new word on a 40-word quiz is worth ~2.4 points),
 kept alone 0.9–4.1 on review-only nights. Points depend on the exam's size, so a typed goal (Danny's 1.5) means
 different things for a quiz and a final; the suggestion follows the exam each day.
+
+## Before committing (Dec 13, 2026, run `2026-12-13-seed1-13` vs `seed1-12`)
+- Marcus's final moved from week 17 (Jan 1) to week 15 (Fri Dec 18): Rutgers finals are mid-December, and the
+  simulator's week 1 starts Mon Sep 7, so week 16 would have been Dec 25. Only `week` changed in built/marcus.json
+  (dates come from it at run time), no rebuild.
+- Predicted / earned exam numbers never show above 99% (`pctNum` in exam-projection.ts; sim reports too). Real
+  scores typed in show as entered; the sim's "FSRS recall" and "bot score" columns stay as measured.
+- Check 14 (crammed words due again within 7 days after their exam): FAIL, 115 of 540 words in 8 of 11 crams
+  were due later (median 21 days after the exam, some 60–175). Fix not decided yet.
+- Words taught vs in the app: every gap is an Add-screen refusal of a starter word (좋다, 식당, 맛있다, 같이 are in
+  the built-in group 발음 연습 · 소리 변화); 0 words unexplained, so no simulator bug and no persona skipping.
+- Marcus with / without cramming: 69% / 39% average bot score (+31) over 11 exams.
+
+### Shown in words (Dec 13)
+THIS WEEK shows **words you'd remember on exam day** instead of points: words = points × the exam's Keep words ÷ 100
+(two words you're 50% sure of count as one). Storage stays in points (`day_actions`, `day_goal`); `thisWeek()`
+converts. Axis "0, 2, 4 words", goal mark "goal / 4 words", today's line "Today +3 words ready for Midterm · goal 4",
+boxes "Now 93 of 150 words · Goal 135 words · A day 4 words", one decimal under 10. Settings → STUDYING → Daily goal
+is words a day; the Auto goal's floor is 1 word and the usual-day cap is in words (so a 13-word quiz and a
+150-word midterm compare). Simulator: compare tables in words; check 13 converts back to points (`size`).
+Danny meets his goal on about 23 of 53 study days: his quiz words all arrive as Sunday homework (+40 words, met
+9 of 10 Sundays); on weekdays none of that quiz's words are due yet, so his reviews add about 0.3 words against a
+1-word goal. The goal asks for progress the app doesn't schedule on those days (open question for later).

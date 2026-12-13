@@ -47,6 +47,19 @@ export const PERSONAS = {
   },
 };
 
+// Batch 6 scenarios (Dec 13): things the course files don't make happen, so checks 10 and 11 test something.
+// A week's first missed day right after a studied day is the free rest day (streak.ts weekDays), which needs no
+// make-up; a make-up is offered for a missed day after an unstudied one, or a second missed day.
+//  - Danny skips Tue (the free rest day) and Thu of week 7 (not away) and makes Thursday up right away.
+//  - Tom skips Mon of week 8 (he never studies Sundays, so it isn't the rest day) and spreads it over 3 nights.
+//  - Priya sets "+10 min a night" for her midterm: nothing is ever short for her, so the bot turns on the
+//    pretend-short test switch (Developer tools) from 10 days before the midterm until its day.
+export const SCENARIOS = {
+  danny: { makeup: 'now', skip: [{ week: 7, days: ['Tue', 'Thu'] }], study: [{ week: 7, days: ['Mon', 'Wed', 'Fri', 'Sat', 'Sun'] }] },
+  tom: { makeup: 'spread', skip: [{ week: 7, days: ['Sun'] }, { week: 8, days: ['Mon'] }], study: [{ week: 8, days: ['Tue', 'Wed', 'Thu', 'Fri'] }] },
+  priya: { boost: { minutes: 10, examType: 'midterm', daysBefore: 10 } },
+};
+
 // Life events. `match` finds the catalog line in the course file's persona.life_events.
 export const EVENTS = {
   ava: [{ id: 'flu', match: /Flu in week 6/, week: 6, missDays: 3, effort: 0.5 }],

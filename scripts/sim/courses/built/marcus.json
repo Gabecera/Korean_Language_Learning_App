@@ -5319,7 +5319,7 @@
       "id": "marcus-ex11",
       "type": "final",
       "name": "Final exam",
-      "week": 17,
+      "week": 15,
       "day": null,
       "covers": [
         "Prelesson",
@@ -5618,7 +5618,7 @@
         "marcus-w0284"
       ],
       "modeled": false,
-      "note": "Exam period about 2 weeks after week 15, so week 17 is approximate; whole course"
+      "note": "Rutgers finals are mid-December (Fall 2019: Dec 13–20). The simulator starts week 1 on Mon Sep 7, so that exam period is week 15 (final on its last class day, Dec 18); week 16 would land on Dec 25. Whole course"
     }
   ],
   "checks": {

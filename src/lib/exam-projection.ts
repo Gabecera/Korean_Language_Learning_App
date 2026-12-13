@@ -496,7 +496,7 @@ export function tonightGain(e: Exam | null): TonightGain | null {
   if (!p || p.days < 0 || !start || start.day !== today || start.score === undefined) return null;
   const before = start.score;
   const after = gearShare(p);
-  if (Math.round(after * 100) - Math.round(before * 100) < 1) return null;
+  if (pctNum(after) - pctNum(before) < 1) return null;
   const announced = new Set((localStorage.getItem(gearKey(e.id)) ?? '').split(',').filter(Boolean));
   const earned = CHECKPOINTS.filter((cp) => before < cp.at && after >= cp.at && !announced.has(cp.key)).map((cp) => cp.key);
   localStorage.setItem(SHOWN_KEY, String(today));
@@ -552,8 +552,12 @@ export function boostLeftToday(exclude: Set<string>): { id: string; exam: string
 
 const examWord = (e: Exam) => (EN[e.kind] ?? (e.kind === 'quiz' ? 'quiz' : 'exam')).toLowerCase();
 
-// 0.92 → "92%"
-export const pct = (x: number) => `${Math.round(x * 100)}%`;
+// 0.92 → 92. A predicted or earned exam number never shows above 99: recall is never certain, and
+// "100%" after a cram looked like a promise the real scores (84–92%) didn't keep. Real scores you
+// type in are shown as they are.
+export const pctNum = (x: number) => Math.min(99, Math.round(x * 100));
+// 0.92 → "92%" (capped at 99%, see pctNum)
+export const pct = (x: number) => `${pctNum(x)}%`;
 
 // "On track: about 92% by Dec 30" / "A little short: about 84% (goal 90%)"
 export function statusText(p: Projection): { title: string; detail: string } {

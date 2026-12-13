@@ -17,6 +17,8 @@ const b = read(withoutRun);
 const p = (x) => (x == null ? '–' : `${Math.round(x * 100)}%`);
 const d = (x, y) => (x == null || y == null ? '–' : `${x - y >= 0 ? '+' : ''}${Math.round((x - y) * 100)}`);
 const pad = (s, n) => String(s).padEnd(n);
+// Expected / earned as the app shows them: never above 99%
+const cap = (x) => (x == null ? x : Math.min(0.99, Math.round(x * 100) / 100));
 const crams = new Map((a.batch6?.crams ?? []).map((c) => [c.examId, c]));
 
 const L = ['Marcus: exam scores with and without cramming (bot score = his hidden memory on the test; expected = the app\'s forecast on exam day)', ''];
@@ -26,7 +28,7 @@ for (const e of a.exams) {
   const x = b.exams.find((z) => z.exam === e.exam && z.date === e.date);
   const c = [...crams.values()].find((z) => z.exam === e.exam && z.date < e.date && z.date >= new Date(Date.parse(e.date) - 2 * 86_400_000).toISOString().slice(0, 10));
   rows.push({ e, x });
-  L.push(`${pad(e.exam.slice(0, 21), 22)}${pad(e.date, 12)}${pad(c ? `${c.minutes} min, ${p(c.before)}→${p(c.after)}` : '–', 22)}${pad(`${p(e.score)} / ${p(x?.score)}`, 28)}${pad(d(e.score, x?.score), 6)}${pad(`${p(e.forecast)} / ${p(x?.forecast)}`, 27)}${d(e.forecast, x?.forecast)}`);
+  L.push(`${pad(e.exam.slice(0, 21), 22)}${pad(e.date, 12)}${pad(c ? `${c.minutes} min, ${p(cap(c.before))}→${p(cap(c.after))}` : '–', 22)}${pad(`${p(e.score)} / ${p(x?.score)}`, 28)}${pad(d(e.score, x?.score), 6)}${pad(`${p(cap(e.forecast))} / ${p(cap(x?.forecast))}`, 27)}${d(cap(e.forecast), cap(x?.forecast))}`);
 }
 const both = rows.filter((r) => r.x);
 const avg = (f) => (both.length ? both.reduce((s, r) => s + f(r), 0) / both.length : null);

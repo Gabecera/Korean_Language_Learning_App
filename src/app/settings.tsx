@@ -20,7 +20,9 @@ import {
   setTargetRecall, MASTERY_PER_DAY_MAX, MASTERY_REPLAYS_MAX, MASTERY_REPLAYS_MIN, getMasteryPerDay, getMasteryReplays,
   setMasteryPerDay, setMasteryReplays,
   getUserName, getUserNameKo, setUserName, setUserNameKo, getCompanion, getMaxStage,
+  getDailyGoal, setDailyGoal, DAILY_GOAL_MAX,
 } from '../lib/settings';
+import { resetTodayGoals } from '../lib/daily-goal';
 
 
 export default function SettingsScreen() {
@@ -66,6 +68,16 @@ export default function SettingsScreen() {
     if (saved !== null) setReviewText(String(saved));
   }
   // Use the typed number (1–1000); anything else puts the current limit back in the box
+  // STUDYING → Daily goal: empty = Auto
+  const [goalText, setGoalText] = useState(() => { const g = getDailyGoal(); return g === null ? '' : String(g); });
+  function saveGoal(text = goalText) {
+    const t = text.trim().replace(',', '.');
+    const n = Number(t);
+    const next = t && Number.isFinite(n) && n > 0 ? Math.min(DAILY_GOAL_MAX, Math.round(n * 10) / 10) : null;
+    if (next !== getDailyGoal()) { setDailyGoal(next); resetTodayGoals(); }
+    setGoalText(next === null ? '' : String(next));
+  }
+
   function saveTypedReviews() {
     const n = Number(reviewText.trim());
     if (reviewText.trim() && Number.isInteger(n) && n >= 1) changeReviewLimit(n);
@@ -176,6 +188,30 @@ export default function SettingsScreen() {
           {reviewLimit === null
             ? 'No limit: every card that’s due is shown, so reviews never pile up. Recommended.'
             : 'Due cards over the limit wait until tomorrow, and they pile up if this happens often.'}
+        </Text>
+      </View>
+
+      <Text style={label}>STUDYING</Text>
+      <View style={[card, { gap: 10 }]}>
+        <View style={row}>
+          <Text style={{ fontSize: 16, color: c.ink, flexShrink: 1 }}>Daily goal <Text style={{ color: c.textSecondary }}>· words a day</Text></Text>
+          <TextInput value={goalText} onChangeText={(t) => setGoalText(t.replace(/[^0-9.,]/g, ''))}
+            onEndEditing={() => saveGoal()} onSubmitEditing={() => saveGoal()}
+            placeholder="Auto" placeholderTextColor={c.textSecondary}
+            keyboardType="decimal-pad" returnKeyType="done" maxLength={4} selectTextOnFocus
+            accessibilityLabel="Daily goal in words a day. Empty means Auto"
+            style={{ width: 90, textAlign: 'center', fontSize: 17, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'],
+              borderWidth: 1, borderColor: c.glassEdge, borderRadius: 14, paddingVertical: 8, backgroundColor: c.glassFill }} />
+        </View>
+        {goalText !== '' && (
+          <Pressable onPress={() => saveGoal('')} hitSlop={8} accessibilityRole="button" style={{ alignSelf: 'flex-start' }}>
+            <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>Back to Auto</Text>
+          </Pressable>
+        )}
+        <Text style={{ fontSize: 13, color: c.textSecondary }}>
+          {goalText === ''
+            ? 'Auto: what’s left to your next exam’s goal is shared evenly over the weeks, and this week’s part over the study days left. Never more than 1.5× your usual day, never less than 1 word.'
+            : `${goalText} ${goalText === '1' ? 'word' : 'words'} a day ready for your next exam (words you’d remember on exam day), every study day (Progress → THIS WEEK).`}
         </Text>
       </View>
 

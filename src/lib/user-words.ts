@@ -146,6 +146,45 @@ export function addUserWord(
   return { id, unitId, setId: set, track, word: w.word, meaning: w.meaning, sentenceKo: w.sentenceKo, sentenceEn: w.sentenceEn };
 }
 
+// "Already in another group" on Add words (Dec 13): Move it here keeps the word and its progress.
+// A word you added moves (group, unit, today's set like a new word). A built-in word can't change group,
+// so it becomes a word of yours with the same text and its saved progress, and the built-in one is hidden
+// (its voices are made again for the new word, like any word added in the app). Returns the word's id
+// here and an undo.
+export function moveWordHere(w: Word, groupId: string, unitId: string | null, setId?: string): { id: string; undo: () => void } {
+  if (isUserWord(w.id)) {
+    const old = db.getFirstSync<{ group_id: string; unit_id: string | null; set_id: string | null }>(
+      'SELECT group_id, unit_id, set_id FROM user_words WHERE id = ?', [w.id]);
+    const set = unitId ? (setId ?? todaysSet(unitId).id) : null;
+    db.runSync('UPDATE user_words SET group_id = ?, unit_id = ?, set_id = ? WHERE id = ?', [groupId, unitId, set, w.id]);
+    queueChange('word', w.id, 'upsert');
+    return {
+      id: w.id,
+      undo: () => {
+        if (!old) return;
+        db.runSync('UPDATE user_words SET group_id = ?, unit_id = ?, set_id = ? WHERE id = ?', [old.group_id, old.unit_id, old.set_id, w.id]);
+        queueChange('word', w.id, 'upsert');
+      },
+    };
+  }
+  const copy = addUserWord(groupId, { word: w.word, meaning: w.meaning, sentenceKo: w.sentenceKo, sentenceEn: w.sentenceEn, track: 'keep' }, unitId, setId);
+  const card = db.getFirstSync<{ fsrs: string; due: number }>('SELECT fsrs, due FROM cards WHERE word_id = ?', [w.id]);
+  if (card) db.runSync('INSERT OR REPLACE INTO cards (word_id, fsrs, due) VALUES (?, ?, ?)', [copy.id, card.fsrs, card.due]);
+  const hadOverride = db.getFirstSync<{ deleted: number }>('SELECT deleted FROM word_overrides WHERE word_id = ?', [w.id]);
+  db.runSync('INSERT INTO word_overrides (word_id, deleted) VALUES (?, 1) ON CONFLICT(word_id) DO UPDATE SET deleted = 1', [w.id]);
+  queueChange('edit', w.id, 'upsert');
+  return {
+    id: copy.id,
+    undo: () => {
+      db.runSync('DELETE FROM cards WHERE word_id = ?', [copy.id]);
+      db.runSync('DELETE FROM user_words WHERE id = ?', [copy.id]);
+      queueChange('word', copy.id, 'delete');
+      db.runSync('UPDATE word_overrides SET deleted = ? WHERE word_id = ?', [hadOverride?.deleted ?? 0, w.id]);
+      queueChange('edit', w.id, 'upsert');
+    },
+  };
+}
+
 // ---------- Units ----------
 
 // Phase 1 kept a quiz date on each unit; Phase 3 moved dates into exams (exams.ts).

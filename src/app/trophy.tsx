@@ -16,6 +16,7 @@ import { PlantWatering } from '../components/home/watering';
 import { TrophyCup } from '../components/trophy-cup';
 import { examTitle } from '../lib/exam-status';
 import { getExam } from '../lib/exams';
+import { pct } from '../lib/exam-projection';
 import { growth, PLACEHOLDER } from '../lib/growth';
 import type { Companion } from '../lib/settings';
 import { nav } from '../lib/nav';
@@ -118,7 +119,7 @@ export default function TrophyScreen() {
                 <Text style={{ fontSize: 20, color: c.textSecondary }}>%</Text>
               </View>
               <Text style={{ fontSize: 13, color: c.textSecondary }}>
-                Your trophy uses it. Without it, the trophy uses your expected score: {Math.round(t.expected * 100)}%.
+                Your trophy uses it. Without it, the trophy uses your expected score: {pct(t.expected)}.
               </Text>
             </Glass>
           </View>
@@ -134,7 +135,7 @@ export default function TrophyScreen() {
   const won = t.tier !== 'ribbon';
   const title = won ? (companion === 'warrior' ? `${t.name} boss defeated!` : `${t.name} done! 수고했어요`) : `${t.name} done ✓`;
   const line = trophyBasisLine(t);
-  const solid = `${t.ready} of ${t.words} words solid on exam day${t.basis === 'score' ? ` · expected ${Math.round(t.expected * 100)}%` : ''}`;
+  const solid = `${t.ready} of ${t.words} words solid on exam day${t.basis === 'score' ? ` · expected ${pct(t.expected)}` : ''}`;
   const sub = t.tier === 'gold' ? 'Gold trophy. You reached the goal.'
     : t.tier === 'silver' ? 'Silver trophy. So close to the goal.'
     : t.tier === 'bronze' ? 'Bronze trophy. A solid exam.'

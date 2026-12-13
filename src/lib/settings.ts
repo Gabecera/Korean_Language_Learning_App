@@ -44,6 +44,18 @@ export function setReviewsPerDay(n: number | null) {
   write('reviewsPerDay', n === null ? 'none' : String(Math.max(1, Math.min(REVIEW_LIMIT_MAX, Math.round(n)))));
 }
 
+// THIS WEEK's daily goal (Settings → STUDYING): null = Auto (the default, lib/daily-goal.ts works it out),
+// else your own number of words a day (words you'd remember on exam day; one decimal, 0.1–200)
+export const DAILY_GOAL_MAX = 200;
+export function getDailyGoal(): number | null {
+  const v = read('dailyGoal');
+  const n = Number(v);
+  return v === null || v === 'auto' || !Number.isFinite(n) || n <= 0 ? null : Math.min(DAILY_GOAL_MAX, n);
+}
+export function setDailyGoal(n: number | null) {
+  write('dailyGoal', n === null || !(n > 0) ? 'auto' : String(Math.min(DAILY_GOAL_MAX, Math.round(n * 10) / 10)));
+}
+
 // Target recall (FSRS desired retention), in %: how likely you should be to remember a word when
 // it comes back. Lower = longer gaps and fewer reviews, but more forgetting. Changes future intervals only.
 export const DEFAULT_TARGET_RECALL = 90;

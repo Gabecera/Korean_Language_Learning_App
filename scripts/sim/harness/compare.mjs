@@ -3,7 +3,7 @@
 // Lower is better for every number here except where `better: 'higher'`.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CHECKS, RECALL_GAP, backlog, examRows, streakWrong, trophyLabel } from './report.mjs';
+import { CHECKS, RECALL_GAP, appPct, backlog, examRows, streakWrong, trophyLabel } from './report.mjs';
 
 function results(dir) {
   const f = join(dir, 'summary.md');
@@ -35,7 +35,7 @@ function load(dir) {
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);
 function numbers({ reports, restores }) {
   const by = (bot) => reports.find((r) => r.bot === bot);
-  const exams = examRows(reports).filter((e) => e.gap != null);
+  const exams = examRows(reports).filter((e) => e.gap != null && !e.pretend); // pretend-short exams: forecast capped on purpose (checks 6a/6b leave them out too)
   const streakOff = (r) => streakWrong(r).length;
   // Over the review limit by choice (the exam words offered past it, or "+5 min a night" on) doesn't count
   const overLimit = (r) => r.limits.byDate.filter((d) => d.new > r.limits.newPerDay || (r.limits.reviewsPerDay != null && d.reviews > r.limits.reviewsPerDay && !d.examYes)).length;
@@ -151,10 +151,74 @@ function examTable(oldReports, newReports) {
       const recall = (z) => (z ? p(z.appRecall !== undefined ? z.appRecall : z.avgRecall) : '–');
       const tr = (z) => (z ? (z.trophy ? trophyLabel(z.trophy) : z.oldTrophy ?? '–') : '–');
       const name = `${n.bot} ${e.exam}`.slice(0, 33);
-      L.push(`${pad(name, 34)}${pad(`${p(x?.forecast)} → ${p(e.forecast)}`, 14)}${pad(`${recall(x)} → ${recall(e)}`, 14)}${pad(`${p(x?.score)} → ${p(e.score)}`, 14)}${tr(x)} → ${tr(e)}`);
+      L.push(`${pad(name, 34)}${pad(`${appPct(x?.forecast)} → ${appPct(e.forecast)}`, 14)}${pad(`${recall(x)} → ${recall(e)}`, 14)}${pad(`${p(x?.score)} → ${p(e.score)}`, 14)}${tr(x)} → ${tr(e)}`);
     }
   }
   L.push('Old forecast = ready ÷ studied words; new = expected score. Old FSRS recall = over all the class\'s words; new = over the app exam\'s Keep words.');
+  return L.join('\n');
+}
+
+// Words taught vs words in the app (new run): a course word not in the app has to be an Add screen refusal;
+// "moved here" = it was already in another group (the starter words) and the bot tapped Move it here
+function wordsTable(reports) {
+  const pad = (s, n) => String(s).padEnd(n);
+  const L = [`${pad('Words (new run)', 16)}${pad('taught', 8)}${pad('in the app', 12)}${pad('moved here', 12)}${pad('refused', 9)}${pad('not explained', 15)}moved / refused words`];
+  for (const r of reports) {
+    const w = r.words;
+    if (w?.taught == null) continue;
+    const moved = w.moved ?? [];
+    const gap = w.taught - w.courseInApp - w.refused.length;
+    const names = [...moved.map((x) => `${x.word} (${x.unit}, from ${x.where})`), ...w.refused.map((x) => `${x.word} (${x.unit}) refused`)];
+    L.push(`${pad(r.bot, 16)}${pad(w.taught, 8)}${pad(w.courseInApp, 12)}${pad(moved.length, 12)}${pad(w.refused.length, 9)}${pad(gap, 15)}${names.join(', ') || '–'}`);
+  }
+  L.push('Taught = words of every class held by the end of the run. In the app includes words moved here.');
+  return L.join('\n');
+}
+
+// Question 3 (new run): on exam day, the class's words for the quiz vs the app's exam scope
+function scopeTable(reports) {
+  const pad = (s, n) => String(s).padEnd(n);
+  const pick = (r, e) => (r.bot === 'priya' && e.type === 'quiz') || (r.bot === 'rosa' && /1A-[1-4]$/.test(e.exam));
+  const L = [`${pad('Exam scope (new run)', 44)}${pad('date', 12)}${pad('not yet', 9)}${pad('taught', 8)}${pad('in app', 8)}${pad('in scope', 10)}${pad('outside', 9)}why outside / not in app`];
+  for (const r of reports) {
+    for (const e of r.exams.filter((x) => x.scope && pick(r, x))) {
+      const sc = e.scope;
+      const why = [];
+      const byUnit = new Map();
+      for (const o of sc.outside) {
+        const k = `in ${o.appUnit} (class unit ${o.classUnit}, taught ${o.taught}, added ${o.added}${o.track && o.track !== 'keep' ? `, ${o.track}` : ''}); exam covers ${o.examUnits.join(', ') || 'all'}`;
+        byUnit.set(k, (byUnit.get(k) ?? 0) + 1);
+      }
+      for (const [k, n] of byUnit) why.push(`${n} ${k}`);
+      if (sc.missing.length) {
+        const late = sc.missing.filter((m) => m.taught && m.taught >= e.date).length;
+        why.push(`${sc.missing.length} not in the app${late ? ` (${late} taught on or after the exam day)` : ''}`);
+      }
+      L.push(`${pad(`${r.bot} ${e.exam}`.slice(0, 43), 44)}${pad(e.date, 12)}${pad(sc.untaught ?? '–', 9)}${pad(sc.taught, 8)}${pad(sc.inApp, 8)}${pad(sc.inScope, 10)}${pad(sc.outside.length, 9)}${why.join('; ') || '–'}`);
+    }
+  }
+  L.push('Not yet = words the course file lists for the quiz but teaches on or after its day: left out of the score (Dec 13). Taught = the rest.');
+  return L.join('\n');
+}
+
+// Daily goals (new run): the app's daily goal (there is no typed goal since Batch 6c: the app works it out),
+// what was earned, and solid words gained per study day (graduated, not tricky, ≥ 85% recall a week out)
+function goalsTable(reports) {
+  const pad = (s, n) => String(s).padEnd(n);
+  const f1 = (x) => (x == null || Number.isNaN(x) ? '–' : (Math.round(x * 10) / 10).toFixed(1));
+  const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+  const L = [`${pad('Daily goals (new run)', 22)}${pad('typed goal', 12)}${pad('app goal a day', 16)}${pad('earned / study day', 20)}${pad('solid words / study day', 25)}solid at the end`];
+  for (const r of reports) {
+    const lines = (r.batch6?.weekLines ?? []).filter((w) => w.goal != null);
+    const studied = (r.batch6?.weekLines ?? []).filter((w) => w.studied && w.actions);
+    const goals = lines.map((w) => w.goal);
+    const days = r.days ?? [];
+    const gains = [];
+    for (let i = 1; i < days.length; i++) if (days[i].studied && days[i].solid != null && days[i - 1].solid != null) gains.push(days[i].solid - days[i - 1].solid);
+    const range = goals.length ? `${f1(mean(goals))} (${f1(Math.min(...goals))}–${f1(Math.max(...goals))})` : '–';
+    L.push(`${pad(r.bot, 22)}${pad('Auto', 12)}${pad(range, 16)}${pad(f1(mean(studied.map((w) => w.net))), 20)}${pad(f1(mean(gains)), 25)}${days.at(-1)?.solid ?? '–'}`);
+  }
+  L.push('Goal and earned are words you\'d remember on the nearest exam\'s day (its Earned so far in words; older runs: points). Auto goal: this week\'s share of what\'s left to 90%, split over the week\'s study days left, at most 1.5× the usual day, at least 1 word on a study day. No bot types its own.');
   return L.join('\n');
 }
 
@@ -165,7 +229,7 @@ function batch6Table(reports) {
   const pad = (s, n) => String(s).padEnd(n);
   const f1 = (x) => (x == null || Number.isNaN(x) ? '–' : (Math.round(x * 10) / 10).toFixed(1));
   const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
-  const L = [`${pad('Batch 6 (new run)', 12)}${pad('pts/study day', 15)}${pad('homework / reviews / cram / extra', 36)}${pad('goal met', 12)}${pad('make-ups (counted)', 20)}${pad('extra-min nights', 18)}crams`];
+  const L = [`${pad('Batch 6 (new run)', 12)}${pad('words/study day', 15)}${pad('homework / reviews / cram / extra', 36)}${pad('goal met', 12)}${pad('make-ups (counted)', 20)}${pad('extra-min nights', 18)}crams`];
   for (const r of rs) {
     const x = r.batch6;
     const mins = [...new Set(x.boostNights.map((b) => b.minutes))].join('/') || '–';
@@ -175,7 +239,7 @@ function batch6Table(reports) {
     const met = `${withGoal.filter((w) => w.net >= w.goal).length}/${withGoal.length}`;
     L.push(`${pad(r.bot, 12)}${pad(f1(mean(studied.map((w) => w.total))), 15)}${pad(`${by('homework')} / ${by('reviews')} / ${by('cram')} / ${by('extra')}`, 36)}${pad(met, 12)}${pad(`${x.makeups.length} (${x.makeups.filter((m) => m.filled).length})`, 20)}${pad(`${x.boostNights.length} (+${mins} min)`, 18)}${x.crams.length}`);
   }
-  L.push('Points = the nearest exam\'s Earned so far that day, by action (study days). Goal met = days at or over the day\'s goal (the average still needed).');
+  L.push('Words = what the day made ready for the nearest exam (its Earned so far in words), by action (study days). Goal met = days at or over the day\'s goal.');
   return L.join('\n');
 }
 
@@ -226,6 +290,9 @@ export function compareRuns(oldDir, newDir) {
   L.push('', streakTable(a.reports, b.reports));
   L.push('', breakTable(a.reports, b.reports));
   L.push('', examTable(a.reports, b.reports));
+  L.push('', wordsTable(b.reports));
+  L.push('', scopeTable(b.reports));
+  L.push('', goalsTable(b.reports));
   const b6 = batch6Table(b.reports);
   if (b6) L.push('', b6);
   L.push('', `${better} better, ${worse} worse.`);

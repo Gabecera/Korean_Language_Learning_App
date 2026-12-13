@@ -5,21 +5,21 @@ import Svg, { G, Line, Rect } from 'react-native-svg';
 
 import { useTheme } from '../../constants/colors';
 import { useReduceMotion } from '../glass/accessibility';
-import { ACTIONS, ACTION_LABEL, columnDetail, fmtPct, type Action, type Week, type WeekColumn } from '../../lib/daily-goal';
+import { ACTIONS, ACTION_LABEL, columnDetail, fmtWords, wordsLabel, type Action, type Week, type WeekColumn } from '../../lib/daily-goal';
 
-// THIS WEEK (Batch 6c, docs/plans/progress-minutes-cram.md §1): Mon–Sun, the points each day added to the
-// chosen exam's Earned so far, stacked by action (Homework, Reviews, Cram, Extra; muted colors, today at full
+// THIS WEEK (Batch 6c, docs/plans/progress-minutes-cram.md §1): Mon–Sun, the words each day made ready for
+// the chosen exam (words you'd remember on exam day = its Earned so far in words), stacked by action (Homework, Reviews, Cram, Extra; muted colors, today at full
 // strength). A short yellow dashed mark on each day = that day's goal (the average still needed, so it steps
-// up after a missed day). The scale follows the goal (it sits about 2/3 up), so half a point is visible.
+// up after a missed day). The scale follows the goal (it sits about 2/3 up), so half a word is visible.
 // Missed day = empty column with an amber dashed outline (tap = make it up); away = "Away"; future = a thin
 // placeholder. Tap a day: its breakdown under the chart. `flash` = today's column flashes white 3 times.
 
 const H = 160;
 const TOP = 8;
 const BOTTOM = 4;
-const AXIS = 46; // the % labels on the left
+const AXIS = 50; // the word labels on the left
 
-// Round tick steps for the % axis: about 3 gridlines whatever the scale
+// Round tick steps for the words axis: about 3 gridlines whatever the scale
 function ticksFor(max: number): number[] {
   const step = [0.5, 1, 2, 2.5, 5, 10, 20, 25, 50].find((s) => max / s <= 3.5) ?? 50;
   const out: number[] = [];
@@ -58,19 +58,19 @@ export function WeekChart({ week, flash, onMissed }: { week: Week; flash: boolea
   const flashStyle = useAnimatedStyle(() => ({ opacity: glow.value }));
 
   const name = (d: number) => new Date(d).toLocaleDateString(undefined, { weekday: 'short' });
-  const label = week.columns.map((x) => `${name(x.day)} ${x.kind === 'away' ? 'away' : x.kind === 'future' ? 'to come' : x.kind === 'missed' || x.kind === 'rest' ? 'missed' : `plus ${fmtPct(x.total)}`}`).join(', ');
+  const label = week.columns.map((x) => `${name(x.day)} ${x.kind === 'away' ? 'away' : x.kind === 'future' ? 'to come' : x.kind === 'missed' || x.kind === 'rest' ? 'missed' : `plus ${wordsLabel(x.total)}`}`).join(', ');
   const shown = picked !== null ? week.columns.find((x) => x.day === picked) ?? null : null;
   const isMissed = (col: WeekColumn) => (col.kind === 'missed' || col.kind === 'rest') && col.total === 0;
 
   return (
     <View style={{ gap: 6 }}>
       <View style={{ flexDirection: 'row' }}>
-      {/* The % axis: round ticks, and the day's goal next to a dashed yellow mark (what the marks mean) */}
+      {/* The words axis: round ticks ("0, 2, 4 words"), and the day's goal next to a dashed yellow mark */}
       <View style={{ width: AXIS, height: H }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {ticks.map((v) => (
+        {ticks.map((v, i) => (
           <Text key={v} maxFontSizeMultiplier={1.2} numberOfLines={1}
             style={{ position: 'absolute', right: 6, top: y(v) - 7, fontSize: 10, color: c.muted, fontVariant: ['tabular-nums'] }}>
-            {v === 0 ? '0%' : `+${v}%`}
+            {i === ticks.length - 1 && v > 0 ? `${fmtWords(v)} words` : fmtWords(v)}
           </Text>
         ))}
         {axisGoal !== null && axisGoal > 0 && (
@@ -78,14 +78,14 @@ export function WeekChart({ week, flash, onMissed }: { week: Week; flash: boolea
             {/* Label above the line, the dashed mark right on it */}
             <View style={{ position: 'absolute', right: 2, top: y(axisGoal) - 26, height: 24, justifyContent: 'flex-end', alignItems: 'flex-end' }}>
               <Text maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ fontSize: 9, lineHeight: 11, fontWeight: '600', color: c.textSecondary }}>goal</Text>
-              <Text maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ fontSize: 11, lineHeight: 13, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>+{fmtPct(axisGoal)}</Text>
+              <Text maxFontSizeMultiplier={1.1} numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 11, lineHeight: 13, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'], maxWidth: AXIS - 2 }}>{wordsLabel(axisGoal)}</Text>
             </View>
             <View style={{ position: 'absolute', right: 0, top: y(axisGoal) - 1, width: 14, borderTopWidth: 2, borderStyle: 'dashed', borderColor: c.goalLine }} />
           </>
         )}
       </View>
       <View style={{ flex: 1, height: H }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-        accessible accessibilityRole="image" accessibilityLabel={`Gains toward ${week.exam?.name ?? 'your exam'} this week: ${label}`}>
+        accessible accessibilityRole="image" accessibilityLabel={`Words made ready for ${week.exam?.name ?? 'your exam'} this week: ${label}`}>
         {width > 0 && (
           <Svg width={width} height={H}>
             {ticks.filter((v) => v > 0).map((v) => (
@@ -138,10 +138,10 @@ export function WeekChart({ week, flash, onMissed }: { week: Week; flash: boolea
             backgroundColor: '#FFFFFF',
           }, flashStyle]} />
         )}
-        {/* Today's points above its column */}
+        {/* Today's words above its column */}
         {width > 0 && todayIdx >= 0 && t.total > 0 && (
           <Text maxFontSizeMultiplier={1.2} style={{ position: 'absolute', left: bx(todayIdx) - 12, width: bw + 24, top: Math.max(0, y(t.total) - 17), textAlign: 'center', fontSize: 12, fontWeight: '700', color: c.ink }}>
-            +{fmtPct(t.total)}
+            +{fmtWords(t.total)}
           </Text>
         )}
         {/* Away days: a gray label instead of a column */}

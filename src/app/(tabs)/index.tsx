@@ -23,7 +23,7 @@ import { trophyToShow } from '../../lib/trophy';
 import { MakeupCard } from '../../components/home/makeup-card';
 import { homeMakeup, settleMakeups } from '../../lib/makeup';
 import { noteGain } from '../../lib/daily-goal';
-import { cramChip } from '../../lib/cram';
+import { cramChip, settleCrams } from '../../lib/cram';
 import { Glass } from '../../components/glass/glass';
 
 // Home (screen 14, docs/plans/simple-home-and-add.md): progress and what to do, nothing else.
@@ -44,6 +44,7 @@ export default function HomeScreen() {
   // Fresh numbers every time Home appears (e.g. after a review, or a name typed in Settings)
   const refresh = useCallback(() => {
     settleMakeups(); // a finished make-up fills its day in, before the streak is read
+    settleCrams(); // words crammed for an exam that's over come back within 3 days
     setG(growth()); setT(today()); setExam(examStatus()); setSt(streak()); setBack(!!welcomeBack()); setMakeup(homeMakeup());
     setName({ en: getUserName(), ko: getUserNameKo() });
   }, []);

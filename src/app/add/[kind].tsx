@@ -13,6 +13,7 @@ import { PasteList } from '../../components/paste-list';
 import { COURSE_LEVELS, getCourseSettings, setCourseSetting, type CourseLevel } from '../../lib/course-settings';
 import { addExam, dayStart, deleteExam, suggestQuiz } from '../../lib/exams';
 import { offerUndo } from '../../lib/undo';
+import { UndoToast } from '../../components/undo-toast';
 import { startSession, unitWords } from '../../lib/homework';
 import { nav } from '../../lib/nav';
 import { groupSummaries } from '../../lib/stats';
@@ -63,6 +64,8 @@ function Shell({ title, children, note, button }: { title: string; children: Rea
           {button}
         </View>
       )}
+      {/* Paste a list's "Move it here" / "Delete the original" offer Undo here */}
+      <UndoToast />
     </View>
   );
 }

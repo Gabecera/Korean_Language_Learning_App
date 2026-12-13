@@ -18,7 +18,7 @@ import { addReport, heardVoices, hiddenVoices, hideVoice, lastHeardGender, loadS
 import { applyRating, buildSession, cardFor, formatInterval, logAnswer, newWordStatus, nextDueIn, previewIntervals, stillLearning, type Choice } from '../lib/scheduler';
 import { answer, getSession, markHomeworkDone, pileName, saveSession, shakyWords, startSession, trickyWords } from '../lib/homework';
 import { examSessionSettings, getCourseSettings } from '../lib/course-settings';
-import { CHECKPOINTS, earnedGear, pct, projection, tonightGain } from '../lib/exam-projection';
+import { CHECKPOINTS, earnedGear, pct, pctNum, projection, tonightGain } from '../lib/exam-projection';
 import { examStatus, examTitle, windowExam } from '../lib/exam-status';
 import { getExam } from '../lib/exams';
 import { forgetTricky, noteAnswer } from '../lib/tricky';
@@ -754,7 +754,7 @@ export default function ReviewScreen() {
   // ---------- Cram finished (Batch 6): expected score before → after, the gained piece flashes once ----------
   if (!card && cramMode) {
     const after = cramExam ? projection(cramExam, loadSavedCards(), true) : null;
-    const up = cramBefore && after ? Math.round(after.earned * 100) - Math.round(cramBefore.earned * 100) : 0;
+    const up = cramBefore && after ? pctNum(after.earned) - pctNum(cramBefore.earned) : 0;
     return (
       <AuroraBackground variant="session">
       <View style={[styles.screen, { paddingTop: insets.top + 24, paddingBottom: insets.bottom }]}>
@@ -1030,7 +1030,7 @@ export default function ReviewScreen() {
         {cramMode && (() => {
           const left = Math.max(0, cramEnd - clock);
           const mm = Math.floor(left / 60_000), ss = Math.floor((left % 60_000) / 1000);
-          const up = cramBefore ? Math.round(cramScore * 100) - Math.round(cramBefore.earned * 100) : 0;
+          const up = cramBefore ? pctNum(cramScore) - pctNum(cramBefore.earned) : 0;
           return (
             <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: c.drop, fontVariant: ['tabular-nums'] }]}
               accessibilityLabel={`Cram, ${mm} minutes ${ss} seconds left, ${cramExam?.name ?? 'exam'} earned so far ${pct(cramScore)}`}>

@@ -189,7 +189,7 @@
     },
     {
       "type": "final",
-      "when": "exam period, about 2 weeks after week 15",
+      "when": "week 15 in the simulator: Rutgers finals are mid-December (Fall 2019: Dec 13–20); with week 1 starting Mon Sep 7 that is week 15",
       "covers": "whole course",
       "weight": "18%",
       "modeled": false

@@ -60,6 +60,17 @@ function buildGroups(): Group[] {
 }
 
 // Which group already has this word (null if none)
+// The word as it already is in the app (Add words asks: move it here, or delete the original)
+export type ExistingWord = { word: Word; groupId: string; groupName: string };
+export function existingWord(word: string): ExistingWord | null {
+  const target = word.trim();
+  for (const g of getGroups()) {
+    const w = g.words.find((x) => x.word === target);
+    if (w) return { word: w, groupId: g.id, groupName: g.name };
+  }
+  return null;
+}
+
 export function findWord(word: string): string | null {
   const target = word.trim();
   for (const g of getGroups()) if (g.words.some((w) => w.word === target)) return g.name;

@@ -7,10 +7,14 @@ import { typography, useTheme } from '../constants/colors';
 import { AuroraBackground } from '../components/glass/aurora-background';
 import { GlowButton } from '../components/glass/glow-button';
 import { CloseButton, capsule, chipStyle, chipText, glassCard, glassInput } from '../components/glass/form';
-import { findWord, getGroups } from '../lib/groups';
+import { existingWord, getGroups, type ExistingWord } from '../lib/groups';
 import {
-  addSet, addUnit, addUserGroup, addUserWord, deleteUserGroup, deleteWord, isUserGroup, latestUnitId, listSets, listUnits,
+  addSet, addUnit, addUserGroup, addUserWord, deleteUserGroup, deleteWord, deleteWordSoon, isUserGroup, latestUnitId, listSets, listUnits,
+  moveWordHere, undoDeleteWord,
 } from '../lib/user-words';
+import { AlreadyIn } from '../components/already-in';
+import { UndoToast } from '../components/undo-toast';
+import { offerUndo } from '../lib/undo';
 import type { Track, Word } from '../data/words';
 import { examplesFor, searchWord, type Sense } from '../lib/krdict';
 import { explainWord } from '../lib/explain-word';
@@ -72,7 +76,9 @@ export default function AddWordsScreen() {
   const track = trackChoice ?? course.defaultTrack;
   const hint = suggestTrack(level, course.courseLevel);
   // Words added on this screen (newest first), so they can be undone
-  const [added, setAdded] = useState<{ id: string; word: string; groupId: string }[]>([]);
+  // undo: set for a word moved here (Undo moves it back instead of deleting it)
+  const [added, setAdded] = useState<{ id: string; word: string; groupId: string; moved?: boolean; undo?: () => void }[]>([]);
+  const [dupe, setDupe] = useState<ExistingWord | null>(null); // the word is already in a group: move or delete?
   // Adding faster than learning? Checked again after each word you add or undo
   const [backlog, setBacklog] = useState(() => newWordBacklog());
   useFocusEffect(useCallback(() => { setBacklog(newWordBacklog()); }, [])); // e.g. back from Settings
@@ -109,10 +115,10 @@ export default function AddWordsScreen() {
   async function lookUp(word?: string) {
     const q = (word ?? query).trim();
     if (!q) return;
-    setProblem(null); setAiNote(null); setSenses([]); setPicked(null); setExamples([]); setShowAll(false);
+    setProblem(null); setAiNote(null); setSenses([]); setPicked(null); setExamples([]); setShowAll(false); setDupe(null);
     setWord(q); setMeaning(''); setSentenceKo(''); setSentenceEn(''); setLevel(undefined);
-    const already = findWord(q);
-    if (already) { setProblem(`${q} is already in ${already}.`); return; }
+    const ex = existingWord(q);
+    if (ex) { setDupe(ex); return; }
     setBusy(true);
     try {
       const found = await searchWord(q);
@@ -157,6 +163,35 @@ export default function AddWordsScreen() {
     // Clear for the next word
     setQuery(''); setWord(''); setMeaning(''); setSentenceKo(''); setSentenceEn('');
     setSenses([]); setPicked(null); setExamples([]); setProblem(null); setAiNote(null); setLevel(undefined);
+  }
+
+  // "Already in <group>": Move it here keeps the word and its progress (Undo moves it back)
+  function moveHere() {
+    if (!dupe) return;
+    const target = resolveTarget();
+    if (!target) return;
+    const r = moveWordHere(dupe.word, target.groupId, target.unitId, target.setId);
+    const from = dupe.groupName;
+    setGroups(getGroups());
+    setGroupId(target.groupId);
+    setAdded((a) => [{ id: r.id, word: dupe.word.word, groupId: target.groupId, moved: true, undo: r.undo }, ...a]);
+    offerUndo(`Moved ${dupe.word.word} here from ${from}`, () => {
+      r.undo();
+      setAdded((a) => a.filter((x) => x.id !== r.id));
+      setGroups(getGroups());
+    });
+    setDupe(null); setQuery(''); setWord('');
+  }
+
+  // Delete the original (its progress goes after the Undo time), then look the word up to add it fresh
+  function deleteOriginal() {
+    if (!dupe) return;
+    const { word: w, groupName } = dupe;
+    deleteWordSoon(w.id);
+    setGroups(getGroups());
+    offerUndo(`Deleted ${w.word} from ${groupName}`, () => { undoDeleteWord(w.id); setGroups(getGroups()); });
+    setDupe(null);
+    void lookUp(w.word);
   }
 
   // For list mode: the group and unit to add to (creates the new group if needed)
@@ -205,7 +240,13 @@ export default function AddWordsScreen() {
   }
 
   // Removes a word you just added (and its group, if this screen made the group and it's now empty)
-  function undo(item: { id: string; groupId: string }) {
+  function undo(item: { id: string; groupId: string; undo?: () => void }) {
+    if (item.undo) { // moved here: move it back
+      item.undo();
+      setAdded((a) => a.filter((x) => x.id !== item.id));
+      setGroups(getGroups());
+      return;
+    }
     deleteWord(item.id);
     setAdded((a) => a.filter((x) => x.id !== item.id));
     setBacklog(newWordBacklog());
@@ -371,6 +412,7 @@ export default function AddWordsScreen() {
       </View>
 
       {problem && <Text selectable style={{ fontSize: 14, color: c.amberText }}>{problem}</Text>}
+      {dupe && <AlreadyIn word={dupe.word.word} where={dupe.groupName} onMove={moveHere} onDelete={deleteOriginal} />}
       {aiNote && (
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start', padding: 12, borderRadius: 16, borderCurve: 'continuous', backgroundColor: c.amberBg, borderWidth: 1, borderColor: c.amberEdge }}>
           <SymbolView name="sparkles" size={16} tintColor={c.amberText} />
@@ -461,7 +503,7 @@ export default function AddWordsScreen() {
           {added.map((a) => (
             <View key={a.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Text style={{ flex: 1, fontSize: 14, color: c.goodText }}>
-                ✓ {a.word} → {groups.find((g) => g.id === a.groupId)?.name}
+                ✓ {a.word} {a.moved ? 'moved to' : '→'} {groups.find((g) => g.id === a.groupId)?.name}
               </Text>
               <Pressable onPress={() => undo(a)} hitSlop={8} accessibilityLabel={`Undo adding ${a.word}`}
                 style={({ pressed }) => [chipStyle(c, false), { paddingHorizontal: 12, paddingVertical: 5, opacity: pressed ? 0.6 : 1 }]}>
@@ -472,6 +514,7 @@ export default function AddWordsScreen() {
         </View>
       )}
     </ScrollView>
+    <UndoToast />
     </AuroraBackground>
   );
 }

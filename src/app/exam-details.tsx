@@ -12,7 +12,7 @@ import { AuroraBackground } from '../components/glass/aurora-background';
 import { Glass } from '../components/glass/glass';
 import { GlowButton } from '../components/glass/glow-button';
 import { UndoToast } from '../components/undo-toast';
-import { CHECKPOINTS, boostAt, examHeading, examSubtitle, gearShare, needsLine, pct, projection, startBoost, stopBoost, type Point, type Projection } from '../lib/exam-projection';
+import { CHECKPOINTS, boostAt, examHeading, examSubtitle, gearShare, needsLine, pct, pctNum, projection, startBoost, stopBoost, type Point, type Projection } from '../lib/exam-projection';
 import { MAX_BOOST_MIN } from '../lib/exam-boost';
 import { cramOffered } from '../lib/cram';
 import { forgetExamStatus } from '../lib/exam-status';
@@ -40,7 +40,7 @@ function sinceLastVisit(p: Projection): { from: Point; times: number } | null {
     seen = JSON.parse(localStorage.getItem(seenKey(p.exam.id)) ?? 'null');
   } catch {}
   localStorage.setItem(seenKey(p.exam.id), JSON.stringify(last));
-  if (!seen || Math.round(last.value * 100) <= Math.round(seen.value * 100)) return null;
+  if (!seen || pctNum(last.value) <= pctNum(seen.value)) return null;
   // From the point shown last time (or the start of the chart, if that's older)
   return { from: seen.day >= p.start ? seen : { day: p.start, value: seen.value }, times: 3 };
 }
@@ -139,7 +139,7 @@ export default function ExamDetails() {
                 const m = minutes ?? (p.boost?.on ? p.boost.minutes : 0);
                 const v = p.boost ? boostAt(p, m) : null;
                 const shown = v ? v.forecast : p.score;
-                const gain = v ? Math.round(v.forecast * 100) - Math.round(p.score * 100) : 0;
+                const gain = v ? pctNum(v.forecast) - pctNum(p.score) : 0;
                 return (
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
                     <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>

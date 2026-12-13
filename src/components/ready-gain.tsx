@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, Text, View } from 'react-native';
 
 import { useTheme } from '../constants/colors';
-import { CHECKPOINTS, type TonightGain } from '../lib/exam-projection';
+import { CHECKPOINTS, pctNum, type TonightGain } from '../lib/exam-projection';
 
 // Once a night on "Watered today ✓" during an exam window (Part 3c-4, screen 23): "Midterm expected score" (the expected score with what's scheduled, bot findings Batch 4),
 // the bar with tonight's gain in light green, "+6% tonight" popping above it, "78% → 84%" counting up.
@@ -19,8 +19,8 @@ export function ReadyGain({ g, boss = false }: { g: TonightGain; boss?: boolean 
 
 function ReadyBar({ g }: { g: TonightGain }) {
   const c = useTheme();
-  const from = Math.round(g.before * 100);
-  const to = Math.round(g.after * 100);
+  const from = pctNum(g.before);
+  const to = pctNum(g.after);
   const [move] = useState(() => new Animated.Value(0));
   const [pop] = useState(() => new Animated.Value(0));
   const [shown, setShown] = useState(from);

@@ -1,4 +1,4 @@
-import { CHECKPOINTS, allExams, earnedGear, projection, type GearKey } from './exam-projection';
+import { CHECKPOINTS, allExams, earnedGear, pct, projection, type GearKey } from './exam-projection';
 import { dayStart, getExam, setExamScore, type Exam } from './exams';
 
 // Exam trophies (docs/plans/warrior-trophy.md): after a midterm, final or other exam, a trophy by your
@@ -50,7 +50,7 @@ export function trophyFor(e: Exam, groupName = ''): Trophy | null {
 
 // "Your score 82%" / "Expected 88%"
 export const trophyBasisLine = (t: Pick<Trophy, 'basis' | 'value'>) =>
-  `${t.basis === 'score' ? 'Your score' : 'Expected'} ${Math.round(t.value * 100)}%`;
+  t.basis === 'score' ? `Your score ${Math.round(t.value * 100)}%` : `Expected ${pct(t.value)}`;
 
 // Saves your real score (0–100, null clears it) next to the exam-day expected score, for tuning the
 // forecast later with real results (nothing is tuned yet)
