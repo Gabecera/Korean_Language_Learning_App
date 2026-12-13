@@ -2,6 +2,7 @@
 // guards.mjs is imported first: localStorage, the fetch guard, the seeded Math.random and the fake
 // clock exist before app code loads.
 import { advanceTo, realSleep, setTimeZone } from './guards.mjs';
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setAppState } from './shims/react-native.mjs';
@@ -12,15 +13,18 @@ import { makeMemory } from './memory.mjs';
 import { makeCalendar, localAt, todayIso } from './calendar.mjs';
 import * as screen from './screens.mjs';
 import { db } from '../../../src/lib/db';
-import { tonight } from '../../../src/lib/homework';
-import { getExam } from '../../../src/lib/exams';
+import { tonight, upcomingHomework } from '../../../src/lib/homework';
+import { getExam, dayStart } from '../../../src/lib/exams';
 import { projection } from '../../../src/lib/exam-projection';
 import { streak } from '../../../src/lib/streak';
+import { recallChance } from '../../../src/lib/scheduler';
+import { getMaxStage, getNewPerDay, getReviewsPerDay } from '../../../src/lib/settings';
+import { restoreCheck } from './restore-check.mjs';
 
 const BOT = process.env.SIM_BOT;
 const DAYS = Number(process.env.SIM_DAYS || 1);
 const SEED = Number(process.env.SIM_SEED || 1);
-const RUN_DIR = process.env.SIM_RUN_DIR;
+const OUT_DIR = process.env.SIM_OUT_DIR || process.env.SIM_RUN_DIR; // where this run's files go
 const CHECK_ONLY = process.env.SIM_MODE === 'check-adds';
 const KEEP_REMOTE = process.env.SIM_KEEP_REMOTE === '1';
 const built = JSON.parse(readFileSync(process.env.SIM_COURSE, 'utf8'));
@@ -33,6 +37,18 @@ const memory = makeMemory(persona, makeRng(hash(`${SEED}:${BOT}:memory`)));
 const cal = makeCalendar(built, process.env.SIM_START_DATE);
 
 const log = (s) => console.log(`[${BOT}] ${s}`);
+
+// ---------- Errors (report card check 1): anything the app logs as an error, and stray promise failures ----------
+const errors = { console: [], rejections: [] };
+const consoleError = console.error.bind(console);
+console.error = (...a) => {
+  errors.console.push(a.map((x) => (x instanceof Error ? x.message : String(x))).join(' ').slice(0, 300));
+  consoleError(...a);
+};
+process.on('unhandledRejection', (e) => {
+  errors.rejections.push(String(e instanceof Error ? e.message : e).slice(0, 300));
+  consoleError(`[${BOT}] unhandled promise rejection:`, e);
+});
 const pct = (x) => `${Math.round(x * 100)}%`;
 const event = (id) => events.find((e) => e.id === id);
 
@@ -61,6 +77,7 @@ const refusals = [];
 const examIds = new Map(); // built exam id → app exam id
 const results = new Map(); // app exam id → { score, missed (app ids) }
 const examLog = [];
+const builtSetOf = new Map(); // app homework set id → built set id
 
 function ensureGroup() {
   if (!groupId) groupId = screen.newGroup(built.course?.program ?? BOT, built.level_band ?? '초급');
@@ -71,7 +88,9 @@ function ensureGroup() {
 async function addDueWords(date) {
   const byId = new Map(built.words.map((w) => [w.id, w]));
   for (const set of cal.sets) {
+    // A class's words go in once the class has happened (a morning learner adds Tuesday's words on Wednesday)
     if (set.date > date || addedSets.has(set.id)) continue;
+    if (set.date === date && Date.now() < localAt(set.date, cal.classTime)) continue;
     addedSets.add(set.id);
     ensureGroup();
     if (!unitIds.has(set.unit)) unitIds.set(set.unit, screen.newUnit(groupId, set.unit));
@@ -86,6 +105,7 @@ async function addDueWords(date) {
       }
       if (r.skipped) continue;
       appWordOf.set(id, r.word.id);
+      if (r.word.setId) builtSetOf.set(r.word.setId, set.id);
       memory.introduce(r.word.id, Math.min(taught, Date.now()));
     }
   }
@@ -128,7 +148,14 @@ function sitExams(date) {
     const forecast = p && p.total ? p.forecast / p.total : null;
     const ready = p && p.total ? p.ready / p.total : null;
     if (appId) results.set(appId, { missed: t.missed });
-    const row = { day: dayNo, date, exam: a.name, type: a.type, words: a.word_ids.length, notInApp, score, expected: t.expected, forecast, ready, appExam: appId ?? null };
+    // The app's own FSRS recall right now for each of the exam's words (never studied / not in the app = 0)
+    const now = Date.now();
+    const recall = a.word_ids.map((id) => {
+      const row = appWordOf.has(id) ? db.getFirstSync('SELECT fsrs FROM cards WHERE word_id = ?', [appWordOf.get(id)]) : null;
+      return row ? recallChance(row.fsrs, now) : 0;
+    });
+    const avgRecall = recall.length ? recall.reduce((x, y) => x + y, 0) / recall.length : null;
+    const row = { day: dayNo, date, exam: a.name, type: a.type, words: a.word_ids.length, notInApp, score, expected: t.expected, forecast, ready, avgRecall, appExam: appId ?? null };
     examLog.push(row);
     const vs = forecast == null ? 'the app had no forecast' : `the app forecast ${pct(forecast)}`;
     const bad = forecast != null && score < forecast - 0.25;
@@ -201,9 +228,18 @@ const homeworkChoice = new Map(); // set id + day → does the bot do it today
 const quizEarly = new Set();
 let lastStreak = { days: 0, restUsed: false };
 const boosted = new Set();
-const day = { answers: 0, pile: 0, minutes: 0, studied: false };
+const day = { answers: 0, pile: 0, minutes: 0, studied: false, done: false };
+const timings = []; // how long today() took on each Home visit (real ms)
+const homeOffers = []; // what Home and the Homework tab offered at the first look of each session
 
-async function session(minutes) {
+// The rule streak.ts describes, seen from the bot's side, per session: required waves done, a homework
+// set finished, or nothing left after studying something
+function sessionDone(t, answered, started) {
+  const hwFinished = db.getFirstSync(`SELECT COUNT(*) AS n FROM homework_sessions WHERE kind IN ('unit', 'tricky') AND finished_at >= ?`, [started]).n > 0;
+  return (t.meter.length > 0 && t.meter.every((m) => m.done)) || hwFinished || (t.next.kind === 'done' && answered > 0);
+}
+
+async function session(minutes, date) {
   setAppState('active');
   const started = Date.now();
   const deadline = started + minutes * 60_000;
@@ -215,6 +251,9 @@ async function session(minutes) {
   let answers = [];
   for (let step = 0; step < 40 && Date.now() < deadline; step++) {
     const h = screen.homeFocus();
+    timings.push({ date, first: step === 0, ms: h.todayMs });
+    if (sessionDone(h.t, answers.length, started)) day.done = true;
+    homeOffers.push({ date, step, next: h.t.next.kind, tonight: tonight()?.unitId ?? null, upcoming: upcomingHomework(5).map((x) => x.unitId) });
     if (h.needsCompanion) {
       screen.chooseCompanion(persona.companion);
       continue;
@@ -307,6 +346,9 @@ async function session(minutes) {
   if (Date.now() >= deadline) outOfTime = true;
   const after = screen.homeFocus().t;
   leftRequired = after.meter.reduce((n, m) => n + m.left, 0);
+  // Did this session finish what the app asks for (the rule streak.ts describes)? Judged per session,
+  // so a session that runs past midnight still counts for the night it started.
+  if (sessionDone(after, answers.length, started)) day.done = true;
   if (outOfTime && leftRequired > 0) note('slow', `Ran out of time with ${leftRequired} required cards left.`);
   const repeats = answers.filter((a) => a.choice === 'repeat').length;
   if (answers.length >= 20 && repeats / answers.length > 0.4) note('confusing', `${repeats} of ${answers.length} answers were Repeat. Rough day.`);
@@ -314,6 +356,121 @@ async function session(minutes) {
   day.minutes += (Date.now() - started) / 60_000;
   day.studied = true;
   setAppState('background'); // closing the app: sync pushes on background
+}
+
+// ---------- One row per day for the report card (days.csv) ----------
+const days = [];
+const byDate = new Map(); // calendar day (phone's time zone at the time) → today's review new / review words, as countToday() counts them
+let lastLogId = 0;
+function keepDueBefore(t) {
+  return db.getFirstSync(
+    `SELECT COUNT(*) AS n FROM cards c LEFT JOIN user_words u ON u.id = c.word_id
+     WHERE c.due < ? AND (u.id IS NULL OR u.track IS NULL OR u.track = 'keep')`, [t]).n;
+}
+function nextExam() {
+  const from = dayStart(Date.now());
+  return [...examIds.values()].map(getExam).filter((e) => e && e.date != null && e.date >= from).sort((a, b) => a.date - b.date)[0] ?? null;
+}
+function recordDay(date, life) {
+  const rows = db.getAllSync('SELECT id, word_id, was_new, mode, reviewed_at FROM review_log WHERE id > ? ORDER BY id', [lastLogId]);
+  if (rows.length) lastLogId = rows.at(-1).id;
+  const newWords = new Set(rows.filter((r) => r.was_new).map((r) => r.word_id));
+  const reviews = rows.filter((r) => !r.was_new && !newWords.has(r.word_id)).length;
+  for (const r of rows.filter((x) => x.mode === 'review')) {
+    const d = todayIso(r.reviewed_at);
+    if (!byDate.has(d)) byDate.set(d, { date: d, tz: process.env.TZ, newWords: new Set(), reviewed: new Set() });
+    (r.was_new ? byDate.get(d).newWords : byDate.get(d).reviewed).add(r.word_id);
+  }
+  const e = nextExam();
+  const p = e ? projection(e) : null;
+  const st = streak();
+  days.push({
+    date, tz: process.env.TZ, away: life.away, studied: day.studied, done: day.done,
+    minutes: Math.round(day.minutes), new: newWords.size, reviews,
+    dueLeft: keepDueBefore(Math.max(Date.now(), localAt(cal.addDays(date, 1), '00:00'))),
+    streak: st.days, streakTodayDone: st.todayDone, appToday: todayIso(),
+    nextExam: e?.name ?? null, forecast: p && p.total ? p.forecast / p.total : null,
+    stage: getMaxStage(),
+  });
+}
+
+// Everything the report card needs from this run (sim.mjs writes days.csv and summary.md from it)
+function reportData(left, sync) {
+  const away = [];
+  for (const d of days) {
+    if (!d.away) continue;
+    const last = away.at(-1);
+    if (last && last.reason === d.away && last.to === cal.addDays(d.date, -1)) last.to = d.date;
+    else away.push({ reason: d.away, from: d.date, to: d.date });
+  }
+  const limits = [...byDate.values()].map((x) => ({
+    date: x.date, tz: x.tz, new: x.newWords.size, reviews: [...x.reviewed].filter((id) => !x.newWords.has(id)).length,
+  }));
+  const tzOf = (key) => [...new Set(days.map((d) => d.tz))].find((tz) => {
+    const f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(key));
+    return f === '00:00';
+  }) ?? null;
+  const keys = db.getAllSync('SELECT day FROM streak_days ORDER BY day').map((r) => {
+    const tz = tzOf(r.day);
+    return { key: r.day, tz, date: tz ? new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(r.day)) : null };
+  });
+  const sets = cal.sets.map((x) => ({ id: x.id, date: x.date, unit: x.unit, app: [...builtSetOf].filter(([, b]) => b === x.id).map(([a]) => a) }));
+  return {
+    bot: BOT, seed: SEED, start: cal.start, finalTz: process.env.TZ, days, away, exams: examLog,
+    limits: { newPerDay: getNewPerDay(), reviewsPerDay: getReviewsPerDay(), byDate: limits },
+    streakKeys: keys, timings, homeOffers, sets,
+    errors, syncQueueLeft: left, sync,
+    words: { inApp: appWordOf.size, imported: built.import_on_day_1?.words.length ?? 0 },
+  };
+}
+
+// Same seed → same data: a hash of everything that doesn't depend on real time
+// App ids end in random letters, and sync's network timing can change which random numbers an id
+// gets, so ids are compared by the order they first appear (id #1, id #2…), not by their letters.
+function fingerprint(r) {
+  const stable = { ...r, timings: r.timings.map((t) => ({ date: t.date, first: t.first })), errors: null };
+  const ids = new Map();
+  const text = JSON.stringify({ stable, diary, weeks }).replace(/"(ug|un|hs|ex|u)[a-z0-9]{10,}"/g, (m) => {
+    if (!ids.has(m)) ids.set(m, `"id#${ids.size + 1}"`);
+    return ids.get(m);
+  });
+  return createHash('sha256').update(text).digest('hex');
+}
+
+// Check 2: every backed-up row is in the test project and nothing extra is there (ids compared)
+const SYNC_PAIRS = [
+  ['user_groups', 'id', 'user_groups', 'id'],
+  ['units', 'id', 'user_units', 'id'],
+  ['homework_sets', 'id', 'user_homework_sets', 'id'],
+  ['user_words', 'id', 'user_words', 'id'],
+  ['exams', 'id', 'user_exams', 'id'],
+  ['course_settings', 'group_id', 'user_course_settings', 'group_id'],
+  ['tricky_words', 'word_id', 'user_tricky_words', 'word_id'],
+  ['cards', 'word_id', 'user_cards', 'word_id'],
+  ['review_log', 'id', 'user_review_log', 'local_id'],
+  ['homework_sessions', 'id', 'user_homework_sessions', 'id'],
+  ['homework_done', 'word_id', 'user_homework_done', 'word_id'],
+  ['app_settings', 'key', 'user_app_settings', 'key'],
+];
+async function remoteIds(table, col) {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from(table).select(col).order(col).range(from, from + 999);
+    if (error) throw new Error(`${table}: ${error.message}`);
+    out.push(...data.map((r) => String(r[col])));
+    if (data.length < 1000) return out;
+  }
+}
+async function syncCompare() {
+  const out = [];
+  for (const [local, lcol, remote, rcol] of SYNC_PAIRS) {
+    const mine = new Set(db.getAllSync(`SELECT ${lcol} AS k FROM ${local}`).map((r) => String(r.k)));
+    const theirs = new Set(await remoteIds(remote, rcol));
+    const missing = [...mine].filter((k) => !theirs.has(k));
+    const extra = [...theirs].filter((k) => !mine.has(k));
+    out.push({ local, remote, localRows: mine.size, remoteRows: theirs.size, missing: missing.slice(0, 5), missingCount: missing.length, extra: extra.slice(0, 5), extraCount: extra.length });
+  }
+  return out;
 }
 
 // ---------- Weeks ----------
@@ -379,6 +536,12 @@ async function main() {
   const cat = checkCatalog(BOT, plan);
   if (cat.missing.length) throw new Error(`Life events in the course file with no simulation: ${cat.missing.join(' | ')}`);
   if (CHECK_ONLY) return checkAdds();
+  if (process.env.SIM_MODE === 'restore') {
+    const r = await restoreCheck();
+    writeFileSync(join(OUT_DIR, `${BOT}-restore.json`), JSON.stringify({ ...r, errors }, null, 2));
+    log(`restore check: ${r.cards.matched} of ${r.cards.original} cards match${r.error ? `; ${r.error}` : ''}`);
+    process.exit(0);
+  }
 
   const userId = await signInBot();
   log(`signed in to the test project; seed ${SEED}; starts ${cal.start} (${process.env.TZ}); ${DAYS} days`);
@@ -401,7 +564,7 @@ async function main() {
     }
     weekNo = wk;
     week.days++;
-    Object.assign(day, { answers: 0, pile: 0, minutes: 0, studied: false });
+    Object.assign(day, { answers: 0, pile: 0, minutes: 0, studied: false, done: false });
     const wd = cal.weekday(date);
     const life = lifeToday(date, wk, wd);
     const flight = event('flight');
@@ -425,7 +588,7 @@ async function main() {
         if (d === 1 && built.import_on_day_1) await importList();
         await addDueWords(date);
         addDueExams(date);
-        await session(Math.max(5, minutes));
+        await session(Math.max(5, minutes), date);
       }
     }
     // A homework set waiting on a day off
@@ -437,6 +600,7 @@ async function main() {
     week.answers += day.answers;
     week.minutes += day.minutes;
     week.maxPile = Math.max(week.maxPile, day.pile);
+    recordDay(date, life);
     // To the end of the day
     await advanceTo(localAt(cal.addDays(date, 1), '00:00') + (persona.time >= '23:00' ? 60 * 60_000 : 0));
   }
@@ -444,14 +608,18 @@ async function main() {
 
   const left = await drainSync();
   const counts = await remoteCounts();
+  const sync = await syncCompare();
+  const report = reportData(left, sync);
+  report.fingerprint = fingerprint(report);
+  writeFileSync(join(OUT_DIR, `${BOT}-report.json`), JSON.stringify(report, null, 2));
   const summary = {
     bot: BOT, seed: SEED, days: DAYS, start: cal.start,
     answers: weeks.reduce((n, w) => n + w.answers, 0),
     wordsInApp: appWordOf.size, refusals, exams: examLog, syncQueueLeft: left, remote: counts,
   };
-  writeFileSync(join(RUN_DIR, `${BOT}-diary.json`), JSON.stringify({ bot: BOT, seed: SEED, entries: diary }, null, 2));
-  writeFileSync(join(RUN_DIR, `${BOT}-weeks.json`), JSON.stringify(weeks, null, 2));
-  writeFileSync(join(RUN_DIR, `${BOT}-summary.json`), JSON.stringify(summary, null, 2));
+  writeFileSync(join(OUT_DIR, `${BOT}-diary.json`), JSON.stringify({ bot: BOT, seed: SEED, entries: diary }, null, 2));
+  writeFileSync(join(OUT_DIR, `${BOT}-weeks.json`), JSON.stringify(weeks, null, 2));
+  writeFileSync(join(OUT_DIR, `${BOT}-summary.json`), JSON.stringify(summary, null, 2));
   log(`done: ${summary.answers} answers, ${appWordOf.size} words in the app, ${refusals.length} already-have, ${examLog.length} exams sat, ${diary.length} diary notes, sync queue left ${left}`);
   log(`test project rows: ${Object.entries(counts).filter(([, n]) => n).map(([t, n]) => `${t.replace(/^user_/, '')} ${n}`).join(', ')}`);
   process.exit(left === 0 ? 0 : 1);

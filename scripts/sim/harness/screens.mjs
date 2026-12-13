@@ -156,7 +156,9 @@ export function fileReport(detail) {
 // needsCompanion: Home would open "Choose what grows" now.
 export function homeFocus() {
   const g = growth();
+  const t0 = performance.now(); // real time (the fake clock leaves performance alone): how long today() takes
   const t = today();
+  const todayMs = performance.now() - t0;
   const ex = examStatus();
   const st = streak(); // after today(), which marks a finished day
   void prefetchHanja();
@@ -164,7 +166,7 @@ export function homeFocus() {
   const needsCompanion = !getCompanionChosen();
   const trophy = needsCompanion ? null : trophyToShow();
   if (trophy) markTrophySeen(trophy.exam.id); // Home opens /trophy, which marks it seen (src/app/trophy.tsx)
-  return { t, g, ex, st, needsCompanion, trophy };
+  return { t, g, ex, st, needsCompanion, trophy, todayMs };
 }
 
 // ---------- Home's main button: src/app/(tabs)/index.tsx go() / skip() ----------

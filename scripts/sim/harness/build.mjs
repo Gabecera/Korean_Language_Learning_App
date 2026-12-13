@@ -18,7 +18,7 @@ const PACKAGES = {
   'expo-sqlite/localStorage/install': shim('localstorage.mjs'),
   'react-native': shim('react-native.mjs'),
   'expo-router': shim('expo-router.mjs'),
-  'expo-file-system': shim('unavailable.mjs'),
+  'expo-file-system': shim('expo-file-system.mjs'), // throws unless the restore check turns it on
   'expo-asset': shim('unavailable.mjs'),
   'expo-audio': shim('unavailable.mjs'),
 };

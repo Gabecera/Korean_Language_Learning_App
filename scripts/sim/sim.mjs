@@ -10,18 +10,22 @@
 // --start YYYY-MM-DD                first day (default: the course's real start date, else 2026-09-07)
 // --keep-remote                     don't clear the bot's rows in the test project first
 // --check-adds                      add every course word on a fresh phone and count the refusals; no login, no study
+// --no-restore / --no-repeat        skip report card check 3 (restore) / check 9 (the second run with the same seed)
 //
-// Each bot runs in its own process with a fresh database in scripts/sim/runs/<run>/<bot>/; its diary,
-// weekly summary and exam scores are saved next to it. Never prints passwords or keys.
+// Each bot runs in its own process with a fresh database in scripts/sim/runs/<date>-seed<n>/<bot>/. Then the
+// restore check (a wiped phone restores the backup) and, for check 9, the same run again in repeat/.
+// The report card: summary.md (checks 1–9, PASS/FAIL), days.csv, <bot>.log, <bot>-diary.json.
+// Never prints passwords or keys.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ACCOUNTS, ROOT, requireAccountsIgnored, stop, testProject } from './safety.mjs';
 import { bundleBot } from './harness/build.mjs';
 import { makeCalendar } from './harness/calendar.mjs';
+import { daysCsv, summaryMd } from './harness/report.mjs';
 
 const DEFAULT_START = '2026-09-07'; // a Monday, for courses without real dates (week numbers and weekdays are kept)
-const FLAGS = ['--bot', '--days', '--start', '--seed', '--all', '--until-final', '--keep-remote', '--check-adds'];
+const FLAGS = ['--bot', '--days', '--start', '--seed', '--all', '--until-final', '--keep-remote', '--check-adds', '--no-restore', '--no-repeat'];
 const argv = process.argv.slice(2);
 const opt = (name) => {
   const i = argv.indexOf(`--${name}`);
@@ -71,54 +75,118 @@ function botSetup(bot) {
     days = cal.dayNumber(cal.lastDate) + 1; // through the day after the final (marking misses, the trophy)
   }
   if (!Number.isInteger(days) || days < 1) stop('--days should be a whole number, 1 or more.');
-  return { coursePath, planPath, tz, start: first, days };
+  return { coursePath, planPath, tz, start: first, days, end: cal.addDays(first, days) };
 }
 const setups = Object.fromEntries(bots.map((b) => [b, botSetup(b)]));
 
-// One bundle for this run
-const runId = `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}${checkAdds ? '-check' : ''}`;
+// One bundle for this run, in runs/<today>-seed<n>/ (-2, -3… if that exists)
+const localToday = new Date().toLocaleDateString('en-CA');
+let runId = checkAdds ? `${localToday}-check-adds` : `${localToday}-seed${seed}`;
+for (let n = 2; existsSync(join(ROOT, 'scripts', 'sim', 'runs', runId)); n++) runId = `${checkAdds ? `${localToday}-check-adds` : `${localToday}-seed${seed}`}-${n}`;
 const runDir = join(ROOT, 'scripts', 'sim', 'runs', runId);
 mkdirSync(runDir, { recursive: true });
 const bundle = join(runDir, 'bot-bundle.mjs');
 await bundleBot(bundle);
 console.log(`Run ${runId}: ${bots.join(', ')}${checkAdds ? ' (check adds only)' : `, seed ${seed}`}. Files in scripts/sim/runs/${runId}/`);
 
-function runBot(bot) {
+// One child process. Its output goes to the terminal and to the log file.
+function child(bot, { mode = 'run', outDir = runDir, dbDir, startAt, tz, log, extra = {} }) {
   const s = setups[bot];
-  const dbDir = join(runDir, bot);
   mkdirSync(dbDir, { recursive: true });
   return new Promise((done) => {
-    const child = spawn(process.execPath, ['--enable-source-maps', bundle], {
+    const p = spawn(process.execPath, ['--enable-source-maps', bundle], {
       cwd: ROOT,
-      stdio: 'inherit',
+      stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         PATH: process.env.PATH,
         HOME: process.env.HOME,
         SIM_BOT: bot,
         SIM_SEED: String(seed),
         SIM_DAYS: String(s.days),
-        SIM_START: `${s.start}T07:00`, // the clock starts the morning of day 1
+        SIM_START: startAt ?? `${s.start}T07:00`, // the clock starts the morning of day 1
         SIM_START_DATE: s.start,
-        SIM_TZ: s.tz,
+        SIM_TZ: tz ?? s.tz,
         SIM_COURSE: s.coursePath,
         SIM_PLAN: s.planPath,
         SIM_DB_DIR: dbDir,
         SIM_RUN_DIR: runDir,
+        SIM_OUT_DIR: outDir,
         SIM_ACCOUNTS: ACCOUNTS,
         SIM_SUPABASE_URL: url,
         SIM_SUPABASE_KEY: values.TEST_SUPABASE_PUBLISHABLE_KEY, // publishable only; the child never prints it
         SIM_KEEP_REMOTE: has('keep-remote') ? '1' : '0',
-        SIM_MODE: checkAdds ? 'check-adds' : 'run',
+        SIM_MODE: mode,
         NODE_NO_WARNINGS: '1',
         ...(process.env.SIM_DEBUG ? { SIM_DEBUG: '1' } : {}),
+        ...extra,
       },
     });
-    child.on('exit', (code) => done({ bot, code }));
+    const file = log ? createWriteStream(log, { flags: 'a' }) : null;
+    p.stdout.on('data', (b) => {
+      process.stdout.write(b);
+      file?.write(b);
+    });
+    p.stderr.on('data', (b) => {
+      process.stderr.write(b);
+      file?.write(b);
+    });
+    p.on('exit', (code) => {
+      file?.end();
+      done({ bot, code: code ?? 1 });
+    });
   });
 }
 
-const results = [];
-for (const bot of bots) results.push(await runBot(bot)); // one at a time, so their output doesn't mix
-const failed = results.filter((r) => r.code !== 0);
-console.log(failed.length ? `\n✗ Failed: ${failed.map((r) => r.bot).join(', ')}` : `\n✓ All ${results.length} bot run(s) finished.`);
-process.exit(failed.length ? 1 : 0);
+const readJson = (f) => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null);
+const t0 = Date.now();
+const exits = [];
+const restores = [];
+for (const bot of bots) { // one at a time, so their output doesn't mix
+  if (checkAdds) {
+    exits.push({ ...(await child(bot, { mode: 'check-adds', dbDir: join(runDir, bot) })), what: 'check' });
+    continue;
+  }
+  const log = join(runDir, `${bot}.log`);
+  exits.push({ ...(await child(bot, { dbDir: join(runDir, bot), log })), what: 'run' });
+  const report = readJson(join(runDir, `${bot}-report.json`));
+  if (report && !has('no-restore')) {
+    // Check 3: a wiped phone (empty database, nothing saved) restores the backup the run left in the test project
+    const dir = join(runDir, `${bot}-restore`);
+    exits.push({
+      ...(await child(bot, {
+        mode: 'restore', dbDir: dir, log, tz: report.finalTz, startAt: `${setups[bot].end}T12:00`,
+        extra: { SIM_FILES_DIR: dir, SIM_ORIG_DB_DIR: join(runDir, bot) },
+      })),
+      what: 'restore',
+    });
+    const r = readJson(join(runDir, `${bot}-restore.json`));
+    if (r) restores.push({ bot, ...r });
+  }
+}
+// Check 9: the same seed again, every bot, in repeat/
+let repeat = null;
+if (!checkAdds && !has('no-repeat')) {
+  const dir = join(runDir, 'repeat');
+  mkdirSync(dir, { recursive: true });
+  console.log('\nSecond run with the same seed (check 9)…');
+  for (const bot of bots) exits.push({ ...(await child(bot, { outDir: dir, dbDir: join(dir, bot), log: join(dir, `${bot}.log`) })), what: 'repeat run' });
+  repeat = bots.map((b) => readJson(join(dir, `${b}-report.json`))).filter(Boolean);
+}
+
+if (checkAdds) {
+  const failed = exits.filter((r) => r.code !== 0);
+  console.log(failed.length ? `\n✗ Failed: ${failed.map((r) => r.bot).join(', ')}` : `\n✓ All ${exits.length} bot run(s) finished.`);
+  process.exit(failed.length ? 1 : 0);
+}
+
+// ---------- The report card ----------
+const reports = bots.map((b) => readJson(join(runDir, `${b}-report.json`))).filter(Boolean);
+for (const b of bots) if (!reports.find((r) => r.bot === b)) exits.push({ bot: b, code: 1, what: 'report (no report file)' });
+writeFileSync(join(runDir, 'days.csv'), daysCsv(reports));
+const made = `${new Date().toLocaleString('en-US')} in ${Math.round((Date.now() - t0) / 60000)} min`;
+const { text, checks } = summaryMd({ meta: { seed, runId, made }, reports, restores, exits, repeat });
+writeFileSync(join(runDir, 'summary.md'), text);
+console.log(`\nReport card: scripts/sim/runs/${runId}/summary.md`);
+for (let i = 1; i <= 9; i++) console.log(`  ${i}. ${checks[i].pass === true ? 'PASS' : checks[i].pass === false ? 'FAIL' : 'SKIP'}  ${checks[i].reason}`);
+const crashed = exits.filter((r) => r.code !== 0);
+process.exit(crashed.length ? 1 : 0);
