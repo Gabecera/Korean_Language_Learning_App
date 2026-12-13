@@ -27,6 +27,7 @@ export const PERSONAS = {
     time: '12:15', studyChance: { weekday: 0.88, weekend: 0.05 }, minutes: [15, 15], secPerCard: [8, 11],
     homework: 0.9, examPrep: false, optional: { bonus: 0.15, practice: 0, warmup: 0.5 },
     strength: 0.85, companion: 'warrior',
+    reviewsPerDay: 40, // Settings → Limit reviews: 40 a day
   },
   rosa: {
     from: 'Very steady: 20 min every morning, never skips',

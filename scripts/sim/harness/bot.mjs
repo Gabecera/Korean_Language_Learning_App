@@ -27,6 +27,7 @@ const SEED = Number(process.env.SIM_SEED || 1);
 const OUT_DIR = process.env.SIM_OUT_DIR || process.env.SIM_RUN_DIR; // where this run's files go
 const CHECK_ONLY = process.env.SIM_MODE === 'check-adds';
 const KEEP_REMOTE = process.env.SIM_KEEP_REMOTE === '1';
+const VARIANT = process.env.SIM_VARIANT || null; // 'rosa-skips-hospital-homework': she never does the hospital week's set
 const built = JSON.parse(readFileSync(process.env.SIM_COURSE, 'utf8'));
 const plan = JSON.parse(readFileSync(process.env.SIM_PLAN, 'utf8'));
 const persona = PERSONAS[BOT];
@@ -78,6 +79,16 @@ const examIds = new Map(); // built exam id → app exam id
 const results = new Map(); // app exam id → { score, missed (app ids) }
 const examLog = [];
 const builtSetOf = new Map(); // app homework set id → built set id
+// Rosa's variant: the sets taught while she's in hospital, which she then never does as homework
+function hospitalSetIds() {
+  const h = event('hospital');
+  if (!h) return new Set();
+  const from = cal.dateOf(h.week, h.fromDay);
+  const to = cal.addDays(from, h.days - 1);
+  return new Set(cal.sets.filter((s) => s.date >= from && s.date <= to).map((s) => s.id));
+}
+const neverDo = VARIANT === 'rosa-skips-hospital-homework' ? hospitalSetIds() : new Set();
+const skipsSet = (appSetId) => !!appSetId && neverDo.has(builtSetOf.get(appSetId));
 
 function ensureGroup() {
   if (!groupId) groupId = screen.newGroup(built.course?.program ?? BOT, built.level_band ?? '초급');
@@ -306,7 +317,8 @@ async function session(minutes, date) {
         quizEarly.add(next.examId);
         note('confusing', `Home asked me to mark missed words for ${getExam(next.examId)?.name} before I'd taken it.`);
       }
-      params = (rng() < persona.homework ? screen.homeworkTab() : null) ?? (h.t.meter.some((m) => !m.done) ? screen.reviewTab() : null);
+      const tab = rng() < persona.homework && !skipsSet(tonight()?.unitId) ? screen.homeworkTab() : null;
+      params = tab ?? (h.t.meter.some((m) => !m.done) ? screen.reviewTab() : null);
       if (!params) break;
       const r = await screen.review(params, decide, opts);
       answers.push(...r.answers);
@@ -323,7 +335,12 @@ async function session(minutes, date) {
       const hw = tonight();
       const key = `${hw?.unitId ?? 'none'}:${todayIso()}`; // decided each day
       if (!homeworkChoice.has(key)) homeworkChoice.set(key, rng() < persona.homework);
-      if (homeworkChoice.get(key)) params = screen.go(next);
+      if (skipsSet(hw?.unitId)) {
+        // The variant: she leaves the hospital week's set alone, every day
+        if (!diary.some((x) => x.kind === 'missed-homework' && x.note.includes('never doing'))) note('missed-homework', `Never doing ${hw.title}: I missed that week.`);
+        if (h.t.meter.some((m) => !m.done)) params = screen.reviewTab();
+        else break;
+      } else if (homeworkChoice.get(key)) params = screen.go(next);
       else if (h.t.meter.some((m) => !m.done)) params = screen.reviewTab(); // skips homework: Review tab instead
       else {
         note('missed-homework', `Skipped the homework for ${hw?.title ?? 'a set'}.`);
@@ -414,9 +431,18 @@ function reportData(left, sync) {
     const tz = tzOf(r.day);
     return { key: r.day, tz, date: tz ? new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(r.day)) : null };
   });
-  const sets = cal.sets.map((x) => ({ id: x.id, date: x.date, unit: x.unit, app: [...builtSetOf].filter(([, b]) => b === x.id).map(([a]) => a) }));
+  const sets = cal.sets.map((x) => {
+    const app = [...builtSetOf].filter(([, b]) => b === x.id).map(([a]) => a);
+    const q = (sql) => app.reduce((n, id) => n + db.getFirstSync(sql, [id]).n, 0);
+    return {
+      id: x.id, date: x.date, unit: x.unit, app,
+      words: q('SELECT COUNT(*) AS n FROM user_words WHERE set_id = ?'),
+      homeworkDone: q('SELECT COUNT(*) AS n FROM homework_done h JOIN user_words u ON u.id = h.word_id WHERE u.set_id = ?'),
+      finishedSessions: q(`SELECT COUNT(*) AS n FROM homework_sessions WHERE unit_id = ? AND kind = 'unit' AND finished_at IS NOT NULL`),
+    };
+  });
   return {
-    bot: BOT, seed: SEED, start: cal.start, finalTz: process.env.TZ, days, away, exams: examLog,
+    bot: BOT, seed: SEED, variant: VARIANT, start: cal.start, finalTz: process.env.TZ, days, away, exams: examLog,
     limits: { newPerDay: getNewPerDay(), reviewsPerDay: getReviewsPerDay(), byDate: limits },
     streakKeys: keys, timings, homeOffers, sets,
     errors, syncQueueLeft: left, sync,
@@ -553,6 +579,7 @@ async function main() {
   }
   screen.launch();
   if (persona.newPerDay) screen.setNewWordsADay(persona.newPerDay);
+  if (persona.reviewsPerDay) screen.setReviewLimit(persona.reviewsPerDay);
 
   for (let d = 1; d <= DAYS; d++) {
     dayNo = d;

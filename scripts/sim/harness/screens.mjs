@@ -20,7 +20,7 @@ import { addExam, suggestExam, suggestQuiz, dayStart } from '../../../src/lib/ex
 import { saveMisses } from '../../../src/lib/quiz-misses';
 import { streak } from '../../../src/lib/streak';
 import { markTrophySeen, trophyToShow } from '../../../src/lib/trophy';
-import { getCompanionChosen, setCompanion, setCompanionChosen, setNewPerDay, RELEARN_WINDOW_MS } from '../../../src/lib/settings';
+import { getCompanionChosen, setCompanion, setCompanionChosen, setNewPerDay, setReviewsPerDay, RELEARN_WINDOW_MS } from '../../../src/lib/settings';
 import { variantsFor, dictionaryWordFor, holdAudio } from '../../../src/lib/server-audio';
 import { pickVariant } from '../../../src/lib/voice-picker';
 import { addReport, heardVoices, hiddenVoices, lastHeardGender, recordHeard } from '../../../src/lib/db';
@@ -52,6 +52,10 @@ export function chooseCompanion(pick) {
 // ---------- Settings → New words a day stepper: src/app/settings.tsx ----------
 export function setNewWordsADay(n) {
   setNewPerDay(n);
+}
+// ---------- Settings → Limit reviews switch on, then the stepper / typed number: settings.tsx changeReviewLimit() ----------
+export function setReviewLimit(n) {
+  setReviewsPerDay(n);
 }
 
 // ---------- + → New group: src/app/add/[kind].tsx (GroupSheet save) ----------

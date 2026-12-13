@@ -11,6 +11,7 @@
 // --keep-remote                     don't clear the bot's rows in the test project first
 // --check-adds                      add every course word on a fresh phone and count the refusals; no login, no study
 // --no-restore / --no-repeat        skip report card check 3 (restore) / check 9 (the second run with the same seed)
+// --rosa-skips-hospital-homework    check 8, second version: Rosa never does the set taught while she's in hospital
 //
 // Each bot runs in its own process with a fresh database in scripts/sim/runs/<date>-seed<n>/<bot>/. Then the
 // restore check (a wiped phone restores the backup) and, for check 9, the same run again in repeat/.
@@ -23,9 +24,10 @@ import { ACCOUNTS, ROOT, requireAccountsIgnored, stop, testProject } from './saf
 import { bundleBot } from './harness/build.mjs';
 import { makeCalendar } from './harness/calendar.mjs';
 import { daysCsv, summaryMd } from './harness/report.mjs';
+import { reviewsMd } from './harness/reviews.mjs';
 
 const DEFAULT_START = '2026-09-07'; // a Monday, for courses without real dates (week numbers and weekdays are kept)
-const FLAGS = ['--bot', '--days', '--start', '--seed', '--all', '--until-final', '--keep-remote', '--check-adds', '--no-restore', '--no-repeat'];
+const FLAGS = ['--bot', '--days', '--start', '--seed', '--all', '--until-final', '--keep-remote', '--check-adds', '--no-restore', '--no-repeat', '--rosa-skips-hospital-homework'];
 const argv = process.argv.slice(2);
 const opt = (name) => {
   const i = argv.indexOf(`--${name}`);
@@ -44,6 +46,8 @@ if (!Number.isInteger(seed)) stop('--seed should be a whole number.');
 const start = opt('start');
 if (start && !/^\d{4}-\d{2}-\d{2}$/.test(start)) stop('--start should look like 2026-09-29.');
 const checkAdds = has('check-adds');
+const rosaSkips = has('rosa-skips-hospital-homework');
+if (rosaSkips && !bots.includes('rosa')) stop('--rosa-skips-hospital-homework needs Rosa in the run (--bot rosa).');
 
 // Safety first: the test project only, never the real one; the passwords file is gitignored
 const { url, values } = testProject(['TEST_SUPABASE_PUBLISHABLE_KEY']);
@@ -81,8 +85,9 @@ const setups = Object.fromEntries(bots.map((b) => [b, botSetup(b)]));
 
 // One bundle for this run, in runs/<today>-seed<n>/ (-2, -3… if that exists)
 const localToday = new Date().toLocaleDateString('en-CA');
-let runId = checkAdds ? `${localToday}-check-adds` : `${localToday}-seed${seed}`;
-for (let n = 2; existsSync(join(ROOT, 'scripts', 'sim', 'runs', runId)); n++) runId = `${checkAdds ? `${localToday}-check-adds` : `${localToday}-seed${seed}`}-${n}`;
+const baseId = checkAdds ? `${localToday}-check-adds` : `${localToday}-seed${seed}${rosaSkips ? '-rosa-skips-hospital-homework' : ''}`;
+let runId = baseId;
+for (let n = 2; existsSync(join(ROOT, 'scripts', 'sim', 'runs', runId)); n++) runId = `${baseId}-${n}`;
 const runDir = join(ROOT, 'scripts', 'sim', 'runs', runId);
 mkdirSync(runDir, { recursive: true });
 const bundle = join(runDir, 'bot-bundle.mjs');
@@ -116,6 +121,7 @@ function child(bot, { mode = 'run', outDir = runDir, dbDir, startAt, tz, log, ex
         SIM_SUPABASE_KEY: values.TEST_SUPABASE_PUBLISHABLE_KEY, // publishable only; the child never prints it
         SIM_KEEP_REMOTE: has('keep-remote') ? '1' : '0',
         SIM_MODE: mode,
+        ...(rosaSkips && bot === 'rosa' ? { SIM_VARIANT: 'rosa-skips-hospital-homework' } : {}),
         NODE_NO_WARNINGS: '1',
         ...(process.env.SIM_DEBUG ? { SIM_DEBUG: '1' } : {}),
         ...extra,
@@ -186,7 +192,9 @@ writeFileSync(join(runDir, 'days.csv'), daysCsv(reports));
 const made = `${new Date().toLocaleString('en-US')} in ${Math.round((Date.now() - t0) / 60000)} min`;
 const { text, checks } = summaryMd({ meta: { seed, runId, made }, reports, restores, exits, repeat });
 writeFileSync(join(runDir, 'summary.md'), text);
-console.log(`\nReport card: scripts/sim/runs/${runId}/summary.md`);
+const diaries = Object.fromEntries(bots.map((b) => [b, readJson(join(runDir, `${b}-diary.json`))?.entries ?? []]));
+writeFileSync(join(runDir, 'reviews.md'), reviewsMd({ meta: { seed, runId }, reports, diaries }));
+console.log(`\nReport card: scripts/sim/runs/${runId}/summary.md (bot reviews: reviews.md)`);
 for (let i = 1; i <= 9; i++) console.log(`  ${i}. ${checks[i].pass === true ? 'PASS' : checks[i].pass === false ? 'FAIL' : 'SKIP'}  ${checks[i].reason}`);
 const crashed = exits.filter((r) => r.code !== 0);
 process.exit(crashed.length ? 1 : 0);

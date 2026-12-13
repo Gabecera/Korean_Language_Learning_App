@@ -106,7 +106,7 @@ export function backlogLine(b) {
   return `${where}: ${b.peak} due at the end of the first days back, ${cleared}${zero}.`;
 }
 
-function checkLimits(reports) {
+export function checkLimits(reports) {
   const problems = [];
   for (const r of reports) {
     const { newPerDay, reviewsPerDay, byDate } = r.limits;
@@ -116,9 +116,13 @@ function checkLimits(reports) {
     }
   }
   const lines = BREAKS.map(([bot, reason]) => reports.find((r) => r.bot === bot) && backlogLine(backlog(reports.find((r) => r.bot === bot), reason))).filter(Boolean);
-  const limited = reports.filter((r) => r.limits.reviewsPerDay != null).map((r) => r.bot);
-  const maxRev = Math.max(0, ...reports.flatMap((r) => r.limits.byDate.map((d) => d.reviews)));
-  const what = limited.length ? `review limit held for ${limited.join(', ')}` : `no bot sets a review limit (the app's default: none; most in a day ${maxRev})`;
+  // Tom sets a review limit (Settings → Limit reviews, 40): it has to be there and hold every day
+  const tom = reports.find((r) => r.bot === 'tom');
+  if (tom && tom.limits.reviewsPerDay == null) problems.push('tom: no review limit set, so it can\'t be tested');
+  const limited = reports.filter((r) => r.limits.reviewsPerDay != null)
+    .map((r) => `${r.bot} at most ${Math.max(0, ...r.limits.byDate.map((d) => d.reviews))} reviews a day (limit ${r.limits.reviewsPerDay}, as Today's review counts them)`);
+  const maxRev = Math.max(0, ...reports.filter((r) => r.limits.reviewsPerDay == null).flatMap((r) => r.limits.byDate.map((d) => d.reviews)));
+  const what = limited.length ? `${limited.join('; ')}; the others have no limit (most in a day ${maxRev})` : `no bot sets a review limit (the app's default: none; most in a day ${maxRev})`;
   return problems.length ? bad(problems[0], [...problems, ...lines]) : ok(`New-word limit held every day for every bot; ${what}.`, lines);
 }
 
@@ -142,7 +146,7 @@ export function expectedStreak(done, today) {
   }
   return n;
 }
-function checkStreak(reports) {
+export function checkStreak(reports) {
   const problems = [];
   const notes = [];
   for (const r of reports) {
@@ -168,7 +172,7 @@ function checkStreak(reports) {
 export function examRows(reports) {
   return reports.flatMap((r) => r.exams.map((e) => ({ bot: r.bot, ...e, gap: e.forecast == null ? null : e.forecast - e.score })));
 }
-function checkExams(reports) {
+export function checkExams(reports) {
   const rows = examRows(reports);
   if (!rows.length) return skip('No exams in this run.');
   const far = rows.filter((e) => e.gap != null && Math.abs(e.gap) > 0.15);
@@ -210,7 +214,15 @@ function checkRosa(reports) {
   const detail = [];
   const firstBack = r.homeOffers.find((o) => o.date >= back && !o.step); // the first card Home shows when she's back
   if (!missed.length) problems.push('no homework set fell in the hospital days');
+  const skips = r.variant === 'rosa-skips-hospital-homework';
   for (const s of missed) {
+    if (skips) {
+      // Second version: she never does it. It must stay unfinished, and not block newer homework.
+      const unfinished = s.app.length > 0 && s.finishedSessions === 0 && s.homeworkDone < s.words;
+      detail.push(`${s.id} (${short(s.date)}): ${s.app.length ? `${s.homeworkDone} of ${s.words} words through homework, ${s.finishedSessions} finished session(s) at the end` : 'never made it into the app'}`);
+      if (!unfinished) problems.push(s.app.length ? `${s.id} counts as done (${s.homeworkDone}/${s.words} words, ${s.finishedSessions} finished) although she never did it` : `${s.id} never made it into the app`);
+      continue;
+    }
     if (!s.app.length) {
       problems.push(`${s.id} never made it into the app`);
       continue;
@@ -220,13 +232,17 @@ function checkRosa(reports) {
     if (!listed) problems.push(`${s.id} wasn't listed as homework to do when she came back`);
   }
   for (const s of newer) {
-    const end = newer.find((x) => x.date > s.date)?.date ?? '9999-12-31';
+    // It has to reach Home within a week of its class, and before the next set
+    const nextSet = newer.find((x) => x.date > s.date)?.date;
+    const end = nextSet && nextSet < addDays(s.date, 7) ? nextSet : addDays(s.date, 7);
     const offer = r.homeOffers.find((o) => o.date >= s.date && o.date < end && o.next === 'homework' && s.app.includes(o.tonight));
-    detail.push(`${s.id} (${short(s.date)}): ${offer ? `on Home ${short(offer.date)}` : 'never Home\'s next step that week'}`);
-    if (!offer) problems.push(`${s.id} never reached Home's next step before the next set`);
+    const later = offer ? null : r.homeOffers.find((o) => o.date >= end && o.next === 'homework' && s.app.includes(o.tonight));
+    detail.push(`${s.id} (${short(s.date)}): ${offer ? `on Home ${short(offer.date)}` : `not Home's next step until ${short(end)}${later ? ` (it got there ${short(later.date)})` : ' (never)'}`}`);
+    if (!offer) problems.push(`${s.id} (${short(s.date)}) didn't reach Home's next step within a week${later ? `: it got there ${short(later.date)}` : ''}`);
   }
-  return problems.length ? bad(problems[0], [...problems, ...detail])
-    : ok(`${missed.map((s) => s.id).join(', ')} was still waiting as homework when she came back ${short(back)}; all ${newer.length} newer set(s) reached Home.`, detail);
+  if (problems.length) return bad(problems[0], [...problems, ...detail]);
+  if (skips) return ok(`Skipping ${missed.map((s) => s.id).join(', ')} for good: it stays unfinished, and all ${newer.length} newer set(s) still reached Home.`, detail);
+  return ok(`${missed.map((s) => s.id).join(', ')} was still waiting as homework when she came back ${short(back)}; all ${newer.length} newer set(s) reached Home.`, detail);
 }
 
 // ---------- summary.md ----------
@@ -261,6 +277,7 @@ export function summaryMd({ meta, reports, restores, exits, repeat }) {
   }
   const L = [];
   L.push(`# Simulator report card · seed ${meta.seed}`, '');
+  if (reports.some((r) => r.variant)) L.push(`Variant: ${[...new Set(reports.map((r) => r.variant).filter(Boolean))].join(', ')} (check 8, second version).`, '');
   L.push(`Run ${meta.runId}: ${reports.map((r) => `${r.bot} (${r.days.length} days from ${r.start})`).join(', ')}. Made ${meta.made}.`, '');
   L.push('| Check | Result | Why |', '|---|---|---|');
   for (let i = 1; i <= 9; i++) L.push(`| ${NAMES[i - 1]} | **${mark(c[i])}** | ${c[i].reason.replace(/\|/g, '/')} |`);
