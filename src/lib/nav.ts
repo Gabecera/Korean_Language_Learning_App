@@ -4,10 +4,13 @@ import { router } from 'expo-router';
 // (or go back two screens), so:
 // 1. Opening the screen that's already showing does nothing (e.g. a second tap on ⚙︎ while
 //    Settings is still sliding up). The root layout keeps `current` up to date.
-// 2. Any screen change within GAP_MS of the last one is ignored.
+// 2. Any screen change within GAP_MS of the last one is ignored, except that going back is only
+//    blocked by another back (so ✕ works right after a test screen closes or this screen opened;
+//    a double tap on ✕ still can't close two screens).
 // Use nav.push / nav.replace / nav.back instead of router.* in buttons.
 const GAP_MS = 500;
 let last = 0;
+let lastBack = 0;
 let current = '';
 
 type Href = Parameters<typeof router.push>[0];
@@ -51,5 +54,11 @@ function open(how: 'push' | 'replace', href: Href) {
 export const nav = {
   push: (href: Href) => open('push', href),
   replace: (href: Href) => open('replace', href),
-  back: () => once(() => router.back()),
+  back: () => {
+    const now = Date.now();
+    if (now - lastBack < GAP_MS) return;
+    lastBack = now;
+    last = now;
+    router.back();
+  },
 };

@@ -66,6 +66,7 @@ export const palette = {
     waveIdle: 'rgba(31,40,34,0.18)',   // sound wave bars not played yet
     // Progress's THIS WEEK card (Batch 6): light green = your last session, yellow = daily goal, blue = catch-up pace
     goodLight: '#8FD9AE',
+    goodNew: '#5CC98A',   // exam charts: the newest change on the You line (lighter than good, flashes once)
     goalLine: '#8A6A00',
     catchUpLine: '#1F6FB8',
     // THIS WEEK actions (Batch 6c): muted, clearly different from each other
@@ -128,6 +129,7 @@ export const palette = {
     chartGrid: 'rgba(255,255,255,0.08)',
     waveIdle: 'rgba(255,255,255,0.22)',
     goodLight: 'rgba(124,227,166,0.45)',
+    goodNew: '#C9FFE0',
     goalLine: '#F5D547',
     catchUpLine: '#7CC4F2',
     actHomework: '#5DB98A',

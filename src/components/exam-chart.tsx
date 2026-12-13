@@ -6,7 +6,7 @@ import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-nativ
 
 import { useTheme } from '../constants/colors';
 import { useReduceMotion } from './glass/accessibility';
-import { minutesNeeded, pct, statusText, type BoostView, type Point, type Projection } from '../lib/exam-projection';
+import { minutesNeeded, pct, pctNum, statusText, type BoostView, type Point, type Projection } from '../lib/exam-projection';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
@@ -17,6 +17,9 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
 // Batch 6: `view` = the minutes slider's numbers (exam-details): the dashed line and the diamonds follow it, and
 // "+7 min" tags sit by the next diamond not reached and the exam end. `flash` = a piece of the You line drawn
 // white and pulsed `times` times (new since your last visit, or a cram's gain); Reduce Motion: not drawn.
+// Dec 13: past percentages are shown: a % scale on the left (full chart only), a dot on each past day of
+// the You line with its % on a few of them (spaced out), and the newest change (yesterday's point → today)
+// drawn in a lighter green (goodNew) that flashes 3 times when the chart appears, with "+3%" by today's dot.
 
 const DAY = 86_400_000;
 
@@ -42,12 +45,29 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
   const yMin = Math.max(0, lo - pad);
   const yMax = Math.min(1.02, hi + pad);
   const span = Math.max(DAY, end - p.start);
-  const x = (day: number) => 4 + ((day - p.start) / span) * (width - 8);
+  const GUTTER = compact ? 4 : 34; // room for the % scale
+  const x = (day: number) => GUTTER + ((day - p.start) / span) * (width - GUTTER - 4);
   const y = (v: number) => 4 + (1 - (v - yMin) / Math.max(0.01, yMax - yMin)) * (height - 10);
   const path = (pts: Point[]) => pts.map((pt, i) => `${i ? 'L' : 'M'}${x(pt.day).toFixed(1)} ${y(pt.value).toFixed(1)}`).join(' ');
 
   const you = p.history;
   const last = you.at(-1)!;
+  const prev = you.length > 1 ? you.at(-2)! : null;
+  const change = prev ? pctNum(last.value) - pctNum(prev.value) : 0;
+  // The % scale: round steps (5 or 10 points), at most 4 lines
+  const step = yMax - yMin > 0.3 ? 0.2 : yMax - yMin > 0.15 ? 0.1 : 0.05;
+  const ticks: number[] = [];
+  for (let v = Math.ceil(yMin / step) * step; v <= yMax - 0.01; v += step) ticks.push(Math.round(v * 100) / 100);
+  // Past days' labels: the first point and any point at least 3 points from the last labeled one,
+  // 40 pt apart, never next to today's dot
+  const labeled: Point[] = [];
+  if (!compact && width > 0) {
+    for (const pt of you.slice(0, -1)) {
+      const before = labeled.at(-1);
+      if (x(last.day) - x(pt.day) < 44) break;
+      if (!before || (x(pt.day) - x(before.day) >= 40 && Math.abs(pctNum(pt.value) - pctNum(before.value)) >= 3)) labeled.push(pt);
+    }
+  }
   const area = you.length > 1 ? `${path(you)} L${x(last.day).toFixed(1)} ${height} L${x(you[0].day).toFixed(1)} ${height} Z` : '';
   const fmt = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   // "+7 min" tags: the next diamond not reached, and the exam end while short (the fewest minutes that get there)
@@ -66,6 +86,18 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
     glow.value = withSequence(...pulses);
   }, [flashKey, reduce, width, glow]); // eslint-disable-line react-hooks/exhaustive-deps
   const flashProps = useAnimatedProps(() => ({ strokeOpacity: glow.value }));
+  // The newest change: lighter green, 3 flashes when the chart appears (Reduce Motion: steady)
+  const fresh = useSharedValue(1);
+  const freshKey = `${last.day}:${last.value}`;
+  useEffect(() => {
+    if (reduce || !width || !prev) return;
+    fresh.value = withSequence(
+      withTiming(0.25, { duration: 220 }), withTiming(1, { duration: 260 }),
+      withTiming(0.25, { duration: 220 }), withTiming(1, { duration: 260 }),
+      withTiming(0.25, { duration: 220 }), withTiming(1, { duration: 320 }),
+    );
+  }, [freshKey, reduce, width]); // eslint-disable-line react-hooks/exhaustive-deps
+  const freshProps = useAnimatedProps(() => ({ strokeOpacity: fresh.value }));
 
   const label = p.days < 0
     ? `Expected score on exam day ${pct(p.score)}, goal ${pct(p.goal)}`
@@ -92,8 +124,14 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
                 <Stop offset="1" stopColor={c.good} stopOpacity={0} />
               </LinearGradient>
             </Defs>
-            <Line x1={0} x2={width} y1={height * 0.3} y2={height * 0.3} stroke={c.chartGrid} />
-            <Line x1={0} x2={width} y1={height * 0.63} y2={height * 0.63} stroke={c.chartGrid} />
+            {compact ? (
+              <>
+                <Line x1={0} x2={width} y1={height * 0.3} y2={height * 0.3} stroke={c.chartGrid} />
+                <Line x1={0} x2={width} y1={height * 0.63} y2={height * 0.63} stroke={c.chartGrid} />
+              </>
+            ) : ticks.map((v) => (
+              <Line key={`g${v}`} x1={GUTTER} x2={width} y1={y(v)} y2={y(v)} stroke={c.chartGrid} />
+            ))}
             {area ? <Path d={area} fill="url(#fillYou)" /> : null}
             {marks.map((m) => (
               <Line key={`t${m.exam.id}`} x1={x(m.day)} x2={x(m.day)} y1={height} y2={y(m.goal)} stroke={m.ok ? c.goodEdge : c.amberEdge} strokeWidth={1} />
@@ -105,8 +143,17 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
             {boostLine && boostLine.length > 1 && (
               <Path d={path(boostLine)} fill="none" stroke={c.good} strokeWidth={2} strokeDasharray="8 5" strokeLinecap="round" />
             )}
-            {you.length > 1 && (
-              <Path d={path(you)} fill="none" stroke={c.good} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
+            {you.length > 2 && (
+              <Path d={path(you.slice(0, -1))} fill="none" stroke={c.good} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
+            )}
+            {/* Past days: a small dot each (full chart) */}
+            {!compact && you.slice(0, -1).map((pt) => (
+              <Circle key={`h${pt.day}`} cx={x(pt.day)} cy={y(pt.value)} r={2.4} fill={c.good} />
+            ))}
+            {/* The newest change in lighter green, flashing */}
+            {prev && (
+              <AnimatedPath d={`M${x(prev.day).toFixed(1)} ${y(prev.value).toFixed(1)} L${x(last.day).toFixed(1)} ${y(last.value).toFixed(1)}`}
+                stroke={c.goodNew} strokeWidth={3.2} strokeLinecap="round" fill="none" animatedProps={freshProps} />
             )}
             {/* Milestone diamonds: green when you (or the forecast) reach that goal, amber when short */}
             {marks.map((m) => {
@@ -120,8 +167,31 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
               <AnimatedPath d={`M${x(flash.from.day).toFixed(1)} ${y(flash.from.value).toFixed(1)} L${x(last.day).toFixed(1)} ${y(last.value).toFixed(1)}`}
                 stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" fill="none" animatedProps={flashProps} />
             )}
-            <Circle cx={x(last.day)} cy={y(last.value)} r={5.5} fill={c.good} stroke={c.auroraBase} strokeWidth={2} />
+            <Circle cx={x(last.day)} cy={y(last.value)} r={5.5} fill={prev ? c.goodNew : c.good} stroke={c.auroraBase} strokeWidth={2} />
           </Svg>
+        )}
+        {/* The % scale and the past days' percentages (full chart) */}
+        {width > 0 && !compact && (
+          <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height }}>
+            {ticks.map((v) => (
+              <Text key={`t${v}`} maxFontSizeMultiplier={1.2} numberOfLines={1}
+                style={{ position: 'absolute', left: 0, width: GUTTER - 4, textAlign: 'right', top: y(v) - 7, fontSize: 10, color: c.muted, fontVariant: ['tabular-nums'] }}>
+                {Math.round(v * 100)}%
+              </Text>
+            ))}
+            {labeled.map((pt) => (
+              <Text key={`v${pt.day}`} maxFontSizeMultiplier={1.2} numberOfLines={1}
+                style={{ position: 'absolute', left: x(pt.day) - 20, width: 40, textAlign: 'center', top: Math.max(0, y(pt.value) - 17), fontSize: 10, fontWeight: '600', color: c.textSecondary, fontVariant: ['tabular-nums'] }}>
+                {pct(pt.value)}
+              </Text>
+            ))}
+            {prev && change !== 0 && (
+              <Text maxFontSizeMultiplier={1.2} numberOfLines={1}
+                style={{ position: 'absolute', left: Math.min(width - 44, x(last.day) - 22), width: 44, textAlign: 'center', top: Math.max(0, y(last.value) - 22), fontSize: 11, fontWeight: '700', color: change > 0 ? c.goodText : c.amberText, fontVariant: ['tabular-nums'] }}>
+                {change > 0 ? '+' : ''}{change}%
+              </Text>
+            )}
+          </View>
         )}
         {/* "+7 min" tags over the chart */}
         {width > 0 && (nextMark && nextNeed !== null || examNeed !== null) && (

@@ -38,11 +38,13 @@ export default function DevTools() {
 
   return (
     <AuroraBackground variant="session">
-    <ScrollView style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Text maxFontSizeMultiplier={1.3} accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Developer tools</Text>
-        <CloseButton c={c} onPress={() => nav.back()} />
-      </View>
+    {/* The title and ✕ stay put above the list: a tap on ✕ while the list is still gliding would
+        only stop the scroll */}
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 20, paddingBottom: 6 }}>
+      <Text maxFontSizeMultiplier={1.3} accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Developer tools</Text>
+      <CloseButton c={c} onPress={() => nav.back()} />
+    </View>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, paddingTop: 8, gap: 14, paddingBottom: 48 }}>
       <Text style={{ fontSize: 13, color: c.textSecondary }}>Only on the developer’s account. Most of these save nothing.</Text>
       <Pressable style={card} onPress={() => nav.push('/dev-reports' as Href)} accessibilityRole="button">
         <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Problem reports from users</Text>
