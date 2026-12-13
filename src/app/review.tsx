@@ -124,10 +124,11 @@ export default function ReviewScreen() {
   // don't fit go to the front of the bonus. Study on a group or unit has no budget.
   const wavesFor = () => {
     const w = group.id === 'all' && !unitId ? todaysWaves(words) : { ...buildWaves(words), budget: null };
-    let bonus = [...w.leftover, ...w.bonus];
+    // Exam words past the review limit come first (bot findings Batch 3: "12 exam words left · do them tonight?")
+    let bonus = [...w.bonus.slice(0, w.examExtra), ...w.leftover, ...w.bonus.slice(w.examExtra)];
     // Weekend Catch-up (Part 5): the bonus, up to the course's catch-up time
     if (catchUp && w.budget) bonus = bonus.slice(0, Math.max(1, Math.floor((w.budget.catchUpMin * 60) / Math.max(1, w.budget.secPerCard))));
-    return { required: w.required, bonus, leftover: w.leftover.length, budget: w.budget };
+    return { required: w.required, bonus, leftover: w.leftover.length, budget: w.budget, exam: new Set(w.bonus.slice(0, w.examExtra).map((c) => c.word.id)) };
   };
   const [waves] = useState(() => {
     if (testWaves) return testWavesFor(words);
@@ -143,7 +144,7 @@ export default function ReviewScreen() {
         .filter((w): w is Word => !!w)
         .map((word) => ({ word, wave: waveToday.get(word.id) ?? 3, recall: 0 }));
       required.sort((a, b) => a.wave - b.wave); // stable: keeps today's order within a wave
-      return { required, bonus: [] as WaveCard[], leftover: 0, budget: null };
+      return { required, bonus: [] as WaveCard[], leftover: 0, budget: null, exam: new Set<string>() };
     }
     return null;
   });
@@ -683,7 +684,7 @@ export default function ReviewScreen() {
         <WaveMoment info={moment}
           onNext={() => { setMoment(null); setTurn((t) => t + 1); }}
           onDone={() => nav.back()}
-          bonus={bonusMin ? { minutes: bonusMin, start: startBonusWave } : null} />
+          bonus={bonusMin ? { minutes: bonusMin, start: startBonusWave, label: waves?.exam.size ? 'exam words' : 'easy words' } : null} />
       </>
     );
   }
@@ -784,6 +785,8 @@ export default function ReviewScreen() {
             <Glass radius={26} blur={false} style={{ alignSelf: 'stretch', padding: 16, gap: 10 }}>
               <Text style={{ color: c.ink, fontSize: 17, fontWeight: '700' }}>
                 {(() => {
+                  const exam = waves ? bonus.filter((w) => waves.exam.has(w.word.id)).length : 0;
+                  if (exam) return `${exam} exam word${exam === 1 ? '' : 's'} left · do them tonight?`;
                   const risk = bonus.filter((w) => w.wave < 4).length;
                   const easy = bonus.length - risk;
                   const sec = waves?.budget?.secPerCard ?? 18;
@@ -791,7 +794,11 @@ export default function ReviewScreen() {
                   return `Got time? ${parts} word${bonus.length === 1 ? '' : 's'} · about ${Math.max(1, Math.round((bonus.length * sec) / 60))} min`;
                 })()}
               </Text>
-              <Text style={{ color: c.textSecondary, fontSize: 14 }}>Optional. Words you still remember well; if they start to slip, they move into tomorrow’s required reviews.</Text>
+              <Text style={{ color: c.textSecondary, fontSize: 14 }}>
+                {waves && bonus.some((w) => waves.exam.has(w.word.id))
+                  ? `Optional. Tonight’s exam practice that didn’t fit your review limit · about ${Math.max(1, Math.round((bonus.length * (waves.budget?.secPerCard ?? 18)) / 60))} min. Going over the limit is fine when you choose it.`
+                  : 'Optional. Words you still remember well; if they start to slip, they move into tomorrow’s required reviews.'}
+              </Text>
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <Pressable onPress={startBonus} accessibilityRole="button"
                   style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'center', height: 44, borderRadius: 22, backgroundColor: c.glassChip, borderWidth: 1, borderColor: c.glassEdge, opacity: pressed ? 0.7 : 1 })}>
@@ -922,7 +929,7 @@ export default function ReviewScreen() {
           const left = queue.filter((x) => (waveOf.get(x.id) ?? 4) === w).length;
           return (
             <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: phase === 'bonus' ? c.textSecondary : c.drop }]}>
-              {phase === 'bonus' ? catchUp ? `Catch-up · ${left} left` : (w < 4 ? `Bonus · at risk, didn’t fit tonight · ${left} left` : `Bonus · optional · ${left} left`) : `Wave ${w} · ${WAVE_NAMES[w]}${w === 2 ? ' · one answer each' : ''} · ${left} left`}
+              {phase === 'bonus' ? catchUp ? `Catch-up · ${left} left` : waves.exam.has(card.id) ? `Exam words · optional · ${queue.filter((x) => waves.exam.has(x.id)).length} left` : (w < 4 ? `Bonus · at risk, didn’t fit tonight · ${left} left` : `Bonus · optional · ${left} left`) : `Wave ${w} · ${WAVE_NAMES[w]}${w === 2 ? ' · one answer each' : ''} · ${left} left`}
             </Text>
           );
         })()}
@@ -1111,5 +1118,5 @@ function testWavesFor(words: Word[]) {
       .map((word, i) => ({ word, wave: (Math.floor(i / TEST_PER_WAVE) + 1) as Wave, recall: 0 }));
   }
   const kept = ([1, 2, 3] as const).flatMap((w) => required.filter((x) => x.wave === w).slice(0, TEST_PER_WAVE));
-  return { required: kept, bonus: [] as WaveCard[], leftover: 0, budget: null };
+  return { required: kept, bonus: [] as WaveCard[], leftover: 0, budget: null, exam: new Set<string>() };
 }

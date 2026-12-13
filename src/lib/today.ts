@@ -14,6 +14,7 @@ import { masteryOffer } from './mastery';
 import { listUnits, listUserGroups } from './user-words';
 import { startOfToday } from './scheduler';
 import { isDev } from './dev';
+import { comebackToday } from './comeback';
 
 // Home (docs/plans/simple-home-and-add.md, "Home tab"): the Today meter and the one Next thing.
 
@@ -70,7 +71,8 @@ export type NextStep =
   | { kind: 'homework' | 'wave' | 'new'; title: string; detail: string; button: string; href: Href }
   | { kind: 'done' };
 
-export type Optional = { label: string; minutes: number; href: Href; icon: 'bolt.fill' | 'headphones' | 'calendar' };
+// question: shown after the minutes ("12 exam words left · 3 min · do them tonight?")
+export type Optional = { label: string; minutes: number; href: Href; icon: 'bolt.fill' | 'headphones' | 'calendar' | 'graduationcap.fill'; question?: string };
 
 export type Today = {
   meter: MeterPart[];
@@ -85,6 +87,7 @@ export type Today = {
   note: string | null;       // small line, e.g. "Quiz tomorrow · 3과–5과" (quizzes get no pill)
   backlog: string | null;    // Done card: "adding faster than learning" (lib/stats.ts newWordBacklog), else null
   late: number;              // late homework sets not on the card: one small line under it ("1 late set")
+  comeback: string | null;   // after 2+ days off with no review limit: "Welcome back · catching up over a few nights"
 };
 
 // Development only (Settings → Developer tools): show Home's Done state without finishing every review.
@@ -269,7 +272,14 @@ export function today(): Today {
   const optional: Optional[] = [];
   const bonus = waves.leftover.length + waves.bonus.length;
   {
-    if (bonus > 0 && waves.budget.catchUp) {
+    if (waves.examExtra > 0) {
+      // Exam words past the review limit (bot findings Batch 3): your choice tonight, so going over is fine
+      const n = waves.examExtra;
+      optional.push({
+        label: `${n} exam ${n === 1 ? 'word' : 'words'} left`, question: 'do them tonight?', minutes: mins(bonus * sec),
+        icon: 'graduationcap.fill', href: { pathname: '/review', params: { group: 'all', start: 'bonus' } },
+      });
+    } else if (bonus > 0 && waves.budget.catchUp) {
       // Weekend after a busy week (lib/events.ts catchUpDay): the bonus wave, capped at the course's catch-up minutes
       const n = Math.min(bonus, Math.max(1, Math.floor((waves.budget.catchUpMin * 60) / Math.max(1, sec))));
       optional.push({ label: 'Weekend catch-up', minutes: mins(n * sec), icon: 'calendar', href: { pathname: '/review', params: { group: 'all', start: 'bonus', catchup: '1' } } });
@@ -298,6 +308,7 @@ export function today(): Today {
   const sceneDone = wavesDone + (hwPart?.done ? 1 : 0);
   const backlog = next.kind === 'done' ? newWordBacklog().message : null;
   const late = lateHomework().length;
-  const result: Today = { meter, wavesDone, scene, sceneDone, next, optional, goOverAgain, finished, note: quizTomorrow(), backlog, late };
+  const comeback = comebackToday() ? 'Welcome back · catching up over a few nights' : null;
+  const result: Today = { meter, wavesDone, scene, sceneDone, next, optional, goOverAgain, finished, note: quizTomorrow(), backlog, late, comeback };
   return getPreviewDone() ? previewDone(result) : result;
 }

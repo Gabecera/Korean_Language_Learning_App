@@ -12,7 +12,7 @@ import { allTricky } from './tricky';
 // A word is in the first wave it qualifies for; within a wave, the least likely to be remembered
 // comes first. Only reviews: today's new words and their learning steps are a separate session.
 // Quiz misses (Part 4, lib/quiz-misses.ts) arrive here as tricky words due now, so they're in wave 1.
-// Exam prep words join wave 3 in budget.ts todaysWaves (Part 3c).
+// Exam prep words join wave 3 (todaysWaves in budget.ts passes them in), inside the review limit.
 
 export type Wave = 1 | 2 | 3 | 4;
 // Names shown everywhere (plan doc): 1 = tricky now, 2 = once tricky (one answer each), 3 = at risk
@@ -28,7 +28,17 @@ export function atRiskLine(): number {
 // Wave 1 always fits; then wave 2 and 3 cards are taken in order while they fit (secPerCard each).
 // The ones that don't fit are `leftover`: offered first in the bonus, otherwise back in tomorrow's waves.
 // wave1Only (busy nights, lib/events.ts): waves 2–3 all go to leftover.
-export function buildWaves(allWords: Word[], budgetSec: number | null = null, secPerCard = 0, wave1Only = false): { required: WaveCard[]; leftover: WaveCard[]; bonus: WaveCard[] } {
+// opts (Today's review only, budget.ts todaysWaves; bot findings Batch 3):
+//   exam(dueIds) = tonight's exam words (prep + "+5 min a night"), given the due wave 1–3 ids. They join
+//     wave 3 (a due one keeps wave 1 or 2) BEFORE the review limit, so the limit covers them too. Exam
+//     words past the limit become `examExtra`: the first cards of the bonus (wave 4), offered on Home as
+//     "12 exam words left · do them tonight?". examPastLimit (a "+5 min a night" is on = yes) keeps them
+//     required instead (`examOverLimit` counts them). Exam words never use up the time budget.
+//   wholePile = these are all your reviews, so a comeback cap may apply (lib/comeback.ts).
+export type WaveOpts = { exam?: (dueIds: Set<string>) => { ids: string[]; pastLimit: boolean }; wholePile?: boolean };
+export function buildWaves(allWords: Word[], budgetSec: number | null = null, secPerCard = 0, wave1Only = false, opts: WaveOpts = {}): {
+  required: WaveCard[]; leftover: WaveCard[]; bonus: WaveCard[]; examExtra: number; examOverLimit: number;
+} {
   const { saved, reviews, counts } = sessionPieces(allWords);
   const tricky = allTricky();
   const line = atRiskLine();
@@ -39,20 +49,45 @@ export function buildWaves(allWords: Word[], budgetSec: number | null = null, se
     const wave: Wave = status === 'tricky' || status === 'improving' ? 1 : status ? 2 : recall < line ? 3 : 4;
     return { word, wave, recall };
   });
+  // Tonight's exam words: a due one moves up from the bonus to wave 3; one that isn't due is added
+  const exam = opts.exam?.(new Set(cards.filter((c) => c.wave < 4).map((c) => c.word.id))) ?? { ids: [], pastLimit: false };
+  const examIds = new Set(exam.ids);
+  if (examIds.size) {
+    const due = new Set(cards.map((c) => c.word.id));
+    for (const c of cards) if (examIds.has(c.word.id) && c.wave === 4) c.wave = 3;
+    const byId = new Map(allWords.map((w) => [w.id, w] as const));
+    for (const id of examIds) {
+      const word = byId.get(id);
+      if (!word || due.has(id)) continue;
+      cards.push({ word, wave: 3, recall: saved.has(id) ? recallChance(saved.get(id)!.fsrs, now) : 0 });
+    }
+  }
   cards.sort((a, b) => a.wave - b.wave || a.recall - b.recall);
-  // Settings' review limit (off by default): the bonus is cut first, then wave 3 from the end
-  const room = reviewRoom(counts.reviewCount);
-  const kept = cards.slice(0, room);
+  // Settings' review limit (off by default; or a comeback cap): the bonus is cut first, then wave 3 from the end
+  const room = reviewRoom(counts.reviewCount, opts.wholePile ? reviews.length : undefined);
+  const kept: WaveCard[] = [];
+  const examExtra: WaveCard[] = [];
+  let examOverLimit = 0;
+  for (const c of cards) {
+    if (kept.length - examOverLimit < room) kept.push(c);
+    else if (examIds.has(c.word.id)) {
+      if (exam.pastLimit) {
+        kept.push(c);
+        examOverLimit++;
+      } else examExtra.push({ ...c, wave: 4 });
+    }
+  }
   const required: WaveCard[] = [];
   const leftover: WaveCard[] = [];
   let used = 0;
   for (const c of kept.filter((x) => x.wave < 4)) {
-    if (c.wave === 1 || (!wave1Only && (budgetSec === null || used + secPerCard <= budgetSec))) {
+    if (examIds.has(c.word.id)) required.push(c); // exam words don't use up tonight's time
+    else if (c.wave === 1 || (!wave1Only && (budgetSec === null || used + secPerCard <= budgetSec))) {
       required.push(c);
       used += secPerCard;
     } else leftover.push(c);
   }
-  return { required, leftover, bonus: kept.filter((c) => c.wave === 4) };
+  return { required, leftover, bonus: [...examExtra, ...kept.filter((c) => c.wave === 4)], examExtra: examExtra.length, examOverLimit };
 }
 
 // The New words session (/review?mode=new): today's new words that are due again (learning

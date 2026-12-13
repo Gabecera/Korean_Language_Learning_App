@@ -1,15 +1,14 @@
 import type { Word } from '../data/words';
 import { getCourseSettings } from './course-settings';
-import { db, loadSavedCards } from './db';
+import { db } from './db';
 import { boostLeftToday } from './exam-projection';
 import { busyTonight, catchUpDay, catchUpSkipped, type CourseEvent } from './events';
 import { homeworkDoneToday, tonight } from './homework';
 import { getGroups } from './groups';
 import { reviewSecondsPerCard, spentTodaySec } from './timing';
 import { isUserGroup } from './user-words';
-import { buildWaves, type WaveCard } from './waves';
+import { buildWaves } from './waves';
 import { prepLeftToday } from './prep';
-import { recallChance } from './scheduler';
 
 // Vocab time budget (review waves Part 3): each course's "Vocab time a day" (default 45 min)
 // covers tonight's homework + Today's review waves 1–3. Today's review uses the budget of the
@@ -66,30 +65,21 @@ export function tonightBudget(): TonightBudget {
 }
 
 // Today's review across every group (Home), with the budget applied.
-// Exam prep (Part 3c) is part of it: today's prep words (lib/prep.ts, already capped per day) join
-// Wave 3 · Words to keep fresh, so a night is still just three waves. A prep word that's due anyway moves
-// up from the bonus/leftover; one that isn't due is added. Busy nights leave them out too.
+// Exam prep (Part 3c) is part of it: today's prep words (lib/prep.ts, already capped per day) and the
+// "+5 min a night" words join Wave 3 · Words to keep fresh, so a night is still just three waves. They're
+// inside the review limit (bot findings Batch 3): the ones past it are offered as the optional bonus
+// (`examExtra`), unless a "+5 min a night" is on, which counts as yes. Busy nights leave them out.
 export function todaysWaves(allWords: Word[]) {
   const b = tonightBudget();
-  const w = buildWaves(allWords, b.leftSec, b.secPerCard, !!b.busy);
-  if (b.busy) return { ...w, budget: b };
-  const byId = new Map(allWords.map((x) => [x.id, x] as const));
-  const inRequired = new Set(w.required.map((c) => c.word.id));
-  const prep = prepLeftToday().filter((i) => byId.has(i.id));
-  // "Add 5 min tonight" (exam-projection.ts): the night's extra shaky exam words join wave 3 too
-  const boost = boostLeftToday(inRequired).filter((i) => byId.has(i.id));
-  if (!prep.length && !boost.length) return { ...w, budget: b };
-  const prepIds = new Set([...prep, ...boost].map((i) => i.id).filter((id) => !inRequired.has(id)));
-  const saved = loadSavedCards();
-  const now = Date.now();
-  const added: WaveCard[] = [...prepIds].map((id) => ({
-    word: byId.get(id)!, wave: 3, recall: saved.has(id) ? recallChance(saved.get(id)!.fsrs, now) : 0,
-  }));
-  const required = [...w.required, ...added].sort((x, y) => x.wave - y.wave || x.recall - y.recall);
-  return {
-    required,
-    leftover: w.leftover.filter((c) => !prepIds.has(c.word.id)),
-    bonus: w.bonus.filter((c) => !prepIds.has(c.word.id)),
-    budget: b,
-  };
+  if (b.busy) return { ...buildWaves(allWords, b.leftSec, b.secPerCard, true, { wholePile: true }), budget: b };
+  const w = buildWaves(allWords, b.leftSec, b.secPerCard, false, {
+    wholePile: true,
+    exam: (dueIds) => {
+      const prep = prepLeftToday().map((i) => i.id);
+      // "Add 5 min tonight" (exam-projection.ts): the night's extra shaky exam words
+      const boost = boostLeftToday(dueIds).map((i) => i.id);
+      return { ids: [...new Set([...prep, ...boost])], pastLimit: boost.length > 0 };
+    },
+  });
+  return { ...w, budget: b };
 }

@@ -262,9 +262,10 @@ export async function review(p, decide, opts = {}) {
   let waves = null;
   if (wavesMode) {
     const w = group.id === 'all' && !unitId ? todaysWaves(words) : { ...buildWaves(words), budget: null };
-    let bonus = [...w.leftover, ...w.bonus];
+    // Exam words past the review limit come first (review.tsx wavesFor, bot findings Batch 3)
+    let bonus = [...w.bonus.slice(0, w.examExtra), ...w.leftover, ...w.bonus.slice(w.examExtra)];
     if (catchUp && w.budget) bonus = bonus.slice(0, Math.max(1, Math.floor((w.budget.catchUpMin * 60) / Math.max(1, w.budget.secPerCard))));
-    waves = { required: w.required, bonus, budget: w.budget };
+    waves = { required: w.required, bonus, budget: w.budget, exam: new Set(w.bonus.slice(0, w.examExtra).map((c) => c.word.id)), overLimit: w.examOverLimit };
   } else if (practice && idsParam) {
     // Going over today's reviews again: the same waves as today, nothing saved
     const ids = idsParam.split(',');
@@ -273,7 +274,7 @@ export async function review(p, decide, opts = {}) {
       const byId = new Map(words.map((w) => [w.id, w]));
       const required = ids.map((id) => byId.get(id)).filter(Boolean).map((word) => ({ word, wave: waveToday.get(word.id) ?? 3, recall: 0 }));
       required.sort((a, b) => a.wave - b.wave);
-      waves = { required, bonus: [], budget: null };
+      waves = { required, bonus: [], budget: null, exam: new Set(), overLimit: 0 };
     }
   }
   const waveOf = new Map(waves ? [...waves.required, ...waves.bonus].map((w) => [w.word.id, w.wave]) : []);
@@ -298,6 +299,7 @@ export async function review(p, decide, opts = {}) {
 
   // review.tsx waveMoment(): what the end-of-wave moment works out (and the once-a-night exam gain)
   const moments = [];
+  let examYes = false;
   function waveMoment(wave, nextQueue) {
     if (waves?.budget?.secPerCard == null) reviewSecondsPerCard();
     homeworkPart();
@@ -344,6 +346,8 @@ export async function review(p, decide, opts = {}) {
     const { choice, guess } = decide(card, { mode: mode ?? 'review', wave, isNew: sched.isNew });
     const guessOff = guess?.trim() ? lettersOff(guess, card.word) : null;
     answers.push({ id: card.id, word: card.word, choice, mode: mode ?? 'review', wave, guessOff });
+    // Going over the review limit by choice (check 4): the exam words offered past it, or a "+5 min a night" is on
+    if (!noSave && waves && ((phase === 'bonus' && waves.exam.has(card.id)) || waves.overLimit > 0)) examYes = true;
 
     // rate(choice)
     if (hw) {
@@ -396,5 +400,5 @@ export async function review(p, decide, opts = {}) {
     }
   }
   release();
-  return { answers, moments, closed };
+  return { answers, moments, closed, examYes };
 }

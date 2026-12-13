@@ -247,6 +247,18 @@ const boosted = new Set();
 const day = { answers: 0, pile: 0, minutes: 0, studied: false, done: false };
 const timings = []; // how long today() took on each Home visit (real ms)
 const homeOffers = []; // what Home and the Homework tab offered at the first look of each session
+// Calendar days the bot chose to go over the review limit for exam words (check 4): it took the
+// "N exam words left · do them tonight?" bonus, or a "+5 min a night" was on (counts as yes)
+const examYesDates = new Set();
+async function reviewScreen(params, decideFn, o) {
+  const from = todayIso();
+  const r = await screen.review(params, decideFn, o);
+  if (r.examYes) {
+    examYesDates.add(from);
+    examYesDates.add(todayIso()); // a session past midnight
+  }
+  return r;
+}
 
 // The rule streak.ts describes, seen from the bot's side, per session: required waves done, a homework
 // set finished, or nothing required at all (no wave has cards, no homework done or waiting; bot findings Batch 2)
@@ -270,6 +282,9 @@ async function session(minutes, date) {
     timings.push({ date, first: step === 0, ms: h.todayMs });
     if (sessionDone(h.t, started)) day.done = true;
     if (h.welcome && !diary.some((x) => x.kind === 'welcome-back' && x.week === weekNo)) note('welcome-back', `Home said "Welcome back" (after ${h.welcome.name}).`);
+    if (h.t.comeback && step === 0 && !diary.some((x) => x.kind === 'comeback' && x.date === todayIso())) note('comeback', `Home said "${h.t.comeback}".`);
+    const examPill = h.t.optional.find((o) => / exam words? left$/.test(o.label));
+    if (examPill && !diary.some((x) => x.kind === 'exam-extra' && x.date === todayIso())) note('exam-extra', `Home offered "${examPill.label} · ${examPill.question}" (past my review limit).`);
     homeOffers.push({ date, step, next: h.t.next.kind, tonight: tonight()?.unitId ?? null, upcoming: upcomingHomework(5).map((x) => x.unitId), late: lateHomework().map((x) => x.unitId) });
     if (h.needsCompanion) {
       screen.chooseCompanion(persona.companion);
@@ -300,11 +315,11 @@ async function session(minutes, date) {
     let params = null;
     if (next.kind === 'done') {
       // The Done card: optional pills and "Go over today's again"
-      const pill = h.t.optional.find((o) => o.label === 'Easy words' || o.label === 'Weekend catch-up');
+      const pill = h.t.optional.find((o) => o.label === 'Easy words' || o.label === 'Weekend catch-up' || / exam words? left$/.test(o.label));
       if (pill && rng() < persona.optional.bonus) params = screen.paramsOf(pill.href);
       else if (h.t.goOverAgain && rng() < persona.optional.practice) params = screen.paramsOf(h.t.goOverAgain);
       if (!params) break;
-      const r = await screen.review(params, decide, { ...opts, takeBonus: () => false });
+      const r = await reviewScreen(params, decide, { ...opts, takeBonus: () => false });
       answers.push(...r.answers);
       break;
     }
@@ -326,7 +341,7 @@ async function session(minutes, date) {
       const tab = rng() < persona.homework && !skipsSet(tonight()?.unitId) ? screen.homeworkTab() : null;
       params = tab ?? (h.t.meter.some((m) => !m.done) ? screen.reviewTab() : null);
       if (!params) break;
-      const r = await screen.review(params, decide, opts);
+      const r = await reviewScreen(params, decide, opts);
       answers.push(...r.answers);
       if (r.closed || !r.answers.length) break;
       continue;
@@ -355,7 +370,7 @@ async function session(minutes, date) {
     } else if (next.kind === 'wave' || next.kind === 'new') params = screen.go(next);
     else throw new Error(`Home offered "${next.kind}", which the simulator can't do yet`);
     if (!params) break;
-    const r = await screen.review(params, decide, opts);
+    const r = await reviewScreen(params, decide, opts);
     answers.push(...r.answers);
     for (const m of r.moments) {
       if (m.stageUp) note('growth', `Stage ${m.stage} after a wave.`);
@@ -428,6 +443,7 @@ function reportData(left, sync) {
   }
   const limits = [...byDate.values()].map((x) => ({
     date: x.date, tz: x.tz, new: x.newWords.size, reviews: [...x.reviewed].filter((id) => !x.newWords.has(id)).length,
+    examYes: examYesDates.has(x.date),
   }));
   // Streak days are date keys (UTC midnight of the date, streak.ts dateKey()): the same in every time zone
   const keys = db.getAllSync('SELECT day FROM streak_days ORDER BY day').map((r) => {

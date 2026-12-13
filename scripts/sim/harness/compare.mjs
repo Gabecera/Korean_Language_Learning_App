@@ -33,7 +33,8 @@ function numbers({ reports, restores }) {
     const done = new Set(r.days.filter((d) => d.done).map((d) => d.date));
     return r.days.filter((d) => expectedStreak(done, d.date, new Set(r.awayDays ?? [])) !== d.streak).length;
   };
-  const overLimit = (r) => r.limits.byDate.filter((d) => d.new > r.limits.newPerDay || (r.limits.reviewsPerDay != null && d.reviews > r.limits.reviewsPerDay)).length;
+  // Over the review limit by choice (the exam words offered past it, or "+5 min a night" on) doesn't count
+  const overLimit = (r) => r.limits.byDate.filter((d) => d.new > r.limits.newPerDay || (r.limits.reviewsPerDay != null && d.reviews > r.limits.reviewsPerDay && !d.examYes)).length;
   const firstLooks = (r) => r.timings.filter((t) => t.first).map((t) => t.ms);
   const rosa = by('rosa');
   const late = rosa ? (() => {
@@ -88,6 +89,49 @@ function streakTable(oldReports, newReports) {
   return L.join('\n');
 }
 
+// Biggest day after a break, old run vs new (bot findings Batch 3, comeback spreading). A break = 2+ days
+// in a row the bot didn't study (the app's rule: 2+ study days with no studying). For each bot: the most
+// Today's review answers in one day within 7 days of coming back, and the most cards still due at the end
+// of those days.
+const addDays = (date, n) => new Date(Date.parse(date) + n * 86_400_000).toISOString().slice(0, 10);
+export function afterBreaks(r) {
+  const backs = [];
+  let off = 0;
+  for (const d of r.days) {
+    if (!d.studied) off++;
+    else {
+      if (off >= 2) backs.push(d.date);
+      off = 0;
+    }
+  }
+  const reviewsOn = new Map(r.limits.byDate.map((x) => [x.date, x.reviews]));
+  let biggest = null;
+  let due = 0;
+  for (const back of backs) {
+    for (let i = 0; i < 7; i++) {
+      const date = addDays(back, i);
+      const n = reviewsOn.get(date) ?? 0;
+      if (!biggest || n > biggest.reviews) biggest = { date, reviews: n, back };
+      due = Math.max(due, r.days.find((d) => d.date === date)?.dueLeft ?? 0);
+    }
+  }
+  return { breaks: backs.length, biggest, due };
+}
+function breakTable(oldReports, newReports) {
+  const pad = (s, n) => String(s).padEnd(n);
+  const L = [`${pad('Biggest day after a break (old → new)', 40)}${pad('breaks', 9)}${pad('reviews in a day', 30)}most due at day end`];
+  for (const n of newReports) {
+    const o = oldReports.find((r) => r.bot === n.bot);
+    if (!o) continue;
+    const x = afterBreaks(o);
+    const y = afterBreaks(n);
+    const when = (z) => (z.biggest ? `${z.biggest.reviews} (${z.biggest.date.slice(5)})` : '–');
+    const limit = n.limits.reviewsPerDay != null ? ` · limit ${n.limits.reviewsPerDay}` : '';
+    L.push(`${pad(`${n.bot}${limit}`, 40)}${pad(`${x.breaks} → ${y.breaks}`, 9)}${pad(`${when(x)} → ${when(y)}`, 30)}${x.due} → ${y.due}`);
+  }
+  return L.join('\n');
+}
+
 export function compareRuns(oldDir, newDir) {
   const a = load(oldDir);
   const b = load(newDir);
@@ -132,6 +176,7 @@ export function compareRuns(oldDir, newDir) {
     L.push(`${pad(`${x.check}. ${x.what}`, 50)}${pad(o ?? '–', 8)}${pad(n ?? '–', 8)}${mark}`);
   }
   L.push('', streakTable(a.reports, b.reports));
+  L.push('', breakTable(a.reports, b.reports));
   L.push('', `${better} better, ${worse} worse.`);
   return `${L.join('\n')}\n`;
 }

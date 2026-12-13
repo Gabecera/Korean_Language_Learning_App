@@ -34,7 +34,7 @@ const COMPLAINTS = [
     title: 'It went past my daily review limit',
     but: 'it went past my review limit',
     ask: 'Never show more reviews than the limit I set.',
-    evidence: (r) => r.limits.byDate.filter((d) => d.new > r.limits.newPerDay || (r.limits.reviewsPerDay != null && d.reviews > r.limits.reviewsPerDay)).length,
+    evidence: (r) => r.limits.byDate.filter((d) => d.new > r.limits.newPerDay || (r.limits.reviewsPerDay != null && d.reviews > r.limits.reviewsPerDay && !d.examYes)).length,
     unit: 'day(s) over a limit',
   },
   {

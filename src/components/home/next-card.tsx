@@ -10,7 +10,7 @@ import { nav } from '../../lib/nav';
 // Home's Next card (screen 14; glass look from YourHome2.dc.html): "UP NEXT", the single next thing
 // and one glowing Continue button. Done state (screen 2): "수고했어요! Done for today ✓", optional
 // small glass pills, a quiet link.
-export function NextCard({ step, onGo, onSkip, note, late = 0 }: { step: Exclude<NextStep, { kind: 'done' }>; onGo: () => void; onSkip: () => void; note: string | null; late?: number }) {
+export function NextCard({ step, onGo, onSkip, note, late = 0, comeback = null }: { step: Exclude<NextStep, { kind: 'done' }>; onGo: () => void; onSkip: () => void; note: string | null; late?: number; comeback?: string | null }) {
   const c = useTheme();
   return (
     <Glass style={{ padding: 18, gap: 4 }}>
@@ -23,6 +23,7 @@ export function NextCard({ step, onGo, onSkip, note, late = 0 }: { step: Exclude
           <Text style={{ fontSize: 14, color: c.textSecondary }}>{step.skip}</Text>
         </Pressable>
       )}
+      {comeback && <NoteLine text={comeback} icon="arrow.uturn.backward" />}
       {note && <NoteLine text={note} />}
       <LateLine count={late} />
     </Glass>
@@ -52,18 +53,19 @@ function upNextTitle(t: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-// A small line at the bottom of the card, e.g. "Quiz tomorrow · 3과–5과"
-function NoteLine({ text }: { text: string }) {
+// A small line at the bottom of the card, e.g. "Quiz tomorrow · 3과–5과", or after 2+ days off
+// "Welcome back · catching up over a few nights" (lib/comeback.ts)
+function NoteLine({ text, icon = 'calendar' }: { text: string; icon?: 'calendar' | 'arrow.uturn.backward' }) {
   const c = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', marginTop: 10 }}>
-      <SymbolView name="calendar" size={13} tintColor={c.textSecondary} />
+      <SymbolView name={icon} size={13} tintColor={c.textSecondary} />
       <Text style={{ fontSize: 13, color: c.textSecondary }}>{text}</Text>
     </View>
   );
 }
 
-export function DoneCard({ optional, onOpen, goOverAgain, note, backlog, late = 0 }: { optional: Optional[]; onOpen: (o: Optional) => void; goOverAgain: (() => void) | null; note: string | null; backlog?: string | null; late?: number }) {
+export function DoneCard({ optional, onOpen, goOverAgain, note, backlog, late = 0, comeback = null }: { optional: Optional[]; onOpen: (o: Optional) => void; goOverAgain: (() => void) | null; note: string | null; backlog?: string | null; late?: number; comeback?: string | null }) {
   const c = useTheme();
   return (
     <Glass style={{ padding: 18, gap: 12 }}>
@@ -76,11 +78,11 @@ export function DoneCard({ optional, onOpen, goOverAgain, note, backlog, late = 
           <Text style={{ fontSize: 13, color: c.muted }}>Optional, if you have time</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {optional.map((o) => (
-              <Glass key={o.label} radius={18} blur={false} onPress={() => onOpen(o)} accessibilityRole="button" accessibilityLabel={`${o.label}, about ${o.minutes} minutes`}
+              <Glass key={o.label} radius={18} blur={false} onPress={() => onOpen(o)} accessibilityRole="button" accessibilityLabel={`${o.label}, about ${o.minutes} minutes${o.question ? `, ${o.question}` : ''}`}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, maxWidth: '100%', paddingHorizontal: 13, paddingVertical: 6 }}>
                 <SymbolView name={o.icon} size={13} tintColor={c.good} />
                 <Text maxFontSizeMultiplier={1.5} style={{ flexShrink: 1, fontSize: 13, fontWeight: '600', color: c.ink }}>{o.label}</Text>
-                <Text maxFontSizeMultiplier={1.5} style={{ fontSize: 13, color: c.muted }}>{o.minutes} min</Text>
+                <Text maxFontSizeMultiplier={1.5} style={{ fontSize: 13, color: c.muted }}>{o.minutes} min{o.question ? ` · ${o.question}` : ''}</Text>
               </Glass>
             ))}
           </View>
@@ -91,6 +93,7 @@ export function DoneCard({ optional, onOpen, goOverAgain, note, backlog, late = 
           <Text style={{ fontSize: 15, color: c.textSecondary }}>Go over today’s again</Text>
         </Pressable>
       )}
+      {comeback && <NoteLine text={comeback} icon="arrow.uturn.backward" />}
       {note && <NoteLine text={note} />}
       <LateLine count={late} />
       {/* New words piling up faster than you learn them: a quiet line, tap = Settings (New words a day) */}

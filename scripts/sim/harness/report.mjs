@@ -108,11 +108,17 @@ export function backlogLine(b) {
 
 export function checkLimits(reports) {
   const problems = [];
+  const chosen = [];
   for (const r of reports) {
     const { newPerDay, reviewsPerDay, byDate } = r.limits;
     for (const d of byDate) {
       if (d.new > newPerDay) problems.push(`${r.bot} ${d.date}: ${d.new} new words in Today's review (limit ${newPerDay})`);
-      if (reviewsPerDay != null && d.reviews > reviewsPerDay) problems.push(`${r.bot} ${d.date}: ${d.reviews} reviews (limit ${reviewsPerDay})`);
+      // Over the review limit is fine only when the bot chose it: it took the "N exam words left · do them
+      // tonight?" bonus, or a "+5 min a night" was on (bot findings Batch 3)
+      if (reviewsPerDay != null && d.reviews > reviewsPerDay) {
+        if (d.examYes) chosen.push(`${r.bot} ${d.date}: ${d.reviews} reviews, over ${reviewsPerDay} after taking the exam words (allowed)`);
+        else problems.push(`${r.bot} ${d.date}: ${d.reviews} reviews (limit ${reviewsPerDay})`);
+      }
     }
   }
   const lines = BREAKS.map(([bot, reason]) => reports.find((r) => r.bot === bot) && backlogLine(backlog(reports.find((r) => r.bot === bot), reason))).filter(Boolean);
@@ -123,7 +129,8 @@ export function checkLimits(reports) {
     .map((r) => `${r.bot} at most ${Math.max(0, ...r.limits.byDate.map((d) => d.reviews))} reviews a day (limit ${r.limits.reviewsPerDay}, as Today's review counts them)`);
   const maxRev = Math.max(0, ...reports.filter((r) => r.limits.reviewsPerDay == null).flatMap((r) => r.limits.byDate.map((d) => d.reviews)));
   const what = limited.length ? `${limited.join('; ')}; the others have no limit (most in a day ${maxRev})` : `no bot sets a review limit (the app's default: none; most in a day ${maxRev})`;
-  return problems.length ? bad(problems[0], [...problems, ...lines]) : ok(`New-word limit held every day for every bot; ${what}.`, lines);
+  const extra = chosen.length ? ` ${chosen.length} day(s) over by choice (exam words).` : '';
+  return problems.length ? bad(problems[0], [...problems, ...chosen, ...lines]) : ok(`New-word limit held every day for every bot; ${what}.${extra}`, [...chosen, ...lines]);
 }
 
 // The streak by the app's rule, recomputed on calendar dates from the nights each bot finished

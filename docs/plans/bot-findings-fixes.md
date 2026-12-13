@@ -1,6 +1,6 @@
 # Bot findings: fixes
 
-Status: Batches 1–2 built (Dec 13, 2026). Batches 3–5 planned.
+Status: Batches 1–3 built (Dec 13, 2026). Batches 4–5 planned.
 
 Source: the bot simulator (`scripts/sim/`), run `scripts/sim/runs/2026-12-13-seed1/` and the variant
 `2026-12-13-seed1-rosa-skips-hospital-homework/`. Six bots (Ava, Marcus, Priya, Tom, Rosa, Danny) went
@@ -123,6 +123,19 @@ the app's own functions, the way the event screen does.
 ```
 
 ## Batch 3: review limit and comebacks (problems 7 and 8)
+
+Built: `buildWaves` takes tonight's exam words (`opts.exam`, from `todaysWaves`) and merges them into wave 3 before
+the review limit; the ones past it are `examExtra`, the first cards of the bonus, offered on Home's Done card and the
+Review tab as "12 exam words left · 3 min · do them tonight?" (`Optional.question`); a "+5 min a night" that's on
+keeps them required (`examOverLimit`). Comeback spreading in `src/lib/comeback.ts` (`comebackCap`, used by
+`reviewRoom` from Today's review only): max(30, 1.5 × usual day over the 14 study days before), decided once a study
+day, ends the first day the due reviews fit; Home line "Welcome back · catching up over a few nights". Simulator:
+`examYes` per day (took the exam bonus, or a boost was on), check 4 excuses only those days; bots tap the exam pill;
+compare.md has a "Biggest day after a break" table (`afterBreaks`: 2+ days off, the 7 days after coming back).
+Result (run `2026-12-13-seed1-8`): check 4 PASS (6 → 0 days over the limit; Tom Nov 4: 43, by choice). Biggest day
+after a break: Marcus 215 → 46, Danny 194 → 49, Rosa 55 → 39, Tom 52 → 43. Ava 102 → 128 is Nov 1, a normal day after
+skipping only Oct 31 (inside the table's 7-day window); her real comeback day (Oct 26) didn't need a cap (86 due).
+Trade-off: Rosa needs 5 days instead of 1 to get back to her pre-break pile (most due at a day's end 26 → 38).
 
 ```
 Read docs/plans/bot-findings-fixes.md (Batch 3). Use plan mode first.

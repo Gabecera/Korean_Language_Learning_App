@@ -42,7 +42,7 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
   info: WaveMomentInfo;
   onNext: () => void;              // next wave (or Done after the last)
   onDone: () => void;              // "Done for now" / Done
-  bonus: { minutes: number; start: () => void } | null; // after the last wave: "Optional: easy words"
+  bonus: { minutes: number; start: () => void; label?: string } | null; // after the last wave: "Optional: easy words" (or "exam words")
 }) {
   const c = useTheme();
   const dark = useColorScheme() === 'dark';
@@ -189,7 +189,7 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
           </Pressable>
         ) : bonus ? (
           <Pressable onPress={bonus.start} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 4 }}>
-            <Text style={{ fontSize: 15, color: c.textSecondary }}>Optional: easy words · {bonus.minutes} min</Text>
+            <Text style={{ fontSize: 15, color: c.textSecondary }}>Optional: {bonus.label ?? 'easy words'} · {bonus.minutes} min</Text>
           </Pressable>
         ) : null}
       </View>

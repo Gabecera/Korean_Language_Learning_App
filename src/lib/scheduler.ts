@@ -3,6 +3,7 @@ import { isKept, type Word } from '../data/words';
 import { countToday, loadSavedCard, loadSavedCards, logReview, newToday, saveCard, wordsInOpenHomework, type LogMode } from './db';
 import { studyDay } from './day';
 import { getNewPerDay, getReviewsPerDay, getTargetRecall } from './settings';
+import { comebackCap } from './comeback';
 
 // FSRS: the same scheduling method Anki uses
 // Made again when Target recall changes (Settings)
@@ -134,9 +135,11 @@ function savedStillLearning(json: string): boolean {
   }
 }
 
-// How many more reviews today (no limit unless you set one in Settings)
-export function reviewRoom(reviewCount: number): number {
-  const limit = getReviewsPerDay();
+// How many more reviews today (no limit unless you set one in Settings). Without one, a comeback after
+// 2+ days off caps today at about 1.5× your usual day (lib/comeback.ts); dueReviews = every review due
+// now (Today's review across all groups only: a group's Study passes nothing, so it never decides it).
+export function reviewRoom(reviewCount: number, dueReviews?: number): number {
+  const limit = getReviewsPerDay() ?? (dueReviews === undefined ? null : comebackCap(dueReviews));
   return limit === null ? Infinity : Math.max(0, limit - reviewCount);
 }
 

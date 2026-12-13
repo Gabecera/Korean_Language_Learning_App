@@ -91,7 +91,7 @@ export default function ReviewTab() {
               <Glass key={o.label} radius={20} blur={false} onPress={() => nav.push(o.href)} accessibilityRole="button"
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 40 }}>
                 <SymbolView name={o.icon} size={13} tintColor={c.ink} />
-                <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>{o.label} · {o.minutes} min</Text>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>{o.label} · {o.minutes} min{o.question ? ` · ${o.question}` : ''}</Text>
               </Glass>
             ))}
           </View>
