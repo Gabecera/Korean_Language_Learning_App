@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFile
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Anthropic from '@anthropic-ai/sdk';
+import { sentenceHasWord } from './word-check.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const COURSES = join(ROOT, 'scripts', 'sim', 'courses');
@@ -392,21 +393,8 @@ function estimate(requests) {
 
 // ---------- Checks ----------
 
-let usesWord = null;
-async function loadMatcher() {
-  // The app's own matcher (src/lib/korean-match.ts: endings, contractions, irregulars), run by Node's type stripping
-  process.removeAllListeners('warning');
-  ({ usesWord } = await import('../../src/lib/korean-match.ts'));
-}
-
+// sentenceHasWord (word-check.mjs): the app's matcher, else a strict check of the stated form
 const norm = (s) => String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
-
-function sentenceHasWord(w) {
-  if (usesWord(w.example_ko, w.word)) return true;
-  // Expressions and forms the matcher doesn't know: the stated form is in the sentence and starts like the word
-  const form = norm(w.form_in_sentence);
-  return !!form && w.example_ko.includes(form) && form[0] === w.word[0];
-}
 
 const POLITE = /(요|니다|니까|죠)\s*[.?!…"”]*$/;
 
@@ -702,7 +690,6 @@ async function waitForBatch(api, id) {
 
 async function processBatch(api, saved) {
   await waitForBatch(api, saved.batch_id);
-  await loadMatcher();
   const results = new Map();
   for await (const res of await api.messages.batches.results(saved.batch_id)) results.set(res.custom_id, parseResult(res));
 

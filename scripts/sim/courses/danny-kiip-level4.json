@@ -183,16 +183,20 @@
     },
     {
       "type": "midterm",
+      "name": "Practice midterm",
+      "when": "week 6",
+      "covers": "L1–L10",
+      "modeled": true,
+      "note": "Practice test halfway through Stage 4; KIIP has no exam here."
+    },
+    {
+      "type": "final",
       "name": "KIIP 중간평가 (Mid-term Evaluation)",
       "when": "after finishing Stage 4 (week 12)",
       "covers": "Stage 4 textbook",
       "format": "28 multiple choice (70 pts), 2 short writing (5 pts), 5 oral (25 pts); 60 minutes; pass = 60/100",
-      "modeled": false
-    },
-    {
-      "type": "final",
-      "when": "none in Stage 4 (the 종합평가 comes after Stage 5); app final set to week 12 to match the 중간평가",
-      "modeled": true
+      "modeled": false,
+      "note": "The real KIIP 중간평가 comes after Stage 4, so the app uses it as Danny's final."
     }
   ],
   "import_on_day_1": {
