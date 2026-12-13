@@ -3,6 +3,10 @@
 // 2. a fetch guard: only TEST_SUPABASE_URL, never /functions/v1/ (no Edge Functions, no AI, no Google)
 // 3. a fake clock for Date and timers, moved forward by the harness; time zone switching
 import FakeTimers from '@sinonjs/fake-timers';
+import { hash, makeRng } from './rng.mjs';
+
+// The app's own Math.random (voice ties, new ids) is seeded too, so the same seed gives the same run
+Math.random = makeRng(hash(`${process.env.SIM_SEED ?? 1}:app:${process.env.SIM_BOT}`));
 
 // ---------- localStorage ----------
 class MemoryStorage {
@@ -75,6 +79,10 @@ export const clock = FakeTimers.install({
 // Moves the app's time forward, running any of its timers that come due (sync pushes etc.)
 export async function advance(ms) {
   await clock.tickAsync(ms);
+}
+// A moment passing inside a synchronous loop (e.g. a phone inserting rows one by one): ~2 ms each
+export function tickSync(ms) {
+  clock.tick(ms);
 }
 // Jumps to a local time on another day (e.g. next evening), running timers on the way
 export async function advanceTo(localMs) {

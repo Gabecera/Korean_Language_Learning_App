@@ -2,7 +2,7 @@
 // This file copies only the screens' order of calls (not src/lib logic). Each step names the screen
 // code it follows: if that screen changes, change the step here too.
 
-import { advance } from './guards.mjs';
+import { advance, tickSync } from './guards.mjs';
 import { recoverInterruptedRestore } from '../../../src/lib/restore';
 import { startSync, pushQueue, backupState, fetchAudioFor } from '../../../src/lib/sync';
 import { startHanjaPrefetch, prefetchHanja } from '../../../src/lib/hanja';
@@ -12,20 +12,24 @@ import { addUserGroup, addUnit, addUserWord } from '../../../src/lib/user-words'
 import { setCourseSetting, getCourseSettings, examSessionSettings } from '../../../src/lib/course-settings';
 import { findWord, getGroups } from '../../../src/lib/groups';
 import { searchWord, examplesFor } from '../../../src/lib/krdict';
-import { growth } from '../../../src/lib/growth';
-import { today, startHomeworkHref, startWarmupHref, skipQuizMisses, skipWarmup } from '../../../src/lib/today';
-import { examStatus } from '../../../src/lib/exam-status';
+import { growth, rememberedCount } from '../../../src/lib/growth';
+import { today, homeworkPart, startHomeworkHref, startWarmupHref, skipQuizMisses, skipWarmup } from '../../../src/lib/today';
+import { examStatus, windowExam } from '../../../src/lib/exam-status';
+import { projection, startBoost, tonightGain } from '../../../src/lib/exam-projection';
+import { addExam, suggestExam, suggestQuiz, dayStart } from '../../../src/lib/exams';
+import { saveMisses } from '../../../src/lib/quiz-misses';
 import { streak } from '../../../src/lib/streak';
-import { trophyToShow } from '../../../src/lib/trophy';
-import { getCompanionChosen, RELEARN_WINDOW_MS } from '../../../src/lib/settings';
+import { markTrophySeen, trophyToShow } from '../../../src/lib/trophy';
+import { getCompanionChosen, setCompanion, setCompanionChosen, setNewPerDay, RELEARN_WINDOW_MS } from '../../../src/lib/settings';
 import { variantsFor, dictionaryWordFor, holdAudio } from '../../../src/lib/server-audio';
 import { pickVariant } from '../../../src/lib/voice-picker';
-import { heardVoices, hiddenVoices, lastHeardGender, recordHeard } from '../../../src/lib/db';
+import { addReport, heardVoices, hiddenVoices, lastHeardGender, recordHeard } from '../../../src/lib/db';
 import { applyRating, buildSession, cardFor, logAnswer, previewIntervals, stillLearning } from '../../../src/lib/scheduler';
-import { answer, getSession, markHomeworkDone, pileName, saveSession } from '../../../src/lib/homework';
+import { answer, getSession, markHomeworkDone, pileName, saveSession, startSession, tonight, unitWords } from '../../../src/lib/homework';
 import { noteAnswer } from '../../../src/lib/tricky';
 import { todaysWaves } from '../../../src/lib/budget';
-import { buildWaves, newWordsSession } from '../../../src/lib/waves';
+import { buildWaves, newWordsSession, wavesToday } from '../../../src/lib/waves';
+import { reviewSecondsPerCard } from '../../../src/lib/timing';
 import { isKept } from '../../../src/data/words';
 
 export { pushQueue, backupState };
@@ -39,7 +43,18 @@ export function launch() {
   startDevCheck();
 }
 
-// ---------- + → New group: src/app/add/[kind].tsx (NewGroup save) ----------
+// ---------- "Choose what grows": src/app/choose-companion.tsx (Home opens it once) ----------
+export function chooseCompanion(pick) {
+  setCompanion(pick);
+  setCompanionChosen();
+}
+
+// ---------- Settings → New words a day stepper: src/app/settings.tsx ----------
+export function setNewWordsADay(n) {
+  setNewPerDay(n);
+}
+
+// ---------- + → New group: src/app/add/[kind].tsx (GroupSheet save) ----------
 export function newGroup(name, level) {
   const g = addUserGroup(name);
   setCourseSetting(g.id, 'courseLevel', level);
@@ -53,59 +68,128 @@ export function newUnit(groupId, name) {
 
 // ---------- Add words, "One word": src/app/add-words.tsx lookUp() → choose() → add() ----------
 // Group and unit chosen, set = "today" (setIdForAdd undefined → today's set).
+// { refused: <group name> } when the screen says "<word> is already in <group>".
 export async function addOneWord(groupId, unitId, built) {
   const q = built.word.trim();
   const already = findWord(q);
-  if (already) return { skipped: `${q} is already in ${already}` };
+  if (already) return { refused: already };
   const found = await searchWord(q);
   let meaning = '';
   let sentenceKo = '';
   let level;
   if (found[0]) {
-    // choose(found[0]): meaning from the sense, its level, and its first example sentence
     meaning = found[0].en;
     level = found[0].level || undefined;
     const examples = await examplesFor(found[0]);
     sentenceKo = examples[0] ?? '';
   }
-  // The learner types the translation of the sentence (the built one)
-  const sentenceEn = built.example_en ?? '';
+  const sentenceEn = built.example_en ?? ''; // the learner types the sentence's translation
   if (!q || !meaning.trim() || !sentenceKo.trim()) return { skipped: `${q}: no meaning or sentence` };
   const track = getCourseSettings(groupId).defaultTrack;
   const w = addUserWord(groupId, { word: q, meaning, sentenceKo, sentenceEn, level, track }, unitId, undefined);
   return { word: w };
 }
 
+// ---------- Add words, "Paste a list": src/components/paste-list.tsx (look up each row → addAll) ----------
+// Rows already in a group are marked "Already in <group>" and left unticked.
+export async function pasteList(groupId, unitId, builtWords) {
+  const track = getCourseSettings(groupId).defaultTrack;
+  const rows = [];
+  const refused = [];
+  for (const b of builtWords) {
+    const where = findWord(b.word);
+    if (where) {
+      refused.push({ word: b.word, where });
+      continue;
+    }
+    const senses = await searchWord(b.word);
+    const s = senses[0];
+    if (!s) continue;
+    const examples = await examplesFor(s);
+    if (!examples.length) continue;
+    rows.push({ word: b.word, meaning: s.en, sentenceKo: examples[0], level: s.level || undefined, track });
+  }
+  // addAll(): one addUserWord per ticked row. The real loop takes a millisecond or two per row on a phone,
+  // and new ids start with the time, so the frozen clock moves 2 ms per row here.
+  const words = rows.map((r) => {
+    tickSync(2);
+    return addUserWord(groupId, { word: r.word, meaning: r.meaning.trim(), sentenceKo: r.sentenceKo.trim(), sentenceEn: '', level: r.level, track: r.track }, unitId, undefined);
+  });
+  return { words, refused };
+}
+
+// ---------- + → Add quiz: src/app/add/[kind].tsx QuizSheet (the bot edits name, date and units) ----------
+export function addQuiz(groupId, { name, date, unitIds }) {
+  const draft = { ...suggestQuiz(groupId), name, date: dayStart(date), unitIds, books: [] };
+  return addExam(groupId, { ...draft, name: draft.name.trim() || suggestQuiz(groupId).name });
+}
+// ---------- Course ⋯ → Add exam: src/app/exam.tsx (new midterm / final / other) ----------
+export function addBigExam(groupId, kind, { name, date, unitIds }) {
+  const draft = { ...suggestExam(groupId, kind), name, date: dayStart(date), unitIds, books: [] };
+  if (!draft.name.trim()) return null;
+  return addExam(groupId, draft);
+}
+
+// ---------- Mark missed words: src/app/quiz-misses.tsx save() ----------
+export function markMisses(examId, ids) {
+  const { added } = saveMisses(examId, ids);
+  void pushQueue();
+  return added;
+}
+
+// ---------- Exam details → "Add 5 min tonight": src/app/exam-details.tsx ----------
+export function boostIfOffered(e) {
+  const p = projection(e);
+  if (p?.boost && !p.boost.on && p.short) {
+    startBoost(e, p.boost.minutes);
+    return p.boost.minutes;
+  }
+  return 0;
+}
+
+// ---------- Settings → report a problem (the app's own reports): lib/db.ts addReport ----------
+export function fileReport(detail) {
+  addReport({ kind: 'other', detail });
+}
+
 // ---------- Home appears: src/app/(tabs)/index.tsx refresh() + useFocusEffect ----------
+// needsCompanion: Home would open "Choose what grows" now.
 export function homeFocus() {
-  growth();
+  const g = growth();
   const t = today();
-  examStatus();
-  streak(); // after today(), which marks a finished day
+  const ex = examStatus();
+  const st = streak(); // after today(), which marks a finished day
   void prefetchHanja();
   void prepareMasteryClips();
-  if (getCompanionChosen()) trophyToShow(); // a trophy would open here; the simulator doesn't open it
-  return t;
+  const needsCompanion = !getCompanionChosen();
+  const trophy = needsCompanion ? null : trophyToShow();
+  if (trophy) markTrophySeen(trophy.exam.id); // Home opens /trophy, which marks it seen (src/app/trophy.tsx)
+  return { t, g, ex, st, needsCompanion, trophy };
 }
 
 // ---------- Home's main button: src/app/(tabs)/index.tsx go() / skip() ----------
-// Returns the review screen's params to open, or null (nothing to open / skipped).
 export function go(next) {
   if (next.kind === 'done') return null;
   if (next.kind === 'homework') return paramsOf(startHomeworkHref());
-  if (next.kind === 'quiz') {
-    skipQuizMisses(next.examId); // "I didn't miss any" (bots don't sit paper quizzes yet)
-    return null;
-  }
   if (next.kind === 'warmup') return paramsOf(startWarmupHref(next.examId));
+  if (next.kind === 'quiz') return paramsOf(next.href); // /quiz-misses: see markMisses
   return paramsOf(next.href);
 }
 export function skip(next) {
   if (next.kind === 'quiz') skipQuizMisses(next.examId);
   if (next.kind === 'warmup') skipWarmup(next.examId);
 }
+// The Homework tab's Tonight button (src/app/(tabs)/homework.tsx start())
+export function homeworkTab() {
+  const hw = tonight();
+  if (!hw) return null;
+  const session = hw.sessionId ?? startSession(hw.groupId, hw.unitId, unitWords(hw.groupId, hw.unitId).map((w) => w.id));
+  return { pathname: '/review', mode: 'homework', group: hw.groupId, unit: hw.unitId, session };
+}
+// The Review tab's button (src/app/(tabs)/review-tab.tsx): tonight's waves, whatever Home suggests
+export const reviewTab = () => ({ pathname: '/review', group: 'all' });
 
-function paramsOf(href) {
+export function paramsOf(href) {
   if (!href) return null;
   if (typeof href === 'string') {
     const u = new URL(href, 'sim://app');
@@ -114,18 +198,32 @@ function paramsOf(href) {
   return { pathname: href.pathname, ...(href.params ?? {}) };
 }
 
+// review.tsx lettersOff(): how many letters (syllables) apart a typed guess is (copied: it isn't exported)
+function lettersOff(a, b) {
+  const x = [...a.trim()];
+  const y = [...b.trim()];
+  const d = Array.from({ length: x.length + 1 }, (_, i) => [i, ...Array(y.length).fill(0)]);
+  for (let j = 1; j <= y.length; j++) d[0][j] = j;
+  for (let i = 1; i <= x.length; i++)
+    for (let j = 1; j <= y.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+  return d[x.length][y.length];
+}
+
 // ---------- The review screen: src/app/review.tsx ----------
-// choose(card, info) → 'repeat' | 'hard' | 'okay' | 'easy'. secPerCard = time spent on each card.
-// Returns the answers given: [{ id, word, choice, mode, wave }].
-export async function review(p, choose, secPerCard = 8) {
+// decide(card, info) → { choice, guess? }   ('repeat' | 'hard' | 'okay' | 'easy'; guess = typed answer)
+// opts: { deadline (ms: the bot closes the screen then), secPerCard, takeBonus(): bool at the last wave's moment }
+// Returns { answers, moments, closed }: closed = left before the end.
+export async function review(p, decide, opts = {}) {
   if (p.pathname !== '/review') throw new Error(`Opening ${p.pathname} isn't simulated yet`);
-  const { mode, group: groupId, unit: unitId, extraNew, session: sessionId, exam: examId, start: startAt } = p;
+  const { mode, group: groupId, unit: unitId, extraNew, session: sessionId, exam: examId, ids: idsParam, start: startAt, catchup } = p;
+  const secPerCard = opts.secPerCard ?? 8;
   const practice = mode === 'practice';
   const homework = mode === 'homework';
   const examMode = mode === 'exam';
   const prepMode = mode === 'prep';
   const newMode = mode === 'new';
-  if (practice || prepMode || p.catchup || p.ids) throw new Error(`review mode ${JSON.stringify(p)} isn't simulated yet`);
+  if (prepMode) throw new Error('review mode=prep: Home never offers it (exam prep is inside wave 3), so it isn\'t simulated');
+  if (mode && !['practice', 'homework', 'exam', 'new'].includes(mode)) throw new Error(`review mode=${mode} isn't simulated yet`);
   const pile = homework || examMode;
   let hw = pile && sessionId ? getSession(sessionId) : null;
   const hwSettings = examMode ? examSessionSettings(groupId ?? '') : getCourseSettings(groupId ?? '');
@@ -142,31 +240,75 @@ export async function review(p, choose, secPerCard = 8) {
     : wholeGroup;
   const words = group.words;
 
+  // Today's review in waves
   const wavesMode = !practice && !pile && !prepMode && !newMode;
+  const noSave = practice;
+  const catchUp = catchup === '1';
   let waves = null;
   if (wavesMode) {
     const w = group.id === 'all' && !unitId ? todaysWaves(words) : { ...buildWaves(words), budget: null };
-    waves = { required: w.required, bonus: [...w.leftover, ...w.bonus] };
+    let bonus = [...w.leftover, ...w.bonus];
+    if (catchUp && w.budget) bonus = bonus.slice(0, Math.max(1, Math.floor((w.budget.catchUpMin * 60) / Math.max(1, w.budget.secPerCard))));
+    waves = { required: w.required, bonus, budget: w.budget };
+  } else if (practice && idsParam) {
+    // Going over today's reviews again: the same waves as today, nothing saved
+    const ids = idsParam.split(',');
+    const waveToday = wavesToday(ids);
+    if (waveToday.size) {
+      const byId = new Map(words.map((w) => [w.id, w]));
+      const required = ids.map((id) => byId.get(id)).filter(Boolean).map((word) => ({ word, wave: waveToday.get(word.id) ?? 3, recall: 0 }));
+      required.sort((a, b) => a.wave - b.wave);
+      waves = { required, bonus: [], budget: null };
+    }
   }
   const waveOf = new Map(waves ? [...waves.required, ...waves.bonus].map((w) => [w.word.id, w.wave]) : []);
-  const phase = waves && startAt === 'bonus' ? 'bonus' : 'required';
+  let phase = waves && startAt === 'bonus' ? 'bonus' : 'required';
+  const firstChoice = new Map();
+  let rememberedAt = wavesMode ? rememberedCount() : 0;
 
   let queue;
   if (pile) {
     const byId = new Map(wholeGroup.words.map((w) => [w.id, w]));
     queue = (hw?.state.queue ?? []).map((id) => byId.get(id)).filter(Boolean);
-  } else if (waves) queue = (startAt === 'bonus' ? waves.bonus : waves.required).map((w) => w.word);
+  } else if (waves) queue =(startAt === 'bonus' ? waves.bonus : waves.required).map((w) => w.word);
   else if (newMode) queue = newWordsSession(words, Number(extraNew ?? 0));
-  else queue = buildSession(words, Number(extraNew ?? 0));
+  else if (practice && idsParam) {
+    const byId = new Map(words.map((w) => [w.id, w]));
+    queue = idsParam.split(',').map((id) => byId.get(id)).filter(Boolean);
+  } else queue = practice ? words : buildSession(words, Number(extraNew ?? 0));
 
   // Session start: hold and fetch its recordings (fakes: nothing to download)
   const release = holdAudio(queue.map((w) => w.id));
   void fetchAudioFor(queue.map((w) => w.id));
 
+  // review.tsx waveMoment(): what the end-of-wave moment works out (and the once-a-night exam gain)
+  const moments = [];
+  function waveMoment(wave, nextQueue) {
+    if (waves?.budget?.secPerCard == null) reviewSecondsPerCard();
+    homeworkPart();
+    const rescued = practice ? 0 : [...firstChoice].filter(([id, ch]) => waveOf.get(id) === wave && (ch === 'okay' || ch === 'easy')).length;
+    const now = practice ? 0 : rememberedCount();
+    const gained = practice ? 0 : Math.max(0, now - rememberedAt);
+    if (!practice) rememberedAt = now;
+    const nextWave = nextQueue.length ? (waveOf.get(nextQueue[0].id) ?? null) : null;
+    const last = wave !== 4 && !nextWave;
+    examStatus();
+    const g = growth();
+    const exam = last && !practice ? tonightGain(windowExam()) : null;
+    const m = { wave, last, rescued, gained, practice, stageUp: g.stageUp, stage: g.stage, exam };
+    moments.push(m);
+    return m;
+  }
+
   const answers = [];
+  let closed = false;
   let guard = 0;
   while (queue.length) {
     if (++guard > 5000) throw new Error('review: more than 5000 cards in one session');
+    if (opts.deadline && Date.now() >= opts.deadline) {
+      closed = true; // time's up: the bot closes the screen (homework is saved after every card)
+      break;
+    }
     const card = queue[0];
     // New card effect: voices minus hidden ones, pick a speaker, note it as heard
     const hidden = hiddenVoices(card.id);
@@ -184,20 +326,21 @@ export async function review(p, choose, secPerCard = 8) {
 
     await advance(secPerCard * 1000); // listening, guessing, flipping
     const wave = waveOf.get(card.id) ?? null;
-    const choice = choose(card, { mode: mode ?? 'review', wave, isNew: sched.isNew });
-    answers.push({ id: card.id, word: card.word, choice, mode: mode ?? 'review', wave });
+    const { choice, guess } = decide(card, { mode: mode ?? 'review', wave, isNew: sched.isNew });
+    const guessOff = guess?.trim() ? lettersOff(guess, card.word) : null;
+    answers.push({ id: card.id, word: card.word, choice, mode: mode ?? 'review', wave, guessOff });
 
     // rate(choice)
     if (hw) {
       if (!isKept(card)) {
-        logAnswer(card.id, choice, v?.id ?? null, null, examMode ? 'exam' : 'homework', examMode ? (examId ?? null) : null);
+        logAnswer(card.id, choice, v?.id ?? null, guessOff, examMode ? 'exam' : 'homework', examMode ? (examId ?? null) : null);
       } else if (examMode) {
-        if (hwSettings.examChangesSchedule) applyRating(card.id, sched.card, sched.isNew, choice, v?.id ?? null, null, 'exam', examId ?? null);
-        else logAnswer(card.id, choice, v?.id ?? null, null, 'exam', examId ?? null);
+        if (hwSettings.examChangesSchedule) applyRating(card.id, sched.card, sched.isNew, choice, v?.id ?? null, guessOff, 'exam', examId ?? null);
+        else logAnswer(card.id, choice, v?.id ?? null, guessOff, 'exam', examId ?? null);
       } else if (sched.isNew || stillLearning(sched.card)) {
-        applyRating(card.id, sched.card, sched.isNew, choice, v?.id ?? null, null, 'homework');
+        applyRating(card.id, sched.card, sched.isNew, choice, v?.id ?? null, guessOff, 'homework');
       } else {
-        logAnswer(card.id, choice, v?.id ?? null, null, 'homework');
+        logAnswer(card.id, choice, v?.id ?? null, guessOff, 'homework');
       }
       const now = Date.now();
       const { state, wordDone } = answer({ ...hw.state, queue: queue.map((w) => w.id) }, card.id, choice, hwSettings, now, lastAnswerAt);
@@ -213,14 +356,30 @@ export async function review(p, choose, secPerCard = 8) {
     const [current, ...rest] = queue;
     let nextQueue = rest;
     const quickCheck = wave === 2;
-    noteAnswer(card.id, quickCheck && choice === 'hard' ? 'repeat' : choice, 'review', 0, sched.isNew || stillLearning(sched.card));
-    const due = applyRating(card.id, sched.card, sched.isNew, choice, v?.id ?? null, null, 'review', null, wave).due.getTime();
-    if (due - Date.now() <= RELEARN_WINDOW_MS && !quickCheck) nextQueue = [...rest.slice(0, 2), current, ...rest.slice(2)];
+    if (wavesMode && !firstChoice.has(card.id)) firstChoice.set(card.id, choice);
+    if (!noSave) noteAnswer(card.id, quickCheck && choice === 'hard' ? 'repeat' : choice, 'review', 0, sched.isNew || stillLearning(sched.card));
+    const comesBackSoon = noSave
+      ? choice === 'repeat' && !quickCheck
+      : applyRating(card.id, sched.card, sched.isNew, choice, v?.id ?? null, guessOff, 'review', null, wave).due.getTime() - Date.now() <= RELEARN_WINDOW_MS && !quickCheck;
+    if (comesBackSoon) nextQueue = [...rest.slice(0, 2), current, ...rest.slice(2)];
     queue = nextQueue;
-    // End of a wave with another after it: the moment's "Next: <wave>" (the bot keeps going).
-    // End of the last required wave: the moment's "Done" (the bot doesn't take the optional bonus).
-    if (wavesMode && queue.length === 0 && (phase === 'bonus' || wave)) break;
+    // Last card of a wave with another after it: "Wave n done ✓" → Next
+    if (wave && phase === 'required' && nextQueue.length > 0 && !nextQueue.some((w) => waveOf.get(w.id) === wave)) {
+      waveMoment(wave, nextQueue);
+      continue;
+    }
+    // The last required wave, or the bonus, just ended
+    if ((wavesMode || practice) && nextQueue.length === 0 && (phase === 'bonus' || wave)) {
+      const m = waveMoment(phase === 'bonus' ? 4 : wave, []);
+      // "Optional: easy words · N min" on the last wave's moment: startBonusWave()
+      if (m.last && wavesMode && phase === 'required' && waves.bonus.length && opts.takeBonus?.()) {
+        phase = 'bonus';
+        queue = waves.bonus.map((w) => w.word);
+        continue;
+      }
+      break;
+    }
   }
   release();
-  return answers;
+  return { answers, moments, closed };
 }

@@ -1,68 +1,87 @@
 // Runs bot students through the app's real logic (src/lib) in Node, against the TEST Supabase project.
 //
-//   node scripts/sim/sim.mjs --bot rosa --days 1
-//   node scripts/sim/sim.mjs --bot rosa,tom --days 3 --start 2026-09-29
+//   node scripts/sim/sim.mjs --bot rosa --until-final --seed 1
+//   node scripts/sim/sim.mjs --all --days 14 --seed 7
+//   node scripts/sim/sim.mjs --all --check-adds        (only: which words the Add screen refuses)
 //
-// --bot          one or more bots (comma-separated), as in bot-accounts.local.json
-// --days         days to simulate (default 1)
-// --start        first day, YYYY-MM-DD (default: the course's real start date)
-// --keep-remote  don't clear the bot's rows in the test project first
+// --bot <name>[,<name>] | --all     which bots (as in bot-accounts.local.json)
+// --days <n> | --until-final        how long (until-final = through the day after the final exam)
+// --seed <n>                        same seed, same run (default 1)
+// --start YYYY-MM-DD                first day (default: the course's real start date, else 2026-09-07)
+// --keep-remote                     don't clear the bot's rows in the test project first
+// --check-adds                      add every course word on a fresh phone and count the refusals; no login, no study
 //
-// Each bot runs in its own process with a fresh database in scripts/sim/runs/<run>/<bot>/.
-// Never prints passwords or keys.
+// Each bot runs in its own process with a fresh database in scripts/sim/runs/<run>/<bot>/; its diary,
+// weekly summary and exam scores are saved next to it. Never prints passwords or keys.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ACCOUNTS, ROOT, requireAccountsIgnored, stop, testProject } from './safety.mjs';
 import { bundleBot } from './harness/build.mjs';
+import { makeCalendar } from './harness/calendar.mjs';
 
+const DEFAULT_START = '2026-09-07'; // a Monday, for courses without real dates (week numbers and weekdays are kept)
+const FLAGS = ['--bot', '--days', '--start', '--seed', '--all', '--until-final', '--keep-remote', '--check-adds'];
 const argv = process.argv.slice(2);
 const opt = (name) => {
   const i = argv.indexOf(`--${name}`);
   return i >= 0 ? argv[i + 1] : undefined;
 };
-for (const a of argv) {
-  if (a.startsWith('--') && !['--bot', '--days', '--start', '--keep-remote'].includes(a)) stop(`Unknown option ${a}.`);
-}
-const bots = (opt('bot') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-if (!bots.length) stop('Say which bot: --bot rosa');
-const days = Number(opt('days') ?? 1);
-if (!Number.isInteger(days) || days < 1) stop('--days should be a whole number, 1 or more.');
+const has = (name) => argv.includes(`--${name}`);
+for (const a of argv) if (a.startsWith('--') && !FLAGS.includes(a)) stop(`Unknown option ${a}. Options: ${FLAGS.join(' ')}`);
+
+const accounts = existsSync(ACCOUNTS) ? JSON.parse(readFileSync(ACCOUNTS, 'utf8')) : null;
+const known = (Array.isArray(accounts) ? accounts : (accounts?.bots ?? [])).map((b) => b.persona);
+const bots = has('all') ? known : (opt('bot') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+if (!bots.length) stop('Say which bot: --bot rosa, or --all');
+if (has('days') && has('until-final')) stop('Use --days or --until-final, not both.');
+const seed = Number(opt('seed') ?? 1);
+if (!Number.isInteger(seed)) stop('--seed should be a whole number.');
 const start = opt('start');
 if (start && !/^\d{4}-\d{2}-\d{2}$/.test(start)) stop('--start should look like 2026-09-29.');
+const checkAdds = has('check-adds');
 
 // Safety first: the test project only, never the real one; the passwords file is gitignored
 const { url, values } = testProject(['TEST_SUPABASE_PUBLISHABLE_KEY']);
 requireAccountsIgnored();
-if (!existsSync(ACCOUNTS)) stop('scripts/sim/bot-accounts.local.json not found. Run node scripts/sim/create-bots.mjs first.');
-const accounts = JSON.parse(readFileSync(ACCOUNTS, 'utf8'));
-const known = new Set((Array.isArray(accounts) ? accounts : (accounts.bots ?? [])).map((b) => b.persona));
+if (!accounts) stop('scripts/sim/bot-accounts.local.json not found. Run node scripts/sim/create-bots.mjs first.');
 
-// Each bot's built course and its time zone
+// Each bot's course, built words, time zone and calendar
 const BUILT = join(ROOT, 'scripts', 'sim', 'courses', 'built');
 const COURSES = join(ROOT, 'scripts', 'sim', 'courses');
 const TZ_OF = { ET: 'America/New_York', PT: 'America/Los_Angeles', CT: 'America/Chicago', KST: 'Asia/Seoul' };
+const TZ_BY_PLACE = [[/Seoul|Busan|Korea/, 'Asia/Seoul'], [/Vermont|NYC|New York|Queens|NJ|New Jersey/, 'America/New_York'], [/Ohio/, 'America/New_York']];
 function botSetup(bot) {
-  if (!known.has(bot)) stop(`No bot called ${bot} in bot-accounts.local.json.`);
+  if (!known.includes(bot)) stop(`No bot called ${bot} in bot-accounts.local.json.`);
   const coursePath = join(BUILT, `${bot}.json`);
   if (!existsSync(coursePath)) stop(`${bot} has no built course (scripts/sim/courses/built/${bot}.json).`);
   const built = JSON.parse(readFileSync(coursePath, 'utf8'));
   const src = readdirSync(COURSES).find((f) => f === built.source_file);
-  const plan = src ? JSON.parse(readFileSync(join(COURSES, src), 'utf8')) : {};
-  const tz = plan.time_zone ?? TZ_OF[(built.term?.class_time ?? '').match(/\b(ET|PT|CT|KST)\b/)?.[1]] ?? 'America/New_York';
-  const day = start ?? built.term?.real_dates?.start;
-  if (!day) stop(`${bot}'s course has no start date; give one with --start YYYY-MM-DD.`);
-  return { coursePath, tz, startAt: `${day}T19:00` };
+  if (!src) stop(`${bot}'s course file ${built.source_file} is missing.`);
+  const planPath = join(COURSES, src);
+  const plan = JSON.parse(readFileSync(planPath, 'utf8'));
+  const lives = plan.persona?.lives ?? '';
+  const tz = TZ_OF[(built.term?.class_time ?? '').match(/\b(ET|PT|CT|KST)\b/)?.[1]]
+    ?? TZ_BY_PLACE.find(([re]) => re.test(lives.split('→')[0]))?.[1] ?? 'America/New_York';
+  const first = start ?? built.term?.real_dates?.start ?? DEFAULT_START;
+  const cal = makeCalendar(built, first);
+  let days = Number(opt('days') ?? 1);
+  if (has('until-final')) {
+    if (!cal.lastDate) stop(`${bot}'s course has no final exam, so --until-final can't work; use --days.`);
+    days = cal.dayNumber(cal.lastDate) + 1; // through the day after the final (marking misses, the trophy)
+  }
+  if (!Number.isInteger(days) || days < 1) stop('--days should be a whole number, 1 or more.');
+  return { coursePath, planPath, tz, start: first, days };
 }
 const setups = Object.fromEntries(bots.map((b) => [b, botSetup(b)]));
 
 // One bundle for this run
-const runId = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+const runId = `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}${checkAdds ? '-check' : ''}`;
 const runDir = join(ROOT, 'scripts', 'sim', 'runs', runId);
 mkdirSync(runDir, { recursive: true });
 const bundle = join(runDir, 'bot-bundle.mjs');
 await bundleBot(bundle);
-console.log(`Run ${runId}: ${bots.join(', ')}, ${days} day(s). Files in scripts/sim/runs/${runId}/`);
+console.log(`Run ${runId}: ${bots.join(', ')}${checkAdds ? ' (check adds only)' : `, seed ${seed}`}. Files in scripts/sim/runs/${runId}/`);
 
 function runBot(bot) {
   const s = setups[bot];
@@ -76,16 +95,22 @@ function runBot(bot) {
         PATH: process.env.PATH,
         HOME: process.env.HOME,
         SIM_BOT: bot,
-        SIM_DAYS: String(days),
-        SIM_START: s.startAt,
+        SIM_SEED: String(seed),
+        SIM_DAYS: String(s.days),
+        SIM_START: `${s.start}T07:00`, // the clock starts the morning of day 1
+        SIM_START_DATE: s.start,
         SIM_TZ: s.tz,
         SIM_COURSE: s.coursePath,
+        SIM_PLAN: s.planPath,
         SIM_DB_DIR: dbDir,
+        SIM_RUN_DIR: runDir,
         SIM_ACCOUNTS: ACCOUNTS,
         SIM_SUPABASE_URL: url,
         SIM_SUPABASE_KEY: values.TEST_SUPABASE_PUBLISHABLE_KEY, // publishable only; the child never prints it
-        SIM_KEEP_REMOTE: argv.includes('--keep-remote') ? '1' : '0',
+        SIM_KEEP_REMOTE: has('keep-remote') ? '1' : '0',
+        SIM_MODE: checkAdds ? 'check-adds' : 'run',
         NODE_NO_WARNINGS: '1',
+        ...(process.env.SIM_DEBUG ? { SIM_DEBUG: '1' } : {}),
       },
     });
     child.on('exit', (code) => done({ bot, code }));
