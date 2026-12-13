@@ -44,3 +44,6 @@ example
 
 # bot tester accounts (passwords)
 scripts/sim/bot-accounts.local.json
+
+# bot simulator runs (databases, bundles)
+scripts/sim/runs/
