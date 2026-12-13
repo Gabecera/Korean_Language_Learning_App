@@ -80,10 +80,6 @@ export const clock = FakeTimers.install({
 export async function advance(ms) {
   await clock.tickAsync(ms);
 }
-// A moment passing inside a synchronous loop (e.g. a phone inserting rows one by one): ~2 ms each
-export function tickSync(ms) {
-  clock.tick(ms);
-}
 // Jumps to a local time on another day (e.g. next evening), running timers on the way
 export async function advanceTo(localMs) {
   if (localMs > Date.now()) await clock.tickAsync(localMs - Date.now());

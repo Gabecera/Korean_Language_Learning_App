@@ -2,6 +2,7 @@ import { getCourseSettings } from './course-settings';
 import { db } from './db';
 import { dayStart, studyDay } from './day';
 import { queueChange } from './sync';
+import { newId } from './new-id';
 
 // Course calendar items (review waves Part 5): projects and presentations, a name and a day.
 // The nights before one (course setting busyNights, default 2) are busy nights: less vocab time
@@ -51,7 +52,7 @@ const endOf = (e: EventInput): number | null => {
 };
 
 export function addEvent(groupId: string, e: EventInput): string {
-  const id = `ev${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const id = newId('ev');
   const now = Date.now();
   db.runSync(
     'INSERT INTO course_events (id, group_id, kind, name, event_date, end_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',

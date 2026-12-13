@@ -6,6 +6,7 @@ import { coversUnit, dayStart, examWhen, studyDay, listExams, nextExamFor, type 
 import { getGroups } from './groups';
 import type { Choice } from './scheduler';
 import { getSet, listSets, listUnits, listUserGroups, type Unit } from './user-words';
+import { newId } from './new-id';
 
 // Homework mode (Phase 2): learn a homework set (Phase 4a: a unit's daily vocab set) in one sitting, like a stack of paper
 // flashcards where the ones you miss go back into the pile.
@@ -107,7 +108,7 @@ export function openSession(groupId: string, unitId: string): HomeworkSession | 
 
 // Starts a new session (replacing any unfinished one for the same unit, or exam)
 export function startSession(groupId: string, unitId: string, wordIds: string[], kind: SessionKind = 'unit'): string {
-  const id = `hw${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const id = newId('hw');
   const state: HomeworkState = { words: wordIds, queue: wordIds, streak: {}, seen: [], done: [], misses: {}, activeMs: 0 };
   const now = Date.now();
   db.withTransactionSync(() => {

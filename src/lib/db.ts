@@ -1,5 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 import type { Gender } from './voice-picker';
+import { newId } from './new-id';
 
 // One small database on the phone that keeps your progress between app launches.
 export const db = SQLite.openDatabaseSync('flashcards.db');
@@ -271,9 +272,8 @@ if (!reportColumns.includes('rid')) {
     ALTER TABLE reports ADD COLUMN seen_status TEXT NOT NULL DEFAULT 'open';
   `);
 }
-const newReportId = () => `rp${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 for (const r of db.getAllSync<{ id: number }>('SELECT id FROM reports WHERE rid IS NULL')) {
-  db.runSync('UPDATE reports SET rid = ? WHERE id = ?', [newReportId(), r.id]);
+  db.runSync('UPDATE reports SET rid = ? WHERE id = ?', [newId('rp'), r.id]);
 }
 
 export type ReportStatus = 'open' | 'looking' | 'fixed' | 'wont_fix';
@@ -285,7 +285,7 @@ export type Report = {
 
 export function addReport(r: { wordId?: string; word?: string; kind: string; detail?: string; voiceId?: string | null }) {
   db.runSync('INSERT INTO reports (rid, word_id, word, kind, detail, voice_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [
-    newReportId(), r.wordId ?? null, r.word ?? null, r.kind, r.detail ?? null, r.voiceId ?? null, Date.now(),
+    newId('rp'), r.wordId ?? null, r.word ?? null, r.kind, r.detail ?? null, r.voiceId ?? null, Date.now(),
   ]);
   // Sent with the next backup push (loaded late: sync.ts imports this file)
   void import('./reports').then((m) => m.sendReportsSoon());

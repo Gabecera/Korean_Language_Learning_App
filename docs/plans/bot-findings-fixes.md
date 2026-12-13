@@ -1,6 +1,6 @@
 # Bot findings: fixes
 
-Status: Batches 1–4 built (Dec 13, 2026). Batch 5 planned.
+Status: Batches 1–5 built (Dec 13, 2026).
 
 Source: the bot simulator (`scripts/sim/`), run `scripts/sim/runs/2026-12-13-seed1/` and the variant
 `2026-12-13-seed1-rosa-skips-hospital-homework/`. Six bots (Ava, Marcus, Priya, Tom, Rosa, Danny) went
@@ -220,6 +220,11 @@ Use plan mode first.
 ```
 
 ## Batch 5: word ids (problem 9)
+
+Built: `newId(prefix)` in `src/lib/new-id.ts` = time in base36 + a counter that only goes up while the app
+runs + 4 random letters, used by user-words (groups, words, units, sets, exams made there), exams, events,
+homework sessions, mastery clips/checks, writing, problem reports and sync's device id. Old ids keep their
+shape. Simulator: no clock step per pasted word any more; Danny's 1,800-word paste runs with the clock frozen.
 
 ```
 Read docs/plans/bot-findings-fixes.md (Batch 5).

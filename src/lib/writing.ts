@@ -5,6 +5,7 @@ import { nowTricky } from './tricky';
 import { getSet, isUserGroup } from './user-words';
 import { queueChange } from './sync';
 import { runChecks, type OfflineChecks, type WritingFormat, type WritingStyle } from './writing-check';
+import { newId } from './new-id';
 
 // Writing practice (Part 1, docs/plans/writing-practice.md): write with a few of your words.
 // SQLite writing_entries, backed up to Supabase user_writing (outbox kind 'writing').
@@ -68,8 +69,6 @@ const toEntry = (r: Row): WritingEntry => ({
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
-
-const newId = () => `wr${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 export function getEntry(id: string): WritingEntry | null {
   const r = db.getFirstSync<Row>('SELECT * FROM writing_entries WHERE id = ?', [id]);
@@ -148,7 +147,7 @@ export function writeAgain(id: string): WritingEntry | null {
 
 function create(s: WritingScope, words: ChipWord[], style: WritingStyle, format: WritingFormat): WritingEntry {
   const now = Date.now();
-  const id = newId();
+  const id = newId('wr');
   db.runSync(
     `INSERT INTO writing_entries (id, group_id, unit_id, set_id, scope, format, style, words, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

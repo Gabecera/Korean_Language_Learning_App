@@ -14,6 +14,7 @@ import { queueChange } from './sync';
 import { allTricky, noteAnswer } from './tricky';
 import { VOICES } from './voices';
 import { isDev } from './dev';
+import { newId } from './new-id';
 
 // Mastery test (docs/plans/mastery-test.md), Part 1: the audio-only layout.
 // A clip is a short dictionary dialogue (or one example sentence) that uses the word and isn't the
@@ -47,8 +48,6 @@ if (!db.getAllSync<{ name: string }>('PRAGMA table_info(mastery_checks)').some((
 
 export type MasteryResult = 'got' | 'partly' | 'missed';
 export type MasteryCheck = { id: string; wordId: string; at: number; layout: 'audio' | 'video'; ref: string; gist: string; result: MasteryResult };
-
-const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 // ---------- Picking the clip's text ----------
 

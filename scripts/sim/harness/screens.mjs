@@ -2,7 +2,7 @@
 // This file copies only the screens' order of calls (not src/lib logic). Each step names the screen
 // code it follows: if that screen changes, change the step here too.
 
-import { advance, tickSync } from './guards.mjs';
+import { advance } from './guards.mjs';
 import { recoverInterruptedRestore } from '../../../src/lib/restore';
 import { startSync, pushQueue, backupState, fetchAudioFor } from '../../../src/lib/sync';
 import { startHanjaPrefetch, prefetchHanja } from '../../../src/lib/hanja';
@@ -114,12 +114,11 @@ export async function pasteList(groupId, unitId, builtWords) {
     if (!examples.length) continue;
     rows.push({ word: b.word, meaning: s.en, sentenceKo: examples[0], level: s.level || undefined, track });
   }
-  // addAll(): one addUserWord per ticked row. The real loop takes a millisecond or two per row on a phone,
-  // and new ids start with the time, so the frozen clock moves 2 ms per row here.
-  const words = rows.map((r) => {
-    tickSync(2);
-    return addUserWord(groupId, { word: r.word, meaning: r.meaning.trim(), sentenceKo: r.sentenceKo.trim(), sentenceEn: '', level: r.level, track: r.track }, unitId, undefined);
-  });
+  // addAll(): one addUserWord per ticked row. The clock stays frozen for the whole loop: newId() (lib/new-id.ts)
+  // must give every word its own id even when they're all made in the same millisecond.
+  const words = rows.map((r) =>
+    addUserWord(groupId, { word: r.word, meaning: r.meaning.trim(), sentenceKo: r.sentenceKo.trim(), sentenceEn: '', level: r.level, track: r.track }, unitId, undefined),
+  );
   return { words, refused };
 }
 

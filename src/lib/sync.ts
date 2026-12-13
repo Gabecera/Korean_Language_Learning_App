@@ -6,6 +6,7 @@ import { clipsWaiting, pullClips } from './clip-audio';
 import { audioToDownload, ensureAudio, pullAudio, trimAudio, wordsWaitingForVoices } from './server-audio';
 import { supabase } from './supabase';
 import { getCaptchaToken } from './captcha';
+import { newId } from './new-id';
 
 // Backs up the words you add or edit to Supabase.
 // The phone's database stays the main copy: every change is saved there first and also
@@ -70,7 +71,7 @@ for (const t of PROGRESS_TRIGGERS) {
 function deviceId(): string {
   let id = localStorage.getItem('sync.device');
   if (!id) {
-    id = `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    id = newId('d');
     localStorage.setItem('sync.device', id);
   }
   return id;

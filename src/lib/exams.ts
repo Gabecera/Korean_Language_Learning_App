@@ -7,6 +7,7 @@ import { recallChance } from './scheduler';
 import { queueChange } from './sync';
 import { everTricky, nowTricky } from './tricky';
 import { latestUnitId, listBooks, listUnits, parseList, type Unit } from './user-words';
+import { newId } from './new-id';
 
 // Exams (Phase 3): a quiz, midterm or final covering some units of a group (course).
 // An exam picks units one by one and/or whole books ("4A"); picking nothing = every unit,
@@ -45,10 +46,6 @@ const toExam = (r: Row): Exam => ({
   score: r.score ?? null, scoreExpected: r.score_expected ?? null,
 });
 
-function newId() {
-  return `ex${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-}
-
 // Midnight at the start of a day (lives in day.ts; kept here for the many imports)
 export { dayStart, studyDay } from './day';
 
@@ -77,7 +74,7 @@ export type ExamInput = { name: string; kind: ExamKind; date: number | null; tim
 const timeOf = (e: ExamInput) => (e.date === null || e.time == null ? null : Math.max(0, Math.min(1439, Math.round(e.time))));
 
 export function addExam(groupId: string, e: ExamInput): string {
-  const id = newId();
+  const id = newId('ex');
   const now = Date.now();
   db.runSync(
     `INSERT INTO exams (id, group_id, name, kind, exam_date, exam_time, unit_ids, books, created_at, updated_at)

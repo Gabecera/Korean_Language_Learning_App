@@ -3,6 +3,7 @@ import { db, resetWords } from './db';
 import { forgetAudio } from './server-audio';
 import { queueChange } from './sync';
 import type { Group, Track, Word } from '../data/words';
+import { newId } from './new-id';
 
 // Words and groups you add in the app live in the phone's database.
 db.execSync(`
@@ -120,12 +121,6 @@ export function listUserWords(): (Word & { groupId: string })[] {
       // Your own translation if you typed one, else the automatic one
       sentenceEn: r.sentence_en || r.sentence_en_auto || '',
     }));
-}
-
-// Timestamp plus a few random characters, so words added in the same millisecond
-// (pasting a list) still get different ids
-function newId(prefix: string) {
-  return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
 
 export function addUserGroup(name: string): Group {
