@@ -2,6 +2,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { db } from './db';
+import { viewing } from './viewer/state';
 
 // Mastery test clips (audio-only layout): what's on the phone, and downloading them.
 // lib/mastery.ts picks the text and asks for a clip; Supabase's make-clip function makes one MP3
@@ -69,6 +70,7 @@ export function saveNewClip(c: { id: string; wordId: string; lines: string[]; vo
 // Used or skipped: never played again, so its files can go
 export function retireClip(id: string, status: 'used' | 'skipped') {
   db.runSync('UPDATE mastery_clips SET status = ?, on_phone = 0 WHERE id = ?', [status, id]);
+  if (viewing()) return; // a bot's phone is open: never touch your clip files (lib/viewer)
   try { clipFolder(id).delete(); } catch {}
 }
 
@@ -89,6 +91,7 @@ export function clipsWaiting(): boolean {
 
 // Asks Supabase about clips still being made, then downloads the finished ones.
 export async function pullClips(client: SupabaseClient, userId: string) {
+  if (viewing()) return; // a simulator bot's phone is open: never touch your clips (lib/viewer)
   const waiting = db.getAllSync<{ id: string }>(`SELECT id FROM mastery_clips WHERE status = 'waiting'`).map((r) => r.id);
   if (waiting.length) {
     const { data, error } = await client

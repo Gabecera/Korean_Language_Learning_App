@@ -33,24 +33,25 @@ function resolveTs(dir, spec) {
   return null;
 }
 
-let mp3Count = 0;
-const simPlugin = {
+// fakes: false = the real network modules (scripts/sim/viewer-guard.test.mjs checks they stay quiet)
+export const makeSimPlugin = ({ fakes = true } = {}) => ({
   name: 'sim-redirect',
   setup(b) {
+    let mp3Count = 0;
     b.onResolve({ filter: /.*/ }, (args) => {
       if (PACKAGES[args.path]) return { path: PACKAGES[args.path] };
       if (args.path.startsWith('sim-real:')) return { path: join(LIB, `${args.path.slice(9)}.ts`) };
       if (/\.mp3$/.test(args.path)) return { path: args.path, namespace: 'sim-mp3' };
       if (args.path.startsWith('.')) {
         const p = resolveTs(args.resolveDir, args.path);
-        if (p && FAKE_FILES.has(p)) return { path: FAKE_FILES.get(p) };
+        if (fakes && p && FAKE_FILES.has(p)) return { path: FAKE_FILES.get(p) };
       }
       return undefined;
     });
     // A recording require()d by the audio manifest: a number, like the phone's asset ids
     b.onLoad({ filter: /.*/, namespace: 'sim-mp3' }, () => ({ contents: `module.exports = ${++mp3Count};`, loader: 'js' }));
     // supabase-js keeps the real clock (its login-expiry checks), not the harness's fake one
-    b.onLoad({ filter: /node_modules[\\/]@supabase[\\/].*\.(m?js|cjs)$/ }, (args) => {
+    if (fakes) b.onLoad({ filter: /node_modules[\\/]@supabase[\\/].*\.(m?js|cjs)$/ }, (args) => {
       const text = readFileSync(args.path, 'utf8');
       if (!/\b(Date|setTimeout|setInterval|clearTimeout|clearInterval)\b/.test(text)) return undefined;
       return {
@@ -59,7 +60,7 @@ const simPlugin = {
       };
     });
   },
-};
+});
 
 export async function bundleBot(outfile) {
   await build({
@@ -73,7 +74,7 @@ export async function bundleBot(outfile) {
     define: { __DEV__: 'false', 'process.env.EXPO_OS': '"ios"' },
     // CommonJS packages inside an ES module bundle need a require()
     banner: { js: "import { createRequire as __simCreateRequire } from 'node:module'; const require = __simCreateRequire(import.meta.url);" },
-    plugins: [simPlugin],
+    plugins: [makeSimPlugin()],
     logLevel: 'warning',
     sourcemap: 'inline',
   });

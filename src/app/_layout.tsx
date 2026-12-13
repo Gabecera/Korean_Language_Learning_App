@@ -13,6 +13,8 @@ import { startDevCheck } from '@/lib/dev';
 import { recoverInterruptedRestore } from '@/lib/restore';
 import { CaptchaHost } from '@/components/captcha-host';
 import { startMasteryPrep } from '@/lib/mastery';
+import { viewing } from '@/lib/viewer';
+import { ViewerBanner } from '@/components/viewer-banner';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -24,6 +26,12 @@ export default function RootLayout() {
   const colorScheme = useColorScheme();
   // Signs in (anonymously the first time) and backs up your words in the background
   useEffect(() => {
+    // A simulator bot's phone is open (Developer tools → Open bot's phone): no sync, no restore, no
+    // lookups or clip requests, no dev-account check. Nothing reaches Supabase (lib/viewer).
+    if (viewing()) {
+      void audioModeReady();
+      return;
+    }
     void recoverInterruptedRestore().finally(startSync); // a restore cut short goes back to this phone's login first
     startHanjaPrefetch(); // looks up hanja for hints in the background, so they work offline
     startMasteryPrep(); // makes clips for today's real-speech checks ahead of time
@@ -71,6 +79,7 @@ export default function RootLayout() {
         <Stack.Screen name="trophy" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
       </Stack>
       <CaptchaHost />
+      <ViewerBanner />
     </ThemeProvider>
   );
 }

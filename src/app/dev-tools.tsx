@@ -4,6 +4,7 @@ import { ActionSheetIOS, Alert, Pressable, ScrollView, Switch, Text, View } from
 
 import { typography, useTheme } from '../constants/colors';
 import { AuroraBackground } from '../components/glass/aurora-background';
+import { BotPhoneCard } from '../components/bot-phone-card';
 import { CloseButton, chipStyle, chipText, glassCard } from '../components/glass/form';
 import { tonightBudget } from '../lib/budget';
 import { testCaptcha } from '../lib/captcha';
@@ -50,6 +51,7 @@ export default function DevTools() {
         <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Problem reports from users</Text>
         <Text style={{ fontSize: 12, color: c.textSecondary }}>Set a status (Looking into it, Fixed, Won’t fix) and a reply. Users see it in their Settings.</Text>
       </Pressable>
+      <BotPhoneCard />
       <View style={card}>
         <Pressable onPress={() => nav.push({ pathname: '/review', params: { mode: 'test-waves', group: 'all' } })} accessibilityRole="button"
           accessibilityHint="Today's waves again, up to 3 words each, with the end-of-wave screens. Nothing is saved.">

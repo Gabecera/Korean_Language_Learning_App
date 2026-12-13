@@ -13,6 +13,9 @@
 // --no-restore / --no-repeat        skip report card check 3 (restore) / check 9 (the second run with the same seed)
 // --rosa-skips-hospital-homework    check 8, second version: Rosa never does the set taught while she's in hospital
 // --marcus-no-cram                  Batch 6: Marcus never uses the Cram button (same nights, Today's review instead)
+// --save-phone <bot>@<date>         (repeatable) at the end of that study day, a copy of the bot's phone database in
+//                                   runs/<run>/phones/<bot>-<date>.db + .json (date, time zone, localStorage), for the
+//                                   app's Developer tools → Open bot's phone (start node scripts/sim/phone-server.mjs)
 // --compare <old run>               side by side with an older run (a folder name in runs/, e.g. 2026-12-13-seed1):
 //                                   after this run, or on its own (no --bot/--all) for the newest other run
 //
@@ -31,7 +34,7 @@ import { reviewsMd } from './harness/reviews.mjs';
 import { compareRuns } from './harness/compare.mjs';
 
 const DEFAULT_START = '2026-09-07'; // a Monday, for courses without real dates (week numbers and weekdays are kept)
-const FLAGS = ['--bot', '--days', '--start', '--seed', '--all', '--until-final', '--keep-remote', '--check-adds', '--no-restore', '--no-repeat', '--rosa-skips-hospital-homework', '--marcus-no-cram', '--compare'];
+const FLAGS = ['--bot', '--days', '--start', '--seed', '--all', '--until-final', '--keep-remote', '--check-adds', '--no-restore', '--no-repeat', '--rosa-skips-hospital-homework', '--marcus-no-cram', '--compare', '--save-phone'];
 const argv = process.argv.slice(2);
 const opt = (name) => {
   const i = argv.indexOf(`--${name}`);
@@ -106,6 +109,20 @@ function botSetup(bot) {
 }
 const setups = Object.fromEntries(bots.map((b) => [b, botSetup(b)]));
 
+// --save-phone rosa@2026-11-15 (any number of times): which bot's phone to copy at the end of which day
+const savePhones = {};
+argv.forEach((a, i) => {
+  if (a !== '--save-phone') return;
+  const m = /^([a-z]+)@(\d{4}-\d{2}-\d{2})$/.exec(argv[i + 1] ?? '');
+  if (!m) stop(`--save-phone should look like rosa@2026-11-15, got ${argv[i + 1] ?? 'nothing'}.`);
+  const [, bot, date] = m;
+  if (!setups[bot]) stop(`--save-phone ${bot}@${date}: ${bot} isn't in this run (add --bot ${bot}).`);
+  const s = setups[bot];
+  if (date < s.start || date >= s.end) stop(`--save-phone ${bot}@${date}: ${bot}'s run covers ${s.start} to the day before ${s.end}.`);
+  (savePhones[bot] ??= []).push(date);
+});
+if (Object.keys(savePhones).length && checkAdds) stop('--save-phone can\'t be used with --check-adds.');
+
 // One bundle for this run, in runs/<today>-seed<n>/ (-2, -3… if that exists)
 const localToday = new Date().toLocaleDateString('en-CA');
 const baseId = checkAdds ? `${localToday}-check-adds` : `${localToday}-seed${seed}${rosaSkips ? '-rosa-skips-hospital-homework' : ''}${noCram ? '-marcus-no-cram' : ''}`;
@@ -177,7 +194,8 @@ for (const bot of bots) { // one at a time, so their output doesn't mix
     continue;
   }
   const log = join(runDir, `${bot}.log`);
-  exits.push({ ...(await child(bot, { dbDir: join(runDir, bot), log })), what: 'run' });
+  const phones = savePhones[bot] ? { SIM_SAVE_PHONES: savePhones[bot].join(',') } : {};
+  exits.push({ ...(await child(bot, { dbDir: join(runDir, bot), log, extra: phones })), what: 'run' });
   const report = readJson(join(runDir, `${bot}-report.json`));
   if (report && !has('no-restore')) {
     // Check 3: a wiped phone (empty database, nothing saved) restores the backup the run left in the test project

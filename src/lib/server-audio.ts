@@ -7,6 +7,7 @@ import { db, wordsInOpenHomework } from './db';
 import { getNewPerDay } from './settings';
 import type { AudioVariant } from './voice-picker';
 import { VOICES } from './voices';
+import { viewing } from './viewer/state';
 
 // Recordings Supabase made for words added in the app (step 2).
 //
@@ -91,6 +92,7 @@ export function dictionaryWordFor(wordId: string): string | null {
 
 // Deletes the phone's copy (Supabase still has them, so they can be downloaded again)
 function removeLocal(wordId: string) {
+  if (viewing()) return; // a simulator bot's phone is open: never touch your recordings (lib/viewer)
   db.runSync('DELETE FROM server_audio WHERE word_id = ?', [wordId]);
   try {
     const dir = wordFolder(wordId);
@@ -250,6 +252,7 @@ function examWordsSoon(): string[] {
 // Deletes the phone's copy of words that aren't due for KEEP_DAYS (and aren't up next, in an exam
 // or homework soon, or in use)
 export function trimAudio() {
+  if (viewing()) return; // a simulator bot's phone is open: never touch your recordings (lib/viewer)
   const keep = new Set([...dueWithin(KEEP_DAYS), ...nextNewWords(), ...examWordsSoon(), ...homeworkWordsSoon(), ...addedRecently(), ...inUse]);
   for (const { word_id } of db.getAllSync<{ word_id: string }>('SELECT word_id FROM server_audio')) {
     if (!keep.has(word_id)) removeLocal(word_id);
@@ -285,6 +288,7 @@ const PAGE_SIZE = 200;
 const bookmarkKey = (userId: string) => `audio.checkedUntil.${userId}`;
 
 export async function pullAudio(client: SupabaseClient, userId: string, full = false) {
+  if (viewing()) return; // a simulator bot's phone is open: never touch your recordings (lib/viewer)
   let from = full ? '1970-01-01T00:00:00Z' : (localStorage.getItem(bookmarkKey(userId)) ?? '1970-01-01T00:00:00Z');
   for (;;) {
     // gte, not gt: two words can finish at the same moment; already-noted ones are skipped below
@@ -342,6 +346,7 @@ function noteReadyWord(r: ReadyRow) {
 // Downloads the recordings these words need (if Supabase has them and the phone doesn't).
 // One word failing doesn't stop the others; the first error is thrown at the end.
 export async function ensureAudio(client: SupabaseClient, userId: string, wordIds: string[]) {
+  if (viewing()) return; // a simulator bot's phone is open: never touch your recordings (lib/viewer)
   let firstError: unknown = null;
   for (const wordId of wordIds) {
     const ready = db.getFirstSync<{ version: string; dict: number }>('SELECT version, dict FROM ready_audio WHERE word_id = ?', [wordId]);

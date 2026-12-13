@@ -6,6 +6,7 @@ import { db } from './db';
 import { supabase } from './supabase';
 import { pauseSync, resumeSync } from './sync';
 import { getCaptchaToken } from './captcha';
+import { viewing } from './viewer/state';
 
 // Sign-in + progress backup Part 3: restore everything from your account's backup.
 //
@@ -95,6 +96,7 @@ export async function cancelRestore() {
 // At launch, before sync starts: a restore that was interrupted (app closed on the summary)
 // signed in to the other account without replacing the data. Go back to the phone's own login.
 export async function recoverInterruptedRestore() {
+  if (viewing()) return; // a bot's phone is open (lib/viewer)
   const saved = localStorage.getItem('restore.oldSession');
   if (!saved || !supabase) return;
   localStorage.removeItem('restore.oldSession');
@@ -190,10 +192,11 @@ const fsPath = (f: File) => decodeURIComponent(f.uri.replace(/^file:\/\//, ''));
 const tableExists = (name: string) => !!db.getFirstSync(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`, [name]);
 
 export function canUndoRestore(): boolean {
-  return copyFile().exists && Number(localStorage.getItem('restore.undoUntil')) > Date.now();
+  return !viewing() && copyFile().exists && Number(localStorage.getItem('restore.undoUntil')) > Date.now();
 }
 
 export async function applyRestore(): Promise<Result> {
+  if (viewing()) return fail('Not while viewing a bot’s phone.');
   if (!pending) return fail('Nothing to restore. Start again.');
   const { backup } = pending;
   try {
@@ -320,6 +323,7 @@ async function removeOtherDevices(b: Backup) {
 
 // Puts the phone's data back as it was before the restore, then backs it all up to the account
 export function undoRestore(): Result {
+  if (viewing()) return fail('Not while viewing a bot’s phone.');
   const copy = copyFile();
   if (!copy.exists) return fail('The copy from before the restore is gone.');
   const path = fsPath(copy).replace(/'/g, "''");

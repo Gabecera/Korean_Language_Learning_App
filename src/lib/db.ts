@@ -1,9 +1,13 @@
 import * as SQLite from 'expo-sqlite';
 import type { Gender } from './voice-picker';
 import { newId } from './new-id';
+import { viewerInfo } from './viewer/state';
 
 // One small database on the phone that keeps your progress between app launches.
-export const db = SQLite.openDatabaseSync('flashcards.db');
+// Developer tools → Open bot's phone (lib/viewer): a throwaway copy of a simulator bot's database instead;
+// yours isn't opened at all then.
+const botPhone = viewerInfo();
+export const db = botPhone ? SQLite.openDatabaseSync(botPhone.file, undefined, botPhone.dir) : SQLite.openDatabaseSync('flashcards.db');
 
 db.execSync(`
   PRAGMA journal_mode = WAL;

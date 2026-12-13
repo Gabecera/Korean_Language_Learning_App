@@ -3,8 +3,8 @@
 // clock exist before app code loads.
 import { advanceTo, realSleep, setTimeZone } from './guards.mjs';
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { setAppState } from './shims/react-native.mjs';
 import { supabase, signInBot } from './fakes/supabase.mjs';
 import { hash, makeRng } from './rng.mjs';
@@ -817,6 +817,33 @@ async function checkAdds() {
   process.exit(0);
 }
 
+// ---------- --save-phone ----------
+// A copy of this bot's phone at the end of a study day (after class and study, before midnight), for the app's
+// Developer tools → Open bot's phone. The .json keeps the date, time zone, the clock and the bot's localStorage,
+// minus its login to the test project (sb-… keys, anything with "token").
+const SAVE_PHONES = (process.env.SIM_SAVE_PHONES ?? '').split(',').filter(Boolean);
+function savePhone(date) {
+  const dir = join(process.env.SIM_RUN_DIR, 'phones');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${BOT}-${date}.db`);
+  rmSync(file, { force: true }); // VACUUM INTO won't overwrite
+  db.execSync(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
+  const store = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k == null || k.startsWith('sb-') || /token/i.test(k)) continue;
+    store[k] = localStorage.getItem(k);
+  }
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const wallClock = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  writeFileSync(join(dir, `${BOT}-${date}.json`), JSON.stringify({
+    bot: BOT, name: BOT[0].toUpperCase() + BOT.slice(1), date, tz: process.env.TZ, savedAt: Date.now(), wallClock,
+    run: basename(process.env.SIM_RUN_DIR), seed: SEED, localStorage: store,
+  }, null, 2));
+  log(`saved phone: phones/${BOT}-${date}.db (${wallClock} ${process.env.TZ})`);
+}
+
 // ---------- Main ----------
 async function main() {
   const cat = checkCatalog(BOT, plan);
@@ -901,10 +928,13 @@ async function main() {
     week.minutes += day.minutes;
     week.maxPile = Math.max(week.maxPile, day.pile);
     recordDay(date, life);
+    if (SAVE_PHONES.includes(date)) savePhone(date);
     // To the end of the day
     await advanceTo(localAt(cal.addDays(date, 1), '00:00') + (persona.time >= '23:00' ? 60 * 60_000 : 0));
   }
   endWeek(cal.addDays(cal.start, DAYS - 1));
+  const unsaved = SAVE_PHONES.filter((d) => !existsSync(join(process.env.SIM_RUN_DIR, 'phones', `${BOT}-${d}.db`)));
+  if (unsaved.length) throw new Error(`--save-phone: no phone saved for ${unsaved.join(', ')}`);
 
   settleAtEnd();
   const left = await drainSync();

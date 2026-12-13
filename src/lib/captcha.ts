@@ -8,6 +8,8 @@
 // getCaptchaToken() returns undefined and sign-ins are sent without a token (CAPTCHA off).
 // The secret key lives only in Supabase (Authentication → Attack Protection).
 
+import { viewing } from './viewer/state';
+
 export const TURNSTILE_SITE_KEY = process.env.EXPO_PUBLIC_TURNSTILE_SITE_KEY ?? '';
 // The page claims to be on this site (registered as the widget's hostname in Cloudflare)
 export const CAPTCHA_ORIGIN = 'https://gabecera.github.io';
@@ -38,7 +40,7 @@ export function captchaAnswered(token: string | undefined) {
 // A fresh token, or undefined (CAPTCHA not set up, offline, or the widget failed within 15 s).
 // The sign-in then goes without one: fine while CAPTCHA is off, refused once it's on.
 export function getCaptchaToken(): Promise<string | undefined> {
-  if (!TURNSTILE_SITE_KEY) return Promise.resolve(undefined);
+  if (!TURNSTILE_SITE_KEY || viewing()) return Promise.resolve(undefined); // never while a bot's phone is open (lib/viewer)
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       waiting = waiting.filter((w) => w.resolve !== resolve);
@@ -70,6 +72,7 @@ function start() {
 // Settings → Developer tools (dev only): gets a token and signs in once with a throwaway client, so
 // Supabase checks it. Makes an empty anonymous account; the phone's own login isn't touched.
 export async function testCaptcha(): Promise<string> {
+  if (viewing()) return 'Not while viewing a bot’s phone (sync is off).';
   if (!TURNSTILE_SITE_KEY) return 'No site key: add EXPO_PUBLIC_TURNSTILE_SITE_KEY to .env.local and restart with --clear.';
   const started = Date.now();
   const token = await getCaptchaToken();
