@@ -1,0 +1,232 @@
+{
+  "bot": "marcus",
+  "email": "bot.marcus@example.com",
+  "persona": {
+    "age": 19,
+    "lives": "New Brunswick, NJ (sophomore)",
+    "habits": "Skips most days, crams the night before quizzes and exams, studies after 11 PM",
+    "life_events": [
+      "Skips the whole Thanksgiving week (week 13)",
+      "Pulls an all-nighter before each midterm"
+    ]
+  },
+  "course": {
+    "school": "Rutgers University, Dept. of Asian Languages and Cultures",
+    "program": "01:574:101 Elementary Korean (4 credits)",
+    "level": "Beginning 1",
+    "textbook": "Integrated Korean: Beginning 1, 3rd ed. (Univ. of Hawai'i Press, 2019) + Workbook",
+    "style": "해요체"
+  },
+  "term": {
+    "weeks": 15,
+    "class_days": [
+      "Tue",
+      "Thu",
+      "Fri"
+    ],
+    "class_time": "11:30–12:50",
+    "hours_per_week": 4,
+    "total_hours": 56,
+    "real_dates": "Fall 2019 syllabus (Sep 3 – Dec 19); simulator shifts to its own start date, keeping week numbers and weekdays"
+  },
+  "units": [
+    {
+      "week": 1,
+      "unit": "Prelesson",
+      "title_ko": "한글",
+      "title_en": "Hangeul",
+      "topics": [
+        "vowels",
+        "consonants",
+        "writing"
+      ],
+      "known": true
+    },
+    {
+      "week": 2,
+      "unit": "Prelesson / L1",
+      "title_ko": null,
+      "title_en": "Lesson 1 begins (Thu)",
+      "topics": [],
+      "known": true
+    },
+    {
+      "week": 3,
+      "unit": "L1 / L2",
+      "title_ko": null,
+      "title_en": "Lesson 1, Lesson 2 begins (Fri)",
+      "topics": [],
+      "known": true
+    },
+    {
+      "week": 4,
+      "unit": "L2",
+      "title_ko": null,
+      "title_en": "Lesson 2",
+      "topics": [],
+      "known": true
+    },
+    {
+      "week": 5,
+      "unit": "L3",
+      "title_ko": null,
+      "title_en": "Lesson 3",
+      "topics": [],
+      "known": true
+    },
+    {
+      "week": 6,
+      "unit": "L3 / review / L4",
+      "title_ko": null,
+      "title_en": "Review L1–L3 (Thu), Lesson 4 begins (Fri)",
+      "topics": [],
+      "known": true
+    },
+    {
+      "week": 7,
+      "unit": "L4",
+      "title_ko": null,
+      "title_en": "Midterm 1 (Tue), Lesson 4",
+      "topics": [],
+      "known": true
+    },
+    {
+      "week": 8,
+      "unit": "L4 / L5",
+      "title_ko": null,
+      "title_en": "Lesson 4, Lesson 5 begins (Thu)",
+      "topics": [],
+      "known": true
+    },
+    {
+      "week": 9,
+      "unit": "L5",
+      "title_ko": null,
+      "title_en": "Lesson 5, review L4–L5 (Fri)",
+      "topics": [],
+      "known": true
+    },
+    {
+      "week": 10,
+      "unit": "L6",
+      "title_ko": null,
+      "title_en": "Lesson 6 begins (Tue), Midterm 2 (Thu)",
+      "topics": [],
+      "known": true
+    },
+    {
+      "week": 11,
+      "unit": "L6",
+      "title_ko": null,
+      "title_en": "Lesson 6",
+      "topics": [],
+      "known": true
+    },
+    {
+      "week": 12,
+      "unit": "L6 / L7",
+      "title_ko": null,
+      "title_en": "Lessons 6 and 7",
+      "topics": [],
+      "known": true
+    },
+    {
+      "week": 13,
+      "unit": "L7",
+      "title_ko": null,
+      "title_en": "Lesson 7 (no class Fri, Thanksgiving)",
+      "topics": [],
+      "known": true
+    },
+    {
+      "week": 14,
+      "unit": "review",
+      "title_ko": null,
+      "title_en": "Review L6–L7, oral exam, skit",
+      "topics": [],
+      "known": true
+    },
+    {
+      "week": 15,
+      "unit": "wrap-up",
+      "title_ko": null,
+      "title_en": "Skit, lab worksheet; final in exam period",
+      "topics": [],
+      "known": true
+    }
+  ],
+  "lesson_titles_note": "Lesson topics (titles) of Integrated Korean Beginning 1 were not in the public sources found; the builder should write beginner topics (greetings, school, campus, daily life) and mark them modeled.",
+  "assessments": [
+    {
+      "type": "quiz",
+      "when": "Prelesson/L1 wk2 Thu, L1 wk3 Fri, L2 wk5 Tue, L3 wk6 Thu, L4 wk8 Thu, L5 wk10 Tue, L6 wk12 Thu, L7 wk14 Tue",
+      "covers": "that lesson",
+      "weight": "15% (all quizzes)",
+      "modeled": false
+    },
+    {
+      "type": "midterm",
+      "name": "Midterm 1",
+      "when": "week 7, Tuesday",
+      "covers": "L1–L3",
+      "weight": "12%",
+      "modeled": false
+    },
+    {
+      "type": "midterm",
+      "name": "Midterm 2",
+      "when": "week 10, Thursday",
+      "covers": "L1–L5",
+      "weight": "12%",
+      "modeled": false
+    },
+    {
+      "type": "oral",
+      "when": "week 14, Thursday",
+      "covers": "speaking",
+      "weight": "part of 15% oral tasks",
+      "modeled": false
+    },
+    {
+      "type": "final",
+      "when": "exam period, about 2 weeks after week 15",
+      "covers": "whole course",
+      "weight": "18%",
+      "modeled": false
+    }
+  ],
+  "homework": {
+    "pattern": "workbook + online exercises due before class",
+    "weight": "18%",
+    "modeled": false
+  },
+  "vocab_target": {
+    "per_unit": 40,
+    "total": 300,
+    "level_band": "초급",
+    "estimate": true
+  },
+  "modeled_fields": [
+    "lesson topics",
+    "vocab counts",
+    "midterm 'split' weights (24% total, split evenly)"
+  ],
+  "sources": [
+    {
+      "title": "Rutgers 01:574:101 Syllabus, Fall 2019 (PDF)",
+      "url": "https://alc.rutgers.edu/images/Syllabus_101_Fall_2019.pdf",
+      "used_for": "textbook, weekly schedule, quiz/midterm/final dates, meeting days, grading weights"
+    },
+    {
+      "title": "Rutgers course page 01:574:101",
+      "url": "https://alc.rutgers.edu/course-links-hidden/160-korean-01-574/162-korean-language-courses/332-01574101",
+      "used_for": "two midterms and a final; quizzes, homework, skit, oral exams"
+    }
+  ],
+  "app_mapping": {
+    "units": "app Units (one per textbook unit/lesson)",
+    "homework": "app Homework sets",
+    "quizzes": "app Quiz",
+    "exams": "app Exams (midterm/final) with dates, goal-vs-you chart"
+  }
+}

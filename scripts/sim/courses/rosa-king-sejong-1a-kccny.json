@@ -1,0 +1,146 @@
+{
+  "bot": "rosa",
+  "email": "bot.rosa@example.com",
+  "persona": {
+    "age": 62,
+    "lives": "Queens, NYC (retired teacher)",
+    "habits": "Very steady: 20 min every morning, never skips",
+    "life_events": [
+      "5-day hospital stay in week 7: no study at all, then returns to a review pile",
+      "Back to normal by week 9"
+    ]
+  },
+  "course": {
+    "school": "Korean Cultural Center New York (KCCNY) with King Sejong Institute Center USA",
+    "program": "Online King Sejong Institute – Korean 1A (live online, free)",
+    "level": "Beginner (official King Sejong Institute curriculum)",
+    "textbook": "Sejong Korean 1A (National Institute of the Korean Language, revised edition)",
+    "style": "해요체"
+  },
+  "term": {
+    "weeks": 10,
+    "class_days": [
+      "Tue"
+    ],
+    "class_time": "19:00–21:00 ET",
+    "hours_per_week": 2,
+    "total_hours": 20,
+    "real_dates": {
+      "start": "2026-09-29",
+      "end": "2026-12-01"
+    }
+  },
+  "units": [
+    {
+      "week": 1,
+      "unit": "1A-1",
+      "title_ko": "안녕하세요? 저는 안나예요.",
+      "title_en": "Hello? My name is Anna.",
+      "topics": [
+        "greetings",
+        "name",
+        "nationality"
+      ],
+      "known": true
+    },
+    {
+      "week": 3,
+      "unit": "1A-2",
+      "title_ko": null,
+      "title_en": "What is your phone number?",
+      "topics": [
+        "numbers",
+        "phone numbers"
+      ],
+      "known": true
+    },
+    {
+      "week": 5,
+      "unit": "1A-3",
+      "title_ko": null,
+      "title_en": "My bag is next to the desk.",
+      "topics": [
+        "things",
+        "location words"
+      ],
+      "known": true
+    },
+    {
+      "week": 7,
+      "unit": "1A-4",
+      "title_ko": null,
+      "title_en": "Study Korean",
+      "topics": [
+        "daily activities",
+        "places"
+      ],
+      "known": true
+    },
+    {
+      "week": 9,
+      "unit": "1A-5",
+      "title_ko": null,
+      "title_en": null,
+      "topics": [],
+      "known": false
+    }
+  ],
+  "assessments": [
+    {
+      "type": "quiz",
+      "when": "end of each unit",
+      "modeled": true
+    },
+    {
+      "type": "midterm",
+      "when": "week 5 class",
+      "covers": "units 1–2",
+      "modeled": true
+    },
+    {
+      "type": "final",
+      "when": "week 10 class (Dec 1)",
+      "covers": "units 1–5",
+      "modeled": true
+    }
+  ],
+  "homework": {
+    "pattern": "weekly review between Tuesday classes",
+    "modeled": true
+  },
+  "vocab_target": {
+    "per_unit": 30,
+    "total": 150,
+    "level_band": "초급",
+    "estimate": true
+  },
+  "modeled_fields": [
+    "unit 5 title",
+    "which units fit in 10 weeks",
+    "exam weeks",
+    "vocab counts"
+  ],
+  "sources": [
+    {
+      "title": "KCCNY FAQ: Free Online Korean Language Classes (2026)",
+      "url": "https://www.koreanculture.org/education-literature/2026/9/29/faq-free-online-korean-class",
+      "used_for": "Korean 1A Tuesdays Sep 29–Dec 1, 2026, 7–9 PM ET; 10-week program; official King Sejong curriculum"
+    },
+    {
+      "title": "Sejong Korean 1: Teacher's Guide (Librairie Coréenne)",
+      "url": "https://librairie.coreenne.fr/en/products/118785",
+      "used_for": "1A unit titles 1–4 (revised edition)"
+    },
+    {
+      "title": "Sejong Korean series overview (Librairie Coréenne)",
+      "url": "https://librairie.coreenne.fr/en/products/116688",
+      "used_for": "8 core textbooks 1A–4B as the King Sejong standard curriculum"
+    }
+  ],
+  "app_mapping": {
+    "units": "app Units (one per textbook unit/lesson)",
+    "homework": "app Homework sets",
+    "quizzes": "app Quiz",
+    "exams": "app Exams (midterm/final) with dates, goal-vs-you chart"
+  }
+}

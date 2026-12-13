@@ -1,0 +1,894 @@
+{
+  "batch_id": "msgbatch_01CuRpecqjK4BgVm2VbFMWDG",
+  "created_at": "2026-12-13T08:01:59.531Z",
+  "model": "claude-haiku-5-5",
+  "request_count": 78,
+  "estimate_usd": 0.1335,
+  "plans": {
+    "ava": {
+      "file": "ava-sogang-klec-3.json",
+      "band": "중급",
+      "units": [
+        {
+          "key": "3A-1",
+          "week": 1,
+          "weeks": [
+            1
+          ],
+          "title_ko": "소개",
+          "title_en": "Introductions",
+          "topics": [
+            "greeting strangers",
+            "introducing a newcomer",
+            "self-introduction to coworkers"
+          ],
+          "known": true,
+          "target": 39,
+          "modeled_topic": false
+        },
+        {
+          "key": "3A-2",
+          "week": 2,
+          "weeks": [
+            2
+          ],
+          "title_ko": "학교생활",
+          "title_en": "School life",
+          "topics": [
+            "asking for and passing on information",
+            "clubs"
+          ],
+          "known": true,
+          "target": 39,
+          "modeled_topic": false
+        },
+        {
+          "key": "3A-3",
+          "week": 3,
+          "weeks": [
+            3
+          ],
+          "title_ko": "집",
+          "title_en": "Housing",
+          "topics": [
+            "describing a home's features",
+            "explaining problems with a home",
+            "real estate office"
+          ],
+          "known": true,
+          "target": 39,
+          "modeled_topic": false
+        },
+        {
+          "key": "3A-4",
+          "week": 4,
+          "weeks": [
+            4
+          ],
+          "title_ko": "초대와 방문",
+          "title_en": "Invitations and visits",
+          "topics": [
+            "inviting and splitting tasks",
+            "visiting a Korean home"
+          ],
+          "known": true,
+          "target": 39,
+          "modeled_topic": false
+        },
+        {
+          "key": "3A-5",
+          "week": 5,
+          "weeks": [
+            5
+          ],
+          "title_ko": "외모와 성격",
+          "title_en": "Appearance and personality",
+          "topics": [
+            "describing looks",
+            "describing personality"
+          ],
+          "known": true,
+          "target": 39,
+          "modeled_topic": false
+        },
+        {
+          "key": "3A-6",
+          "week": 6,
+          "weeks": [
+            6
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 39,
+          "modeled_topic": true,
+          "suggested_topic": "Holidays and traditional culture"
+        },
+        {
+          "key": "3A-7",
+          "week": 7,
+          "weeks": [
+            7
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 39,
+          "modeled_topic": true,
+          "suggested_topic": "Travel trouble and complaints"
+        },
+        {
+          "key": "3A-8",
+          "week": 8,
+          "weeks": [
+            8
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 39,
+          "modeled_topic": true,
+          "suggested_topic": "Media and the internet"
+        },
+        {
+          "key": "3B-1/2",
+          "week": 9,
+          "weeks": [
+            9
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 39,
+          "modeled_topic": true,
+          "suggested_topic": "Healthy lifestyle habits"
+        }
+      ]
+    },
+    "danny": {
+      "file": "danny-kiip-level4.json",
+      "band": "중급",
+      "units": [
+        {
+          "key": "L1",
+          "week": 1,
+          "weeks": [
+            1
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 27,
+          "modeled_topic": true,
+          "suggested_topic": "Economy and consumer life"
+        },
+        {
+          "key": "L2",
+          "week": 1,
+          "weeks": [
+            1
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 27,
+          "modeled_topic": true,
+          "suggested_topic": "Hospitals and medical care"
+        },
+        {
+          "key": "L3",
+          "week": 2,
+          "weeks": [
+            2
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 27,
+          "modeled_topic": true,
+          "suggested_topic": "Volunteering and community life"
+        },
+        {
+          "key": "L4",
+          "week": 2,
+          "weeks": [
+            2
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 27,
+          "modeled_topic": true,
+          "suggested_topic": "Workplace meetings and reports"
+        },
+        {
+          "key": "L5",
+          "week": 3,
+          "weeks": [
+            3
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 27,
+          "modeled_topic": true,
+          "suggested_topic": "Civil-service applications and public offices"
+        },
+        {
+          "key": "L6",
+          "week": 3,
+          "weeks": [
+            3
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 27,
+          "modeled_topic": true,
+          "suggested_topic": "Writing work emails"
+        },
+        {
+          "key": "L7",
+          "week": 4,
+          "weeks": [
+            4
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 27,
+          "modeled_topic": true,
+          "suggested_topic": "Labor rights and employment contracts"
+        },
+        {
+          "key": "L8",
+          "week": 4,
+          "weeks": [
+            4
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 27,
+          "modeled_topic": true,
+          "suggested_topic": "Education and children's schooling"
+        },
+        {
+          "key": "L9",
+          "week": 5,
+          "weeks": [
+            5
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 27,
+          "modeled_topic": true,
+          "suggested_topic": "Banking and daily-life administration"
+        },
+        {
+          "key": "L10",
+          "week": 5,
+          "weeks": [
+            5
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 27,
+          "modeled_topic": true,
+          "suggested_topic": "Holidays and traditional culture"
+        },
+        {
+          "key": "L11",
+          "week": 6,
+          "weeks": [
+            6
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 27,
+          "modeled_topic": true,
+          "suggested_topic": "Travel trouble and complaints"
+        },
+        {
+          "key": "L12",
+          "week": 6,
+          "weeks": [
+            6
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 27,
+          "modeled_topic": true,
+          "suggested_topic": "Media and the internet"
+        },
+        {
+          "key": "L13",
+          "week": 7,
+          "weeks": [
+            7
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 27,
+          "modeled_topic": true,
+          "suggested_topic": "Healthy lifestyle habits"
+        },
+        {
+          "key": "L14",
+          "week": 7,
+          "weeks": [
+            7
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 27,
+          "modeled_topic": true,
+          "suggested_topic": "Environment and recycling"
+        },
+        {
+          "key": "L15",
+          "week": 8,
+          "weeks": [
+            8
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 27,
+          "modeled_topic": true,
+          "suggested_topic": "Careers and job hunting"
+        },
+        {
+          "key": "L16",
+          "week": 8,
+          "weeks": [
+            8
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 27,
+          "modeled_topic": true,
+          "suggested_topic": "Customs and etiquette"
+        },
+        {
+          "key": "L17",
+          "week": 9,
+          "weeks": [
+            9
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 27,
+          "modeled_topic": true,
+          "suggested_topic": "Relationships and personality"
+        },
+        {
+          "key": "L18",
+          "week": 9,
+          "weeks": [
+            9
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 27,
+          "modeled_topic": true,
+          "suggested_topic": "Korean history and landmarks"
+        },
+        {
+          "key": "L19",
+          "week": 10,
+          "weeks": [
+            10
+          ],
+          "title_ko": "법과 질서",
+          "title_en": "Law and order",
+          "topics": [],
+          "known": true,
+          "target": 27,
+          "modeled_topic": false
+        },
+        {
+          "key": "L20",
+          "week": 10,
+          "weeks": [
+            10
+          ],
+          "title_ko": "종합 연습 2",
+          "title_en": "General practice 2",
+          "topics": [],
+          "known": true,
+          "target": 27,
+          "modeled_topic": false
+        }
+      ]
+    },
+    "marcus": {
+      "file": "marcus-rutgers-kor101.json",
+      "band": "초급",
+      "units": [
+        {
+          "key": "Prelesson",
+          "week": 1,
+          "weeks": [
+            1,
+            2
+          ],
+          "title_ko": "한글",
+          "title_en": "Hangeul",
+          "topics": [
+            "vowels",
+            "consonants",
+            "writing"
+          ],
+          "known": true,
+          "target": 38,
+          "modeled_topic": false
+        },
+        {
+          "key": "L1",
+          "week": 2,
+          "weeks": [
+            2,
+            3
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": true,
+          "target": 38,
+          "modeled_topic": true,
+          "suggested_topic": "Greetings and introductions"
+        },
+        {
+          "key": "L2",
+          "week": 3,
+          "weeks": [
+            3,
+            4
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": true,
+          "target": 38,
+          "modeled_topic": true,
+          "suggested_topic": "School and campus life"
+        },
+        {
+          "key": "L3",
+          "week": 5,
+          "weeks": [
+            5,
+            6
+          ],
+          "title_ko": null,
+          "title_en": "Lesson 3",
+          "topics": [],
+          "known": true,
+          "target": 38,
+          "modeled_topic": true,
+          "suggested_topic": "Daily routine and time"
+        },
+        {
+          "key": "L4",
+          "week": 6,
+          "weeks": [
+            6,
+            7,
+            8
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": true,
+          "target": 38,
+          "modeled_topic": true,
+          "suggested_topic": "Food and ordering at a restaurant"
+        },
+        {
+          "key": "L5",
+          "week": 8,
+          "weeks": [
+            8,
+            9
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": true,
+          "target": 38,
+          "modeled_topic": true,
+          "suggested_topic": "Shopping and prices"
+        },
+        {
+          "key": "L6",
+          "week": 10,
+          "weeks": [
+            10,
+            11,
+            12
+          ],
+          "title_ko": null,
+          "title_en": "Lesson 6 begins (Tue), Midterm 2 (Thu)",
+          "topics": [],
+          "known": true,
+          "target": 38,
+          "modeled_topic": true,
+          "suggested_topic": "Family"
+        },
+        {
+          "key": "L7",
+          "week": 12,
+          "weeks": [
+            12,
+            13
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": true,
+          "target": 38,
+          "modeled_topic": true,
+          "suggested_topic": "Weekend plans and hobbies"
+        }
+      ]
+    },
+    "priya": {
+      "file": "priya-middlebury-immersion-1.json",
+      "band": "초급",
+      "units": [
+        {
+          "key": "online pre-week",
+          "week": 0,
+          "weeks": [
+            0
+          ],
+          "title_ko": null,
+          "title_en": "Hangul + survival phrases",
+          "topics": [],
+          "known": true,
+          "target": 67,
+          "modeled_topic": false
+        },
+        {
+          "key": "week 1",
+          "week": 1,
+          "weeks": [
+            1
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 67,
+          "modeled_topic": true,
+          "suggested_topic": "Greetings and introductions"
+        },
+        {
+          "key": "week 2",
+          "week": 2,
+          "weeks": [
+            2
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 67,
+          "modeled_topic": true,
+          "suggested_topic": "School and campus life"
+        },
+        {
+          "key": "week 3",
+          "week": 3,
+          "weeks": [
+            3
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 67,
+          "modeled_topic": true,
+          "suggested_topic": "Daily routine and time"
+        },
+        {
+          "key": "week 4",
+          "week": 4,
+          "weeks": [
+            4
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 67,
+          "modeled_topic": true,
+          "suggested_topic": "Food and ordering at a restaurant"
+        },
+        {
+          "key": "week 5",
+          "week": 5,
+          "weeks": [
+            5
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 67,
+          "modeled_topic": true,
+          "suggested_topic": "Shopping and prices"
+        },
+        {
+          "key": "week 6",
+          "week": 6,
+          "weeks": [
+            6
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 67,
+          "modeled_topic": true,
+          "suggested_topic": "Family"
+        },
+        {
+          "key": "week 7",
+          "week": 7,
+          "weeks": [
+            7
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 67,
+          "modeled_topic": true,
+          "suggested_topic": "Weekend plans and hobbies"
+        },
+        {
+          "key": "week 8",
+          "week": 8,
+          "weeks": [
+            8
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 67,
+          "modeled_topic": true,
+          "suggested_topic": "Weather and seasons"
+        }
+      ]
+    },
+    "rosa": {
+      "file": "rosa-king-sejong-1a-kccny.json",
+      "band": "초급",
+      "units": [
+        {
+          "key": "1A-1",
+          "week": 1,
+          "weeks": [
+            1
+          ],
+          "title_ko": "안녕하세요? 저는 안나예요.",
+          "title_en": "Hello? My name is Anna.",
+          "topics": [
+            "greetings",
+            "name",
+            "nationality"
+          ],
+          "known": true,
+          "target": 30,
+          "modeled_topic": false
+        },
+        {
+          "key": "1A-2",
+          "week": 3,
+          "weeks": [
+            3
+          ],
+          "title_ko": null,
+          "title_en": "What is your phone number?",
+          "topics": [
+            "numbers",
+            "phone numbers"
+          ],
+          "known": true,
+          "target": 30,
+          "modeled_topic": false
+        },
+        {
+          "key": "1A-3",
+          "week": 5,
+          "weeks": [
+            5
+          ],
+          "title_ko": null,
+          "title_en": "My bag is next to the desk.",
+          "topics": [
+            "things",
+            "location words"
+          ],
+          "known": true,
+          "target": 30,
+          "modeled_topic": false
+        },
+        {
+          "key": "1A-4",
+          "week": 7,
+          "weeks": [
+            7
+          ],
+          "title_ko": null,
+          "title_en": "Study Korean",
+          "topics": [
+            "daily activities",
+            "places"
+          ],
+          "known": true,
+          "target": 30,
+          "modeled_topic": false
+        },
+        {
+          "key": "1A-5",
+          "week": 9,
+          "weeks": [
+            9
+          ],
+          "title_ko": null,
+          "title_en": null,
+          "topics": [],
+          "known": false,
+          "target": 30,
+          "modeled_topic": true,
+          "suggested_topic": "School and campus life"
+        }
+      ]
+    },
+    "tom": {
+      "file": "tom-yonsei-first-step-coursera.json",
+      "band": "초급",
+      "units": [
+        {
+          "key": "Module 1",
+          "week": 1,
+          "weeks": [
+            1
+          ],
+          "title_ko": null,
+          "title_en": "Introduction",
+          "topics": [
+            "welcome video"
+          ],
+          "known": true,
+          "target": 21,
+          "modeled_topic": false
+        },
+        {
+          "key": "Module 2",
+          "week": 1,
+          "weeks": [
+            1
+          ],
+          "title_ko": null,
+          "title_en": "The Korean Alphabet",
+          "topics": [
+            "Hangeul: how letters were made, reading and writing"
+          ],
+          "known": true,
+          "target": 21,
+          "modeled_topic": false
+        },
+        {
+          "key": "Module 3",
+          "week": 3,
+          "weeks": [
+            3
+          ],
+          "title_ko": null,
+          "title_en": "Greetings and Introducing",
+          "topics": [
+            "greetings",
+            "nationalities",
+            "jobs",
+            "self-introduction"
+          ],
+          "known": true,
+          "target": 21,
+          "modeled_topic": false
+        },
+        {
+          "key": "Module 4",
+          "week": 7,
+          "weeks": [
+            7
+          ],
+          "title_ko": null,
+          "title_en": "Family",
+          "topics": [
+            "family members",
+            "counting"
+          ],
+          "known": true,
+          "target": 21,
+          "modeled_topic": false
+        },
+        {
+          "key": "Module 5",
+          "week": 8,
+          "weeks": [
+            8
+          ],
+          "title_ko": null,
+          "title_en": "Time and Date",
+          "topics": [
+            "telling time",
+            "dates",
+            "days of the week",
+            "Korean numbers"
+          ],
+          "known": true,
+          "target": 21,
+          "modeled_topic": false
+        },
+        {
+          "key": "Module 6",
+          "week": 9,
+          "weeks": [
+            9
+          ],
+          "title_ko": null,
+          "title_en": "Daily Life",
+          "topics": [
+            "everyday vocabulary",
+            "informal sentence endings",
+            "daily routines"
+          ],
+          "known": true,
+          "target": 21,
+          "modeled_topic": false
+        }
+      ]
+    }
+  },
+  "finished_at": "2026-12-13T08:04:31.357Z",
+  "usage": {
+    "input_tokens": 108730,
+    "output_tokens": 493640
+  }
+}

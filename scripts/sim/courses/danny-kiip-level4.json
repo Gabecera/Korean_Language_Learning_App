@@ -1,0 +1,244 @@
+{
+  "bot": "danny",
+  "email": "bot.danny@example.com",
+  "outlier": true,
+  "persona": {
+    "age": 58,
+    "lives": "Queens, NYC → moving to Busan mid-term",
+    "background": "Korean-American heritage speaker: understands almost everything by ear, spells badly, Gyeongsang dialect at home",
+    "habits": "Studies late, usually 11:45 PM–12:10 AM (crosses midnight)",
+    "life_events": [
+      "Day 1: imports 1,800 words at once",
+      "Week 4: flies NYC → Busan (time jumps 14 hours ahead) and misses 2 days",
+      "Listening answers 95% right; typed written-form guesses only 40% right (spelling)",
+      "Uses dialect forms in typed answers sometimes (e.g. 뭐라카노-style spellings) – the app should not crash or mis-grade wildly"
+    ]
+  },
+  "course": {
+    "school": "Ministry of Justice – Korea Immigration & Integration Program (KIIP, 사회통합프로그램)",
+    "program": "Korean Language and Culture, Stage 4 (4단계, 중급 2)",
+    "level": "Intermediate 2",
+    "textbook": "한국어와 한국문화 중급 2 (KIIP official textbook), 20 lessons",
+    "style": "해요체 + formal 합니다체 for workplace/public office situations"
+  },
+  "term": {
+    "weeks": 12,
+    "class_days": [
+      "Sat",
+      "Sun"
+    ],
+    "class_time": "modeled (KIIP centers often run weekend or evening classes)",
+    "hours_per_week": 8,
+    "total_hours": 100,
+    "real_dates": null
+  },
+  "units": [
+    {
+      "week": 1,
+      "unit": "L1",
+      "title_ko": null,
+      "title_en": null,
+      "known": false
+    },
+    {
+      "week": 1,
+      "unit": "L2",
+      "title_ko": null,
+      "title_en": null,
+      "known": false
+    },
+    {
+      "week": 2,
+      "unit": "L3",
+      "title_ko": null,
+      "title_en": null,
+      "known": false
+    },
+    {
+      "week": 2,
+      "unit": "L4",
+      "title_ko": null,
+      "title_en": null,
+      "known": false
+    },
+    {
+      "week": 3,
+      "unit": "L5",
+      "title_ko": null,
+      "title_en": null,
+      "known": false
+    },
+    {
+      "week": 3,
+      "unit": "L6",
+      "title_ko": null,
+      "title_en": null,
+      "known": false
+    },
+    {
+      "week": 4,
+      "unit": "L7",
+      "title_ko": null,
+      "title_en": null,
+      "known": false
+    },
+    {
+      "week": 4,
+      "unit": "L8",
+      "title_ko": null,
+      "title_en": null,
+      "known": false
+    },
+    {
+      "week": 5,
+      "unit": "L9",
+      "title_ko": null,
+      "title_en": null,
+      "known": false
+    },
+    {
+      "week": 5,
+      "unit": "L10",
+      "title_ko": null,
+      "title_en": null,
+      "known": false
+    },
+    {
+      "week": 6,
+      "unit": "L11",
+      "title_ko": null,
+      "title_en": null,
+      "known": false
+    },
+    {
+      "week": 6,
+      "unit": "L12",
+      "title_ko": null,
+      "title_en": null,
+      "known": false
+    },
+    {
+      "week": 7,
+      "unit": "L13",
+      "title_ko": null,
+      "title_en": null,
+      "known": false
+    },
+    {
+      "week": 7,
+      "unit": "L14",
+      "title_ko": null,
+      "title_en": null,
+      "known": false
+    },
+    {
+      "week": 8,
+      "unit": "L15",
+      "title_ko": null,
+      "title_en": null,
+      "known": false
+    },
+    {
+      "week": 8,
+      "unit": "L16",
+      "title_ko": null,
+      "title_en": null,
+      "known": false
+    },
+    {
+      "week": 9,
+      "unit": "L17",
+      "title_ko": null,
+      "title_en": null,
+      "known": false
+    },
+    {
+      "week": 9,
+      "unit": "L18",
+      "title_ko": null,
+      "title_en": null,
+      "known": false
+    },
+    {
+      "week": 10,
+      "unit": "L19",
+      "title_ko": "법과 질서",
+      "title_en": "Law and order",
+      "known": true
+    },
+    {
+      "week": 10,
+      "unit": "L20",
+      "title_ko": "종합 연습 2",
+      "title_en": "General practice 2",
+      "known": true
+    }
+  ],
+  "focus_note": "Mid-term Evaluation leans on workplace and public-office situations: meetings, civil-service applications, work emails, plus daily-life administration, labor, medical and education vocabulary.",
+  "assessments": [
+    {
+      "type": "quiz",
+      "when": "after every 2 lessons",
+      "modeled": true
+    },
+    {
+      "type": "midterm",
+      "name": "KIIP 중간평가 (Mid-term Evaluation)",
+      "when": "after finishing Stage 4 (week 12)",
+      "covers": "Stage 4 textbook",
+      "format": "28 multiple choice (70 pts), 2 short writing (5 pts), 5 oral (25 pts); 60 minutes; pass = 60/100",
+      "modeled": false
+    },
+    {
+      "type": "final",
+      "when": "none in Stage 4 (the 종합평가 comes after Stage 5); app final set to week 12 to match the 중간평가",
+      "modeled": true
+    }
+  ],
+  "import_on_day_1": {
+    "count": 1800,
+    "level_band": "중급–고급",
+    "source": "to choose: a public Korean learner word list (builder must record which list it used)"
+  },
+  "vocab_target": {
+    "per_unit": 27,
+    "total": 540,
+    "level_band": "중급",
+    "estimate": true
+  },
+  "modeled_fields": [
+    "lesson titles 1–18",
+    "class schedule",
+    "quiz pattern",
+    "vocab counts",
+    "day-1 import list"
+  ],
+  "sources": [
+    {
+      "title": "Ministry of Justice – KIIP overview",
+      "url": "https://www.moj.go.kr/immigration_eng/1869/subview.do?",
+      "used_for": "program purpose"
+    },
+    {
+      "title": "Korea JoongAng Daily – KIIP offers foreigners access to culture, language education, naturalization",
+      "url": "https://www.koreajoongangdaily.com/2023/05/25/national/kcampus/Korea-KIIP-culture/20230525162649493.html",
+      "used_for": "levels 1 and above have 100 hours of classes"
+    },
+    {
+      "title": "Seoul Start – KIIP 중간평가 guide (KO/EN)",
+      "url": "https://seoulstart.com/ko/guides/kiip-junggan-pyeongga-guide",
+      "used_for": "Mid-term Evaluation after Stage 4: format, points, 60-min, pass mark 60, topic focus"
+    },
+    {
+      "title": "Say Hi Korean – KIIP level 4 lessons",
+      "url": "https://sayhikorean.com/kiip-level-4-%ec%a4%91%ea%b8%89-2-full-of-level-4-kiip-lessons-translated-into-english-%ec%82%ac%ed%9a%8c%ed%86%b5%ed%95%a9%ed%94%84%eb%a1%9c%ea%b7%b8%eb%9e%a8/",
+      "used_for": "Stage 4 has 20 lessons; L19 법과 질서, L20 종합 연습 2"
+    }
+  ],
+  "app_mapping": {
+    "units": "app Units (one per textbook unit/lesson)",
+    "homework": "app Homework sets",
+    "quizzes": "app Quiz",
+    "exams": "app Exams (midterm/final) with dates, goal-vs-you chart"
+  }
+}

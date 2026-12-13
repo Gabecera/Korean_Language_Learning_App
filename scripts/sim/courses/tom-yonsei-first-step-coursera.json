@@ -1,0 +1,144 @@
+{
+  "bot": "tom",
+  "email": "bot.tom@example.com",
+  "persona": {
+    "age": 45,
+    "lives": "Columbus, Ohio",
+    "habits": "15 minutes on weekday lunch breaks, almost never on weekends",
+    "life_events": [
+      "Disappears for 3 weeks in the middle (weeks 4–6), then comes back to a big review pile",
+      "Makes his own midterm and final in the app because the course has none"
+    ]
+  },
+  "course": {
+    "school": "Yonsei University (on Coursera)",
+    "program": "First Step Korean (self-paced)",
+    "level": "Absolute beginner",
+    "textbook": "Course videos and readings",
+    "style": "해요체 / informal endings in Module 6"
+  },
+  "term": {
+    "weeks": 10,
+    "note": "Coursera estimates 2 weeks at 10 hours a week; at 15 min/day Tom stretches it to about 10 weeks",
+    "class_days": [
+      "self-paced"
+    ],
+    "hours_per_week": 1.25,
+    "real_dates": null
+  },
+  "units": [
+    {
+      "week": 1,
+      "unit": "Module 1",
+      "title_en": "Introduction",
+      "topics": [
+        "welcome video"
+      ],
+      "known": true
+    },
+    {
+      "week": 1,
+      "unit": "Module 2",
+      "title_en": "The Korean Alphabet",
+      "topics": [
+        "Hangeul: how letters were made, reading and writing"
+      ],
+      "known": true
+    },
+    {
+      "week": 3,
+      "unit": "Module 3",
+      "title_en": "Greetings and Introducing",
+      "topics": [
+        "greetings",
+        "nationalities",
+        "jobs",
+        "self-introduction"
+      ],
+      "known": true
+    },
+    {
+      "week": 7,
+      "unit": "Module 4",
+      "title_en": "Family",
+      "topics": [
+        "family members",
+        "counting"
+      ],
+      "known": true
+    },
+    {
+      "week": 8,
+      "unit": "Module 5",
+      "title_en": "Time and Date",
+      "topics": [
+        "telling time",
+        "dates",
+        "days of the week",
+        "Korean numbers"
+      ],
+      "known": true
+    },
+    {
+      "week": 9,
+      "unit": "Module 6",
+      "title_en": "Daily Life",
+      "topics": [
+        "everyday vocabulary",
+        "informal sentence endings",
+        "daily routines"
+      ],
+      "known": true
+    }
+  ],
+  "assessments": [
+    {
+      "type": "quiz",
+      "when": "4 graded quizzes in each of Modules 2–6 (20 total)",
+      "covers": "that module",
+      "modeled": false
+    },
+    {
+      "type": "midterm",
+      "when": "Tom sets it for after Module 3",
+      "covers": "Modules 2–3",
+      "modeled": true,
+      "note": "course has no exams; bot makes its own"
+    },
+    {
+      "type": "final",
+      "when": "Tom sets it for the end",
+      "covers": "all modules",
+      "modeled": true
+    }
+  ],
+  "homework": {
+    "pattern": "none from the course; Tom makes small homework sets per module",
+    "modeled": true
+  },
+  "vocab_target": {
+    "per_unit": 25,
+    "total": 125,
+    "level_band": "초급",
+    "estimate": true
+  },
+  "modeled_fields": [
+    "exams (self-made)",
+    "homework",
+    "vocab counts",
+    "week placement of modules"
+  ],
+  "sources": [
+    {
+      "title": "First Step Korean – Coursera course page",
+      "url": "https://www.coursera.org/learn/learn-korean",
+      "used_for": "6 modules, their topics, 20 graded quizzes, 2 weeks at 10 hrs/week, no final exam"
+    }
+  ],
+  "app_mapping": {
+    "units": "app Units (one per textbook unit/lesson)",
+    "homework": "app Homework sets",
+    "quizzes": "app Quiz",
+    "exams": "app Exams (midterm/final) with dates, goal-vs-you chart"
+  }
+}

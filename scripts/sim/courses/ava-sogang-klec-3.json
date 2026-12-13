@@ -1,0 +1,198 @@
+{
+  "bot": "ava",
+  "email": "bot.ava@example.com",
+  "persona": {
+    "age": 24,
+    "lives": "Seoul (Mapo-gu)",
+    "habits": "Studies right after class, 30–40 min a day, very regular",
+    "life_events": [
+      "Flu in week 6: misses 3 days of class and app study"
+    ]
+  },
+  "course": {
+    "school": "Sogang University Korean Language Education Center (KLEC)",
+    "program": "KGP200 – Korean for General Purposes (regular program)",
+    "level": "Level 3 (중급 1)",
+    "textbook": "Sogang Korean 3A (and 3B) Student's Book",
+    "style": "해요체 in dialogues; 반말/-다 in reading"
+  },
+  "term": {
+    "weeks": 10,
+    "class_days": [
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri"
+    ],
+    "class_time": "09:00–13:00",
+    "hours_per_week": 20,
+    "total_hours": 200,
+    "real_dates": null
+  },
+  "units": [
+    {
+      "week": 1,
+      "unit": "3A-1",
+      "title_ko": "소개",
+      "title_en": "Introductions",
+      "topics": [
+        "greeting strangers",
+        "introducing a newcomer",
+        "self-introduction to coworkers"
+      ],
+      "known": true
+    },
+    {
+      "week": 2,
+      "unit": "3A-2",
+      "title_ko": "학교생활",
+      "title_en": "School life",
+      "topics": [
+        "asking for and passing on information",
+        "clubs"
+      ],
+      "known": true
+    },
+    {
+      "week": 3,
+      "unit": "3A-3",
+      "title_ko": "집",
+      "title_en": "Housing",
+      "topics": [
+        "describing a home's features",
+        "explaining problems with a home",
+        "real estate office"
+      ],
+      "known": true
+    },
+    {
+      "week": 4,
+      "unit": "3A-4",
+      "title_ko": "초대와 방문",
+      "title_en": "Invitations and visits",
+      "topics": [
+        "inviting and splitting tasks",
+        "visiting a Korean home"
+      ],
+      "known": true
+    },
+    {
+      "week": 5,
+      "unit": "3A-5",
+      "title_ko": "외모와 성격",
+      "title_en": "Appearance and personality",
+      "topics": [
+        "describing looks",
+        "describing personality"
+      ],
+      "known": true
+    },
+    {
+      "week": 6,
+      "unit": "3A-6",
+      "title_ko": null,
+      "title_en": null,
+      "topics": [],
+      "known": false
+    },
+    {
+      "week": 7,
+      "unit": "3A-7",
+      "title_ko": null,
+      "title_en": null,
+      "topics": [],
+      "known": false
+    },
+    {
+      "week": 8,
+      "unit": "3A-8",
+      "title_ko": null,
+      "title_en": null,
+      "topics": [],
+      "known": false
+    },
+    {
+      "week": 9,
+      "unit": "3B-1/2",
+      "title_ko": null,
+      "title_en": null,
+      "topics": [],
+      "known": false
+    },
+    {
+      "week": 10,
+      "unit": "review",
+      "title_ko": "복습",
+      "title_en": "Review",
+      "topics": [
+        "review for final"
+      ],
+      "known": false
+    }
+  ],
+  "assessments": [
+    {
+      "type": "quiz",
+      "when": "end of each unit",
+      "covers": "that unit's vocab and grammar",
+      "modeled": true
+    },
+    {
+      "type": "midterm",
+      "when": "week 5, Friday",
+      "covers": "units 3A-1 to 3A-5",
+      "modeled": true
+    },
+    {
+      "type": "final",
+      "when": "week 10, Friday",
+      "covers": "whole term",
+      "modeled": true
+    }
+  ],
+  "homework": {
+    "pattern": "daily workbook pages after class",
+    "modeled": true
+  },
+  "vocab_target": {
+    "per_unit": 35,
+    "total": 350,
+    "level_band": "중급",
+    "estimate": true
+  },
+  "modeled_fields": [
+    "3A units 6–8 and 3B unit titles",
+    "exam weeks",
+    "quiz pattern",
+    "vocab counts"
+  ],
+  "sources": [
+    {
+      "title": "Sogang KLEC – KGP200 (10MAG directory summary)",
+      "url": "https://10mag.com/directory/?p=6330",
+      "used_for": "4 hrs/day 9am–1pm, Mon–Fri, 10 weeks, 200 hours"
+    },
+    {
+      "title": "Sogang KLEC brochure 2026 (EN)",
+      "url": "https://klec.sogang.ac.kr/fro_end_bcha/img/brochure_EN_2026.pdf",
+      "used_for": "KGP200 = 20 hrs/week, 10 weeks, 200 hours"
+    },
+    {
+      "title": "서강한국어(new) 3A lesson list (LingQ)",
+      "url": "https://www.lingq.com/en/learn-korean-online/courses/786371/",
+      "used_for": "3A unit titles 1–5 and their tasks"
+    },
+    {
+      "title": "SKKU Korean Language Institute academic policy",
+      "url": "https://skb.skku.edu/ksli_eng/program/academic_policy.do",
+      "used_for": "comparable Seoul program: midterm 40% + final 40% (used to model Sogang's exams)"
+    }
+  ],
+  "app_mapping": {
+    "units": "app Units (one per textbook unit/lesson)",
+    "homework": "app Homework sets",
+    "quizzes": "app Quiz",
+    "exams": "app Exams (midterm/final) with dates, goal-vs-you chart"
+  }
+}

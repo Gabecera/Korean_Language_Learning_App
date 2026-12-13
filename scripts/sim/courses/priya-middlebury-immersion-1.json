@@ -1,0 +1,165 @@
+{
+  "bot": "priya",
+  "email": "bot.priya@example.com",
+  "persona": {
+    "age": 27,
+    "lives": "On campus in Vermont (summer)",
+    "habits": "Adds 40–60 new words a day, studies 2+ hours a day in the app at first",
+    "life_events": [
+      "Burns out in week 5: drops to 10 min a day for 6 days, then recovers",
+      "Language Pledge: no English, so she never uses the English meaning side for a week (simulate: reviews from the audio side only in week 3)"
+    ]
+  },
+  "course": {
+    "school": "Middlebury Language Schools – School of Korean",
+    "program": "8-week Immersion, Level 1 (Beginning Korean I, Korean 3101–3104)",
+    "level": "Level 1 (introductory); target OPI Novice High",
+    "textbook": "Not listed publicly (modeled)",
+    "style": "해요체"
+  },
+  "term": {
+    "weeks": 8,
+    "pre_week": "Level 1 starts online about one week before arrival",
+    "class_days": [
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri"
+    ],
+    "class_time": "08:00–12:00 (from a student testimonial)",
+    "hours_per_week": 20,
+    "outside_work_per_day": "4–8 hours",
+    "real_dates": null
+  },
+  "units": [
+    {
+      "week": 0,
+      "unit": "online pre-week",
+      "title_en": "Hangul + survival phrases",
+      "known": true
+    },
+    {
+      "week": 1,
+      "unit": "week 1",
+      "title_en": null,
+      "topics": [],
+      "known": false
+    },
+    {
+      "week": 2,
+      "unit": "week 2",
+      "title_en": null,
+      "topics": [],
+      "known": false
+    },
+    {
+      "week": 3,
+      "unit": "week 3",
+      "title_en": null,
+      "topics": [],
+      "known": false
+    },
+    {
+      "week": 4,
+      "unit": "week 4",
+      "title_en": null,
+      "topics": [],
+      "known": false
+    },
+    {
+      "week": 5,
+      "unit": "week 5",
+      "title_en": null,
+      "topics": [],
+      "known": false
+    },
+    {
+      "week": 6,
+      "unit": "week 6",
+      "title_en": null,
+      "topics": [],
+      "known": false
+    },
+    {
+      "week": 7,
+      "unit": "week 7",
+      "title_en": null,
+      "topics": [],
+      "known": false
+    },
+    {
+      "week": 8,
+      "unit": "week 8",
+      "title_en": null,
+      "topics": [],
+      "known": false
+    }
+  ],
+  "scope_note": "The 8-week session is designed to cover about one academic year of material, so the builder should spread a full first-year beginner syllabus (roughly two university semesters) over 8 weeks.",
+  "assessments": [
+    {
+      "type": "quiz",
+      "when": "vocab and comprehension quizzes, about twice a week",
+      "covers": "recent material",
+      "modeled": true,
+      "note": "2020 online version listed classroom vocab and comprehension quizzes, oral presentations and written papers"
+    },
+    {
+      "type": "midterm",
+      "when": "end of week 4",
+      "covers": "weeks 0–4",
+      "modeled": true
+    },
+    {
+      "type": "final",
+      "when": "end of week 8",
+      "covers": "everything",
+      "modeled": true
+    }
+  ],
+  "homework": {
+    "pattern": "heavy daily homework",
+    "modeled": true
+  },
+  "vocab_target": {
+    "per_week": 75,
+    "total": 600,
+    "level_band": "초급",
+    "estimate": true
+  },
+  "modeled_fields": [
+    "weekly topics",
+    "textbook",
+    "exam weeks",
+    "vocab counts"
+  ],
+  "sources": [
+    {
+      "title": "Middlebury School of Korean – Levels",
+      "url": "https://www.middlebury.edu/language-schools/languages/korean/immersion-program/levels",
+      "used_for": "Level 1 description, Novice High target, online pre-week"
+    },
+    {
+      "title": "Middlebury School of Korean – Curriculum",
+      "url": "https://www.middlebury.edu/language-schools/languages/korean/immersion-program/curriculum",
+      "used_for": "covers about one academic year; 4–8 hours of daily outside work"
+    },
+    {
+      "title": "Middlebury Korean ambassadors (student testimonial)",
+      "url": "https://www.middlebury.edu/language-schools/languages/korean/immersion-program/ambassadors",
+      "used_for": "classes 8 to 12"
+    },
+    {
+      "title": "Middlebury Korean 2020 online program",
+      "url": "https://www.middlebury.edu/language-schools/summer2020/korean",
+      "used_for": "kinds of assessments (vocab/comprehension quizzes, presentations, papers)"
+    }
+  ],
+  "app_mapping": {
+    "units": "app Units (one per textbook unit/lesson)",
+    "homework": "app Homework sets",
+    "quizzes": "app Quiz",
+    "exams": "app Exams (midterm/final) with dates, goal-vs-you chart"
+  }
+}
