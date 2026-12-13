@@ -31,7 +31,7 @@ function numbers({ reports, restores }) {
   const exams = examRows(reports).filter((e) => e.gap != null);
   const streakOff = (r) => {
     const done = new Set(r.days.filter((d) => d.done).map((d) => d.date));
-    return r.days.filter((d) => expectedStreak(done, d.date) !== d.streak).length;
+    return r.days.filter((d) => expectedStreak(done, d.date, new Set(r.awayDays ?? [])) !== d.streak).length;
   };
   const overLimit = (r) => r.limits.byDate.filter((d) => d.new > r.limits.newPerDay || (r.limits.reviewsPerDay != null && d.reviews > r.limits.reviewsPerDay)).length;
   const firstLooks = (r) => r.timings.filter((t) => t.first).map((t) => t.ms);
@@ -62,6 +62,30 @@ function numbers({ reports, restores }) {
     ['8', 'Rosa: newer sets late to Home', late],
   ];
   return rows.map(([check, what, value]) => ({ check, what, value }));
+}
+
+// Streaks, old run vs new (bot findings Batch 2): longest, at the end, and around Rosa's hospital stay
+function streakTable(oldReports, newReports) {
+  const pad = (s, n) => String(s).padEnd(n);
+  const L = [`${pad('Streaks (old → new)', 22)}${pad('longest', 14)}${pad('at the end', 14)}around the hospital stay`];
+  for (const bot of ['rosa', 'danny', 'marcus']) {
+    const o = oldReports.find((r) => r.bot === bot);
+    const n = newReports.find((r) => r.bot === bot);
+    if (!o || !n) continue;
+    const longest = (r) => Math.max(0, ...r.days.map((d) => d.streak));
+    const end = (r) => r.days.at(-1)?.streak ?? 0;
+    let around = '';
+    const block = n.away.find((a) => a.reason === 'hospital');
+    if (block) {
+      const on = (r, date) => r.days.find((d) => d.date === date)?.streak ?? '–';
+      const before = new Date(Date.parse(block.from) - 86_400_000).toISOString().slice(0, 10);
+      const after = new Date(Date.parse(block.to) + 86_400_000).toISOString().slice(0, 10);
+      around = [['day before', before], ['last day', block.to], ['day after', after]]
+        .map(([what, date]) => `${what} ${on(o, date)} → ${on(n, date)}`).join(', ');
+    }
+    L.push(`${pad(bot, 22)}${pad(`${longest(o)} → ${longest(n)}`, 14)}${pad(`${end(o)} → ${end(n)}`, 14)}${around}`);
+  }
+  return L.join('\n');
 }
 
 export function compareRuns(oldDir, newDir) {
@@ -107,6 +131,7 @@ export function compareRuns(oldDir, newDir) {
     if (mark.includes('worse')) worse++;
     L.push(`${pad(`${x.check}. ${x.what}`, 50)}${pad(o ?? '–', 8)}${pad(n ?? '–', 8)}${mark}`);
   }
+  L.push('', streakTable(a.reports, b.reports));
   L.push('', `${better} better, ${worse} worse.`);
   return `${L.join('\n')}\n`;
 }

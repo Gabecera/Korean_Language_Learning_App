@@ -285,17 +285,15 @@ export function today(): Today {
     ? { pathname: '/review', params: { group: 'all', mode: 'practice', ids: again.join(',') } }
     : null;
 
-  // The day counts for the streak once the required waves (or homework) are done; a day with
-  // nothing due counts if you studied anything
-  const studied = (db.getFirstSync<{ n: number }>(
-    `SELECT COUNT(*) AS n FROM review_log WHERE mode IN ('review', 'homework') AND reviewed_at >= ?`, [startOfToday()],
-  )?.n ?? 0) > 0;
-  if ((meter.length > 0 && wavesDone === meter.length) || homeworkDoneToday() || (next.kind === 'done' && studied)) markStreakDay();
-
+  // The day counts for the streak once the required waves (or homework) are done. A study day with
+  // nothing required (no wave has cards, no homework done or waiting) counts as soon as Home opens:
+  // new words alone don't hold it back (bot findings Batch 2)
   const hwToday = !!homeworkDoneToday();
+  const hwPart = homeworkPart();
+  if ((meter.length > 0 && wavesDone === meter.length) || hwToday || (meter.length === 0 && !hwPart)) markStreakDay();
+
   const finished = wavesDone === meter.length && (next.kind !== 'homework' || hwToday)
     && (meter.length > 0 || hwToday || next.kind === 'done');
-  const hwPart = homeworkPart();
   const scene = hwPart ? [hwPart, ...meter] : meter;
   const sceneDone = wavesDone + (hwPart?.done ? 1 : 0);
   const backlog = next.kind === 'done' ? newWordBacklog().message : null;

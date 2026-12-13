@@ -1,35 +1,61 @@
 import { db } from './db';
-import { dayStart } from './exams';
+import { studyDay } from './day';
 
 // Day streak on Home (docs/plans/simple-home-and-add.md, Home §1), built so it never brings back
 // the "behind" feeling:
 // - A day counts when the required waves (or homework) are done. Home marks today when that happens
 //   (`markStreakDay`). Days before this feature: any Today's review or homework answer that day.
 // - One free rest day per week (Mon–Sun): a single missed day doesn't reset it.
+// - Days are study days: they start at 4 AM (lib/day.ts), so a session past midnight counts for its night.
+// - Away days (events of kind 'away', lib/events.ts) that weren't studied are skipped: they don't
+//   count, don't break the streak and don't use the rest day (bot findings Batch 2).
 // - A reset shows nothing negative: the pill just starts again at 1 (or isn't shown at 0).
-// SQLite streak_days (phone only; filled again from review_log after a restore).
+// SQLite streak_days (phone only; filled again from review_log after a restore), keyed by date (dateKey).
 
 const DAY = 86_400_000;
 
+// Streak days are dates, not moments: a day's key is UTC midnight of its date (2026-09-27 → Date.UTC(2026, 8, 27)),
+// so flying to another time zone doesn't move your days (bot findings Batch 2: Danny's streak dropped to 0 in Busan).
+// day = a local midnight (studyDay(), an event date) → that date's key
+export function dateKey(day: number): number {
+  const d = new Date(day);
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
 db.execSync(`
   CREATE TABLE IF NOT EXISTS streak_days (
-    day INTEGER PRIMARY KEY NOT NULL   -- local midnight
+    day INTEGER PRIMARY KEY NOT NULL   -- the date's key (UTC midnight of the date, dateKey())
   );
 `);
 
+// Rows saved before date keys were local midnights: turned into date keys once
+const KEYS_KEY = 'streak.dateKeys';
+function convertOldKeys() {
+  if (localStorage.getItem(KEYS_KEY)) return;
+  const old = db.getAllSync<{ day: number }>('SELECT day FROM streak_days').map((r) => r.day);
+  db.withTransactionSync(() => {
+    db.runSync('DELETE FROM streak_days');
+    for (const d of old) db.runSync('INSERT OR IGNORE INTO streak_days (day) VALUES (?)', [dateKey(d)]);
+  });
+  localStorage.setItem(KEYS_KEY, '1');
+}
+
 const BACKFILL_KEY = 'streak.backfilled';
 function backfill() {
+  convertOldKeys();
   if (localStorage.getItem(BACKFILL_KEY)) return;
   const days = db.getAllSync<{ t: number }>(
     `SELECT DISTINCT reviewed_at AS t FROM review_log WHERE mode IN ('review', 'homework')`,
   );
-  const unique = new Set(days.map((r) => dayStart(r.t)));
+  const unique = new Set(days.map((r) => dateKey(studyDay(r.t))));
   for (const d of unique) db.runSync('INSERT OR IGNORE INTO streak_days (day) VALUES (?)', [d]);
   localStorage.setItem(BACKFILL_KEY, '1');
 }
 
-export function markStreakDay(day = dayStart(Date.now())) {
-  db.runSync('INSERT OR IGNORE INTO streak_days (day) VALUES (?)', [day]);
+// day = a local midnight (default: today's study day)
+export function markStreakDay(day = studyDay()) {
+  convertOldKeys();
+  db.runSync('INSERT OR IGNORE INTO streak_days (day) VALUES (?)', [dateKey(day)]);
 }
 
 function doneDays(): Set<number> {
@@ -37,15 +63,29 @@ function doneDays(): Set<number> {
   return new Set(db.getAllSync<{ day: number }>('SELECT day FROM streak_days').map((r) => r.day));
 }
 
-// Monday (local midnight) of the week a day is in
-function weekOf(day: number): number {
-  const d = new Date(day);
-  const back = (d.getDay() + 6) % 7; // Mon = 0
-  d.setDate(d.getDate() - back);
-  return dayStart(d.getTime());
+// Date keys have no daylight-saving changes: a day is exactly DAY
+const prevDay = (key: number) => key - DAY;
+const nextDay = (key: number) => key + DAY;
+
+// Away days (date keys). Plain SQL, like events.ts awayDays(): importing events.ts here would
+// make an import loop through sync.ts
+function awayDays(): Set<number> {
+  const out = new Set<number>();
+  for (const r of db.getAllSync<{ from: number; to: number | null }>(
+    "SELECT event_date AS \"from\", end_date AS \"to\" FROM course_events WHERE kind = 'away'",
+  )) {
+    const from = dateKey(r.from);
+    const to = Math.max(from, dateKey(r.to ?? r.from));
+    for (let d = from; d <= to; d = nextDay(d)) out.add(d);
+  }
+  return out;
 }
-const prevDay = (day: number) => dayStart(day - DAY / 2); // safe across daylight-saving changes
-const nextDay = (day: number) => dayStart(day + DAY * 1.5);
+
+// Monday (date key) of the week a day is in
+function weekOf(key: number): number {
+  const back = (new Date(key).getUTCDay() + 6) % 7; // Mon = 0
+  return key - back * DAY;
+}
 
 export type Streak = {
   days: number;          // current streak (0 = don't show)
@@ -57,8 +97,13 @@ export type Streak = {
 
 export function streak(): Streak {
   const done = doneDays();
-  const today = dayStart(Date.now());
+  const away = awayDays();
+  const today = dateKey(studyDay());
   const todayDone = done.has(today);
+  const skipped = (d: number) => !done.has(d) && away.has(d); // an away day you didn't study
+  // The nearest day before / after `d` that isn't a skipped away day (stops after 400 days)
+  const before = (d: number) => { let x = prevDay(d); for (let i = 0; i < 400 && skipped(x); i++) x = prevDay(x); return x; };
+  const after = (d: number) => { let x = nextDay(d); for (let i = 0; i < 400 && skipped(x); i++) x = nextDay(x); return x; };
 
   // Walk back from today (today not done yet doesn't break anything: the day isn't over)
   let days = 0;
@@ -66,11 +111,11 @@ export function streak(): Streak {
   let d = todayDone ? today : prevDay(today);
   for (let i = 0; i < 2000; i++) {
     if (done.has(d)) days++;
-    else {
+    else if (!away.has(d)) {
       const w = weekOf(d);
       if (restWeeks.has(w)) break;
-      // A rest day only counts between study days: the day before it must be done
-      if (!done.has(prevDay(d))) break;
+      // A rest day only counts between study days: the day before it (away days skipped) must be done
+      if (!done.has(before(d))) break;
       restWeeks.add(w);
     }
     d = prevDay(d);
@@ -84,8 +129,9 @@ export function streak(): Streak {
     const used = new Set<number>();
     for (let x = sorted[0]; x <= today; x = nextDay(x)) {
       if (done.has(x)) { run++; longest = Math.max(longest, run); continue; }
+      if (away.has(x)) continue;
       const w = weekOf(x);
-      if (!used.has(w) && done.has(nextDay(x))) { used.add(w); continue; }
+      if (!used.has(w) && done.has(after(x))) { used.add(w); continue; }
       run = 0;
       used.clear();
     }

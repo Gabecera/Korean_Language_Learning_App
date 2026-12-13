@@ -2,7 +2,7 @@ import type { Word } from '../data/words';
 import { homeworkSecondsPerWord } from './timing';
 import { getCourseSettings, type CourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
-import { coversUnit, dayStart, examWhen, listExams, nextExamFor, type Exam } from './exams';
+import { coversUnit, dayStart, examWhen, studyDay, listExams, nextExamFor, type Exam } from './exams';
 import { getGroups } from './groups';
 import type { Choice } from './scheduler';
 import { getSet, listSets, listUnits, listUserGroups, type Unit } from './user-words';
@@ -351,11 +351,11 @@ export type DoneToday = {
   pileKey: string;
 };
 
-// Homework finished since midnight (shown on Home until the day ends)
+// Homework finished this study day (since 4 AM; shown on Home until the study day ends)
 export function homeworkDoneToday(): DoneToday | null {
   const rows = db.getAllSync<Row>(
     `SELECT * FROM homework_sessions WHERE finished_at >= ? AND kind IN ('unit', 'tricky') ORDER BY finished_at DESC`,
-    [dayStart(Date.now())],
+    [studyDay()],
   );
   const sessions = rows.map(toSession).filter((s): s is HomeworkSession => !!s);
   const units = sessions.filter((s) => s.kind === 'unit');

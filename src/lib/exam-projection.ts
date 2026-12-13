@@ -1,7 +1,7 @@
 import { getCourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
 import { BOOST_STEPS, allBoosts, getBoost, putBoost, removeBoost, wordsPerNight } from './exam-boost';
-import { coversAll, dayStart, daysUntil, examUnits, examWords, getExam, listExams, relativeDay, scopeLabel, type Exam } from './exams';
+import { coversAll, dayStart, daysUntil, examUnits, examWords, getExam, listExams, relativeDay, scopeLabel, studyDay, type Exam } from './exams';
 import { isKept } from '../data/words';
 import { PREP, examPrep, todaysPrep, type PrepWord } from './prep';
 import { listUnits, listUserGroups } from './user-words';
@@ -355,7 +355,7 @@ export function stopBoost(e: Exam) {
 export function boostLeftToday(exclude: Set<string>): { id: string; exam: string }[] {
   const all = allBoosts();
   if (!Object.keys(all).length) return [];
-  const today = dayStart(Date.now());
+  const today = studyDay(); // tonight's words stay the same past midnight
   const taken = new Set([...exclude, ...todaysPrep().map((i) => i.id)]);
   const out: { id: string; exam: string }[] = [];
   for (const id of Object.keys(all)) {

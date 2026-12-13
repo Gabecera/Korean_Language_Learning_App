@@ -15,6 +15,7 @@ import { nav } from '../../lib/nav';
 import { skipQuizMisses, skipWarmup, startHomeworkHref, startWarmupHref, today } from '../../lib/today';
 import { earnedGear } from '../../lib/exam-projection';
 import { examStatus } from '../../lib/exam-status';
+import { welcomeBack } from '../../lib/events';
 import { getCompanionChosen, getUserName, getUserNameKo } from '../../lib/settings';
 import { streak } from '../../lib/streak';
 import { ExamPill, StreakPill } from '../../components/home/header-pills';
@@ -32,10 +33,11 @@ export default function HomeScreen() {
   const [exam, setExam] = useState(() => examStatus());
   const [st, setSt] = useState(() => streak()); // after today(), which marks a finished day
   const [name, setName] = useState(() => ({ en: getUserName(), ko: getUserNameKo() }));
+  const [back, setBack] = useState(() => !!welcomeBack()); // the first day after away days
 
   // Fresh numbers every time Home appears (e.g. after a review, or a name typed in Settings)
   const refresh = useCallback(() => {
-    setG(growth()); setT(today()); setExam(examStatus()); setSt(streak());
+    setG(growth()); setT(today()); setExam(examStatus()); setSt(streak()); setBack(!!welcomeBack());
     setName({ en: getUserName(), ko: getUserNameKo() });
   }, []);
   useFocusEffect(useCallback(() => {
@@ -48,7 +50,7 @@ export default function HomeScreen() {
 
   const date = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   const next = t.next;
-  const hello = greeting(name.en, name.ko, next.kind === 'done', g.companion);
+  const hello = greeting(name.en, name.ko, next.kind === 'done', g.companion, back);
 
   function go() {
     if (next.kind === 'done') return;
@@ -107,12 +109,14 @@ export default function HomeScreen() {
 }
 
 // "좋은 저녁이에요, 게이브" / "Good evening, Gabe. Your garden is waiting." (no name = no comma part)
-function greeting(en: string, ko: string, done: boolean, companion: 'plant' | 'warrior') {
+// The day you come back from away days: "다시 만나서 반가워요, 게이브" / "Welcome back, Gabe. Take it easy today."
+function greeting(en: string, ko: string, done: boolean, companion: 'plant' | 'warrior', back = false) {
+  const koName = ko || en;
+  if (back) return { ko: koName ? `다시 만나서 반가워요, ${koName}` : '다시 만나서 반가워요', en: `Welcome back${en ? `, ${en}` : ''}. Take it easy today.` };
   const h = new Date().getHours();
   const [koHello, enHello] = h >= 5 && h < 12 ? ['좋은 아침이에요', 'Good morning']
     : h >= 12 && h < 17 ? ['좋은 오후예요', 'Good afternoon']
     : ['좋은 저녁이에요', 'Good evening'];
-  const koName = ko || en;
   const line = companion === 'warrior'
     ? (done ? 'Training done for today.' : 'Your training is waiting.')
     : (done ? 'Your garden is watered for today.' : 'Your garden is waiting.');

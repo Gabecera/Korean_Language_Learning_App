@@ -1,7 +1,7 @@
 import { isKept, type Word } from '../data/words';
 import { getCourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
-import { COUNTDOWN_DAYS, dayStart, daysUntil, examWords, getExam, type Exam } from './exams';
+import { COUNTDOWN_DAYS, dayStart, daysUntil, studyDay, examWords, getExam, type Exam } from './exams';
 import { getGroups } from './groups';
 import { examDayRecall } from './scheduler';
 import { activeTricky, nowTricky } from './tricky';
@@ -74,14 +74,14 @@ export function prepExams(): Exam[] {
     });
 }
 
-// Days (local midnight) with an answer in Today's review or prep, per word, since `since`
+// Study days (local midnight, 4 AM rule) with an answer in Today's review or prep, per word, since `since`
 function repDays(since: number): Map<string, Set<number>> {
   const out = new Map<string, Set<number>>();
   for (const r of db.getAllSync<{ word_id: string; reviewed_at: number }>(
     `SELECT word_id, reviewed_at FROM review_log WHERE mode IN ('review', 'prep') AND reviewed_at >= ?`, [since],
   )) {
     if (!out.has(r.word_id)) out.set(r.word_id, new Set());
-    out.get(r.word_id)!.add(dayStart(r.reviewed_at));
+    out.get(r.word_id)!.add(studyDay(r.reviewed_at));
   }
   return out;
 }
@@ -139,7 +139,7 @@ export type PrepItem = { id: string; exam: string };
 // Today's set (built once a day, then the same all day), merged across exams in prep.
 // Rebuilt the same day only if the exams in prep change (one added, a date moved…).
 export function todaysPrep(): PrepItem[] {
-  const today = dayStart(Date.now());
+  const today = studyDay();
   const exams = prepExams();
   if (!exams.length) return [];
   // v2 = review waves Part 1 rules (a set saved by older rules is rebuilt once)
@@ -196,7 +196,7 @@ function answeredSince(t: number): Set<string> {
 
 // Today's prep words not answered yet, in order
 export function prepLeftToday(): PrepItem[] {
-  const answered = answeredSince(dayStart(Date.now()));
+  const answered = answeredSince(studyDay());
   return todaysPrep().filter((i) => !answered.has(i.id));
 }
 

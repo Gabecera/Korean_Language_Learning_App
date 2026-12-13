@@ -131,15 +131,19 @@ function mondayOf(d) {
   const dow = (new Date(utc(d)).getUTCDay() + 6) % 7;
   return addDays(d, -dow);
 }
-export function expectedStreak(done, today) {
+// Days are study days (4 AM rule): the bot's `date` is the night a session started. Away days put in the
+// app (bot findings Batch 2) that weren't studied are skipped: no count, no break, no rest day used.
+export function expectedStreak(done, today, away = new Set()) {
+  const skipped = (d) => !done.has(d) && away.has(d);
+  const before = (d) => { let x = addDays(d, -1); for (let i = 0; i < 400 && skipped(x); i++) x = addDays(x, -1); return x; };
   let d = done.has(today) ? today : addDays(today, -1);
   let n = 0;
   const rest = new Set();
   for (let i = 0; i < 2000; i++) {
     if (done.has(d)) n++;
-    else {
+    else if (!away.has(d)) {
       const w = mondayOf(d);
-      if (rest.has(w) || !done.has(addDays(d, -1))) break;
+      if (rest.has(w) || !done.has(before(d))) break;
       rest.add(w);
     }
     d = addDays(d, -1);
@@ -151,22 +155,24 @@ export function checkStreak(reports) {
   const notes = [];
   for (const r of reports) {
     const done = new Set(r.days.filter((d) => d.done).map((d) => d.date));
-    const wrong = r.days.map((d) => ({ ...d, expected: expectedStreak(done, d.date) })).filter((d) => d.expected !== d.streak);
+    const away = new Set(r.awayDays ?? []);
+    const wrong = r.days.map((d) => ({ ...d, expected: expectedStreak(done, d.date, away) })).filter((d) => d.expected !== d.streak);
     for (const d of wrong.slice(0, 3)) problems.push(`${r.bot} ${d.date}${d.away ? ` (${d.away})` : ''}: app says ${d.streak}, the rule gives ${d.expected}`);
     if (wrong.length > 3) problems.push(`${r.bot}: ${wrong.length} days differ in all`);
     const dates = r.streakKeys.map((k) => k.date);
     const twice = dates.filter((x, i) => x && dates.indexOf(x) !== i);
     if (twice.length) problems.push(`${r.bot}: day(s) counted twice: ${[...new Set(twice)].join(', ')}`);
-    const odd = r.streakKeys.filter((k) => !k.tz);
-    if (odd.length) problems.push(`${r.bot}: ${odd.length} streak day(s) not at midnight in any time zone the phone used`);
+    const odd = r.streakKeys.filter((k) => !(k.ok ?? k.tz)); // old runs: k.tz (local-midnight keys)
+    if (odd.length) problems.push(`${r.bot}: ${odd.length} streak day(s) that aren't a date key`);
     const late = r.days.filter((d) => d.done && d.appToday !== d.date).length;
     if (late) notes.push(`${r.bot}: ${late} night(s) ran past midnight`);
     const tzs = [...new Set(r.days.map((d) => d.tz))];
     if (tzs.length > 1) notes.push(`${r.bot}: phone time zone ${tzs.join(' → ')}`);
   }
   const awayList = reports.flatMap((r) => r.away.filter((a) => /hospital|flying/.test(a.reason)).map((a) => `${r.bot} ${a.reason} ${short(a.from)}–${short(a.to)}`));
+  for (const r of reports.filter((x) => x.awayDays?.length)) notes.push(`${r.bot}: away days in the app ${short(r.awayDays[0])}–${short(r.awayDays.at(-1))}`);
   return problems.length ? bad(problems[0], [...problems, ...notes])
-    : ok(`Matches the rule on every day for every bot${awayList.length ? `, including ${awayList.join(' and ')}` : ''}; no day counted twice.`, notes);
+    : ok(`Matches the rule (4 AM study day, away days) on every day for every bot${awayList.length ? `, including ${awayList.join(' and ')}` : ''}; no day counted twice.`, notes);
 }
 
 export function examRows(reports) {

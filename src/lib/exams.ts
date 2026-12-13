@@ -1,5 +1,6 @@
 import type { Word } from '../data/words';
 import { getCourseSettings } from './course-settings';
+import { dayStart } from './day';
 import { db, loadSavedCards } from './db';
 import { getGroups } from './groups';
 import { recallChance } from './scheduler';
@@ -42,12 +43,8 @@ function newId() {
   return `ex${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
 
-// Midnight at the start of a day
-export function dayStart(ms: number): number {
-  const d = new Date(ms);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-}
+// Midnight at the start of a day (lives in day.ts; kept here for the many imports)
+export { dayStart, studyDay } from './day';
 
 // Whole days from today to that day (0 = today, 1 = tomorrow, negative = past)
 export function daysUntil(ms: number): number {

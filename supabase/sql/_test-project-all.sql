@@ -1,4 +1,4 @@
--- All schema scripts 01–24 for the TEST project, in number order.
+-- All schema scripts 01–25 for the TEST project, in number order.
 -- Made from the files in supabase/sql. Left out: 03 and 11 (the background job scripts),
 -- 22-dev-account.sql (test accounts must never get the developer flag), the make-audio job
 -- at the end of 21-dictionary-voice.sql, and one comment in 10 about running script 11.
@@ -753,3 +753,17 @@ grant select, insert, update on public.user_reports to authenticated;
 -- from 4 AM the next day). Run once in the dashboard's SQL Editor; safe to run again.
 alter table public.user_exams
   add column if not exists exam_time smallint check (exam_time between 0 and 1439);
+
+
+-- ============================================================
+-- 25-away-events.sql
+-- ============================================================
+
+-- Away days (bot findings, Batch 2): a course event of kind 'away' ("Sick", "Trip") covers the days
+-- from event_date to end_date (local midnights in ms; null = one day). Away days don't break the
+-- streak. Run once in the dashboard's SQL Editor; safe to run again.
+alter table public.user_course_events drop constraint if exists user_course_events_kind_check;
+alter table public.user_course_events
+  add constraint user_course_events_kind_check check (kind in ('project', 'presentation', 'away'));
+alter table public.user_course_events
+  add column if not exists end_date bigint;

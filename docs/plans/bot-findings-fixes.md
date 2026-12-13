@@ -1,6 +1,6 @@
 # Bot findings: fixes
 
-Status: Batch 1 built (Dec 13, 2026; not committed yet). Batches 2–5 planned.
+Status: Batches 1–2 built (Dec 13, 2026). Batches 3–5 planned.
 
 Source: the bot simulator (`scripts/sim/`), run `scripts/sim/runs/2026-12-13-seed1/` and the variant
 `2026-12-13-seed1-rosa-skips-hospital-homework/`. Six bots (Ava, Marcus, Priya, Tom, Rosa, Danny) went
@@ -84,6 +84,15 @@ Read docs/plans/bot-findings-fixes.md (Batch 1). Use plan mode first.
 ```
 
 ## Batch 2: study day and streak (problems 4, 5 and 6)
+
+Built: `src/lib/day.ts` `studyDay()` (4 AM), `startOfToday()` = study day; away events (kind `away`, `end_date`,
+SQL 25, event screen Sick / Trip + From / Until, Home "Welcome back"), streak skips unstudied away days; Home opening
+with nothing required marks the day; Progress uses the same streak. Simulator: Rosa adds her hospital stay as Sick
+(`screen.addAwayEvent`), Tom doesn't; check 5 uses away days; compare.md has a streak table.
+Found on the way: streak days were local midnights, so Danny's streak dropped to 0 after flying to Busan; they're
+date keys now (`dateKey()` in streak.ts). Result (run `2026-12-13-seed1-7`): check 5 PASS (74 → 0 days off); Rosa
+42 through the hospital stay (was 0), Danny longest 11 → 57, Marcus 5 → 6. Rosa's days to clear the backlog 1 → 2 is
+the bot's dice shifting (the away event uses random numbers; she answered 66 reviews in her 20 min instead of 78).
 
 ```
 Read docs/plans/bot-findings-fixes.md (Batch 2). Use plan mode first.

@@ -260,8 +260,8 @@ function insertAll(b: Backup) {
     (r) => [text(r.group_id), json(r.settings), ms(r.updated_at) ?? now]);
   run('INSERT INTO exams (id, group_id, name, kind, exam_date, exam_time, unit_ids, books, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', t.user_exams,
     (r) => [text(r.id), text(r.group_id), text(r.name), text(r.kind), ms(r.exam_date), r.exam_time == null ? null : Number(r.exam_time), json(r.unit_ids, '[]'), json(r.books, '[]'), ms(r.created_at), ms(r.updated_at) ?? now]);
-  run('INSERT INTO course_events (id, group_id, kind, name, event_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)', t.user_course_events,
-    (r) => [text(r.id), text(r.group_id), text(r.kind), text(r.name), ms(r.event_date), ms(r.created_at), ms(r.updated_at) ?? now]);
+  run('INSERT INTO course_events (id, group_id, kind, name, event_date, end_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', t.user_course_events,
+    (r) => [text(r.id), text(r.group_id), text(r.kind), text(r.name), ms(r.event_date), ms(r.end_date), ms(r.created_at), ms(r.updated_at) ?? now]);
   run(`INSERT INTO tricky_words (word_id, status, source, miss_count, first_marked_at, last_missed_at, correct_days, last_correct_at, last_seen_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.user_tricky_words,
     (r) => [text(r.word_id), text(r.status), text(r.source), Number(r.miss_count ?? 0), ms(r.first_marked_at), ms(r.last_missed_at),

@@ -108,13 +108,18 @@ db.execSync(`
   CREATE TABLE IF NOT EXISTS course_events (
     id TEXT PRIMARY KEY NOT NULL,
     group_id TEXT NOT NULL,
-    kind TEXT NOT NULL,                 -- project | presentation
+    kind TEXT NOT NULL,                 -- project | presentation | away
     name TEXT NOT NULL,
     event_date INTEGER NOT NULL,        -- local midnight of the day
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   );
 `);
+
+// Bot findings Batch 2: away days run from event_date to end_date (local midnights; null = one day)
+if (!db.getAllSync<{ name: string }>('PRAGMA table_info(course_events)').some((c) => c.name === 'end_date')) {
+  db.execSync('ALTER TABLE course_events ADD COLUMN end_date INTEGER');
+}
 
 // Added in writing practice Part 2: why the last AI check didn't work (null = fine)
 const writingColumns = db.getAllSync<{ name: string }>('PRAGMA table_info(writing_entries)').map((c) => c.name);

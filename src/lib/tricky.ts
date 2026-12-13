@@ -1,4 +1,5 @@
 import { db, trickyTableIsNew, type LogMode } from './db';
+import { studyDay } from './day';
 import type { Choice } from './scheduler';
 import { queueChange } from './sync';
 
@@ -37,11 +38,7 @@ const DAY = 86_400_000;
 const IMPROVING_AFTER_DAYS = 3; // right on this many different days in a row
 const SOLID_GAP_DAYS = 21;      // right after a gap this long
 
-const dayOf = (ms: number) => {
-  const d = new Date(ms);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-};
+const dayOf = (ms: number) => studyDay(ms); // "different days" = study days (4 AM rule)
 
 // One answer applied to a word's row (null = not tracked). Returns the new row, or null if
 // nothing changes. sessionMisses = Repeat/Hard count for this word in the homework or exam

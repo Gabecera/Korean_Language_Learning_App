@@ -1,8 +1,10 @@
 import { db, loadSavedCards, voiceStats } from './db';
+import { STUDY_DAY_SQL_SHIFT, studyDay } from './day';
 import { dayStart, getExam } from './exams';
 import { masteredWords } from './mastery';
 import { readiness, type Readiness } from './prep';
 import { getTargetRecall } from './settings';
+import { streak } from './streak';
 import { allTricky } from './tricky';
 import { VOICES } from './voices';
 
@@ -15,34 +17,20 @@ export function dayKey(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-// Days in a row with at least one answer, ending today (or yesterday). Only the last
-// 400 days are read, so this stays fast however many answers you've given.
+// The day streak, the same number as Home's pill (lib/streak.ts: 4 AM study day, rest day, away days)
 export function studyStreak(): number {
-  const days = new Set(
-    db.getAllSync<{ day: string }>(
-      `SELECT DISTINCT date(reviewed_at / 1000, 'unixepoch', 'localtime') AS day FROM review_log WHERE reviewed_at >= ?`,
-      [Date.now() - 400 * DAY],
-    ).map((r) => r.day),
-  );
-  let streak = 0;
-  const d = new Date(dayStart(Date.now()));
-  if (!days.has(dayKey(d))) d.setDate(d.getDate() - 1);
-  while (days.has(dayKey(d))) {
-    streak++;
-    d.setDate(d.getDate() - 1);
-  }
-  return streak;
+  return streak().days;
 }
 
 export type DayCount = { day: number; answers: number };
 
-// Answers per day (every mode: review, homework, exams, prep…), oldest first, today last
+// Answers per study day (every mode: review, homework, exams, prep…; 4 AM rule), oldest first, today last
 export function answersByDay(days = 14): DayCount[] {
-  const start = dayStart(Date.now()) - (days - 1) * DAY;
+  const start = dayStart(studyDay() - (days - 1) * DAY + DAY / 2); // safe across daylight-saving changes
   const counts = new Map(
     db.getAllSync<{ day: string; n: number }>(
-      `SELECT date(reviewed_at / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS n FROM review_log
-       WHERE reviewed_at >= ? GROUP BY day`, [start],
+      `SELECT date(reviewed_at / 1000 - ${STUDY_DAY_SQL_SHIFT}, 'unixepoch', 'localtime') AS day, COUNT(*) AS n FROM review_log
+       WHERE reviewed_at >= ? GROUP BY day`, [start + STUDY_DAY_SQL_SHIFT * 1000],
     ).map((r) => [r.day, r.n] as const),
   );
   return Array.from({ length: days }, (_, i) => {

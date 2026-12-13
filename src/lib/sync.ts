@@ -282,8 +282,8 @@ const TABLES = {
     key: 'id',
     read: (ids: string[]) =>
       db
-        .getAllSync<{ id: string; group_id: string; kind: string; name: string; event_date: number; created_at: number }>(
-          `SELECT id, group_id, kind, name, event_date, created_at FROM course_events WHERE id IN (${marks(ids)})`,
+        .getAllSync<{ id: string; group_id: string; kind: string; name: string; event_date: number; end_date: number | null; created_at: number }>(
+          `SELECT id, group_id, kind, name, event_date, end_date, created_at FROM course_events WHERE id IN (${marks(ids)})`,
           ids,
         )
         .map((r) => ({ key: r.id, row: { ...r } })),

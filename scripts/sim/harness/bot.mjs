@@ -14,6 +14,7 @@ import { makeCalendar, localAt, todayIso } from './calendar.mjs';
 import * as screen from './screens.mjs';
 import { db } from '../../../src/lib/db';
 import { lateHomework, tonight, upcomingHomework } from '../../../src/lib/homework';
+import { homeworkPart } from '../../../src/lib/today';
 import { getExam, dayStart } from '../../../src/lib/exams';
 import { projection } from '../../../src/lib/exam-projection';
 import { streak } from '../../../src/lib/streak';
@@ -248,10 +249,10 @@ const timings = []; // how long today() took on each Home visit (real ms)
 const homeOffers = []; // what Home and the Homework tab offered at the first look of each session
 
 // The rule streak.ts describes, seen from the bot's side, per session: required waves done, a homework
-// set finished, or nothing left after studying something
-function sessionDone(t, answered, started) {
+// set finished, or nothing required at all (no wave has cards, no homework done or waiting; bot findings Batch 2)
+function sessionDone(t, started) {
   const hwFinished = db.getFirstSync(`SELECT COUNT(*) AS n FROM homework_sessions WHERE kind IN ('unit', 'tricky') AND finished_at >= ?`, [started]).n > 0;
-  return (t.meter.length > 0 && t.meter.every((m) => m.done)) || hwFinished || (t.next.kind === 'done' && answered > 0);
+  return (t.meter.length > 0 && t.meter.every((m) => m.done)) || hwFinished || (t.meter.length === 0 && !homeworkPart());
 }
 
 async function session(minutes, date) {
@@ -267,7 +268,8 @@ async function session(minutes, date) {
   for (let step = 0; step < 40 && Date.now() < deadline; step++) {
     const h = screen.homeFocus();
     timings.push({ date, first: step === 0, ms: h.todayMs });
-    if (sessionDone(h.t, answers.length, started)) day.done = true;
+    if (sessionDone(h.t, started)) day.done = true;
+    if (h.welcome && !diary.some((x) => x.kind === 'welcome-back' && x.week === weekNo)) note('welcome-back', `Home said "Welcome back" (after ${h.welcome.name}).`);
     homeOffers.push({ date, step, next: h.t.next.kind, tonight: tonight()?.unitId ?? null, upcoming: upcomingHomework(5).map((x) => x.unitId), late: lateHomework().map((x) => x.unitId) });
     if (h.needsCompanion) {
       screen.chooseCompanion(persona.companion);
@@ -369,7 +371,7 @@ async function session(minutes, date) {
   leftRequired = after.meter.reduce((n, m) => n + m.left, 0);
   // Did this session finish what the app asks for (the rule streak.ts describes)? Judged per session,
   // so a session that runs past midnight still counts for the night it started.
-  if (sessionDone(after, answers.length, started)) day.done = true;
+  if (sessionDone(after, started)) day.done = true;
   if (outOfTime && leftRequired > 0) note('slow', `Ran out of time with ${leftRequired} required cards left.`);
   const repeats = answers.filter((a) => a.choice === 'repeat').length;
   if (answers.length >= 20 && repeats / answers.length > 0.4) note('confusing', `${repeats} of ${answers.length} answers were Repeat. Rough day.`);
@@ -427,13 +429,10 @@ function reportData(left, sync) {
   const limits = [...byDate.values()].map((x) => ({
     date: x.date, tz: x.tz, new: x.newWords.size, reviews: [...x.reviewed].filter((id) => !x.newWords.has(id)).length,
   }));
-  const tzOf = (key) => [...new Set(days.map((d) => d.tz))].find((tz) => {
-    const f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(key));
-    return f === '00:00';
-  }) ?? null;
+  // Streak days are date keys (UTC midnight of the date, streak.ts dateKey()): the same in every time zone
   const keys = db.getAllSync('SELECT day FROM streak_days ORDER BY day').map((r) => {
-    const tz = tzOf(r.day);
-    return { key: r.day, tz, date: tz ? new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(r.day)) : null };
+    const ok = r.day % 86_400_000 === 0;
+    return { key: r.day, ok, date: ok ? new Date(r.day).toISOString().slice(0, 10) : null };
   });
   const sets = cal.sets.map((x) => {
     const app = [...builtSetOf].filter(([, b]) => b === x.id).map(([a]) => a);
@@ -445,8 +444,13 @@ function reportData(left, sync) {
       finishedSessions: q(`SELECT COUNT(*) AS n FROM homework_sessions WHERE unit_id = ? AND kind = 'unit' AND finished_at IS NOT NULL`),
     };
   });
+  // The app's away days (events of kind away), as dates in the phone's time zone at the end
+  const awayDays = [];
+  for (const r of db.getAllSync("SELECT event_date AS f, end_date AS t FROM course_events WHERE kind = 'away'")) {
+    for (let d = todayIso(r.f); d <= todayIso(r.t ?? r.f); d = cal.addDays(d, 1)) awayDays.push(d);
+  }
   return {
-    bot: BOT, seed: SEED, variant: VARIANT, start: cal.start, finalTz: process.env.TZ, days, away, exams: examLog,
+    bot: BOT, seed: SEED, variant: VARIANT, start: cal.start, finalTz: process.env.TZ, days, away, awayDays, exams: examLog,
     limits: { newPerDay: getNewPerDay(), reviewsPerDay: getReviewsPerDay(), byDate: limits },
     streakKeys: keys, timings, homeOffers, sets,
     errors, syncQueueLeft: left, sync,
@@ -610,6 +614,13 @@ async function main() {
     if (d === 1) study = true;
     const minutes = life.cram ?? life.minutes ?? Math.round(rng.between(...persona.minutes) * life.effort);
     if (life.away && !diary.some((x) => x.kind === 'away' && x.note.includes(life.away) && x.week === wk)) note('away', `No study: ${life.away}.`);
+    // Rosa puts her hospital stay in the app as away days (Sick) on its first morning; Tom just disappears
+    const hospital = event('hospital');
+    if (hospital && date === cal.dateOf(hospital.week, hospital.fromDay)) {
+      const last = cal.addDays(date, hospital.days - 1);
+      screen.addAwayEvent(ensureGroup(), { name: 'Sick', from: localAt(date, '00:00'), to: localAt(last, '00:00') });
+      note('away', `Added away days in the app: Sick, ${date} to ${last}.`);
+    }
 
     const steps = [{ at: testAt, what: 'test' }, { at: studyAt, what: 'study' }].sort((a, b) => a.at - b.at);
     for (const step of steps) {

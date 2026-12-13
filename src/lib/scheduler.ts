@@ -1,6 +1,7 @@
 import { createEmptyCard, fsrs, generatorParameters, Rating, State, type Card, type Grade } from 'ts-fsrs';
 import { isKept, type Word } from '../data/words';
 import { countToday, loadSavedCard, loadSavedCards, logReview, newToday, saveCard, wordsInOpenHomework, type LogMode } from './db';
+import { studyDay } from './day';
 import { getNewPerDay, getReviewsPerDay, getTargetRecall } from './settings';
 
 // FSRS: the same scheduling method Anki uses
@@ -25,10 +26,9 @@ function revive(json: string): Card {
   return { ...c, due: new Date(c.due), last_review: c.last_review ? new Date(c.last_review) : undefined };
 }
 
+// The start of today's study day (4 AM rule, lib/day.ts): local midnight of the night you're studying
 export function startOfToday(): number {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
+  return studyDay();
 }
 
 // The scheduler's state for a word (a fresh card if you've never seen it)

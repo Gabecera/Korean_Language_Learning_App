@@ -19,6 +19,7 @@ import { projection, startBoost, tonightGain } from '../../../src/lib/exam-proje
 import { addExam, suggestExam, suggestQuiz, dayStart } from '../../../src/lib/exams';
 import { saveMisses } from '../../../src/lib/quiz-misses';
 import { streak } from '../../../src/lib/streak';
+import { addEvent, welcomeBack } from '../../../src/lib/events';
 import { markTrophySeen, trophyToShow } from '../../../src/lib/trophy';
 import { getCompanionChosen, setCompanion, setCompanionChosen, setNewPerDay, setReviewsPerDay, RELEARN_WINDOW_MS } from '../../../src/lib/settings';
 import { variantsFor, dictionaryWordFor, holdAudio } from '../../../src/lib/server-audio';
@@ -157,6 +158,12 @@ export function fileReport(detail) {
   addReport({ kind: 'other', detail });
 }
 
+// ---------- Away days: group page ⋯ → Add exam or event → Away (src/app/event.tsx save()) ----------
+// from / to = local midnights of the first and last day
+export function addAwayEvent(groupId, { name, from, to }) {
+  return addEvent(groupId, { kind: 'away', name, date: from, endDate: to });
+}
+
 // ---------- Home appears: src/app/(tabs)/index.tsx refresh() + useFocusEffect ----------
 // needsCompanion: Home would open "Choose what grows" now.
 export function homeFocus() {
@@ -166,12 +173,13 @@ export function homeFocus() {
   const todayMs = performance.now() - t0;
   const ex = examStatus();
   const st = streak(); // after today(), which marks a finished day
+  const welcome = welcomeBack(); // Home's "Welcome back" greeting (the first day after away days)
   void prefetchHanja();
   void prepareMasteryClips();
   const needsCompanion = !getCompanionChosen();
   const trophy = needsCompanion ? null : trophyToShow();
   if (trophy) markTrophySeen(trophy.exam.id); // Home opens /trophy, which marks it seen (src/app/trophy.tsx)
-  return { t, g, ex, st, needsCompanion, trophy, todayMs };
+  return { t, g, ex, st, welcome, needsCompanion, trophy, todayMs };
 }
 
 // ---------- Home's main button: src/app/(tabs)/index.tsx go() / skip() ----------
