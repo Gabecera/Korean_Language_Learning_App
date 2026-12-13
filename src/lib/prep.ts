@@ -91,6 +91,7 @@ export type PrepWord = { word: Word; recall: number; tricky: boolean; reps: numb
 export type ExamPrep = {
   exam: Exam;
   total: number;        // words in the exam
+  words: Word[];        // its Keep words (the expected score's words, exam-projection.ts)
   notStudied: number;   // never studied: left to homework
   notKept: number;      // Quiz-only and Already-know words: exam review covers them, prep doesn't
   pool: PrepWord[];     // at-risk words (below target on exam day after normal reviews, or tricky/improving now)
@@ -127,7 +128,7 @@ export function examPrep(e: Exam, saved = loadSavedCards()): ExamPrep {
     }
   }
   return {
-    exam: e, total: words.length, notStudied, notKept: all.length - words.length, pool,
+    exam: e, total: words.length, words, notStudied, notKept: all.length - words.length, pool,
     atRisk: pool.filter((p) => p.reps < PREP.reviewsPerWord).length,
     forecast: words.length ? recallSum / words.length : 1,
     daysLeft: Math.max(1, daysUntil(examDay)),

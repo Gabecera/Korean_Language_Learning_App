@@ -16,11 +16,11 @@ import { growth, rememberedCount } from '../../../src/lib/growth';
 import { today, homeworkPart, startHomeworkHref, startWarmupHref, skipQuizMisses, skipWarmup } from '../../../src/lib/today';
 import { examStatus, windowExam } from '../../../src/lib/exam-status';
 import { projection, startBoost, tonightGain } from '../../../src/lib/exam-projection';
-import { addExam, suggestExam, suggestQuiz, dayStart } from '../../../src/lib/exams';
+import { addExam, suggestExam, suggestQuiz, dayStart, getExam as getExamById } from '../../../src/lib/exams';
 import { saveMisses } from '../../../src/lib/quiz-misses';
 import { streak } from '../../../src/lib/streak';
 import { addEvent, welcomeBack } from '../../../src/lib/events';
-import { markTrophySeen, trophyToShow } from '../../../src/lib/trophy';
+import { markTrophySeen, saveExamScore, trophyFor, trophyToShow } from '../../../src/lib/trophy';
 import { getCompanionChosen, setCompanion, setCompanionChosen, setNewPerDay, setReviewsPerDay, RELEARN_WINDOW_MS } from '../../../src/lib/settings';
 import { variantsFor, dictionaryWordFor, holdAudio } from '../../../src/lib/server-audio';
 import { pickVariant } from '../../../src/lib/voice-picker';
@@ -177,9 +177,17 @@ export function homeFocus() {
   void prefetchHanja();
   void prepareMasteryClips();
   const needsCompanion = !getCompanionChosen();
-  const trophy = needsCompanion ? null : trophyToShow();
-  if (trophy) markTrophySeen(trophy.exam.id); // Home opens /trophy, which marks it seen (src/app/trophy.tsx)
+  const trophy = needsCompanion ? null : trophyToShow(); // Home opens /trophy (the bot goes through trophyScreen)
   return { t, g, ex, st, welcome, needsCompanion, trophy, todayMs };
+}
+
+// ---------- The trophy moment: src/app/trophy.tsx (marked seen as it opens; "How did it go?" first) ----------
+// score = the real score typed in (0–100), or null = Skip. Returns the trophy as it then shows.
+export function trophyScreen(examId, score) {
+  markTrophySeen(examId);
+  if (score != null) saveExamScore(examId, score);
+  const e = getExamById(examId);
+  return e ? trophyFor(e) : null;
 }
 
 // ---------- Home's main button: src/app/(tabs)/index.tsx go() / skip() ----------

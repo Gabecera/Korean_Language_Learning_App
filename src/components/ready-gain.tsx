@@ -4,7 +4,7 @@ import { AccessibilityInfo, Animated, Text, View } from 'react-native';
 import { useTheme } from '../constants/colors';
 import { CHECKPOINTS, type TonightGain } from '../lib/exam-projection';
 
-// Once a night on "Watered today ✓" during an exam window (Part 3c-4, screen 23): "Midterm ready",
+// Once a night on "Watered today ✓" during an exam window (Part 3c-4, screen 23): "Midterm expected score" (the expected score with what's scheduled, bot findings Batch 4),
 // the bar with tonight's gain in light green, "+6% tonight" popping above it, "78% → 84%" counting up.
 // Bar + number move over 0.7 s, the pop fades after 2 s. Reduce Motion = the final state.
 const MOVE_MS = 700;
@@ -52,7 +52,7 @@ function ReadyBar({ g }: { g: TonightGain }) {
 
   return (
     <View style={{ alignSelf: 'stretch', gap: 6, marginTop: 14 }} accessible
-      accessibilityLabel={`${name} ready: ${from}% to ${to}%, plus ${to - from}% tonight`}>
+      accessibilityLabel={`${name} expected score: ${from}% to ${to}%, plus ${to - from}% tonight`}>
       {/* "+6% tonight" pops above the gain */}
       <View style={{ height: 18 }}>
         <Animated.Text style={{
@@ -70,14 +70,14 @@ function ReadyBar({ g }: { g: TonightGain }) {
         ))}
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text style={{ fontSize: 13, color: c.textSecondary }}>{name} ready</Text>
+        <Text style={{ fontSize: 13, color: c.textSecondary }}>{name} expected score</Text>
         <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'] }}>{from}% → {shown}%</Text>
       </View>
     </View>
   );
 }
 
-// The Warrior's version (docs/plans/warrior-companion.md §4): "Midterm boss" health = 100% − Ready now.
+// The Warrior's version (docs/plans/warrior-companion.md §4): "Midterm boss" health = 100% − Expected now.
 // The red bar drops to tonight's health right away; a white damage trail drains after it (0.7 s),
 // "-6% tonight" pops, "24% → 18%" counts down. Reduce Motion = the final state.
 function BossHealth({ g }: { g: TonightGain }) {

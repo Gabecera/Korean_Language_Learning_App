@@ -109,11 +109,11 @@ export default function DevTools() {
           const options = [...tiers.map((t) => `Warrior · ${t}`), ...tiers.map((t) => `Plant · ${t}`), 'Cancel'];
           ActionSheetIOS.showActionSheetWithOptions({ title: 'Show a trophy', options, cancelButtonIndex: options.length - 1 }, (i) => {
             if (i >= 8) return;
-            nav.push({ pathname: '/trophy', params: { test: '1', tier: tiers[i % 4], companion: i < 4 ? 'warrior' : 'plant' } });
+            nav.push({ pathname: '/trophy', params: { test: '1', tier: tiers[i % 4], companion: i < 4 ? 'warrior' : 'plant', ask: '1' } });
           });
         }}>
           <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Show a trophy</Text>
-          <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>The after-exam trophy moment: pick a tier and warrior or plant. Nothing is saved.</Text>
+          <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>The after-exam score question, then the trophy moment: pick a tier and warrior or plant. Nothing is saved.</Text>
         </Pressable>
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
         <Pressable onPress={() => nav.push('/glass-test')} accessibilityRole="button">

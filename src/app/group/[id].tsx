@@ -26,7 +26,7 @@ import {
 } from '../../lib/user-words';
 import { courseHomework, finishedHomework, openSession, pileName, startSession } from '../../lib/homework';
 import { EXAM_KINDS, coversAll, dayStart, examUnits, examWhen, listExams, relativeDay, setUnitQuiz, unitQuiz, type Exam } from '../../lib/exams';
-import { examHeading, projection, type Projection } from '../../lib/exam-projection';
+import { examHeading, pct, projection, type Projection } from '../../lib/exam-projection';
 import { allTricky } from '../../lib/tricky';
 import { offerUndo } from '../../lib/undo';
 import { writingCount } from '../../lib/writing';
@@ -214,9 +214,9 @@ export default function GroupScreen() {
     if (e.date === null) return 'No date yet · tap to set one';
     const p = proj.get(e.id);
     if (!p) return e.date < today ? `${shortDate(e.date)} · done` : `${relativeDay(e.date)} · ${shortDate(e.date)}`;
-    if (p.days < 0) return p.short ? `${shortDate(e.date)} · ${p.ready} of ${p.total} were ready` : `${shortDate(e.date)} · goal reached ✓`;
+    if (p.days < 0) return `${shortDate(e.date)} · ${e.score !== null ? `your score ${e.score}%` : `expected ${pct(p.score)}`}${p.short ? '' : ' ✓'}`;
     if (p.days === 0) return 'Today · 화이팅!';
-    return `${relativeDay(e.date)} · ${p.amber ? `a little short (${p.forecast} of ${p.goal})` : 'on track ✓'}`;
+    return `${relativeDay(e.date)} · ${p.amber ? `a little short (${pct(p.score)} of ${pct(p.goal)})` : `${pct(p.score)} ✓`}`;
   };
   // Where each exam's flag goes: after the last unit it covers; whole-course and undated exams at the end
   const anchor = (e: Exam) => {

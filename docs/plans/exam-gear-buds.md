@@ -1,5 +1,9 @@
 # Plan: tonight's readiness gain, gear checkpoints, buds (Part 3c-4)
 
+> **Changed Dec 13, 2026 (bot findings Batch 4, `docs/plans/bot-findings-fixes.md`):** the exam number is now the
+> **expected score** (average predicted recall on exam day over the exam's Keep words, never studied = 0), goal 90%.
+> Gear / buds checkpoints (70 / 85 / 95) and "+6% tonight" now use the expected score with only what's scheduled (`scoreNow`), not ready ÷ studied words.
+
 From `simple-home-and-add.md` (screens 19, 23, 25) and `docs/design/glass/YourExam.dc.html`. Only during an exam's
 window (the exam the Home pill shows: `windowExam()`). Nothing negative, ever: no bar or chip when there's no gain.
 

@@ -1,5 +1,9 @@
 # Plan: Exams tab (progress projections for every exam)
 
+> **Changed Dec 13, 2026 (bot findings Batch 4, `docs/plans/bot-findings-fixes.md`):** the exam number is now the
+> **expected score** (average predicted recall on exam day over the exam's Keep words, never studied = 0), goal 90%.
+> Pill, card, details page and chart show it in percent; "120 of 150 words solid" is a detail line on the details page.
+
 Gabe: "I also want a test tab. It should show the progress projections of each exam, as in the screenshots"
 (`docs/design/25-exam-details-on-track-lowres.png`, `26-exam-details-short-lowres.png`, glass version
 `docs/design/glass/YourExam.dc.html`). This is screen 25/26 (3c-2 in `simple-home-and-add.md`) turned into a tab

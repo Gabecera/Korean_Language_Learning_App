@@ -25,7 +25,7 @@ import { join } from 'node:path';
 import { ACCOUNTS, ROOT, requireAccountsIgnored, stop, testProject } from './safety.mjs';
 import { bundleBot } from './harness/build.mjs';
 import { makeCalendar } from './harness/calendar.mjs';
-import { daysCsv, summaryMd } from './harness/report.mjs';
+import { CHECKS, daysCsv, mark, summaryMd } from './harness/report.mjs';
 import { reviewsMd } from './harness/reviews.mjs';
 import { compareRuns } from './harness/compare.mjs';
 
@@ -215,7 +215,7 @@ writeFileSync(join(runDir, 'summary.md'), text);
 const diaries = Object.fromEntries(bots.map((b) => [b, readJson(join(runDir, `${b}-diary.json`))?.entries ?? []]));
 writeFileSync(join(runDir, 'reviews.md'), reviewsMd({ meta: { seed, runId }, reports, diaries }));
 console.log(`\nReport card: scripts/sim/runs/${runId}/summary.md (bot reviews: reviews.md)`);
-for (let i = 1; i <= 9; i++) console.log(`  ${i}. ${checks[i].pass === true ? 'PASS' : checks[i].pass === false ? 'FAIL' : 'SKIP'}  ${checks[i].reason}`);
+for (const [k] of CHECKS) console.log(`  ${k}. ${mark(checks[k])}  ${checks[k].reason}`);
 if (compareTo) {
   const cmp = compareRuns(compareTo, runDir);
   writeFileSync(join(runDir, 'compare.md'), `\`\`\`\n${cmp}\`\`\`\n`);

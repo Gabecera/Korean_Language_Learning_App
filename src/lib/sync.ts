@@ -261,9 +261,9 @@ const TABLES = {
       db
         .getAllSync<{
           id: string; group_id: string; name: string; kind: string; exam_date: number | null; exam_time: number | null;
-          unit_ids: string; books: string; created_at: number;
+          unit_ids: string; books: string; created_at: number; score: number | null; score_expected: number | null; score_at: number | null;
         }>(
-          `SELECT id, group_id, name, kind, exam_date, exam_time, unit_ids, books, created_at FROM exams WHERE id IN (${marks(ids)})`,
+          `SELECT id, group_id, name, kind, exam_date, exam_time, unit_ids, books, created_at, score, score_expected, score_at FROM exams WHERE id IN (${marks(ids)})`,
           ids,
         )
         .map((r) => ({
@@ -274,6 +274,7 @@ const TABLES = {
             unit_ids: parseJson(r.unit_ids),
             books: parseJson(r.books),
             created_at: iso(r.created_at),
+            score_at: r.score_at === null ? null : iso(r.score_at),
           },
         })),
   },

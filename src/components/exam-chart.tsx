@@ -4,11 +4,12 @@ import { SymbolView } from 'expo-symbols';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 
 import { useTheme } from '../constants/colors';
-import { statusText, type Point, type Projection } from '../lib/exam-projection';
+import { pct, statusText, type Point, type Projection } from '../lib/exam-projection';
 
-// Goal-vs-you chart (docs/design/glass/YourExam.dc.html): exam words ready (a count, so adding
-// words never makes the line drop). You = solid green + soft fill with a dot on today, Forecast =
-// dotted (amber when short), Goal path = gray dashed. `compact` = the Exams tab card (no legend).
+// Goal-vs-you chart (docs/design/glass/YourExam.dc.html): the expected score in percent (bot findings
+// Batch 4; adding words to the exam can make it dip, since new words count 0 until studied). You =
+// solid green + soft fill with a dot on today, Forecast = dotted (amber when short), Goal path = gray
+// dashed. `compact` = the Exams tab card (no legend).
 
 const DAY = 86_400_000;
 
@@ -25,12 +26,12 @@ export function ExamChart({ p, height = 120, compact = false }: { p: Projection;
   const all = [...p.history, ...p.forecastLine, ...p.goalLine, ...(boostLine ?? []), ...marks.map((m) => ({ day: m.day, value: m.goal }))];
   const lo = Math.min(...all.map((x) => x.value));
   const hi = Math.max(...all.map((x) => x.value), p.goal);
-  const pad = Math.max(1, (hi - lo) * 0.12);
+  const pad = Math.max(0.02, (hi - lo) * 0.12);
   const yMin = Math.max(0, lo - pad);
-  const yMax = hi + pad;
+  const yMax = Math.min(1.02, hi + pad);
   const span = Math.max(DAY, end - p.start);
   const x = (day: number) => 4 + ((day - p.start) / span) * (width - 8);
-  const y = (v: number) => 4 + (1 - (v - yMin) / Math.max(1, yMax - yMin)) * (height - 10);
+  const y = (v: number) => 4 + (1 - (v - yMin) / Math.max(0.01, yMax - yMin)) * (height - 10);
   const path = (pts: Point[]) => pts.map((pt, i) => `${i ? 'L' : 'M'}${x(pt.day).toFixed(1)} ${y(pt.value).toFixed(1)}`).join(' ');
 
   const you = p.history;
@@ -38,16 +39,16 @@ export function ExamChart({ p, height = 120, compact = false }: { p: Projection;
   const area = you.length > 1 ? `${path(you)} L${x(last.day).toFixed(1)} ${height} L${x(you[0].day).toFixed(1)} ${height} Z` : '';
   const fmt = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   const label = p.days < 0
-    ? `${p.ready} words ready on exam day, goal ${p.goal}`
-    : `${p.ready} words ready today, forecast ${p.forecast} by exam day, goal ${p.goal}`;
+    ? `Expected score on exam day ${pct(p.score)}, goal ${pct(p.goal)}`
+    : `Expected score now ${pct(p.scoreNow)}, forecast ${pct(p.score)} by exam day, goal ${pct(p.goal)}`;
 
   return (
     <View style={{ gap: 8 }}>
       {!compact && (
         <View style={{ flexDirection: 'row', gap: 14, flexWrap: 'wrap' }}>
-          <Legend color={c.good} kind="solid" text={`You ${p.ready}`} />
-          {p.days >= 0 && <Legend color={lineColor} kind="dotted" text={`${p.short ? 'Current pace' : 'Forecast'} ${p.forecast}`} />}
-          {boostLine && <Legend color={c.good} kind="dashed" text={`With +${p.boost!.minutes} min ${p.boost!.forecast}`} />}
+          <Legend color={c.good} kind="solid" text={`You ${pct(last.value)}`} />
+          {p.days >= 0 && <Legend color={lineColor} kind="dotted" text={`${p.short ? 'Current pace' : 'Forecast'} ${pct(p.score)}`} />}
+          {boostLine && <Legend color={c.good} kind="dashed" text={`With +${p.boost!.minutes} min ${pct(p.boost!.forecast)}`} />}
           <Legend color={c.muted} kind="dashed" text="Goal path" />
           {marks.length > 0 && <Legend color={c.good} kind="diamond" text="Quiz goals" />}
         </View>

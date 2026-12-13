@@ -9,7 +9,7 @@ import { ExamStatusLine } from '../components/exam-chart';
 import { Flame } from '../components/home/header-pills';
 import { projection } from '../lib/exam-projection';
 import { nav } from '../lib/nav';
-import { TIER_LABEL, trophies } from '../lib/trophy';
+import { TIER_LABEL, trophies, trophyBasisLine } from '../lib/trophy';
 import { TrophyCup } from '../components/trophy-cup';
 import { answersByDay, examReadiness, recallLast30, studyStreak, voiceRows, wordCounts } from '../lib/progress';
 
@@ -166,7 +166,7 @@ export default function ProgressScreen() {
                     <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink, flexShrink: 1 }} numberOfLines={1}>{r.exam.name}</Text>
                     <Text style={small}>{r.days === 0 ? 'today' : r.days === 1 ? 'tomorrow' : `in ${r.days} days`}</Text>
                   </View>
-                  {pr ? <ExamStatusLine p={pr} /> : <Text style={small}>{pct(r.share)} ready on exam day</Text>}
+                  {pr ? <ExamStatusLine p={pr} /> : <Text style={small}>Its words aren’t studied yet</Text>}
                 </Pressable>
               );
             })}
@@ -182,12 +182,12 @@ export default function ProgressScreen() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 16, paddingHorizontal: 16 }}>
               {p.trophies.map((t) => (
                 <Pressable key={t.exam.id} onPress={() => nav.push({ pathname: '/exam-details', params: { id: t.exam.id } })} accessibilityRole="button"
-                  accessibilityLabel={`${TIER_LABEL[t.tier]}, ${t.exam.name}, ${Math.round(t.share * 100)}% ready on exam day`}
+                  accessibilityLabel={`${TIER_LABEL[t.tier]}, ${t.exam.name}, ${trophyBasisLine(t)}`}
                   style={({ pressed }) => ({ width: 92, alignItems: 'center', gap: 4, opacity: pressed ? 0.7 : 1 })}>
                   <TrophyCup tier={t.tier} size={72} />
                   <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{t.exam.name}</Text>
                   <Text numberOfLines={1} style={small}>
-                    {new Date(t.exam.date!).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })} · {Math.round(t.share * 100)}%
+                    {new Date(t.exam.date!).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })} · {Math.round(t.value * 100)}%
                   </Text>
                 </Pressable>
               ))}

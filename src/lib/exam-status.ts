@@ -9,20 +9,18 @@ import { dayStart, daysUntil, examWords, getExam, weakestFirst, type Exam } from
 // through exam day. Overlapping windows: only the nearer exam shows. Quizzes get a Next-card line
 // the day before instead (today.ts).
 //
-// Goal = 95% of the exam's studied Keep words ready on exam day (ready = predicted at the course's
-// prep target, 85%, or more). Never-studied words are homework's job, so they're not in the goal.
-// Forecast = words ready on exam day if you keep doing your nightly waves: everything already
-// scheduled (examDayRecall) plus prep words that still have prep reviews planned (they're in Wave 3).
-// The numbers come from exam-projection.ts, so the pill and the Exams tab always agree.
+// The number is the expected score (bot findings Batch 4): the average predicted recall at exam time
+// over all the exam's Keep words (never studied = 0), with everything already scheduled plus the prep
+// reviews still planned (they're in Wave 3). Goal = 90%. The numbers come from exam-projection.ts, so
+// the pill and the Exams tab always agree.
 
 export type ExamStatus = {
   exam: Exam;
   days: number;          // until exam day (0 = today)
-  total: number;         // studied Keep words in the exam
-  goal: number;
-  forecast: number;
-  ready: number;         // ready on exam day with only what's already scheduled
-  short: boolean;        // forecast under the goal
+  score: number;         // expected score on exam day (0–1), the forecast
+  scoreNow: number;      // with only what's already scheduled (gear, buds)
+  goal: number;          // 0.9
+  short: boolean;        // score under the goal
   boost: { on: boolean; minutes: number } | null; // "Add 5 min tonight" (exam-projection.ts)
 };
 
@@ -64,20 +62,21 @@ function statusOf(e: Exam | null): ExamStatus | null {
   const p = projection(e);
   if (!p) return null;
   return {
-    exam: e, days: Math.max(0, p.days), total: p.total, goal: p.goal, forecast: p.forecast, ready: p.ready, short: p.short,
+    exam: e, days: Math.max(0, p.days), score: p.score, scoreNow: p.scoreNow, goal: p.goal, short: p.short,
     boost: p.boost && { on: p.boost.on, minutes: p.boost.minutes },
   };
 }
 
-// The pill: "Midterm in 9 days · on track ✓" (gray), amber 3 days out or when short, green on exam day
+// The pill: "Midterm in 9 days · 92% ✓" (gray), amber 3 days out or when short, green on exam day
 export type PillTone = 'gray' | 'amber' | 'green';
 export function examPill(s: ExamStatus): { text: string; tone: PillTone } {
   const name = examTitle(s.exam);
   if (s.days === 0) return { text: `${name} today · 화이팅!`, tone: 'green' };
   const when = s.days === 1 ? `${name} tomorrow` : `${name} in ${s.days} days`;
-  if (s.boost?.on) return { text: `${when} · +${s.boost.minutes} min a night ✓`, tone: s.days <= 3 ? 'amber' : 'gray' };
-  if (s.short) return { text: s.boost ? `${when} · +${s.boost.minutes} min tonight` : `${when} · a little short`, tone: 'amber' };
-  return { text: `${when} · on track ✓`, tone: s.days <= 3 ? 'amber' : 'gray' };
+  const score = `${Math.round(s.score * 100)}%`;
+  if (s.boost?.on) return { text: `${when} · ${score} · +${s.boost.minutes} min a night ✓`, tone: s.days <= 3 ? 'amber' : 'gray' };
+  if (s.short) return { text: s.boost ? `${when} · ${score} · +${s.boost.minutes} min tonight` : `${when} · ${score}`, tone: 'amber' };
+  return { text: `${when} · ${score} ✓`, tone: s.days <= 3 ? 'amber' : 'gray' };
 }
 
 // Exam-day warm-up: your 10 shakiest exam words (optional; exam review mode)

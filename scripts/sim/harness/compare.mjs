@@ -3,25 +3,32 @@
 // Lower is better for every number here except where `better: 'higher'`.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { backlog, examRows, expectedStreak } from './report.mjs';
-
-const NAMES = ['1. No crashes or errors', '2. Sync', '3. Restore', '4. Daily limits + backlog', '5. Streak',
-  '6. Exams: forecast vs score', '7. Danny: limits + speed', '8. Rosa: hospital homework', '9. Same seed, same summary'];
+import { CHECKS, RECALL_GAP, backlog, examRows, expectedStreak, trophyLabel } from './report.mjs';
 
 function results(dir) {
   const f = join(dir, 'summary.md');
   if (!existsSync(f)) throw new Error(`No summary.md in ${dir}`);
   const out = {};
   for (const line of readFileSync(f, 'utf8').split('\n')) {
-    const m = /^\| (\d)\. .*? \| \*\*(PASS|FAIL|SKIP)\*\* \| (.*) \|$/.exec(line);
+    const m = /^\| (\d[ab]?)\. .*? \| \*\*(PASS|FAIL|SKIP|INFO)\*\* \| (.*) \|$/.exec(line);
     if (m) out[m[1]] = { result: m[2], why: m[3] };
   }
   return out;
 }
 function load(dir) {
   const files = readdirSync(dir);
+  // Trophies from the diary ("A ribbon trophy for Midterm."): older runs didn't put them on the exam rows
+  const trophyNotes = new Map();
+  for (const f of files.filter((x) => /^[a-z]+-diary\.json$/.test(x))) {
+    const bot = f.split('-')[0];
+    for (const e of JSON.parse(readFileSync(join(dir, f), 'utf8')).entries ?? []) {
+      const m = e.kind === 'trophy' && /^A (\w+) trophy for (.+?)(?: \(|\.$)/.exec(e.note);
+      if (m) trophyNotes.set(`${bot}|${m[2]}`, m[1]);
+    }
+  }
   const reports = files.filter((f) => /^[a-z]+-report\.json$/.test(f)).map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')));
   const restores = files.filter((f) => /^[a-z]+-restore\.json$/.test(f)).map((f) => ({ bot: f.split('-')[0], ...JSON.parse(readFileSync(join(dir, f), 'utf8')) }));
+  for (const r of reports) for (const e of r.exams) if (!e.trophy && trophyNotes.has(`${r.bot}|${e.exam}`)) e.oldTrophy = trophyNotes.get(`${r.bot}|${e.exam}`);
   return { reports, restores, checks: results(dir) };
 }
 
@@ -57,8 +64,10 @@ function numbers({ reports, restores }) {
     }),
     ['4', 'most reviews in a day (any bot)', Math.max(0, ...reports.flatMap((r) => r.limits.byDate.map((d) => d.reviews)))],
     ['5', 'days the streak differs from the rule', sum(reports.map(streakOff))],
-    ['6', 'exams more than 15 points off', exams.filter((e) => Math.abs(e.gap) > 0.15).length],
-    ['6', 'average gap, forecast vs score (points)', exams.length ? Math.round(sum(exams.map((e) => Math.abs(e.gap))) / exams.length * 100) : null],
+    ['6a', 'exams more than 3 points from the app\'s FSRS recall', exams.some((e) => e.appRecall !== undefined)
+      ? exams.filter((e) => e.appRecall != null && Math.abs(e.forecast - e.appRecall) > RECALL_GAP).length : null],
+    ['6b', 'exams more than 15 points off the bot score', exams.filter((e) => Math.abs(e.gap) > 0.15).length],
+    ['6b', 'average gap, forecast vs score (points)', exams.length ? Math.round(sum(exams.map((e) => Math.abs(e.gap))) / exams.length * 100) : null],
     ['7', 'Danny: today() slowest first look (ms)', by('danny') ? Math.round(Math.max(...firstLooks(by('danny')))) : null],
     ['8', 'Rosa: newer sets late to Home', late],
   ];
@@ -132,6 +141,26 @@ function breakTable(oldReports, newReports) {
   return L.join('\n');
 }
 
+// Every exam, old run → new (bot findings Batch 4): the forecast, the app's FSRS recall (old runs: over
+// all the class's words), the bot's score and the trophy
+function examTable(oldReports, newReports) {
+  const pad = (s, n) => String(s).padEnd(n);
+  const p = (x) => (x == null ? '–' : `${Math.round(x * 100)}%`);
+  const L = [`${pad('Exams (old → new)', 34)}${pad('forecast', 14)}${pad('FSRS recall', 14)}${pad('bot score', 14)}trophy`];
+  for (const n of newReports) {
+    const o = oldReports.find((r) => r.bot === n.bot);
+    for (const e of n.exams) {
+      const x = o?.exams.find((z) => z.exam === e.exam && z.date === e.date);
+      const recall = (z) => (z ? p(z.appRecall !== undefined ? z.appRecall : z.avgRecall) : '–');
+      const tr = (z) => (z ? (z.trophy ? trophyLabel(z.trophy) : z.oldTrophy ?? '–') : '–');
+      const name = `${n.bot} ${e.exam}`.slice(0, 33);
+      L.push(`${pad(name, 34)}${pad(`${p(x?.forecast)} → ${p(e.forecast)}`, 14)}${pad(`${recall(x)} → ${recall(e)}`, 14)}${pad(`${p(x?.score)} → ${p(e.score)}`, 14)}${tr(x)} → ${tr(e)}`);
+    }
+  }
+  L.push('Old forecast = ready ÷ studied words; new = expected score. Old FSRS recall = over all the class\'s words; new = over the app exam\'s Keep words.');
+  return L.join('\n');
+}
+
 export function compareRuns(oldDir, newDir) {
   const a = load(oldDir);
   const b = load(newDir);
@@ -152,14 +181,15 @@ export function compareRuns(oldDir, newDir) {
   if (oldBots.join() !== newBots.join()) L.push(`Different bots: old ${oldBots.join(', ')}; new ${newBots.join(', ')}. Numbers use only ${both.join(', ') || 'no bot'}; PASS/FAIL is for each whole run.`);
   if (variants.length) L.push(`New run is a variant: ${variants.join(', ')}.`);
   L.push('');
-  L.push(`${pad('Check', 32)}${pad('Old', 6)}${pad('New', 6)}`);
-  for (let i = 1; i <= 9; i++) {
-    const o = a.checks[i]?.result ?? '–';
-    const n = b.checks[i]?.result ?? '–';
+  L.push(`${pad('Check', 38)}${pad('Old', 6)}${pad('New', 6)}`);
+  for (const [k, name] of CHECKS) {
+    // An old run before the split has one check 6: it stands for both
+    const o = (a.checks[k] ?? a.checks[k.replace(/[ab]$/, '')])?.result ?? '–';
+    const n = b.checks[k]?.result ?? '–';
     const mark = o === n ? '' : o === 'FAIL' && n === 'PASS' ? '  ✓ better' : o === 'PASS' && n === 'FAIL' ? '  ✗ worse' : '  (changed)';
     if (mark.includes('better')) better++;
     if (mark.includes('worse')) worse++;
-    L.push(`${pad(NAMES[i - 1], 32)}${pad(o, 6)}${pad(n, 6)}${mark}`);
+    L.push(`${pad(name, 38)}${pad(o, 6)}${pad(n, 6)}${mark}`);
   }
   L.push('', `${pad('Key numbers (lower is better)', 50)}${pad('Old', 8)}${pad('New', 8)}`);
   const na = numbers(a);
@@ -177,6 +207,7 @@ export function compareRuns(oldDir, newDir) {
   }
   L.push('', streakTable(a.reports, b.reports));
   L.push('', breakTable(a.reports, b.reports));
+  L.push('', examTable(a.reports, b.reports));
   L.push('', `${better} better, ${worse} worse.`);
   return `${L.join('\n')}\n`;
 }

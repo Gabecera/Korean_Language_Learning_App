@@ -12,11 +12,19 @@ let current = '';
 
 type Href = Parameters<typeof router.push>[0];
 
-// '/group/[id]' + { id: 'ug1' } → '/group/ug1' (query params don't matter here)
+// '/group/[id]' + { id: 'ug1' } → '/group/ug1'. Query params are kept ('/exam-details?id=ex1'), so the
+// same screen with other params (a milestone quiz's details from the midterm's) still opens.
 function pathOf(href: Href): string {
-  if (typeof href === 'string') return href.split('?')[0];
+  if (typeof href === 'string') return href;
   const params = (href.params ?? {}) as Record<string, unknown>;
-  return String(href.pathname).replace(/\[(\w+)\]/g, (_, k: string) => String(params[k] ?? ''));
+  const used = new Set<string>();
+  const path = String(href.pathname).replace(/\[(\w+)\]/g, (_, k: string) => {
+    used.add(k);
+    return String(params[k] ?? '');
+  });
+  const query = Object.keys(params).filter((k) => !used.has(k) && params[k] != null).sort()
+    .map((k) => `${k}=${String(params[k])}`).join('&');
+  return query ? `${path}?${query}` : path;
 }
 
 // Called by the root layout whenever the screen changes (including back and closing a modal)

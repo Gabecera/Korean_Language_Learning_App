@@ -1,5 +1,9 @@
 # Plan: "Add 5 min tonight" (Part 3c-3)
 
+> **Changed Dec 13, 2026 (bot findings Batch 4, `docs/plans/bot-findings-fixes.md`):** the exam number is now the
+> **expected score** (average predicted recall on exam day over the exam's Keep words, never studied = 0), goal 90%.
+> The +5 / +10 offer is worked out in expected-score points (two more reviews for each stuck word, shakiest first).
+
 From `simple-home-and-add.md` (screens 26, 27): when an exam's forecast is a little short, one button adds a
 short round of the shakiest exam words to tonight's Keep fresh wave. It stays on each night and switches itself
 off once the forecast is back on track. Amber, never red; lead with the fix.

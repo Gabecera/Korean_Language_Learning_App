@@ -1,9 +1,11 @@
-import { CHECKPOINTS, allExams, earnedGear, projection, readyShare, type GearKey } from './exam-projection';
-import { dayStart, type Exam } from './exams';
+import { CHECKPOINTS, allExams, earnedGear, projection, type GearKey } from './exam-projection';
+import { dayStart, getExam, setExamScore, type Exam } from './exams';
 
-// Exam trophies (docs/plans/warrior-trophy.md): after a midterm, final or other exam, a trophy by how
-// ready you were on exam day (the same checkpoints as the gear). Worked out from past exams each time
-// (past projections are frozen at exam day); nothing new is stored but "seen" (localStorage).
+// Exam trophies (docs/plans/warrior-trophy.md): after a midterm, final or other exam, a trophy by your
+// real score if you entered it (asked once on the trophy screen, or Edit exam), otherwise by the
+// expected score on exam day (bot findings Batch 4). Same 70 / 85 / 95 tiers as the gear. Worked out
+// from past exams each time (past projections are frozen at exam day); only "seen" is stored
+// (localStorage), and the score on the exam.
 
 export type TrophyTier = 'gold' | 'silver' | 'bronze' | 'ribbon';
 
@@ -11,10 +13,12 @@ export type Trophy = {
   exam: Exam;
   groupName: string;
   tier: TrophyTier;
-  ready: number;
-  total: number;
-  share: number;   // ready ÷ studied words on exam day
-  gear: GearKey[]; // earned on exam day
+  basis: 'score' | 'expected'; // what the tier used
+  value: number;               // that score (0–1)
+  expected: number;            // expected score on exam day (0–1)
+  ready: number;               // words solid on exam day
+  words: number;               // of
+  gear: GearKey[];             // earned on exam day (from the expected score)
 };
 
 const DAY = 86_400_000;
@@ -28,18 +32,32 @@ export function tierFor(share: number): TrophyTier {
 export const TIER_LABEL: Record<TrophyTier, string> = { gold: 'Gold trophy', silver: 'Silver trophy', bronze: 'Bronze trophy', ribbon: 'Finisher ribbon' };
 
 // Exams with a boss get a trophy (quizzes are milestones on the way)
-const hasTrophy = (e: Exam) => e.kind !== 'quiz' && e.date !== null;
+export const hasTrophy = (e: Exam) => e.kind !== 'quiz' && e.date !== null;
 
 export function trophyFor(e: Exam, groupName = ''): Trophy | null {
   if (!hasTrophy(e) || e.date! >= dayStart(Date.now())) return null; // the day after the exam on
   const p = projection(e);
   if (!p || p.total === 0) return null;
-  const share = readyShare(p);
-  const earned = earnedGear(share);
+  const expected = p.score;
+  const basis = e.score !== null ? 'score' : 'expected';
+  const value = e.score !== null ? e.score / 100 : expected;
+  const earned = earnedGear(expected);
   return {
-    exam: e, groupName, tier: tierFor(share), ready: p.ready, total: p.total, share,
+    exam: e, groupName, tier: tierFor(value), basis, value, expected, ready: p.ready, words: p.words,
     gear: CHECKPOINTS.filter((_, i) => earned[i]).map((cp) => cp.key),
   };
+}
+
+// "Your score 82%" / "Expected 88%"
+export const trophyBasisLine = (t: Pick<Trophy, 'basis' | 'value'>) =>
+  `${t.basis === 'score' ? 'Your score' : 'Expected'} ${Math.round(t.value * 100)}%`;
+
+// Saves your real score (0–100, null clears it) next to the exam-day expected score, for tuning the
+// forecast later with real results (nothing is tuned yet)
+export function saveExamScore(examId: string, score: number | null) {
+  const e = getExam(examId);
+  if (!e) return;
+  setExamScore(examId, score, score === null ? null : projection(e)?.score ?? null);
 }
 
 // The Progress page's shelf: every past exam's trophy, newest first

@@ -1,6 +1,7 @@
 # Exam milestones: unit quizzes on the midterm / final chart
 
-Status: built (chart ticks + diamonds, goal path through the milestones, MILESTONES card).
+Status: built (chart ticks + diamonds, goal path through the milestones, MILESTONES card). Changed to the
+expected score in bot findings Batch 4 (Dec 13, 2026; `docs/plans/bot-findings-fixes.md`): see "The milestone goal".
 
 ## Idea
 A midterm or final covers units that each get their own quiz first. Those quizzes are milestones
@@ -17,13 +18,16 @@ on exam day.
   listed but not drawn).
 
 ## The milestone goal
-- Goal at a milestone = 95% (the exam's goal share) of the exam's words in all units covered by
-  milestones up to and including that one.
-  Example: midterm 200 words, goal 190. Quiz 1 (Unit 1, 40 words) → 38; Quiz 2 (+ Unit 2, 50) → 86;
-  Quiz 3 (+ Unit 3, 60) → 143; exam day → 190.
-- Words count where the exam counts them (studied Keep words in scope), the same as `projection()`.
-- The **goal path** becomes a staircase-like line through the milestone goals: start → Quiz 1 goal →
-  Quiz 2 goal → … → exam goal (straight segments). Today it's one straight line.
+- Since Batch 4 the measure is the **expected score**: the average predicted recall on the big exam's day
+  over its Keep words (never studied = 0). A milestone's goal = **90% expected score over all units covered by
+  milestones up to and including that one** (cumulative). Example: by Quiz 3, units 1–3 together should be
+  on track for 90% on the midterm.
+- Its value: past milestones = the expected score of those units saved that day (`exam_progress.units`, a
+  JSON of recall sums per unit, one row a day); later ones = those units' score now → forecast, ramped over
+  the prep days like the forecast line.
+- Because every goal is 90%, the **goal path** rises from the first "You" point to 90% at the first milestone
+  and stays flat (no staircase any more). Before Batch 4 it stepped up through word counts (95% of each
+  milestone's words).
 
 ## On the chart (`components/exam-chart.tsx`)
 - At each milestone date: a thin vertical tick from the bottom, a small diamond on the goal path at the
@@ -34,16 +38,15 @@ on exam day.
 
 ## On the details page (`app/exam-details.tsx`)
 A MILESTONES card under the chart, one row per milestone, nearest first:
-- "Quiz 3 · Fri 12/18 · Units 1–3": "Goal 143 words · forecast 150 ✓" (green) or
-  "Goal 143 · forecast 128 · 15 short" (amber, with the same "+5 min tonight" offer as the exam).
-- Past milestones: "Quiz 1 · Goal 38 · you had 41 ✓" or "had 30" (amber, no "missed" wording).
+- "Quiz 3 · Fri 12/18 · Units 1–3": "Goal 90% · forecast 93% ✓" (green) or
+  "Goal 90% · forecast 84% · 6 points short" (amber, with the same "+5 min tonight" offer as the exam).
+- Past milestones: "Quiz 1 · Goal 90% · you had 91% ✓" or "had 82%" (amber, no "missed" wording).
 - Tap a row → that quiz's own exam details.
 
 ## Data (`lib/exam-projection.ts`)
-- `milestones(e)`: the smaller exams (rules above), sorted by date, each with `day`, `units`, `goal`
-  (cumulative words × goal share), `value` (history for past days, forecast line for later days,
-  interpolated), `ok`.
-- `Projection.milestones` filled by `projection()`; `goalLine` becomes `Point[]` through them.
+- `milestonesFor(e, …)`: the smaller exams (rules above), sorted by date, each with `day`, `scope`, `goal`
+  (0.9), `value` (0–1, see above), `ok`.
+- `Projection.milestones` filled by `projection()`; `goalLine` = start → 90% at the first milestone → 90%.
 - `examStatus()` / Home's pill stay as they are (exam day only) for now.
 
 ## Not in this step

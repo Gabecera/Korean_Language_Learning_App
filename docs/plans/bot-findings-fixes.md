@@ -1,6 +1,6 @@
 # Bot findings: fixes
 
-Status: Batches 1–3 built (Dec 13, 2026). Batches 4–5 planned.
+Status: Batches 1–4 built (Dec 13, 2026). Batch 5 planned.
 
 Source: the bot simulator (`scripts/sim/`), run `scripts/sim/runs/2026-12-13-seed1/` and the variant
 `2026-12-13-seed1-rosa-skips-hospital-homework/`. Six bots (Ava, Marcus, Priya, Tom, Rosa, Danny) went
@@ -161,6 +161,26 @@ Read docs/plans/bot-findings-fixes.md (Batch 3). Use plan mode first.
 ```
 
 ## Batch 4: exam score (problem 1)
+
+Built: the exam number is the **expected score** (`projection()` in exam-projection.ts): average predicted recall
+over all the exam's Keep words in scope, never studied = 0, at `examMoment(e)` (exam time, else noon). `scoreNow` =
+only what's scheduled (`examDayRecall` with each review as Okay); `score` = + the prep reviews still planned for
+pool words, spread over the prep days left. On exam day no more reviews are assumed (plain FSRS recall at exam
+time). Goal 90%; milestones = 90% over the units covered so far (per-unit sums saved daily in
+`exam_progress.units`); gear 70/85/95 of `scoreNow`; boost in score points (2 more reviews per stuck word).
+Pill "Midterm in 9 days · 92% ✓", chart in percent, "120 of 150 words solid" detail line. Real scores:
+`exams.score` / `score_expected` / `score_at` (SQL 26), asked once on the trophy screen ("How did it go?",
+Skip) and in Edit exam; the trophy tier uses the score, else the expected score on exam day. With an exam
+time, exam day's saved count stops at the exam; without one the day's last count stands (Tom's midterm: 56% at
+the exam, 92% after studying that evening → silver).
+Simulator: Rosa, Ava, Priya, Danny type their score; Marcus, Tom skip. Check 6 split: 6a (forecast within 3
+points of the app's own FSRS recall over the same words) must pass; 6b (vs bot score) is reported only.
+compare.md has an "Exams (old → new)" table.
+Result (run `2026-12-13-seed1-9`): 6a PASS (78 exams, largest gap 2 points; 0 before: the old measure had no
+such check). Big exams: Rosa's midterm 41% → 96% forecast (FSRS 96%, score 77% → bronze by her score; was a
+ribbon). 6b average gap 33 → 36 points: the bots' made-up memory forgets far more than FSRS predicts, and quiz
+scores count class words that never reached the app (Priya's quizzes: 100% forecast, 16–19% score). Nothing
+tuned yet: entered scores sit next to `score_expected` for that.
 
 ```
 Read docs/plans/bot-findings-fixes.md (Batch 4), plus

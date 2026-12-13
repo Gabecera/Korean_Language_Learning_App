@@ -31,6 +31,7 @@ export function daysCsv(reports) {
 const ok = (reason, detail = []) => ({ pass: true, reason, detail });
 const bad = (reason, detail = []) => ({ pass: false, reason, detail });
 const skip = (reason) => ({ pass: null, reason, detail: [] });
+const info = (reason, detail = []) => ({ pass: null, info: true, reason, detail }); // reported, never PASS/FAIL
 
 function checkErrors(reports, exits) {
   const problems = [];
@@ -182,21 +183,44 @@ export function checkStreak(reports) {
     : ok(`Matches the rule (4 AM study day, away days) on every day for every bot${awayList.length ? `, including ${awayList.join(' and ')}` : ''}; no day counted twice.`, notes);
 }
 
+export const trophyLabel = (t) => (t ? `${t.tier} (${t.basis === 'score' ? 'score' : 'expected'} ${Math.round(t.value * 100)}%)` : '–');
 export function examRows(reports) {
   return reports.flatMap((r) => r.exams.map((e) => ({ bot: r.bot, ...e, gap: e.forecast == null ? null : e.forecast - e.score })));
 }
+// 6a: the app's forecast on exam day (its expected score, the one the trophy uses) against the app's own
+// FSRS recall at class time over the same words (the exam's Keep words; never studied = 0). Must match.
+export const RECALL_GAP = 0.03;
+export function checkForecastRecall(reports) {
+  const rows = examRows(reports).filter((e) => e.appExam);
+  if (!rows.length) return skip('No exams in the app in this run.');
+  const none = rows.filter((e) => e.forecast == null || e.appRecall == null);
+  const off = rows.filter((e) => e.forecast != null && e.appRecall != null && Math.abs(e.forecast - e.appRecall) > RECALL_GAP);
+  const worst = rows.filter((e) => e.forecast != null && e.appRecall != null)
+    .sort((a, b) => Math.abs(b.forecast - b.appRecall) - Math.abs(a.forecast - a.appRecall))[0];
+  const detail = [
+    ...off.map((e) => `${e.bot} ${e.exam}: forecast ${pct(e.forecast)}, FSRS recall ${pct(e.appRecall)}`),
+    ...none.map((e) => `${e.bot} ${e.exam}: the app had no forecast (nothing studied)`),
+  ];
+  const gap = worst ? ` (largest gap ${pts(Math.abs(worst.forecast - worst.appRecall))}, ${worst.bot} ${worst.exam})` : '';
+  return off.length ? bad(`${off.length} of ${rows.length} exams more than ${pts(RECALL_GAP)} points from the app's FSRS recall; worst ${worst.bot} ${worst.exam}: ${pct(worst.forecast)} vs ${pct(worst.appRecall)}.`, detail)
+    : ok(`All ${rows.length - none.length} forecasts within ${pts(RECALL_GAP)} points of the app's own FSRS recall${gap}${none.length ? `; ${none.length} exam(s) had nothing studied` : ''}.`, detail);
+}
+
+// 6b: forecast vs the bot's score. Reported only: the bots' memory model is made up, so it can't
+// prove what the right number is.
 export function checkExams(reports) {
   const rows = examRows(reports);
   if (!rows.length) return skip('No exams in this run.');
   const far = rows.filter((e) => e.gap != null && Math.abs(e.gap) > 0.15);
   const none = rows.filter((e) => e.forecast == null);
-  const worst = [...rows].filter((e) => e.gap != null).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap))[0];
+  const scored = rows.filter((e) => e.gap != null);
+  const worst = [...scored].sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap))[0];
+  const avg = scored.length ? sum(scored.map((e) => Math.abs(e.gap))) / scored.length : null;
   const detail = [
     ...far.map((e) => `${e.bot} ${e.exam}: forecast ${pct(e.forecast)}, score ${pct(e.score)} (${pts(Math.abs(e.gap))} points)`),
     ...none.map((e) => `${e.bot} ${e.exam}: the app had no forecast`),
   ];
-  return far.length ? bad(`${far.length} of ${rows.length} exams are more than 15 points off; worst ${worst.bot} ${worst.exam}: forecast ${pct(worst.forecast)} vs score ${pct(worst.score)}.`, detail)
-    : ok(`All ${rows.length - none.length} forecasts within 15 points of the score${worst ? ` (largest gap ${pts(Math.abs(worst.gap))}, ${worst.bot} ${worst.exam})` : ''}${none.length ? `; ${none.length} exam(s) had no forecast` : ''}.`, detail);
+  return info(`Average gap ${pts(avg)} points; ${far.length} of ${scored.length} exams more than 15 points off${worst ? ` (worst ${worst.bot} ${worst.exam}: forecast ${pct(worst.forecast)} vs score ${pct(worst.score)})` : ''}. Reported only.`, detail);
 }
 
 function checkDanny(reports, { maskTimings }) {
@@ -259,16 +283,18 @@ function checkRosa(reports) {
 }
 
 // ---------- summary.md ----------
-const mark = (c) => (c.pass === true ? 'PASS' : c.pass === false ? 'FAIL' : 'SKIP');
-const NAMES = [
-  '1. No crashes or errors', '2. Sync', '3. Restore', '4. Daily limits + backlog', '5. Streak',
-  '6. Exams: forecast vs score', '7. Danny: limits + speed', '8. Rosa: hospital homework', '9. Same seed, same summary',
+export const mark = (c) => (c.pass === true ? 'PASS' : c.pass === false ? 'FAIL' : c.info ? 'INFO' : 'SKIP');
+// Check 6 was split in bot findings Batch 4: 6a must pass, 6b is reported only
+export const CHECKS = [
+  ['1', '1. No crashes or errors'], ['2', '2. Sync'], ['3', '3. Restore'], ['4', '4. Daily limits + backlog'], ['5', '5. Streak'],
+  ['6a', '6a. Exams: forecast vs FSRS recall'], ['6b', '6b. Exams: forecast vs bot score'],
+  ['7', '7. Danny: limits + speed'], ['8', '8. Rosa: hospital homework'], ['9', '9. Same seed, same summary'],
 ];
 
 // Checks 2 and 4–8 come only from the run's data, so they make the hash for check 9
 export function dataChecks(reports, { maskTimings = false } = {}) {
   return {
-    2: checkSync(reports), 4: checkLimits(reports), 5: checkStreak(reports), 6: checkExams(reports),
+    2: checkSync(reports), 4: checkLimits(reports), 5: checkStreak(reports), '6a': checkForecastRecall(reports), '6b': checkExams(reports),
     7: checkDanny(reports, { maskTimings }), 8: checkRosa(reports),
   };
 }
@@ -293,26 +319,29 @@ export function summaryMd({ meta, reports, restores, exits, repeat }) {
   if (reports.some((r) => r.variant)) L.push(`Variant: ${[...new Set(reports.map((r) => r.variant).filter(Boolean))].join(', ')} (check 8, second version).`, '');
   L.push(`Run ${meta.runId}: ${reports.map((r) => `${r.bot} (${r.days.length} days from ${r.start})`).join(', ')}. Made ${meta.made}.`, '');
   L.push('| Check | Result | Why |', '|---|---|---|');
-  for (let i = 1; i <= 9; i++) L.push(`| ${NAMES[i - 1]} | **${mark(c[i])}** | ${c[i].reason.replace(/\|/g, '/')} |`);
+  for (const [k, name] of CHECKS) L.push(`| ${name} | **${mark(c[k])}** | ${c[k].reason.replace(/\|/g, '/')} |`);
   L.push('');
   const passed = Object.values(c).filter((x) => x.pass === true).length;
   const failed = Object.values(c).filter((x) => x.pass === false).length;
-  L.push(`${passed} passed, ${failed} failed${9 - passed - failed ? `, ${9 - passed - failed} skipped` : ''}.`, '');
+  const infos = Object.values(c).filter((x) => x.info).length;
+  const skipped = CHECKS.length - passed - failed - infos;
+  L.push(`${passed} passed, ${failed} failed${infos ? `, ${infos} reported only` : ''}${skipped ? `, ${skipped} skipped` : ''}.`, '');
 
-  L.push('## Exams (check 6)', '', '| Bot | Exam | Date | App forecast | App avg recall (FSRS) | Bot score | Forecast − score |', '|---|---|---|---|---|---|---|');
+  L.push('## Exams (check 6)', '', '| Bot | Exam | Date | Forecast (exam day) | 7 days before | FSRS recall (app) | Bot score | Forecast − score | Trophy |', '|---|---|---|---|---|---|---|---|---|');
   for (const e of examRows(reports)) {
-    const gap = e.gap == null ? '–' : `${e.gap > 0 ? '+' : ''}${Math.round(e.gap * 100)}${Math.abs(e.gap) > 0.15 ? ' ✗' : ''}`;
-    L.push(`| ${e.bot} | ${e.exam} | ${e.date} | ${pct(e.forecast)} | ${pct(e.avgRecall)} | ${pct(e.score)} | ${gap} |`);
+    const gap = e.gap == null ? '–' : `${e.gap > 0 ? '+' : ''}${Math.round(e.gap * 100)}`;
+    const recall = e.appRecall === undefined ? pct(e.avgRecall) : `${pct(e.appRecall)}${e.forecast != null && e.appRecall != null && Math.abs(e.forecast - e.appRecall) > RECALL_GAP ? ' ✗' : ''}`;
+    L.push(`| ${e.bot} | ${e.exam} | ${e.date} | ${pct(e.forecast)} | ${pct(e.forecast7)} | ${recall} | ${pct(e.score)} | ${gap} | ${trophyLabel(e.trophy)} |`);
   }
-  L.push('', 'App forecast = ready on exam day ÷ studied Keep words (the Exams tab). Avg recall = FSRS recall at class time over all the exam\'s words (0 for words never studied or not in the app). Score = the bot\'s hidden memory on the test.', '');
+  L.push('', 'Forecast = the app\'s expected score on exam day (average predicted recall over the exam\'s Keep words, never studied = 0; the Exams tab, Home\'s pill, the trophy). 7 days before = the same a week out. FSRS recall = the app\'s own recall at class time over those words (check 6a: within 3 points). Score = the bot\'s hidden memory on the test, over all the class\'s words (check 6b, reported only). Trophy = tier (by the score the bot typed in, or the expected score when it skipped).', '');
 
   const lines = BREAKS.map(([bot, reason]) => reports.find((r) => r.bot === bot) && backlogLine(backlog(reports.find((r) => r.bot === bot), reason))).filter(Boolean);
   if (lines.length) L.push('## Backlog after a break (check 4)', '', ...lines.map((x) => `- ${x}`), '', '"Due" = Keep cards due by the end of the day and not reviewed. Pre-break level = the most due at the end of any day in the 2 weeks before.', '');
 
   L.push('## Details', '');
-  for (let i = 1; i <= 9; i++) {
-    if (!c[i].detail.length) continue;
-    L.push(`### ${NAMES[i - 1]}`, '', ...c[i].detail.slice(0, 40).map((x) => `- ${x}`), '');
+  for (const [k, name] of CHECKS) {
+    if (!c[k].detail.length) continue;
+    L.push(`### ${name}`, '', ...c[k].detail.slice(0, 40).map((x) => `- ${x}`), '');
   }
   L.push('## Files', '', '- days.csv: one row per bot per day', '- <bot>.log: everything the bot printed; <bot>-diary.json: its diary', '- <bot>-report.json, <bot>-restore.json, <bot>-weeks.json, <bot>-summary.json: the raw data', '');
   return { text: `${L.join('\n')}\n`, checks: c };

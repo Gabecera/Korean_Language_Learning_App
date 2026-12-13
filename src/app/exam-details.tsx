@@ -11,7 +11,7 @@ import { AuroraBackground } from '../components/glass/aurora-background';
 import { Glass } from '../components/glass/glass';
 import { GlowButton } from '../components/glass/glow-button';
 import { UndoToast } from '../components/undo-toast';
-import { CHECKPOINTS, examHeading, examSubtitle, projection, readyShare, startBoost, stopBoost, type Projection } from '../lib/exam-projection';
+import { CHECKPOINTS, examHeading, examSubtitle, gearShare, pct, projection, startBoost, stopBoost, type Projection } from '../lib/exam-projection';
 import { forgetExamStatus } from '../lib/exam-status';
 import { getExam, relativeDay, type Exam } from '../lib/exams';
 import { nav } from '../lib/nav';
@@ -115,10 +115,14 @@ export default function ExamDetails() {
 
             <Glass radius={26} style={{ padding: 16, gap: 10 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>Exam words ready</Text>
-                <Text style={{ fontSize: 13, color: c.muted }}>Goal {p.goal} of {p.total}</Text>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>Expected score</Text>
+                <Text style={{ fontSize: 13, color: c.muted }}>Goal {pct(p.goal)}</Text>
               </View>
               <ExamChart p={p} />
+              {/* The old count, as a detail: words at the prep target or more on exam day */}
+              <Text style={{ fontSize: 12, color: c.textSecondary }}>
+                {p.ready} of {p.words} words solid{p.days < 0 ? ' on exam day' : ''}{p.notStudied > 0 ? ` · ${p.notStudied} not studied yet` : ''}
+              </Text>
             </Glass>
 
             {/* Milestones: the unit quizzes on the way, each with its goal (docs/plans/exam-milestones.md) */}
@@ -127,9 +131,12 @@ export default function ExamDetails() {
                 <Text style={{ ...typography.label, color: c.muted }}>Milestones</Text>
                 {p.milestones.map((m) => {
                   const v = m.value ?? 0;
-                  const line = m.past
-                    ? `Goal ${m.goal} · you had ${v}${m.ok ? ' ✓' : ''}`
-                    : `Goal ${m.goal} · forecast ${v}${m.ok ? ' ✓' : ` · ${m.goal - v} short`}`;
+                  const short = Math.max(1, Math.round((m.goal - v) * 100));
+                  const line = m.value === null
+                    ? `Goal ${pct(m.goal)}`
+                    : m.past
+                    ? `Goal ${pct(m.goal)} · you had ${pct(v)}${m.ok ? ' ✓' : ''}`
+                    : `Goal ${pct(m.goal)} · forecast ${pct(v)}${m.ok ? ' ✓' : ` · ${short} ${short === 1 ? 'point' : 'points'} short`}`;
                   return (
                     <Pressable key={m.exam.id} onPress={() => nav.push({ pathname: '/exam-details', params: { id: m.exam.id } })}
                       accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, opacity: pressed ? 0.7 : 1 })}>
@@ -144,25 +151,25 @@ export default function ExamDetails() {
                     </Pressable>
                   );
                 })}
-                <Text style={{ fontSize: 12, color: c.muted }}>By each quiz, the words of every unit so far should be ready. The goal path on the chart steps through them.</Text>
+                <Text style={{ fontSize: 12, color: c.muted }}>By each quiz, the units so far should be on track for {pct(p.goal)} on exam day.</Text>
               </Glass>
             )}
 
             <Glass radius={24} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 12 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{p.days < 0 ? 'Ready on exam day' : 'Ready now'}</Text>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{Math.round(readyShare(p) * 100)}%</Text>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{p.days < 0 ? 'Expected on exam day' : 'Expected now'}</Text>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{pct(gearShare(p))}</Text>
               </View>
               {/* The bar, with a small mark at each gear checkpoint */}
               <View style={{ height: 8, borderRadius: 4, backgroundColor: c.chartGrid }}>
-                <View style={{ width: `${readyShare(p) * 100}%`, height: 8, borderRadius: 4, backgroundColor: c.good }} />
+                <View style={{ width: `${Math.min(1, gearShare(p)) * 100}%`, height: 8, borderRadius: 4, backgroundColor: c.good }} />
                 {CHECKPOINTS.map((cp) => (
                   <View key={cp.key} style={{ position: 'absolute', left: `${cp.at * 100}%`, top: -2, width: 2, height: 12, marginLeft: -1, borderRadius: 1, backgroundColor: c.textSecondary }} />
                 ))}
               </View>
-              <GearRow share={readyShare(p)} plant={plant} />
+              <GearRow share={gearShare(p)} plant={plant} />
               <Text style={{ fontSize: 12, color: c.textSecondary }}>
-                {nextGearLine(readyShare(p), plant)} · {p.ready} of {p.total} studied words would be remembered on exam day with the reviews already planned.
+                {nextGearLine(gearShare(p), plant)} · your expected score with only the reviews already scheduled (words not studied yet count 0).
                 {p.notStudied > 0 ? ` ${p.notStudied} not studied yet (homework).` : ''}
               </Text>
             </Glass>

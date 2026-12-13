@@ -86,6 +86,11 @@ db.execSync(`
 // Bot findings Batch 1: an exam's optional time of day (minutes after midnight); Home asks about missed words from then
 const examColumns = db.getAllSync<{ name: string }>('PRAGMA table_info(exams)').map((c) => c.name);
 if (!examColumns.includes('exam_time')) db.execSync('ALTER TABLE exams ADD COLUMN exam_time INTEGER');
+// Bot findings Batch 4: the real score you entered after the exam (0–100), next to the expected score
+// the app showed on exam day (0–1), so the forecast can be tuned later with real results
+if (!examColumns.includes('score')) db.execSync('ALTER TABLE exams ADD COLUMN score INTEGER');
+if (!examColumns.includes('score_expected')) db.execSync('ALTER TABLE exams ADD COLUMN score_expected REAL');
+if (!examColumns.includes('score_at')) db.execSync('ALTER TABLE exams ADD COLUMN score_at INTEGER');
 
 // Course settings for a group made in the app (Phase 2: the homework numbers).
 // settings = JSON with only the values you changed; see course-settings.ts for the defaults.

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Keyboard, Pressable, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
@@ -9,6 +9,7 @@ import { useTheme } from '../constants/colors';
 import { AuroraBackground } from '../components/glass/aurora-background';
 import { Glass } from '../components/glass/glass';
 import { GlowButton } from '../components/glass/glow-button';
+import { glassInput } from '../components/glass/form';
 import { GearRow } from '../components/exam-gear';
 import { Training } from '../components/home/training';
 import { PlantWatering } from '../components/home/watering';
@@ -19,12 +20,14 @@ import { growth, PLACEHOLDER } from '../lib/growth';
 import type { Companion } from '../lib/settings';
 import { nav } from '../lib/nav';
 import type { MeterPart } from '../lib/today';
-import { markTrophySeen, tierFor, trophyFor, type TrophyTier } from '../lib/trophy';
+import { markTrophySeen, saveExamScore, tierFor, trophyBasisLine, trophyFor, type Trophy, type TrophyTier } from '../lib/trophy';
 
 // The exam trophy moment (docs/plans/warrior-trophy.md), opened once from Home after a midterm, final
 // or other exam: the trophy springs in with sparkles, the warrior stands over the fallen boss (plant:
-// watered in the sun), "143 of 150 words ready on exam day · 95%", the gear earned, one button.
-// /trophy?exam=<id>, or (dev test) /trophy?test=1&tier=gold&companion=warrior: nothing saved.
+// watered in the sun), "Your score 82%" / "Expected 88%", the gear earned, one button.
+// Before it (bot findings Batch 4), once: "How did it go? Enter your score (optional)" with Skip; the
+// score picks the tier, else the expected score on exam day.
+// /trophy?exam=<id>, or (dev test) /trophy?test=1&tier=gold&companion=warrior&ask=1: nothing saved.
 
 const SPARKLES = [{ x: -70, y: 10 }, { x: 72, y: 0 }, { x: -56, y: 92 }, { x: 64, y: 86 }];
 const DONE_PART: MeterPart[] = [{ wave: 1, cards: 1, left: 0, minutes: 1, done: true }];
@@ -33,19 +36,36 @@ const TEST_SHARE: Record<TrophyTier, number> = { gold: 0.96, silver: 0.88, bronz
 export default function TrophyScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ exam?: string; test?: string; tier?: TrophyTier; companion?: Companion }>();
+  const params = useLocalSearchParams<{ exam?: string; test?: string; tier?: TrophyTier; companion?: Companion; ask?: string }>();
   const test = params.test === '1';
   const g = growth();
   const companion: Companion = test && params.companion ? params.companion : g.companion;
-  const [t] = useState(() => {
+  type Shown = Pick<Trophy, 'tier' | 'basis' | 'value' | 'expected' | 'ready' | 'words'> & { name: string };
+  const load = (): Shown | null => {
     if (test) {
       const share = TEST_SHARE[params.tier ?? 'gold'];
-      return { name: 'Midterm', tier: tierFor(share), total: 150, ready: Math.round(share * 150), share };
+      return { name: 'Midterm', tier: tierFor(share), basis: 'expected', value: share, expected: share, words: 150, ready: Math.round(share * 150) };
     }
     const e = params.exam ? getExam(params.exam) : null;
     const tr = e ? trophyFor(e) : null;
-    return tr ? { name: examTitle(tr.exam), tier: tr.tier, total: tr.total, ready: tr.ready, share: tr.share } : null;
-  });
+    return tr ? { ...tr, name: examTitle(tr.exam) } : null;
+  };
+  const [t, setT] = useState(load);
+  // Ask for the real score first, once (the trophy is marked seen as it opens), unless it's in already
+  const [asking, setAsking] = useState(() => (test ? params.ask === '1' : !!t && t.basis === 'expected'));
+  const [score, setScore] = useState('');
+  const scoreValue = score.trim() === '' ? null : Math.min(100, Number(score));
+  function finishAsking(save: boolean) {
+    Keyboard.dismiss();
+    if (save && scoreValue !== null) {
+      if (test) setT((x) => x && { ...x, basis: 'score', value: scoreValue / 100, tier: tierFor(scoreValue / 100) });
+      else if (params.exam) {
+        saveExamScore(params.exam, scoreValue);
+        setT(load());
+      }
+    }
+    setAsking(false);
+  }
 
   // Shown once: marked as soon as it opens (so it never comes back, however it's closed)
   useEffect(() => { if (!test && params.exam) markTrophySeen(params.exam); }, [test, params.exam]);
@@ -54,6 +74,7 @@ export default function TrophyScreen() {
   const [cup] = useState(() => new Animated.Value(0));
   const [shine] = useState(() => new Animated.Value(0));
   useEffect(() => {
+    if (asking) return;
     void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
       if (reduce) { cup.setValue(1); shine.setValue(1); return; }
       Animated.sequence([
@@ -67,7 +88,7 @@ export default function TrophyScreen() {
         ]), { iterations: 3 }).start(() => shine.setValue(1));
       });
     });
-  }, [cup, shine]);
+  }, [cup, shine, asking]);
   const [pop] = useState(() => new Animated.Value(1));
 
   if (!t) {
@@ -81,10 +102,39 @@ export default function TrophyScreen() {
     );
   }
 
+  if (asking) {
+    return (
+      <AuroraBackground>
+        <View style={{ flex: 1, paddingTop: insets.top + 28, paddingBottom: insets.bottom + 12, paddingHorizontal: 20, gap: 16 }}>
+          <View style={{ flex: 1, justifyContent: 'center', gap: 16 }}>
+            <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word"
+              style={{ fontSize: 30, fontWeight: '700', letterSpacing: -0.5, color: c.ink, textAlign: 'center' }}>{t.name} done. How did it go?</Text>
+            <Glass radius={26} style={{ padding: 18, gap: 12 }}>
+              <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Enter your score (optional)</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <TextInput value={score} onChangeText={(x) => setScore(x.replace(/[^0-9]/g, '').slice(0, 3))} placeholder="82"
+                  placeholderTextColor={c.muted} keyboardType="number-pad" autoFocus accessibilityLabel="Your score in percent"
+                  returnKeyType="done" onSubmitEditing={() => finishAsking(true)} style={[glassInput(c), { flex: 1, fontSize: 22 }]} />
+                <Text style={{ fontSize: 20, color: c.textSecondary }}>%</Text>
+              </View>
+              <Text style={{ fontSize: 13, color: c.textSecondary }}>
+                Your trophy uses it. Without it, the trophy uses your expected score: {Math.round(t.expected * 100)}%.
+              </Text>
+            </Glass>
+          </View>
+          <GlowButton label="Save score" size="lg" disabled={scoreValue === null} onPress={() => finishAsking(true)} />
+          <Pressable onPress={() => finishAsking(false)} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', padding: 8 }}>
+            <Text style={{ fontSize: 16, fontWeight: '600', color: c.textSecondary }}>Skip</Text>
+          </Pressable>
+        </View>
+      </AuroraBackground>
+    );
+  }
+
   const won = t.tier !== 'ribbon';
   const title = won ? (companion === 'warrior' ? `${t.name} boss defeated!` : `${t.name} done! 수고했어요`) : `${t.name} done ✓`;
-  const pct = Math.round(t.share * 100);
-  const line = `${t.ready} of ${t.total} words ready on exam day · ${pct}%`;
+  const line = trophyBasisLine(t);
+  const solid = `${t.ready} of ${t.words} words solid on exam day${t.basis === 'score' ? ` · expected ${Math.round(t.expected * 100)}%` : ''}`;
   const sub = t.tier === 'gold' ? 'Gold trophy. You reached the goal.'
     : t.tier === 'silver' ? 'Silver trophy. So close to the goal.'
     : t.tier === 'bronze' ? 'Bronze trophy. A solid exam.'
@@ -110,7 +160,8 @@ export default function TrophyScreen() {
               <TrophyCup tier={t.tier} size={140} />
             </Animated.View>
           </View>
-          <Text style={{ marginTop: 6, fontSize: 15, fontWeight: '600', color: won ? c.goodText : c.textSecondary }}>{line}</Text>
+          <Text style={{ marginTop: 6, fontSize: 17, fontWeight: '700', color: won ? c.goodText : c.textSecondary }}>{line}</Text>
+          <Text style={{ fontSize: 13, color: c.textSecondary }}>{solid}</Text>
 
           {/* The scene: the warrior over the fallen boss, or the plant watered in the sun */}
           <Glass radius={32} style={{ marginTop: 14, width: 300, height: 210, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
@@ -122,7 +173,7 @@ export default function TrophyScreen() {
           </Glass>
 
           <View style={{ marginTop: 14, alignSelf: 'stretch' }}>
-            <GearRow share={t.share} plant={companion === 'plant'} />
+            <GearRow share={t.expected} plant={companion === 'plant'} />
           </View>
         </View>
 

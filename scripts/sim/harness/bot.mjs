@@ -15,7 +15,8 @@ import * as screen from './screens.mjs';
 import { db } from '../../../src/lib/db';
 import { lateHomework, tonight, upcomingHomework } from '../../../src/lib/homework';
 import { homeworkPart } from '../../../src/lib/today';
-import { getExam, dayStart } from '../../../src/lib/exams';
+import { getExam, dayStart, examWords } from '../../../src/lib/exams';
+import { isKept } from '../../../src/data/words';
 import { projection } from '../../../src/lib/exam-projection';
 import { streak } from '../../../src/lib/streak';
 import { recallChance } from '../../../src/lib/scheduler';
@@ -125,6 +126,10 @@ async function addDueWords(date) {
 
 // Quizzes and exams go into the app once all their units exist, before the exam day
 const ENTERS_EXAM_TIME = new Set(['rosa', 'danny', 'ava', 'priya']);
+// After a midterm / final / other exam the trophy screen asks for the real score: these bots type it in,
+// Marcus and Tom tap Skip (bot findings Batch 4)
+const ENTERS_SCORE = new Set(['rosa', 'ava', 'priya', 'danny']);
+const forecast7 = new Map(); // app exam id → the forecast 7 days before the exam
 function addDueExams(date) {
   for (const a of cal.exams) {
     if (examIds.has(a.id) || a.date < date) continue;
@@ -161,8 +166,8 @@ function sitExams(date) {
     const score = a.word_ids.length ? (ids.length - t.missed.length) / a.word_ids.length : 0;
     const e = appId ? getExam(appId) : null;
     const p = e ? projection(e, undefined, true) : null;
-    const forecast = p && p.total ? p.forecast / p.total : null;
-    const ready = p && p.total ? p.ready / p.total : null;
+    const forecast = p ? p.score : null; // the expected score shown on exam day (the trophy's)
+    const ready = p && p.words ? p.ready / p.words : null;
     if (appId) results.set(appId, { missed: t.missed });
     // The app's own FSRS recall right now for each of the exam's words (never studied / not in the app = 0)
     const now = Date.now();
@@ -171,7 +176,16 @@ function sitExams(date) {
       return row ? recallChance(row.fsrs, now) : 0;
     });
     const avgRecall = recall.length ? recall.reduce((x, y) => x + y, 0) / recall.length : null;
-    const row = { day: dayNo, date, exam: a.name, type: a.type, words: a.word_ids.length, notInApp, score, expected: t.expected, forecast, ready, avgRecall, appExam: appId ?? null };
+    // The same, over the words the app's expected score counts: the app exam's Keep words in scope (check 6a)
+    const kept = e ? examWords(e).filter(isKept) : [];
+    const appRecall = kept.length ? kept.reduce((n, w) => {
+      const row = db.getFirstSync('SELECT fsrs FROM cards WHERE word_id = ?', [w.id]);
+      return n + (row ? recallChance(row.fsrs, now) : 0);
+    }, 0) / kept.length : null;
+    const row = {
+      day: dayNo, date, exam: a.name, type: a.type, words: a.word_ids.length, notInApp, score, expected: t.expected, forecast, ready, avgRecall,
+      appRecall, forecast7: appId ? forecast7.get(appId) ?? null : null, trophy: null, appExam: appId ?? null,
+    };
     examLog.push(row);
     const vs = forecast == null ? 'the app had no forecast' : `the app forecast ${pct(forecast)}`;
     const bad = forecast != null && score < forecast - 0.25;
@@ -291,7 +305,15 @@ async function session(minutes, date) {
       continue;
     }
     if (h.g.stageUp) note('growth', `My ${h.g.companion} grew: stage ${h.g.stage} (${h.g.name[1]}).`);
-    if (h.trophy) note('trophy', `A ${h.trophy.tier} trophy for ${h.trophy.exam.name}.`);
+    if (h.trophy) {
+      const sat = examLog.find((x) => x.appExam === h.trophy.exam.id);
+      const typed = ENTERS_SCORE.has(BOT) && sat ? Math.round(sat.score * 100) : null;
+      const tr = screen.trophyScreen(h.trophy.exam.id, typed);
+      if (tr) {
+        if (sat) sat.trophy = { tier: tr.tier, basis: tr.basis, value: tr.value };
+        note('trophy', `A ${tr.tier} trophy for ${tr.exam.name} (${tr.basis === 'score' ? `my score ${Math.round(tr.value * 100)}%` : `expected ${Math.round(tr.value * 100)}%, skipped the score`}).`);
+      }
+    }
     // Streak saved or lost
     if (lastStreak.days >= 3 && h.st.days === 0) note('streak', `Lost my ${lastStreak.days}-day streak.`);
     if (!lastStreak.restUsed && h.st.restUsed && h.st.days > 0) note('streak', `The rest day saved my ${h.st.days}-day streak.`);
@@ -421,13 +443,19 @@ function recordDay(date, life) {
   }
   const e = nextExam();
   const p = e ? projection(e) : null;
+  // The forecast a week out, for each exam 7 days from now (the exams table: how much it moves by exam day)
+  for (const a of cal.exams.filter((x) => x.date === cal.addDays(date, 7) && examIds.has(x.id))) {
+    const ex = getExam(examIds.get(a.id));
+    const pr = ex ? projection(ex) : null;
+    if (pr) forecast7.set(ex.id, pr.score);
+  }
   const st = streak();
   days.push({
     date, tz: process.env.TZ, away: life.away, studied: day.studied, done: day.done,
     minutes: Math.round(day.minutes), new: newWords.size, reviews,
     dueLeft: keepDueBefore(Math.max(Date.now(), localAt(cal.addDays(date, 1), '00:00'))),
     streak: st.days, streakTodayDone: st.todayDone, appToday: todayIso(),
-    nextExam: e?.name ?? null, forecast: p && p.total ? p.forecast / p.total : null,
+    nextExam: e?.name ?? null, forecast: p ? p.score : null,
     stage: getMaxStage(),
   });
 }

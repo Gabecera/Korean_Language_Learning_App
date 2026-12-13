@@ -107,12 +107,21 @@ function steadyScheduler() {
 // Chance of remembering a word on exam day if you keep doing Today's review: every review it
 // has scheduled before then is counted as an Okay (an overdue one happens now), then the recall
 // on exam day is predicted from there. (Exam prep, lib/prep.ts.)
-export function examDayRecall(fsrsJson: string, examDay: number, now = Date.now()): number {
+// `extra` = more planned reviews (exam prep) at these times, also counted as Okay. A review counts
+// when it's planned before `examDay` (the moment the recall is predicted for); the expected score
+// (exam-projection.ts) predicts for max(exam time, now), so nothing lands after it there.
+export function examDayRecall(fsrsJson: string, examDay: number, now = Date.now(), extra: number[] = []): number {
   try {
     const s = steadyScheduler();
     let card = revive(fsrsJson);
-    for (let i = 0; i < 30 && card.due.getTime() < examDay; i++) {
-      card = s.next(card, new Date(Math.max(card.due.getTime(), now)), Rating.Good).card;
+    const planned = [...extra].sort((a, b) => a - b);
+    for (let i = 0; i < 40; i++) {
+      const due = card.due.getTime();
+      const useExtra = planned.length > 0 && planned[0] < due;
+      const t = useExtra ? planned[0] : due;
+      if (t >= examDay) break;
+      if (useExtra) planned.shift();
+      card = s.next(card, new Date(Math.max(t, now)), Rating.Good).card;
     }
     return s.retrievability(card, new Date(examDay));
   } catch {

@@ -12,8 +12,9 @@ import { ExamTimeRow } from '../components/exam-time';
 import { offerUndo } from '../lib/undo';
 import { listUnits, type Unit } from '../lib/user-words';
 import { canMarkMisses, markedMisses } from '../lib/quiz-misses';
+import { saveExamScore } from '../lib/trophy';
 import {
-  EXAM_KINDS, addExam, coversAll, dayStart, deleteExam, examWords, getExam, scopeLabel, suggestExam, updateExam,
+  EXAM_KINDS, addExam, coversAll, dayStart, deleteExam, examWords, getExam, scopeLabel, setExamScore, suggestExam, updateExam,
   type ExamInput, type ExamKind,
 } from '../lib/exams';
 
@@ -33,7 +34,12 @@ export default function ExamScreen() {
   // Units grouped by book, then units with no book
   const books = [...new Set(units.map((u) => u.book).filter((b): b is string => !!b))];
   const noBook = units.filter((u) => !u.book);
-  const words = examWords({ id: '', groupId, ...draft, time: draft.time ?? null }).length;
+  const words = examWords({ id: '', groupId, ...draft, time: draft.time ?? null, score: null, scoreExpected: null }).length;
+  // Your real score, for a past midterm / final / other exam (bot findings Batch 4): the trophy uses it
+  const [scorable] = useState(() => !!existing && existing.kind !== 'quiz' && existing.date !== null && existing.date < dayStart(Date.now()));
+  const [score, setScore] = useState(existing?.score != null ? String(existing.score) : '');
+  const scoreValue = score.trim() === '' ? null : Math.max(0, Math.min(100, Math.round(Number(score))));
+  const scoreOk = score.trim() === '' || Number.isFinite(Number(score));
 
   function toggleBook(book: string) {
     if (draft.books.includes(book)) {
@@ -63,7 +69,11 @@ export default function ExamScreen() {
     const name = draft.name.trim();
     if (existing) {
       updateExam(existing.id, draft);
-      offerUndo(`Saved ${name}`, () => updateExam(existing.id, existing));
+      if (scorable && scoreOk && scoreValue !== existing.score) saveExamScore(existing.id, scoreValue);
+      offerUndo(`Saved ${name}`, () => {
+        updateExam(existing.id, existing);
+        if (scorable) setExamScore(existing.id, existing.score, existing.scoreExpected);
+      });
     } else {
       const newId = addExam(groupId, draft);
       offerUndo(`Added ${name}`, () => deleteExam(newId));
@@ -138,6 +148,21 @@ export default function ExamScreen() {
         {draft.date !== null && <ExamTimeRow value={draft.time ?? null} onChange={(time) => set({ time })} />}
         <Text style={note}>With a date, the exam shows on its units and on Home as it gets close. With a time, Home asks about missed words right after it.</Text>
       </View>
+
+      {scorable && (
+        <>
+          <Text style={label}>YOUR SCORE</Text>
+          <View style={card}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <TextInput value={score} onChangeText={(t) => setScore(t.replace(/[^0-9]/g, '').slice(0, 3))} placeholder="Optional"
+                placeholderTextColor={c.muted} keyboardType="number-pad" returnKeyType="done" accessibilityLabel="Your score in percent"
+                style={[glassInput(c), { flex: 1 }]} />
+              <Text style={{ fontSize: 17, color: c.textSecondary }}>%</Text>
+            </View>
+            <Text style={note}>Your real score picks the trophy. Without one, the trophy uses the expected score on exam day.</Text>
+          </View>
+        </>
+      )}
 
       <Text style={label}>COVERS</Text>
       <View style={card}>

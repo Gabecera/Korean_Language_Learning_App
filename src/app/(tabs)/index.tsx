@@ -90,7 +90,7 @@ export default function HomeScreen() {
         </View>
 
         <GrowthSection g={g} meter={t.scene} wavesDone={t.sceneDone} finished={t.finished}
-          buds={exam && exam.total > 0 ? earnedGear(exam.ready / exam.total) : null} />
+          buds={exam ? earnedGear(exam.scoreNow) : null} />
 
         {/* The Next card sits at the bottom, just above the tab bar (scrolls on a short phone) */}
         <View style={{ flexGrow: 1, minHeight: 16 }} />

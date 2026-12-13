@@ -435,7 +435,7 @@ export default function ReviewScreen() {
     const last = wave !== 4 && !nextWave;
     // Warrior in an exam's window: the boss stands in for the dummy, with the gear earned so far
     const st = examStatus();
-    const share = st && st.total > 0 ? st.ready / st.total : 0;
+    const share = st ? st.scoreNow : 0;
     return {
       wave: wave === 4 ? 4 : (wave as 1 | 2 | 3),
       last,

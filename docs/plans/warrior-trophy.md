@@ -1,6 +1,8 @@
 # Warrior: exam trophy
 
 ✅ Built Dec 12, 2026. The trophy sits above the scene rather than in the warrior's hand.
+Changed in bot findings Batch 4 (Dec 13, 2026, `docs/plans/bot-findings-fixes.md`): the tier uses your real
+score if you enter it, otherwise the **expected score** on exam day; the screen first asks for the score.
 
 Gabe (Dec 12, 2026): "do warrior trophy". During an exam's prep window the boss falls every night, but
 nothing marks the exam itself. The trophy closes that loop. The older plans already listed "Trophy on the
@@ -10,11 +12,16 @@ Progress page after the exam" (`exam-gear-buds.md`, `warrior-companion.md`).
 Exams that get a boss: midterm, final and other. They need a date and a projection. Quizzes don't get a trophy;
 they're the milestones on the way.
 
-## The tier = how ready you were on exam day
-From `projection(e)` of the past exam: `readyShare` = ready ÷ studied words on exam day. Past projections are
-already frozen at exam day. The tiers use the same checkpoints as the gear:
+## The tier = your score
+- **Your real score** (0–100) if you entered it (the question below, or Edit exam → YOUR SCORE), saved on the
+  exam (`exams.score`, synced to `user_exams`, SQL 26) next to the expected score on exam day
+  (`score_expected`), so the forecast can be tuned later with real results.
+- Otherwise the **expected score** on exam day: `projection(e).score` of the past exam (frozen at exam day) =
+  the average predicted recall over the exam's Keep words, never studied = 0.
+- The gear on the trophy screen is always from the expected score. The tiers use the same checkpoints as
+  the gear:
 
-| Ready on exam day | Trophy | Gear it matches |
+| Score | Trophy | Gear it matches |
 |---|---|---|
 | ≥ 95% | **Gold** trophy | Sword |
 | ≥ 85% | **Silver** trophy | Helmet |
@@ -24,6 +31,9 @@ already frozen at exam day. The tiers use the same checkpoints as the gear:
 There is never a red or "failed" state. The ribbon still says you finished the exam.
 
 ## The moment (once per exam)
+- **First, once:** "<Midterm> done. How did it go?" glass card: "Enter your score (optional)", a number field
+  (number pad), `GlowButton` "Save score" and "Skip" ("Without it, the trophy uses your expected score: 88%").
+  Skipped = not asked again (the trophy is marked seen as it opens); it can still be added in Edit exam.
 - **When:** the first time Home opens on the day after the exam or later. It's opened once, like Choose
   companion (localStorage `trophy.seen.<examId>`), and only for exams up to 14 days back.
 - **Where:** a new full-screen modal, `/trophy?exam=`.
@@ -36,7 +46,7 @@ There is never a red or "failed" state. The ribbon still says you finished the e
   - **Title:**
     - "Midterm boss defeated!" for gold, silver and bronze
     - "Midterm done ✓" for the ribbon
-  - **Line:** "143 of 150 words ready on exam day · 95%"
+  - **Line:** "Your score 82%" or "Expected 88%", and under it "120 of 150 words solid on exam day"
   - **Gear row:** the earned Shield, Helmet and Sword (the same `GearRow` as on the exam details page).
   - **Button:** one `GlowButton` "Put it on the shelf", which closes the screen.
 
@@ -47,8 +57,8 @@ There is never a red or "failed" state. The ribbon still says you finished the e
 - **Data:** worked out from past exams each time (no new table): `trophies()` in `lib/trophy.ts`.
 
 ## Dev test
-Settings → Testing → "Show a trophy": opens `/trophy` with a pretend exam, with chips for gold, silver,
-bronze and ribbon, and for warrior or plant. Nothing is saved.
+Developer tools → "Show a trophy": opens `/trophy?test=1&ask=1` with a pretend exam (the score question
+first), for gold, silver, bronze and ribbon, and for warrior or plant. Nothing is saved.
 
 ## Files
 - new: `src/lib/trophy.ts`

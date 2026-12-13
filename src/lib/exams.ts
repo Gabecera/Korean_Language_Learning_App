@@ -30,13 +30,19 @@ export type Exam = {
   time: number | null; // optional time of day, minutes after midnight (e.g. 19:00 = 1140)
   unitIds: string[];
   books: string[];
+  score: number | null;         // your real score (0–100), entered after the exam (bot findings Batch 4)
+  scoreExpected: number | null; // the expected score (0–1) on exam day, saved next to it
 };
 
-type Row = { id: string; group_id: string; name: string; kind: string; exam_date: number | null; exam_time: number | null; unit_ids: string; books: string };
+type Row = {
+  id: string; group_id: string; name: string; kind: string; exam_date: number | null; exam_time: number | null; unit_ids: string; books: string;
+  score: number | null; score_expected: number | null;
+};
 const toExam = (r: Row): Exam => ({
   id: r.id, groupId: r.group_id, name: r.name,
   kind: (['quiz', 'midterm', 'final'].includes(r.kind) ? r.kind : 'other') as ExamKind,
   date: r.exam_date, time: r.exam_date === null ? null : r.exam_time ?? null, unitIds: parseList(r.unit_ids), books: parseList(r.books),
+  score: r.score ?? null, scoreExpected: r.score_expected ?? null,
 });
 
 function newId() {
@@ -89,6 +95,15 @@ export function updateExam(id: string, e: ExamInput) {
     [e.name.trim(), e.kind, e.date === null ? null : dayStart(e.date), timeOf(e),
       JSON.stringify(e.unitIds), JSON.stringify(e.books), Date.now(), id],
   );
+  queueChange('exam', id, 'upsert');
+}
+
+// Your real score after the exam (0–100; null clears it), saved next to the expected score the app showed
+// on exam day (0–1), for tuning the forecast later. Synced with the exam (user_exams).
+export function setExamScore(id: string, score: number | null, expected: number | null) {
+  const s = score === null ? null : Math.max(0, Math.min(100, Math.round(score)));
+  db.runSync('UPDATE exams SET score = ?, score_expected = ?, score_at = ?, updated_at = ? WHERE id = ?',
+    [s, s === null ? null : expected, s === null ? null : Date.now(), Date.now(), id]);
   queueChange('exam', id, 'upsert');
 }
 
@@ -164,6 +179,15 @@ export function examHappenedAt(e: Pick<Exam, 'date' | 'time'>): number | null {
     d.setDate(d.getDate() + 1);
     d.setHours(4, 0, 0, 0);
   }
+  return d.getTime();
+}
+
+// The moment the expected score is predicted for: exam day at its time, else at noon
+export function examMoment(e: Pick<Exam, 'date' | 'time'>): number | null {
+  if (e.date === null) return null;
+  const d = new Date(e.date);
+  const t = e.time ?? 12 * 60;
+  d.setHours(Math.floor(t / 60), t % 60, 0, 0);
   return d.getTime();
 }
 
