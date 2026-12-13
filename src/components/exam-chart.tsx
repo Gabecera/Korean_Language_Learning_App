@@ -1,28 +1,40 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
+import Animated, { useAnimatedProps, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 
 import { useTheme } from '../constants/colors';
-import { pct, statusText, type Point, type Projection } from '../lib/exam-projection';
+import { useReduceMotion } from './glass/accessibility';
+import { minutesNeeded, pct, statusText, type BoostView, type Point, type Projection } from '../lib/exam-projection';
+
+const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 // Goal-vs-you chart (docs/design/glass/YourExam.dc.html): the expected score in percent (bot findings
 // Batch 4; adding words to the exam can make it dip, since new words count 0 until studied). You =
 // solid green + soft fill with a dot on today, Forecast = dotted (amber when short), Goal path = gray
 // dashed. `compact` = the Exams tab card (no legend).
+// Batch 6: `view` = the minutes slider's numbers (exam-details): the dashed line and the diamonds follow it, and
+// "+7 min" tags sit by the next diamond not reached and the exam end. `flash` = a piece of the You line drawn
+// white and pulsed `times` times (new since your last visit, or a cram's gain); Reduce Motion: not drawn.
 
 const DAY = 86_400_000;
 
-export function ExamChart({ p, height = 120, compact = false }: { p: Projection; height?: number; compact?: boolean }) {
+export function ExamChart({ p, height = 120, compact = false, view = null, flash = null }: {
+  p: Projection; height?: number; compact?: boolean; view?: BoostView | null; flash?: { from: Point; times: number } | null;
+}) {
   const c = useTheme();
+  const reduce = useReduceMotion();
   const [width, setWidth] = useState(0);
   const end = p.exam.date!;
   const lineColor = p.short ? c.amberLine : c.good;
 
-  // "With +5 min": shown while short or while the extra minutes are on
-  const boostLine = p.boost && (p.short || p.boost.on) ? p.boost.line : null;
+  // "With +5 min": shown while short or while the extra minutes are on; the slider's value while it's moved
+  const boostLine = view ? (view.minutes > 0 ? view.line : null) : p.boost && (p.short || p.boost.on) ? p.boost.line : null;
+  const boostMin = view ? view.minutes : p.boost?.minutes ?? 0;
+  const boostForecast = view ? view.forecast : p.boost?.forecast ?? 0;
   // Milestones (unit quizzes) inside the chart's range: a tick, a diamond at their goal, a label
-  const marks = p.milestones.filter((m) => m.day >= p.start && m.day <= end);
+  const marks = (view ? view.milestones : p.milestones).filter((m) => m.day >= p.start && m.day <= end);
   const all = [...p.history, ...p.forecastLine, ...p.goalLine, ...(boostLine ?? []), ...marks.map((m) => ({ day: m.day, value: m.goal }))];
   const lo = Math.min(...all.map((x) => x.value));
   const hi = Math.max(...all.map((x) => x.value), p.goal);
@@ -38,9 +50,26 @@ export function ExamChart({ p, height = 120, compact = false }: { p: Projection;
   const last = you.at(-1)!;
   const area = you.length > 1 ? `${path(you)} L${x(last.day).toFixed(1)} ${height} L${x(you[0].day).toFixed(1)} ${height} Z` : '';
   const fmt = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  // "+7 min" tags: the next diamond not reached, and the exam end while short (the fewest minutes that get there)
+  const nextMark = !compact && p.boost ? marks.find((m) => !m.past && !m.ok && m.value !== null) ?? null : null;
+  const nextNeed = nextMark ? minutesNeeded(p, nextMark) : null;
+  const examReached = view ? view.reachable : !p.short;
+  const examNeed = !compact && p.boost && !examReached ? minutesNeeded(p) : null;
+
+  // The flash: white, pulsing (opacity 0 → 1 → 0, `times` times)
+  const glow = useSharedValue(0);
+  const flashKey = flash ? `${flash.from.day}:${flash.from.value}:${flash.times}` : '';
+  useEffect(() => {
+    if (!flash || reduce || !width) return;
+    const pulses = [];
+    for (let i = 0; i < flash.times; i++) pulses.push(withTiming(1, { duration: 200 }), withTiming(0, { duration: 260 }));
+    glow.value = withSequence(...pulses);
+  }, [flashKey, reduce, width, glow]); // eslint-disable-line react-hooks/exhaustive-deps
+  const flashProps = useAnimatedProps(() => ({ strokeOpacity: glow.value }));
+
   const label = p.days < 0
     ? `Expected score on exam day ${pct(p.score)}, goal ${pct(p.goal)}`
-    : `Expected score now ${pct(p.scoreNow)}, forecast ${pct(p.score)} by exam day, goal ${pct(p.goal)}`;
+    : `Earned so far ${pct(p.earned)}, forecast ${pct(p.score)} by exam day, goal ${pct(p.goal)}`;
 
   return (
     <View style={{ gap: 8 }}>
@@ -48,7 +77,7 @@ export function ExamChart({ p, height = 120, compact = false }: { p: Projection;
         <View style={{ flexDirection: 'row', gap: 14, flexWrap: 'wrap' }}>
           <Legend color={c.good} kind="solid" text={`You ${pct(last.value)}`} />
           {p.days >= 0 && <Legend color={lineColor} kind="dotted" text={`${p.short ? 'Current pace' : 'Forecast'} ${pct(p.score)}`} />}
-          {boostLine && <Legend color={c.good} kind="dashed" text={`With +${p.boost!.minutes} min ${pct(p.boost!.forecast)}`} />}
+          {boostLine && <Legend color={c.good} kind="dashed" text={`With +${boostMin} min ${pct(boostForecast)}`} />}
           <Legend color={c.muted} kind="dashed" text="Goal path" />
           {marks.length > 0 && <Legend color={c.good} kind="diamond" text="Quiz goals" />}
         </View>
@@ -87,8 +116,21 @@ export function ExamChart({ p, height = 120, compact = false }: { p: Projection;
                   fill={m.ok ? c.good : c.amberLine} stroke={c.auroraBase} strokeWidth={1.5} />
               );
             })}
+            {flash && !reduce && (
+              <AnimatedPath d={`M${x(flash.from.day).toFixed(1)} ${y(flash.from.value).toFixed(1)} L${x(last.day).toFixed(1)} ${y(last.value).toFixed(1)}`}
+                stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" fill="none" animatedProps={flashProps} />
+            )}
             <Circle cx={x(last.day)} cy={y(last.value)} r={5.5} fill={c.good} stroke={c.auroraBase} strokeWidth={2} />
           </Svg>
+        )}
+        {/* "+7 min" tags over the chart */}
+        {width > 0 && (nextMark && nextNeed !== null || examNeed !== null) && (
+          <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height }}>
+            {nextMark && nextNeed !== null && nextNeed > 0 && (
+              <Tag left={x(nextMark.day)} top={y(nextMark.goal)} text={`+${nextNeed} min`} reached={nextMark.ok} />
+            )}
+            {examNeed !== null && examNeed > 0 && <Tag left={width - 30} top={y(p.goal)} text={`+${examNeed} min`} reached={false} />}
+          </View>
         )}
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', height: 14 }}>
@@ -107,6 +149,18 @@ export function ExamChart({ p, height = 120, compact = false }: { p: Projection;
           <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ position: 'absolute', left: x(last.day) - 30, width: 60, textAlign: 'center', fontSize: 11, fontWeight: '600', color: c.textSecondary }}>Today</Text>
         )}
       </View>
+    </View>
+  );
+}
+
+function Tag({ left, top, text, reached }: { left: number; top: number; text: string; reached: boolean }) {
+  const c = useTheme();
+  return (
+    <View style={{ position: 'absolute', left: Math.max(0, left - 30), top: Math.max(0, top - 26), width: 60, alignItems: 'center' }}>
+      <Text maxFontSizeMultiplier={1.2} numberOfLines={1}
+        style={{ fontSize: 11, fontWeight: '700', color: reached ? c.goodText : c.amberText, backgroundColor: reached ? c.goodBg : c.amberBg, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, overflow: 'hidden' }}>
+        {text}
+      </Text>
     </View>
   );
 }

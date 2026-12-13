@@ -49,7 +49,8 @@ export function StreakPill({ s }: { s: Streak }) {
   const c = useTheme();
   if (s.days === 0) return null;
   function show() {
-    const dots = s.week.map((d) => (d ? '●' : '○')).join(' ');
+    // ● studied · ◉ made up later · ○ not (yet)
+    const dots = s.weekKinds.map((k) => (k === 'madeUp' ? '◉' : k === 'done' ? '●' : '○')).join(' ');
     Alert.alert(
       `${s.days}-day streak`,
       `This week (Mon–Sun)\n${dots}\n\nLongest: ${s.longest} ${s.longest === 1 ? 'day' : 'days'}\n\n` +

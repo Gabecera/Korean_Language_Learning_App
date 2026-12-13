@@ -27,6 +27,10 @@ db.execSync(`
     day INTEGER PRIMARY KEY NOT NULL   -- the date's key (UTC midnight of the date, dateKey())
   );
 `);
+// made_up = 1: a missed day filled in later by a make-up (Batch 6, lib/makeup.ts), same week only
+if (!db.getAllSync<{ name: string }>('PRAGMA table_info(streak_days)').some((c) => c.name === 'made_up')) {
+  db.execSync('ALTER TABLE streak_days ADD COLUMN made_up INTEGER NOT NULL DEFAULT 0');
+}
 
 // Rows saved before date keys were local midnights: turned into date keys once
 const KEYS_KEY = 'streak.dateKeys';
@@ -56,6 +60,20 @@ function backfill() {
 export function markStreakDay(day = studyDay()) {
   convertOldKeys();
   db.runSync('INSERT OR IGNORE INTO streak_days (day) VALUES (?)', [dateKey(day)]);
+}
+
+// A missed day made up later (lib/makeup.ts): it counts for the streak like a studied day, but only while
+// it's still the same Mon–Sun week (so a make-up never turns into old debt). day = a local midnight.
+export function markMadeUp(day: number): boolean {
+  convertOldKeys();
+  const key = dateKey(day);
+  if (weekOf(key) !== weekOf(dateKey(studyDay()))) return false;
+  db.runSync('INSERT INTO streak_days (day, made_up) VALUES (?, 1) ON CONFLICT(day) DO NOTHING', [key]);
+  return true;
+}
+
+function madeUpDays(): Set<number> {
+  return new Set(db.getAllSync<{ day: number }>('SELECT day FROM streak_days WHERE made_up = 1').map((r) => r.day));
 }
 
 function doneDays(): Set<number> {
@@ -91,9 +109,46 @@ export type Streak = {
   days: number;          // current streak (0 = don't show)
   restUsed: boolean;     // this week's free rest day is used inside the current streak
   longest: number;
-  week: boolean[];       // Mon..Sun of this week: done?
+  week: boolean[];       // Mon..Sun of this week: done? (made-up days included)
+  weekKinds: DayKind[];  // Mon..Sun of this week, in more detail (weekDays())
   todayDone: boolean;
 };
+
+// One day of this week (Batch 6): studied, made up later, the free rest day, missed, away, today, still to come
+export type DayKind = 'done' | 'madeUp' | 'rest' | 'missed' | 'away' | 'today' | 'future';
+export type WeekDay = { day: number; key: number; kind: DayKind }; // day = local midnight
+
+// Mon..Sun of this week. The rest day is the first missed day whose day before (away days skipped) was
+// studied, as in streak(): one a week. Later missed days are 'missed' (Home offers a make-up for those).
+export function weekDays(): WeekDay[] {
+  const done = doneDays();
+  const madeUp = madeUpDays();
+  const away = awayDays();
+  const today = dateKey(studyDay());
+  const monday = weekOf(today);
+  const out: WeekDay[] = [];
+  let restTaken = false;
+  for (let i = 0, k = monday; i < 7; i++, k = nextDay(k)) {
+    const d = new Date(k);
+    const day = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()).getTime();
+    let kind: DayKind;
+    if (k > today) kind = 'future';
+    else if (madeUp.has(k)) kind = 'madeUp';
+    else if (done.has(k)) kind = 'done';
+    else if (away.has(k)) kind = 'away';
+    else if (k === today) kind = 'today';
+    else {
+      let b = prevDay(k);
+      for (let j = 0; j < 400 && !done.has(b) && away.has(b); j++) b = prevDay(b);
+      if (!restTaken && done.has(b)) {
+        restTaken = true;
+        kind = 'rest';
+      } else kind = 'missed';
+    }
+    out.push({ day, key: k, kind });
+  }
+  return out;
+}
 
 export function streak(): Streak {
   const done = doneDays();
@@ -141,5 +196,5 @@ export function streak(): Streak {
   const week: boolean[] = [];
   for (let i = 0, x = monday; i < 7; i++, x = nextDay(x)) week.push(done.has(x));
 
-  return { days, restUsed: restWeeks.has(weekOf(today)), longest: Math.max(longest, days), week, todayDone };
+  return { days, restUsed: restWeeks.has(weekOf(today)), longest: Math.max(longest, days), week, weekKinds: weekDays().map((w) => w.kind), todayDone };
 }

@@ -1,6 +1,6 @@
 import { getCourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
-import { BOOST_STEPS, allBoosts, getBoost, putBoost, removeBoost, wordsPerNight } from './exam-boost';
+import { MAX_BOOST_MIN, allBoosts, getBoost, putBoost, removeBoost, wordsPerNight } from './exam-boost';
 import { coversAll, dayStart, daysUntil, examMoment, examUnits, getExam, listExams, relativeDay, scopeLabel, studyDay, type Exam } from './exams';
 import { PREP, examPrep, todaysPrep, type PrepWord } from './prep';
 import { examDayRecall, recallChance } from './scheduler';
@@ -13,6 +13,9 @@ import { isDev } from './dev';
 // (never-studied words count 0):
 // - scoreNow = with only the reviews already scheduled (each counted as an Okay) → the "You" line, gear
 // - score = scoreNow plus the prep reviews still planned for shaky words (they come in Wave 3) → the forecast
+// - earned = the plain FSRS recall at exam time with NO more reviews (Batch 6b): what you've earned so far.
+//   Every answer raises it (a new word 0 → R, a review grows stability and resets the clock); a skipped day
+//   leaves it as it is (the forecast is what drops). On exam day it equals scoreNow. → the "You" line, the Earned bar, gear, THIS WEEK
 // - goal = 90% expected score
 // - ready = words predicted at the course's prep target or more ("120 of 150 words solid", a detail line)
 // Predictions are made for max(exam time (noon without one), now). On exam day no more reviews are
@@ -38,6 +41,8 @@ db.execSync(`
 const progressColumns = db.getAllSync<{ name: string }>('PRAGMA table_info(exam_progress)').map((c) => c.name);
 if (!progressColumns.includes('score')) db.execSync('ALTER TABLE exam_progress ADD COLUMN score REAL');
 if (!progressColumns.includes('units')) db.execSync('ALTER TABLE exam_progress ADD COLUMN units TEXT');
+// Batch 6b: earned so far (no more reviews assumed), the latest value of the day
+if (!progressColumns.includes('earned')) db.execSync('ALTER TABLE exam_progress ADD COLUMN earned REAL');
 
 export type Point = { day: number; value: number };
 type UnitSums = Record<string, [number, number]>; // unit id ('' = no unit) → [recall sum, words]
@@ -50,6 +55,7 @@ export type Projection = {
   notStudied: number;
   ready: number;           // studied words at the prep target or more on exam day ("solid")
   scoreNow: number;        // expected score with what's scheduled (0–1)
+  earned: number;          // recall at exam time with no more reviews: earned so far (0–1, Batch 6b)
   score: number;           // expected score with the planned prep too: the forecast (0–1)
   goal: number;            // GOAL_SHARE
   short: boolean;          // score under the goal
@@ -57,7 +63,7 @@ export type Projection = {
   pool: PrepWord[];        // still shaky, shakiest first
   hasPrep: boolean;        // this exam gets prep reviews (course settings)
   prepStart: number;       // first prep day (local midnight)
-  history: Point[];        // You line (scoreNow a day), up to today (or exam day for past exams)
+  history: Point[];        // You line (earned a day; scoreNow for rows before Batch 6b), up to today (or exam day for past exams)
   forecastLine: Point[];   // today → exam day
   goalLine: Point[];       // start → goal
   start: number;           // chart's first day
@@ -77,22 +83,30 @@ export type Milestone = {
   value: number | null;    // those units' expected score: past = that day's, later = the forecast for that day
   past: boolean;
   ok: boolean;             // value reaches the goal
+  units: string[];         // the units covered by milestones so far (its goal is over these)
+  words: number;           // Keep words in those units
 };
 
-// Extra minutes a night (Part 3c-3, docs/plans/exam-boost.md)
+// Extra minutes a night (Part 3c-3, docs/plans/exam-boost.md; Batch 6: any 0–30 on a slider)
 export type BoostState = {
   on: boolean;
-  minutes: number;         // on: the chosen minutes; off: the offer (5, or 10 when 5 isn't enough)
+  minutes: number;         // on: the chosen minutes; off: the offer (the fewest that reach the goal, else 30)
   forecast: number;        // expected score with them (0–1)
   reachable: boolean;      // that forecast reaches the goal
   tonight: number;         // words in tonight's round
   line: Point[];           // the chart's "With +5 min" line
   offToday: boolean;       // switched itself off today: back on track
+  // For the slider (boostAt / minutesNeeded): what each "stuck" word gains from 2 more reviews, shakiest first
+  gains: { unit: string; gain: number }[];
+  base: number;            // the forecast without extra minutes (= score)
+  n: number;               // words the expected score is over
+  nights: number;          // tonight through the night before the exam
+  needed: number | null;   // the fewest minutes (1–30) that reach the goal; null = even 30 doesn't
 };
 
 // One saved count a day; the first time an exam is seen, earlier at-risk counts from the
 // readiness bar (exam_readiness) fill in what they can (no score: not drawn)
-function saveToday(e: Exam, ready: number, total: number, score: number, units: UnitSums) {
+function saveToday(e: Exam, ready: number, total: number, score: number, units: UnitSums, earned: number) {
   const today = dayStart(Date.now());
   const seen = db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM exam_progress WHERE exam_id = ?', [e.id])?.n ?? 0;
   if (!seen) {
@@ -103,14 +117,14 @@ function saveToday(e: Exam, ready: number, total: number, score: number, units: 
         [e.id, r.day, Math.max(0, total - r.at_risk), total]);
     }
   }
-  db.runSync('INSERT OR REPLACE INTO exam_progress (exam_id, day, ready, total, score, units) VALUES (?, ?, ?, ?, ?, ?)',
-    [e.id, today, ready, total, score, JSON.stringify(units)]);
+  db.runSync('INSERT OR REPLACE INTO exam_progress (exam_id, day, ready, total, score, units, earned) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [e.id, today, ready, total, score, JSON.stringify(units), earned]);
 }
 
-type ProgressRow = { day: number; ready: number; total: number; score: number | null; units: string | null };
+type ProgressRow = { day: number; ready: number; total: number; score: number | null; units: string | null; earned: number | null };
 function progressRows(examId: string, upTo: number): ProgressRow[] {
   return db.getAllSync<ProgressRow>(
-    'SELECT day, ready, total, score, units FROM exam_progress WHERE exam_id = ? AND day <= ? ORDER BY day', [examId, upTo],
+    'SELECT day, ready, total, score, units, earned FROM exam_progress WHERE exam_id = ? AND day <= ? ORDER BY day', [examId, upTo],
   );
 }
 
@@ -166,7 +180,8 @@ function milestonesFor(e: Exam, rows: ProgressRow[], unitsNow: UnitSums, unitsWi
     if (m.kind === 'quiz') quizNo++;
     const num = m.name.match(/\d+/)?.[0];
     const short = m.kind === 'quiz' ? `Q${num ?? quizNo}` : m.name.slice(0, 3);
-    return { exam: m, day, short, scope: scopeLabel(m, units), goal: GOAL_SHARE, value, past: day < today, ok: value !== null && value >= GOAL_SHARE - 1e-9 };
+    const words = [...covered].reduce((a, id) => a + (unitsWith[id]?.[1] ?? 0), 0);
+    return { exam: m, day, short, scope: scopeLabel(m, units), goal: GOAL_SHARE, value, past: day < today, ok: value !== null && value >= GOAL_SHARE - 1e-9, units: [...covered], words };
   });
 }
 
@@ -209,10 +224,10 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
     if (!last || last.total <= 0) return null;
     const scored = rows.filter((r) => r.score !== null);
     // Rows from before Batch 4 have no score: then the old ready share stands in
-    const h: Point[] = scored.length ? scored.map((r) => ({ day: r.day, value: r.score! })) : rows.map((r) => ({ day: r.day, value: r.total ? r.ready / r.total : 0 }));
+    const h: Point[] = scored.length ? scored.map((r) => ({ day: r.day, value: r.earned ?? r.score! })) : rows.map((r) => ({ day: r.day, value: r.total ? r.ready / r.total : 0 }));
     const final = h.at(-1)!.value;
     return {
-      exam: e, days, words: last.total, total: last.total, notStudied: 0, ready: last.ready, scoreNow: final, score: final,
+      exam: e, days, words: last.total, total: last.total, notStudied: 0, ready: last.ready, scoreNow: final, earned: final, score: final,
       goal: GOAL_SHARE, short: final < GOAL_SHARE, planned: 0, pool: [], hasPrep, prepStart, boost: null, amber: final < GOAL_SHARE,
       history: h, forecastLine: [], goalLine: [{ day: h[0].day, value: h[0].value }, { day: examDay, value: GOAL_SHARE }], start: h[0].day,
       milestones: [],
@@ -238,17 +253,18 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
   const poolBy = new Map(p.pool.map((w) => [w.word.id, w]));
   const planned = planning ? p.pool.filter((w) => w.reps < PREP.reviewsPerWord).length : 0;
 
-  type Scored = { id: string; unit: string; fsrs: string | null; now: number; withPrep: number };
+  type Scored = { id: string; unit: string; fsrs: string | null; now: number; withPrep: number; earned: number };
   const scored: Scored[] = p.words.map((w) => {
     const card = saved.get(w.id);
-    if (!card) return { id: w.id, unit: w.unitId ?? '', fsrs: null, now: 0, withPrep: 0 };
+    if (!card) return { id: w.id, unit: w.unitId ?? '', fsrs: null, now: 0, withPrep: 0, earned: 0 };
     const r = predict(card.fsrs);
     const pw = poolBy.get(w.id);
     const left = planning && pw ? Math.max(0, PREP.reviewsPerWord - pw.reps) : 0;
-    return { id: w.id, unit: w.unitId ?? '', fsrs: card.fsrs, now: r, withPrep: left ? predict(card.fsrs, spread(left, firstPrep, lastPrep)) : r };
+    return { id: w.id, unit: w.unitId ?? '', fsrs: card.fsrs, now: r, earned: examDay_ ? r : recallChance(card.fsrs, at), withPrep: left ? predict(card.fsrs, spread(left, firstPrep, lastPrep)) : r };
   });
   const n = Math.max(1, scored.length);
   const scoreNow = scored.reduce((a, x) => a + x.now, 0) / n;
+  const earned = Math.min(scoreNow, scored.reduce((a, x) => a + x.earned, 0) / n);
   const pretend = getPretendShort();
   const realScore = scored.reduce((a, x) => a + x.withPrep, 0) / n;
   const score = pretend ? Math.min(realScore, GOAL_SHARE - 0.04) : realScore; // (can be under today's: test only)
@@ -262,21 +278,27 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
   }
   // Exam day's saved count is what the trophy uses: with a time, it stops at the exam (studying after it
   // doesn't count); without one the app can't know, so the day's last count stands
-  if (!(days === 0 && e.time !== null && now >= moment)) saveToday(e, ready, total, scoreNow, unitsNow);
+  if (!(days === 0 && e.time !== null && now >= moment)) saveToday(e, ready, total, scoreNow, unitsNow, earned);
   noteDayStart(e.id, scoreNow);
 
   const rows = progressRows(e.id, today);
-  const h = rows.filter((r) => r.score !== null && r.day >= examDay - CHART_DAYS * DAY).map((r) => ({ day: r.day, value: r.score! }));
+  const h = rows.filter((r) => r.score !== null && r.day >= examDay - CHART_DAYS * DAY).map((r) => ({ day: r.day, value: r.earned ?? r.score! }));
   const start = Math.min(h[0]?.day ?? today, today);
 
   // Forecast: the planned prep lifts the score evenly over the prep days left (exam day has no prep)
   const prepDaysLeft = Math.max(1, Math.round((examDay - firstPrep) / DAY));
   const ramp = (d: number) => (d <= firstPrep ? 0 : Math.min(1, Math.round((d - firstPrep) / DAY) / prepDaysLeft));
   const forecastLine: Point[] = [];
-  for (let d = today; d <= examDay; d += DAY) forecastLine.push({ day: d, value: scoreNow + (score - scoreNow) * ramp(d) });
+  // From what you've earned today to the forecast on exam day: the scheduled reviews close the gap evenly
+  // (Batch 6b), and the planned prep lifts it as before
+  const span = Math.max(1, Math.round((examDay - today) / DAY));
+  for (let d = today; d <= examDay; d += DAY) {
+    const t = Math.min(1, Math.round((d - today) / DAY) / span);
+    forecastLine.push({ day: d, value: earned + (scoreNow - earned) * t + (score - scoreNow) * ramp(d) });
+  }
   if (forecastLine.length) forecastLine[forecastLine.length - 1].value = score;
 
-  const first = h[0] ?? { day: today, value: scoreNow };
+  const first = h[0] ?? { day: today, value: earned };
   const pool = [...p.pool].sort((a, b) => Number(b.tricky) - Number(a.tricky) || a.recall - b.recall);
   const short = score < GOAL_SHARE;
 
@@ -298,45 +320,119 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
       .filter((x) => x.fsrs !== null && (pretend || (poolBy.get(x.id)?.reps ?? 0) >= PREP.reviewsPerWord && poolBy.has(x.id)))
       .sort((a, b2) => a.withPrep - b2.withPrep);
     const twice = spread(2, today, lastPrep);
-    const gains = stuck.map((x) => Math.max(0, predict(x.fsrs!, twice) - x.withPrep));
+    const gains = stuck.map((x) => ({ unit: x.unit, gain: Math.max(0, predict(x.fsrs!, twice) - x.withPrep) }));
     const nights = days; // tonight through the night before the exam
-    const withMin = (m: number) => {
-      const fix = Math.min(gains.length, Math.floor((wordsPerNight(m) * nights) / PREP.reviewsPerWord));
-      const gain = gains.slice(0, fix).reduce((a, g) => a + g, 0) / n;
-      return Math.min(1, pretend ? Math.max(score + gain, GOAL_SHARE + 0.01) : score + gain);
-    };
+    const kit = { gains, base: score, n, nights, pretend, forecastLine, today };
+    let needed: number | null = null;
+    for (let m = 1; m <= MAX_BOOST_MIN && needed === null; m++) if (forecastWith(kit, m) >= GOAL_SHARE) needed = m;
     const on = !!b && !b.offDay;
-    const minutes = on ? b!.minutes : BOOST_STEPS.find((m) => withMin(m) >= GOAL_SHARE) ?? BOOST_STEPS[BOOST_STEPS.length - 1];
-    const bf = withMin(minutes);
-    const extra = bf - score;
-    const line = forecastLine.map((pt, i) => ({
-      day: pt.day,
-      value: i === forecastLine.length - 1 ? bf : pt.value + (extra * Math.round((pt.day - today) / DAY)) / Math.max(1, nights),
-    }));
+    const minutes = on ? b!.minutes : needed ?? MAX_BOOST_MIN;
+    const bf = forecastWith(kit, minutes);
     boost = {
-      on, minutes, forecast: bf, reachable: bf >= GOAL_SHARE, line, offToday: b?.offDay === today,
+      on, minutes, forecast: bf, reachable: bf >= GOAL_SHARE, line: lineWith(kit, bf), offToday: b?.offDay === today,
       tonight: on && b!.day === today && b!.ids ? b!.ids.length : wordsPerNight(minutes),
+      gains, base: score, n, nights, needed,
     };
   }
   // Milestones (unit quizzes on the way): the goal path reaches 90% at the first one and stays there
-  const historyPts = h.length ? h : [{ day: today, value: scoreNow }];
+  const historyPts = h.length ? h : [{ day: today, value: earned }];
   const milestones = milestonesFor(e, rows, unitsNow, unitsWith, ramp);
   const goalLine: Point[] = [{ day: first.day, value: Math.min(first.value, GOAL_SHARE) }];
   const firstMark = milestones.find((m) => m.day > first.day);
   if (firstMark) goalLine.push({ day: firstMark.day, value: GOAL_SHARE });
   goalLine.push({ day: examDay, value: GOAL_SHARE });
   return {
-    exam: e, days, words: scored.length, total, notStudied: p.notStudied, ready, scoreNow, score, goal: GOAL_SHARE, short,
+    exam: e, days, words: scored.length, total, notStudied: p.notStudied, ready, scoreNow, earned, score, goal: GOAL_SHARE, short,
     planned, pool, hasPrep, prepStart, history: historyPts,
     forecastLine, goalLine, start, milestones,
     boost, amber: short && !(boost?.on && boost.reachable),
   };
 }
 
+// ---------- The minutes slider (Batch 6) ----------
+
+type BoostKit = { gains: { unit: string; gain: number }[]; base: number; n: number; nights: number; pretend?: boolean; forecastLine: Point[]; today: number };
+
+// The forecast with m extra minutes a night: like prep, each fixed stuck word gets 2 more reviews, so
+// m minutes fix wordsPerNight(m) × nights ÷ 2 of them, shakiest first
+function forecastWith(k: BoostKit, m: number): number {
+  if (m <= 0) return k.base;
+  const fix = Math.min(k.gains.length, Math.floor((wordsPerNight(m) * k.nights) / PREP.reviewsPerWord));
+  const gain = k.gains.slice(0, fix).reduce((a, g) => a + g.gain, 0) / k.n;
+  return Math.min(1, k.pretend ? Math.max(k.base + gain, GOAL_SHARE + 0.01) : k.base + gain);
+}
+
+// The chart's "With +N min" line: the forecast line plus the gain, growing night by night
+function lineWith(k: BoostKit, bf: number): Point[] {
+  const extra = bf - k.base;
+  return k.forecastLine.map((pt, i) => ({
+    day: pt.day,
+    value: i === k.forecastLine.length - 1 ? bf : pt.value + (extra * Math.round((pt.day - k.today) / DAY)) / Math.max(1, k.nights),
+  }));
+}
+
+const kitOf = (p: Projection): BoostKit | null => p.boost
+  ? { gains: p.boost.gains, base: p.boost.base, n: p.boost.n, nights: p.boost.nights, pretend: getPretendShort(), forecastLine: p.forecastLine, today: dayStart(Date.now()) }
+  : null;
+
+// A milestone with m minutes: its units' stuck words, as many as the nights until it allow
+function milestoneWith(p: Projection, ms: Milestone, m: number): Milestone {
+  if (!p.boost || ms.past || ms.value === null || m <= 0 || ms.words <= 0) return ms;
+  const nights = Math.max(0, Math.round((ms.day - dayStart(Date.now())) / DAY));
+  const units = new Set(ms.units);
+  const fix = Math.floor((wordsPerNight(m) * nights) / PREP.reviewsPerWord);
+  const gain = p.boost.gains.filter((g) => units.has(g.unit)).slice(0, fix).reduce((a, g) => a + g.gain, 0) / ms.words;
+  const value = Math.min(1, ms.value + gain);
+  return { ...ms, value, ok: value >= ms.goal - 1e-9 };
+}
+
+export type BoostView = { minutes: number; forecast: number; gain: number; line: Point[]; milestones: Milestone[]; reachable: boolean };
+
+// What the page shows while the slider is at m (no saving, no rebuilding)
+export function boostAt(p: Projection, m: number): BoostView | null {
+  const k = kitOf(p);
+  if (!k) return null;
+  const forecast = forecastWith(k, m);
+  return {
+    minutes: m, forecast, gain: forecast - k.base, line: lineWith(k, forecast),
+    milestones: p.milestones.map((ms) => milestoneWith(p, ms, m)), reachable: forecast >= p.goal,
+  };
+}
+
+// The fewest extra minutes (0–30) that reach a milestone's goal, or the exam's (no milestone); null = even 30 won't
+export function minutesNeeded(p: Projection, ms: Milestone | null = null): number | null {
+  const k = kitOf(p);
+  if (!k) return null;
+  for (let m = 0; m <= MAX_BOOST_MIN; m++) {
+    if (ms ? milestoneWith(p, ms, m).ok : forecastWith(k, m) >= p.goal) return m;
+  }
+  return null;
+}
+
+// "Quiz 3 Fri needs +7 min a night" / "Even 30 min won't quite reach 90% by Dec 18. It would get you to 86%."
+export function needsLine(p: Projection): string | null {
+  if (!p.boost) return null;
+  const next = p.milestones.find((ms) => !ms.past && !ms.ok && ms.value !== null);
+  const when = (day: number) => new Date(day).toLocaleDateString('en-US', { weekday: 'short' });
+  const date = (day: number) => new Date(day).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  if (next) {
+    const m = minutesNeeded(p, next);
+    if (m !== null) return `${next.exam.name} ${when(next.day)} needs +${m} min a night`;
+    const best = milestoneWith(p, next, MAX_BOOST_MIN).value ?? 0;
+    return `Even ${MAX_BOOST_MIN} min won’t quite reach ${pct(next.goal)} by ${date(next.day)}. It would get you to ${pct(best)}.`;
+  }
+  if (!p.short) return null;
+  const m = minutesNeeded(p);
+  if (m !== null) return `${examHeadingShort(p.exam)} ${when(p.exam.date!)} needs +${m} min a night`;
+  return `Even ${MAX_BOOST_MIN} min won’t quite reach ${pct(p.goal)} by ${date(p.exam.date!)}. It would get you to ${pct(forecastWith(kitOf(p)!, MAX_BOOST_MIN))}.`;
+}
+
+const examHeadingShort = (e: Exam) => EN[e.kind] ?? e.name;
+
 // ---------- Gear checkpoints and tonight's gain (Part 3c-4, docs/plans/exam-gear-buds.md) ----------
 
-// Expected now = scoreNow (the details page's bar; bot findings Batch 4). Each checkpoint reached = one
-// piece of gear (plant: a bud opens). It can drop back if words slip: then it's just not earned, no message.
+// Earned so far (the details page's bar; Batch 6b, was scoreNow). Each checkpoint reached = one
+// piece of gear (plant: a bud opens). It can drop back after misses or when words are added: then it's just not earned, no message.
 export const CHECKPOINTS = [
   { key: 'shield', label: 'Shield', at: 0.7 },
   { key: 'helmet', label: 'Helmet', at: 0.85 },
@@ -344,7 +440,7 @@ export const CHECKPOINTS = [
 ] as const;
 export type GearKey = (typeof CHECKPOINTS)[number]['key'];
 
-export const gearShare = (p: Pick<Projection, 'scoreNow'>) => p.scoreNow;
+export const gearShare = (p: Pick<Projection, 'earned'>) => p.earned;
 export const earnedGear = (share: number) => CHECKPOINTS.map((cp) => share >= cp.at);
 
 // The first count of each day, per exam (localStorage, phone only): "tonight" starts there
@@ -449,7 +545,7 @@ export function boostLeftToday(exclude: Set<string>): { id: string; exam: string
     }
   }
   const answered = new Set(db.getAllSync<{ word_id: string }>(
-    `SELECT DISTINCT word_id FROM review_log WHERE mode IN ('review', 'prep') AND reviewed_at >= ?`, [today],
+    `SELECT DISTINCT word_id FROM review_log WHERE mode IN ('review', 'prep', 'cram', 'makeup') AND reviewed_at >= ?`, [today],
   ).map((r) => r.word_id));
   return out.filter((i) => !answered.has(i.id));
 }
@@ -487,7 +583,7 @@ export function statusText(p: Projection): { title: string; detail: string } {
         title,
         detail: b.reachable
           ? `${b.minutes} extra minutes a night on your shakiest ${examWord(p.exam)} words gets you to about ${pct(b.forecast)}.`
-          : `Even ${b.minutes} extra minutes won’t quite reach ${goal} by ${date}: about ${pct(b.forecast)}.${unstudied}`,
+          : `Even ${b.minutes} min won’t quite reach ${goal} by ${date}. It would get you to ${pct(b.forecast)}.${unstudied}`,
       };
     }
     return {

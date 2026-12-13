@@ -5,7 +5,7 @@ import { PREP } from './prep';
 // exam-projection.ts; this file only stores the choice.
 
 export type Boost = {
-  minutes: number;   // 5 or 10
+  minutes: number;   // 1–30 (Batch 6: a slider; before, 5 or 10)
   since: number;
   day?: number;      // the day `ids` were picked (local midnight)
   ids?: string[];    // that night's words, fixed for the day
@@ -13,7 +13,7 @@ export type Boost = {
 };
 
 const KEY = 'examBoost';
-export const BOOST_STEPS = [5, 10] as const; // never more than 10 min a night
+export const MAX_BOOST_MIN = 30; // the exam page's slider: 0–30 extra minutes a night (Batch 6)
 
 export const wordsPerNight = (minutes: number) => Math.round((minutes * 60) / PREP.secondsPerWord);
 

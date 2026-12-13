@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { Host, Slider } from '@expo/ui/swift-ui';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
@@ -11,7 +12,9 @@ import { AuroraBackground } from '../components/glass/aurora-background';
 import { Glass } from '../components/glass/glass';
 import { GlowButton } from '../components/glass/glow-button';
 import { UndoToast } from '../components/undo-toast';
-import { CHECKPOINTS, examHeading, examSubtitle, gearShare, pct, projection, startBoost, stopBoost, type Projection } from '../lib/exam-projection';
+import { CHECKPOINTS, boostAt, examHeading, examSubtitle, gearShare, needsLine, pct, projection, startBoost, stopBoost, type Point, type Projection } from '../lib/exam-projection';
+import { MAX_BOOST_MIN } from '../lib/exam-boost';
+import { cramOffered } from '../lib/cram';
 import { forgetExamStatus } from '../lib/exam-status';
 import { getExam, relativeDay, type Exam } from '../lib/exams';
 import { nav } from '../lib/nav';
@@ -23,7 +26,24 @@ import { offerUndo } from '../lib/undo';
 // ready now and the still-shaky words. Opened from the Exams tab and Home's exam pill.
 // "Add 5 min tonight" (3c-3, docs/plans/exam-boost.md) shows under the status card while short.
 // Gear checkpoints (Shield 70 · Helmet 85 · Sword 95, 3c-4) on the Ready now card.
+// Batch 6: a 0–30 extra-minutes slider under the chart (live chart, number and diamonds; "+7 min" tags),
+// "Add 7 min a night", the Cram button, and the You line's new piece since your last visit flashes white.
 const SHAKY_SHOWN = 5;
+
+// The You line's last point shown here, per exam (localStorage, phone only): what's new since then flashes
+const seenKey = (id: string) => `examSeen.${id}`;
+function sinceLastVisit(p: Projection): { from: Point; times: number } | null {
+  const last = p.history.at(-1);
+  if (!last || p.days < 0) return null;
+  let seen: Point | null = null;
+  try {
+    seen = JSON.parse(localStorage.getItem(seenKey(p.exam.id)) ?? 'null');
+  } catch {}
+  localStorage.setItem(seenKey(p.exam.id), JSON.stringify(last));
+  if (!seen || Math.round(last.value * 100) <= Math.round(seen.value * 100)) return null;
+  // From the point shown last time (or the start of the chart, if that's older)
+  return { from: seen.day >= p.start ? seen : { day: p.start, value: seen.value }, times: 3 };
+}
 
 export default function ExamDetails() {
   const c = useTheme();
@@ -33,11 +53,20 @@ export default function ExamDetails() {
   const [p, setP] = useState<Projection | null | undefined>(undefined); // undefined = working it out
   const [allShaky, setAllShaky] = useState(false);
   const [plant] = useState(() => getCompanion() === 'plant'); // plant: flowers instead of gear
+  const [minutes, setMinutes] = useState<number | null>(null); // the slider (null = not moved: the saved / offered minutes)
+  const [flash, setFlash] = useState<{ from: Point; times: number } | null>(null);
+  const [canCram, setCanCram] = useState(false);
 
   useFocusEffect(useCallback(() => {
     const e = getExam(id);
     setExam(e);
-    const t = setTimeout(() => setP(e ? projection(e) : null), 0);
+    const t = setTimeout(() => {
+      const pr = e ? projection(e) : null;
+      setP(pr);
+      setMinutes(null);
+      setFlash(pr ? sinceLastVisit(pr) : null);
+      setCanCram(cramOffered(e));
+    }, 0);
     return () => clearTimeout(t);
   }, [id]));
 
@@ -46,10 +75,11 @@ export default function ExamDetails() {
     forgetExamStatus();
     setP(projection(e));
   }
-  function addMinutes(e: Exam, minutes: number) {
+  function addMinutes(e: Exam, minutes: number, before: number | null) {
     startBoost(e, minutes);
     redraw(e);
-    offerUndo(`Added ${minutes} min a night`, () => stopBoost(e));
+    setMinutes(null);
+    offerUndo(`Added ${minutes} min a night`, () => (before ? startBoost(e, before) : stopBoost(e)));
   }
   function turnOff(e: Exam, minutes: number) {
     stopBoost(e);
@@ -102,28 +132,63 @@ export default function ExamDetails() {
         ) : (
           <>
             <ExamStatusCard p={p} />
-            {p.boost && !p.boost.on && p.short && (
-              <GlowButton label={`Add ${p.boost.minutes} min tonight`} icon="plus"
-                accessibilityHint={`Adds about ${p.boost.tonight} of your shakiest words to your words to keep fresh each night until you're back on track`}
-                onPress={() => addMinutes(exam, p.boost!.minutes)} />
-            )}
-            {p.boost?.on && (
-              <View style={{ flexDirection: 'row' }}>
-                <Pill icon="xmark" label="Turn off extra minutes" onPress={() => turnOff(exam, p.boost!.minutes)} />
-              </View>
-            )}
 
             <Glass radius={26} style={{ padding: 16, gap: 10 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>Expected score</Text>
-                <Text style={{ fontSize: 13, color: c.muted }}>Goal {pct(p.goal)}</Text>
-              </View>
-              <ExamChart p={p} />
+              {(() => {
+                // The big number: the forecast, with the slider's minutes when moved
+                const m = minutes ?? (p.boost?.on ? p.boost.minutes : 0);
+                const v = p.boost ? boostAt(p, m) : null;
+                const shown = v ? v.forecast : p.score;
+                const gain = v ? Math.round(v.forecast * 100) - Math.round(p.score * 100) : 0;
+                return (
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>
+                      Expected <Text style={{ fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{pct(shown)}</Text>
+                      {gain > 0 ? <Text style={{ color: c.goodText }}> (+{gain} from your minutes)</Text> : null}
+                    </Text>
+                    <Text style={{ fontSize: 13, color: c.muted }}>Goal {pct(p.goal)}</Text>
+                  </View>
+                );
+              })()}
+              <ExamChart p={p} flash={flash}
+                view={p.boost && (minutes !== null || p.boost.on) ? boostAt(p, minutes ?? p.boost.minutes) : null} />
               {/* The old count, as a detail: words at the prep target or more on exam day */}
               <Text style={{ fontSize: 12, color: c.textSecondary }}>
                 {p.ready} of {p.words} words solid{p.days < 0 ? ' on exam day' : ''}{p.notStudied > 0 ? ` · ${p.notStudied} not studied yet` : ''}
               </Text>
             </Glass>
+
+            {/* Extra minutes a night: 0–30 on a slider; the chart, number and diamonds follow it live */}
+            {p.boost && (() => {
+              const b = p.boost;
+              const m = minutes ?? (b.on ? b.minutes : 0);
+              const line = needsLine(p);
+              const changed = b.on ? m !== b.minutes : m > 0;
+              return (
+                <Glass radius={24} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 10 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>Extra minutes a night</Text>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{m === 0 ? 'None' : `+${m} min`}</Text>
+                  </View>
+                  <Host matchContents={{ vertical: true }} style={{ alignSelf: 'stretch' }}>
+                    <Slider value={m} min={0} max={MAX_BOOST_MIN} step={1} onValueChange={(x) => setMinutes(Math.round(x))} />
+                  </Host>
+                  {line && <Text style={{ fontSize: 13, fontWeight: '600', color: p.short ? c.amberText : c.goodText }}>{line}</Text>}
+                  <Text style={{ fontSize: 12, color: c.textSecondary }}>
+                    {Math.round((m * 60) / 20)} of your shakiest {exam.kind === 'quiz' ? 'quiz' : 'exam'} words a night join your words to keep fresh, until you’re back on track. This raises the forecast; Earned so far climbs as you do them.
+                  </Text>
+                  {changed && m > 0 && (
+                    <GlowButton label={b.on ? `Change to ${m} min a night` : `Add ${m} min a night`} icon="plus"
+                      onPress={() => addMinutes(exam, m, b.on ? b.minutes : null)} />
+                  )}
+                  {b.on && (
+                    <View style={{ flexDirection: 'row' }}>
+                      <Pill icon="xmark" label="Turn off extra minutes" onPress={() => turnOff(exam, b.minutes)} />
+                    </View>
+                  )}
+                </Glass>
+              );
+            })()}
 
             {/* Milestones: the unit quizzes on the way, each with its goal (docs/plans/exam-milestones.md) */}
             {p.milestones.length > 0 && (
@@ -157,7 +222,7 @@ export default function ExamDetails() {
 
             <Glass radius={24} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 12 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{p.days < 0 ? 'Expected on exam day' : 'Expected now'}</Text>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{p.days < 0 ? 'On exam day' : 'Earned so far'}</Text>
                 <Text style={{ fontSize: 13, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{pct(gearShare(p))}</Text>
               </View>
               {/* The bar, with a small mark at each gear checkpoint */}
@@ -169,7 +234,7 @@ export default function ExamDetails() {
               </View>
               <GearRow share={gearShare(p)} plant={plant} />
               <Text style={{ fontSize: 12, color: c.textSecondary }}>
-                {nextGearLine(gearShare(p), plant)} · your expected score with only the reviews already scheduled (words not studied yet count 0).
+                {nextGearLine(gearShare(p), plant)} · what you’d score if the exam were today’s memory carried to exam day, with no more reviews. Every answer raises it; a skipped day adds nothing (it doesn’t go down, but the forecast above does, because reviews pile up).
                 {p.notStudied > 0 ? ` ${p.notStudied} not studied yet (homework).` : ''}
               </Text>
             </Glass>
@@ -198,6 +263,9 @@ export default function ExamDetails() {
         )}
 
         <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+          {canCram && (
+            <Pill icon="bolt.fill" label="Cram" onPress={() => nav.push({ pathname: '/cram', params: { exam: exam.id } })} />
+          )}
           {exam.date !== null && (p?.days ?? 0) >= 0 && (
             <Pill icon="play.fill" label="Review now" onPress={() => nav.push({ pathname: '/exam-start', params: { exam: exam.id } })} />
           )}

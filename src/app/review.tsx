@@ -18,7 +18,7 @@ import { addReport, heardVoices, hiddenVoices, hideVoice, lastHeardGender, loadS
 import { applyRating, buildSession, cardFor, formatInterval, logAnswer, newWordStatus, nextDueIn, previewIntervals, stillLearning, type Choice } from '../lib/scheduler';
 import { answer, getSession, markHomeworkDone, pileName, saveSession, shakyWords, startSession, trickyWords } from '../lib/homework';
 import { examSessionSettings, getCourseSettings } from '../lib/course-settings';
-import { CHECKPOINTS, earnedGear, tonightGain } from '../lib/exam-projection';
+import { CHECKPOINTS, earnedGear, pct, projection, tonightGain } from '../lib/exam-projection';
 import { examStatus, examTitle, windowExam } from '../lib/exam-status';
 import { getExam } from '../lib/exams';
 import { forgetTricky, noteAnswer } from '../lib/tricky';
@@ -43,6 +43,9 @@ import { reviewSecondsPerCard } from '../lib/timing';
 import { homeworkPart, type MeterPart } from '../lib/today';
 import { HomeworkMoment } from '../components/homework-moment';
 import { isDev } from '../lib/dev';
+import { CRAM_COMES_BACK, cramWords } from '../lib/cram';
+import { makeupLeft } from '../lib/makeup';
+import { ExamChart } from '../components/exam-chart';
 
 type Side = 'audio' | 'written';
 type Kind = 'word' | 'sentence';
@@ -74,16 +77,34 @@ export default function ReviewScreen() {
   // New words (&mode=new): today's new words and their learning steps, within the daily limit.
   // &ids=a,b,c with practice: go over just these words again (Go over today's N again)
   // &start=bonus: Today's review that starts straight on the bonus wave (after going over the words again)
+  // Make-up (&mode=makeup&day=<local midnight>, Batch 6): a missed day's cards still due (lib/makeup.ts),
+  // normal review loop, logged mode 'makeup' (outside the review limit).
+  // Cram (&mode=cram&exam=<id>&min=<10|20|30>, Batch 6): the exam's studied words, shakiest on exam day first;
+  // a miss comes back 3 cards later until it's right; stops when the time is up (lib/cram.ts). Logged mode 'cram'.
   // Test waves (&mode=test-waves, development only, Settings → Developer tools): today's waves again with the
   // end-of-wave moments (up to 3 words a wave), but nothing is saved, like practice
-  const { mode, group: groupId, unit: unitId, extraNew, session: sessionId, exam: examId, ids: idsParam, start: startAt, catchup } =
-    useLocalSearchParams<{ mode?: string; group?: string; unit?: string; extraNew?: string; session?: string; exam?: string; ids?: string; start?: string; catchup?: string }>();
+  const { mode, group: groupId, unit: unitId, extraNew, session: sessionId, exam: examId, ids: idsParam, start: startAt, catchup, day: dayParam, min: minParam } =
+    useLocalSearchParams<{ mode?: string; group?: string; unit?: string; extraNew?: string; session?: string; exam?: string; ids?: string; start?: string; catchup?: string; day?: string; min?: string }>();
   const practice = mode === 'practice';
   const testWaves = isDev() && mode === 'test-waves';
   const homework = mode === 'homework';
   const examMode = mode === 'exam';
   const prepMode = mode === 'prep';
   const newMode = mode === 'new';
+  const makeupMode = mode === 'makeup';
+  const cramMode = mode === 'cram';
+  const [cramExam] = useState(() => (cramMode && examId ? getExam(examId) : null));
+  const [cramEnd] = useState(() => Date.now() + Math.max(1, Number(minParam ?? 20)) * 60_000);
+  const [cramBefore] = useState(() => (cramExam ? projection(cramExam, loadSavedCards(), true) : null));
+  const [cramScore, setCramScore] = useState(() => cramBefore?.earned ?? 0);
+  const [clock, setClock] = useState(() => Date.now()); // cram: the time left ticks
+  useEffect(() => {
+    if (!cramMode) return;
+    const t = setInterval(() => setClock(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [cramMode]);
+  const [makeupIds] = useState(() => new Set(makeupMode && dayParam ? makeupLeft(Number(dayParam)) : []));
+  const logMode = prepMode ? 'prep' : cramMode ? 'cram' : makeupMode ? 'makeup' : 'review';
   // Exam prep: today's words left, and which exam each one is for (logged with the answer)
   const [prepFor] = useState(() => new Map(prepMode ? prepLeftToday().map((i) => [i.id, i.exam] as const) : []));
   const pile = homework || examMode; // a saved pile of words, each done after N right in a row
@@ -104,6 +125,10 @@ export default function ReviewScreen() {
   );
   const group: Group = prepMode
     ? { id: 'all', name: 'Exam prep', words: wholeGroup.words.filter((w) => prepFor.has(w.id)) }
+    : makeupMode
+    ? { id: 'all', name: `Make-up · ${dayParam ? new Date(Number(dayParam)).toLocaleDateString('en-US', { weekday: 'long' }) : ''}`, words: wholeGroup.words.filter((w) => makeupIds.has(w.id)) }
+    : cramMode
+    ? { id: cramExam?.groupId ?? 'all', name: `Cram · ${cramExam?.name ?? 'Exam'}`, words: cramExam ? cramWords(cramExam) : [] }
     : examName
     ? { id: wholeGroup.id, name: `${examName} · ${wholeGroup.name}`, words: wholeGroup.words }
     : unitId
@@ -117,7 +142,7 @@ export default function ReviewScreen() {
   const words = group.words;
 
   // Today's review in waves
-  const wavesMode = !practice && !pile && !prepMode && !newMode;
+  const wavesMode = !practice && !pile && !prepMode && !newMode && !makeupMode && !cramMode;
   const noSave = practice || testWaves; // ratings, tricky history: nothing saved
   const catchUp = catchup === '1';
   // Home's review (every group) uses tonight's vocab budget (lib/budget.ts): required words that
@@ -171,6 +196,11 @@ export default function ReviewScreen() {
       const byId = new Map(wholeGroup.words.map((w) => [w.id, w] as const));
       return [...prepFor.keys()].map((id) => byId.get(id)).filter((w): w is Word => !!w);
     }
+    if (makeupMode) {
+      const byId = new Map(wholeGroup.words.map((w) => [w.id, w] as const));
+      return [...makeupIds].map((id) => byId.get(id)).filter((w): w is Word => !!w);
+    }
+    if (cramMode) return group.words;
     if (waves) return (startAt === 'bonus' ? waves.bonus : waves.required).map((w) => w.word);
     if (newMode) return newWordsSession(words, Number(extraNew ?? 0));
     if (practice && idsParam) {
@@ -435,7 +465,7 @@ export default function ReviewScreen() {
     const last = wave !== 4 && !nextWave;
     // Warrior in an exam's window: the boss stands in for the dummy, with the gear earned so far
     const st = examStatus();
-    const share = st ? st.scoreNow : 0;
+    const share = st ? st.earned : 0;
     return {
       wave: wave === 4 ? 4 : (wave as 1 | 2 | 3),
       last,
@@ -514,9 +544,16 @@ export default function ReviewScreen() {
       ? choice === 'repeat' && !quickCheck
       : applyRating(
           card.id, sched.card, sched.isNew, choice, variant?.id ?? null, guessOff,
-          prepMode ? 'prep' : 'review', prepMode ? (prepFor.get(card.id) ?? null) : null, wave,
+          logMode, prepMode ? (prepFor.get(card.id) ?? null) : cramMode ? (examId ?? null) : null, wave,
         ).due.getTime() - Date.now() <= RELEARN_WINDOW_MS && !quickCheck;
-    if (comesBackSoon) {
+    if (cramMode) {
+      // Cram: a miss comes back a few cards later until it's right; time up = this was the last card
+      const missed = choice === 'repeat' || choice === 'hard';
+      if (missed) nextQueue = [...rest.slice(0, CRAM_COMES_BACK), current, ...rest.slice(CRAM_COMES_BACK)];
+      else setDoneCount((n) => n + 1);
+      if (Date.now() >= cramEnd) nextQueue = [];
+      if (cramExam) setTimeout(() => setCramScore(projection(cramExam, loadSavedCards(), true)?.earned ?? 0), 0);
+    } else if (comesBackSoon) {
       // Due again soon (e.g. Repeat): bring it back after a couple of other cards
       nextQueue = [...rest.slice(0, 2), current, ...rest.slice(2)];
     } else {
@@ -707,6 +744,58 @@ export default function ReviewScreen() {
           )}
           <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>A little every day: come back tomorrow for the next few.</Text>
           {r && <View style={{ alignSelf: 'stretch', marginTop: 8 }}><ReadinessBar r={r} /></View>}
+        </View>
+        <GlowButton label="Back to home" onPress={() => nav.back()} />
+      </View>
+      </AuroraBackground>
+    );
+  }
+
+  // ---------- Cram finished (Batch 6): expected score before → after, the gained piece flashes once ----------
+  if (!card && cramMode) {
+    const after = cramExam ? projection(cramExam, loadSavedCards(), true) : null;
+    const up = cramBefore && after ? Math.round(after.earned * 100) - Math.round(cramBefore.earned * 100) : 0;
+    return (
+      <AuroraBackground variant="session">
+      <View style={[styles.screen, { paddingTop: insets.top + 24, paddingBottom: insets.bottom }]}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={[styles.center, { gap: 12 }]}>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink, fontSize: 40 }]}>수고했어요!</Text>
+          <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>Cram done ✓</Text>
+          <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
+            {doneCount} {doneCount === 1 ? 'word' : 'words'} right · {cramExam?.name ?? 'Exam'}
+          </Text>
+          {cramBefore && after && (
+            <Glass radius={24} blur={false} style={{ alignSelf: 'stretch', padding: 16, gap: 10 }}>
+              <Text style={{ fontSize: 17, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>
+                Earned so far {pct(cramBefore.earned)} → {pct(after.earned)}{up > 0 ? ` · +${up}` : ''}
+              </Text>
+              <ExamChart p={after} compact height={90} flash={{ from: { day: after.history.at(-1)!.day, value: cramBefore.earned }, times: 1 }} />
+              <Text style={{ fontSize: 13, color: c.textSecondary }}>
+                Crammed words fade faster, so they’ll come back in your waves soon. That’s expected.
+              </Text>
+            </Glass>
+          )}
+        </View>
+        <GlowButton label="Done" onPress={() => nav.back()} />
+      </View>
+      </AuroraBackground>
+    );
+  }
+
+  // ---------- Make-up finished (Batch 6): the day counts again (Home settles it, same week only) ----------
+  if (!card && makeupMode) {
+    const name = dayParam ? new Date(Number(dayParam)).toLocaleDateString('en-US', { weekday: 'long' }) : 'That day';
+    return (
+      <AuroraBackground variant="session">
+      <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={styles.center}>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink, fontSize: 40 }]}>수고했어요!</Text>
+          <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>{name} made up ✓</Text>
+          <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
+            {total} {total === 1 ? 'card' : 'cards'} that were due {name === 'That day' ? 'then' : `on ${name}`}. It counts for your streak this week.
+          </Text>
         </View>
         <GlowButton label="Back to home" onPress={() => nav.back()} />
       </View>
@@ -937,6 +1026,18 @@ export default function ReviewScreen() {
         {practice && <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: c.textSecondary }]}>Practice mode · ratings aren't saved</Text>}
         {testWaves && <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: c.textSecondary }]}>Test waves · nothing is saved</Text>}
         {prepMode && <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: c.textSecondary }]}>Exam prep · counts as a review</Text>}
+        {makeupMode && <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: c.textSecondary }]}>Make-up · doesn’t use your daily limit</Text>}
+        {cramMode && (() => {
+          const left = Math.max(0, cramEnd - clock);
+          const mm = Math.floor(left / 60_000), ss = Math.floor((left % 60_000) / 1000);
+          const up = cramBefore ? Math.round(cramScore * 100) - Math.round(cramBefore.earned * 100) : 0;
+          return (
+            <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: c.drop, fontVariant: ['tabular-nums'] }]}
+              accessibilityLabel={`Cram, ${mm} minutes ${ss} seconds left, ${cramExam?.name ?? 'exam'} earned so far ${pct(cramScore)}`}>
+              {left > 0 ? `${mm}:${String(ss).padStart(2, '0')} left` : 'Time’s up · last card'} · {cramExam?.name ?? 'Exam'} {pct(cramScore)}{up > 0 ? ` ↑${up}` : ''}
+            </Text>
+          );
+        })()}
       </View>
 
       {side === 'audio' ? (

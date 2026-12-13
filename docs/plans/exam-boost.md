@@ -13,6 +13,9 @@ off once the forecast is back on track. Amber, never red; lead with the fix.
 - Only when short (`forecast < goal`, the same numbers as the pill and the Exams tab).
 - Before the prep window starts: no button; the card says when prep starts.
 
+> Batch 6 (Dec 2026): the 5 / 10 steps became a 0–30 min slider on the exam details page (`MAX_BOOST_MIN`);
+> the offer = the fewest minutes that reach the goal (`minutesNeeded`), else 30. See `progress-minutes-cram.md` §3.
+
 ## How much: 5 or 10 minutes (never more)
 - Words per night = minutes × 60 ÷ 20 s (`PREP.secondsPerWord`): 5 min = 15 words, 10 min = 30.
 - What it can fix: the shaky words that already had their 2 prep reviews and still aren't ready (the forecast

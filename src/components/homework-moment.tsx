@@ -47,7 +47,7 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
     const t = today();
     const g = growth();
     const ex = examStatus();
-    const buds = ex ? earnedGear(ex.scoreNow) : null;
+    const buds = ex ? earnedGear(ex.earned) : null;
     // The nearest exam within a week that covers this set's unit
     const set = getSet(pileKey);
     const unit = set ? listUnits(groupId).find((u) => u.id === set.unitId) ?? null

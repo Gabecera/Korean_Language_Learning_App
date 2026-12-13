@@ -64,6 +64,15 @@ export const palette = {
     amberEdge: 'rgba(154,91,0,0.30)',
     chartGrid: 'rgba(31,40,34,0.10)',
     waveIdle: 'rgba(31,40,34,0.18)',   // sound wave bars not played yet
+    // Progress's THIS WEEK card (Batch 6): light green = your last session, yellow = daily goal, blue = catch-up pace
+    goodLight: '#8FD9AE',
+    goalLine: '#8A6A00',
+    catchUpLine: '#1F6FB8',
+    // THIS WEEK actions (Batch 6c): muted, clearly different from each other
+    actHomework: '#2F7A55',
+    actReviews: '#3F6A9E',
+    actCram: '#A2552F',
+    actExtra: '#76579A',
   },
   dark: {
     ink: '#F5F6FF',
@@ -118,6 +127,13 @@ export const palette = {
     amberEdge: 'rgba(255,184,107,0.40)',
     chartGrid: 'rgba(255,255,255,0.08)',
     waveIdle: 'rgba(255,255,255,0.22)',
+    goodLight: 'rgba(124,227,166,0.45)',
+    goalLine: '#F5D547',
+    catchUpLine: '#7CC4F2',
+    actHomework: '#5DB98A',
+    actReviews: '#7EA6DC',
+    actCram: '#E0976B',
+    actExtra: '#B49AD9',
   },
 };
 

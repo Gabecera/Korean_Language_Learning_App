@@ -18,7 +18,8 @@ export type ExamStatus = {
   exam: Exam;
   days: number;          // until exam day (0 = today)
   score: number;         // expected score on exam day (0–1), the forecast
-  scoreNow: number;      // with only what's already scheduled (gear, buds)
+  scoreNow: number;      // with only what's already scheduled
+  earned: number;        // earned so far, no more reviews assumed (gear, buds; Batch 6b)
   goal: number;          // 0.9
   short: boolean;        // score under the goal
   boost: { on: boolean; minutes: number } | null; // "Add 5 min tonight" (exam-projection.ts)
@@ -62,7 +63,7 @@ function statusOf(e: Exam | null): ExamStatus | null {
   const p = projection(e);
   if (!p) return null;
   return {
-    exam: e, days: Math.max(0, p.days), score: p.score, scoreNow: p.scoreNow, goal: p.goal, short: p.short,
+    exam: e, days: Math.max(0, p.days), score: p.score, scoreNow: p.scoreNow, earned: p.earned, goal: p.goal, short: p.short,
     boost: p.boost && { on: p.boost.on, minutes: p.boost.minutes },
   };
 }

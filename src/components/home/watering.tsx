@@ -114,16 +114,26 @@ export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale 
   const pouredFor = useRef(-1); // each pour runs once, even though `parts` is new on every render
   // Every wave watered and its drop in the pot: the empty can goes away (it fades out after the last
   // pour; already gone when Home opens later; back the next day when there are new drops)
-  const allWatered = parts.length > 0 && parts.every((p) => p.done) && landed >= done;
+  // No waves tonight (only homework, or nothing due): no drops to pour, so no can either
+  const allWatered = parts.every((p) => p.done) && landed >= done;
   const [canShown] = useState(() => new Animated.Value(allWatered ? 0 : 1));
+  const pouring = useRef(false); // a pour is running: it fades the can itself at the end
   useEffect(() => {
-    if (!allWatered) canShown.setValue(1);
-    else if (skip) canShown.setValue(0);
+    if (!allWatered) { canShown.setValue(1); return; }
+    if (skip) { canShown.setValue(0); return; }
+    // Every wave watered without a pour here (Home stayed open since yesterday, or the drop already
+    // fell on the end-of-wave screen while homework was still waiting): the can still goes away
+    if (!pouring.current) Animated.timing(canShown, { toValue: 0, duration: 450, useNativeDriver: true }).start();
   }, [allWatered, skip, canShown]);
+  // A new day (or fewer waves): forget yesterday's pours (`landed` is already capped at `done` above)
+  useEffect(() => {
+    if (pouredFor.current > done) pouredFor.current = -1;
+  }, [done]);
 
   useEffect(() => {
     if (done <= landed || pouredFor.current === done) return;
     pouredFor.current = done;
+    pouring.current = true;
     const settle = () => { setLanded(done); setEmptied(doneKey.split('').map((x) => x === '1')); };
     if (!test) writeSeen(done); // Home won't pour this drop again
     const land = () => {
@@ -134,7 +144,7 @@ export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale 
     };
     void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
       const emptyAfter = parts.every((p) => p.done);
-      if (reduce) { settle(); if (emptyAfter) canShown.setValue(0); onLanded?.(); return; }
+      if (reduce) { pouring.current = false; settle(); if (emptyAfter) canShown.setValue(0); onLanded?.(); return; }
       setFalling(true);
       fall.setValue(0);
       Animated.sequence([
@@ -142,7 +152,7 @@ export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale 
         Animated.timing(fall, { toValue: 1, duration: FALL_MS, useNativeDriver: true }),
       ]).start(({ finished }) => {
         land(); // even if the pour was cut short (Home left mid-pour), the drop counts
-        if (!finished) { setFalling(false); if (emptyAfter) canShown.setValue(0); return; }
+        if (!finished) { pouring.current = false; setFalling(false); if (emptyAfter) canShown.setValue(0); return; }
         // The plant bounces as the water lands; an empty can goes back upright, then fades away
         pop.setValue(0.92);
         Animated.spring(pop, { toValue: 1, useNativeDriver: true, damping: 8, stiffness: 220 }).start();
@@ -150,7 +160,8 @@ export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale 
           Animated.timing(tilt, { toValue: 0, duration: 260, useNativeDriver: true }),
           Animated.delay(250),
           Animated.timing(canShown, { toValue: 0, duration: 450, useNativeDriver: true }),
-        ]).start();
+        ]).start(() => { pouring.current = false; });
+        else pouring.current = false;
       });
     });
   }, [done, landed, fall, tilt, pop, parts, onLanded, doneKey, test, canShown]);

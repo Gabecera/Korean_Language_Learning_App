@@ -1,5 +1,6 @@
 import type { Word } from '../data/words';
 import { db, newToday } from './db';
+import { studyDayEnd } from './day';
 import { recallChance, reviewRoom, sessionPieces, startOfToday } from './scheduler';
 import { getNewPerDay, getTargetRecall } from './settings';
 import { allTricky } from './tricky';
@@ -7,7 +8,7 @@ import { allTricky } from './tricky';
 // Review waves (docs/plans/review-waves.md, Part 2): Today's review in order of importance.
 //   1 · Tricky now   tricky or improving (tricky_words)          required, normal reviews
 //   2 · Once tricky  was tricky once, solid now                  required, quick check (1 answer)
-//   3 · At risk      recall right now under the at-risk line     required, normal reviews
+//   3 · At risk      recall at 4 AM under the at-risk line       required, normal reviews
 //   4 · Bonus        everything else that's due                  optional
 // A word is in the first wave it qualifies for; within a wave, the least likely to be remembered
 // comes first. Only reviews: today's new words and their learning steps are a separate session.
@@ -35,16 +36,29 @@ export function atRiskLine(): number {
 //     "12 exam words left · do them tonight?". examPastLimit (a "+5 min a night" is on = yes) keeps them
 //     required instead (`examOverLimit` counts them). Exam words never use up the time budget.
 //   wholePile = these are all your reviews, so a comeback cap may apply (lib/comeback.ts).
-export type WaveOpts = { exam?: (dueIds: Set<string>) => { ids: string[]; pastLimit: boolean }; wholePile?: boolean };
+//   hold = cards kept out (a make-up waiting for them, lib/makeup.ts); extra = tonight's share of a make-up
+//     spread over 3 nights: wave 3, never cut by the limit or the time budget (a choice, like the bonus).
+export type WaveOpts = {
+  exam?: (dueIds: Set<string>) => { ids: string[]; pastLimit: boolean };
+  wholePile?: boolean;
+  hold?: Set<string>;
+  extra?: string[];
+};
 export function buildWaves(allWords: Word[], budgetSec: number | null = null, secPerCard = 0, wave1Only = false, opts: WaveOpts = {}): {
   required: WaveCard[]; leftover: WaveCard[]; bonus: WaveCard[]; examExtra: number; examOverLimit: number;
 } {
-  const { saved, reviews, counts } = sessionPieces(allWords);
+  const pieces = sessionPieces(allWords);
+  const { saved, counts } = pieces;
+  const extraIds = new Set(opts.extra ?? []);
+  const reviews = opts.hold?.size || extraIds.size ? pieces.reviews.filter((w) => !opts.hold?.has(w.id) && !extraIds.has(w.id)) : pieces.reviews;
   const tricky = allTricky();
   const line = atRiskLine();
   const now = Date.now();
+  // Recall is measured at the end of the study day (4 AM), not this minute, so a word that slips under the
+  // line later tonight is in wave 3 from the start and a cleared wave doesn't refill (Batch 6b)
+  const at = studyDayEnd(now);
   const cards: WaveCard[] = reviews.map((word) => {
-    const recall = recallChance(saved.get(word.id)!.fsrs, now);
+    const recall = recallChance(saved.get(word.id)!.fsrs, at);
     const status = tricky.get(word.id)?.status;
     const wave: Wave = status === 'tricky' || status === 'improving' ? 1 : status ? 2 : recall < line ? 3 : 4;
     return { word, wave, recall };
@@ -59,7 +73,7 @@ export function buildWaves(allWords: Word[], budgetSec: number | null = null, se
     for (const id of examIds) {
       const word = byId.get(id);
       if (!word || due.has(id)) continue;
-      cards.push({ word, wave: 3, recall: saved.has(id) ? recallChance(saved.get(id)!.fsrs, now) : 0 });
+      cards.push({ word, wave: 3, recall: saved.has(id) ? recallChance(saved.get(id)!.fsrs, at) : 0 });
     }
   }
   cards.sort((a, b) => a.wave - b.wave || a.recall - b.recall);
@@ -77,11 +91,20 @@ export function buildWaves(allWords: Word[], budgetSec: number | null = null, se
       } else examExtra.push({ ...c, wave: 4 });
     }
   }
+  // A make-up spread over 3 nights: tonight's share, past the limit
+  if (extraIds.size) {
+    const byId = new Map(allWords.map((w) => [w.id, w] as const));
+    for (const id of extraIds) {
+      const word = byId.get(id);
+      if (word && saved.has(id)) kept.push({ word, wave: 3, recall: recallChance(saved.get(id)!.fsrs, at) });
+    }
+    kept.sort((a, b) => a.wave - b.wave || a.recall - b.recall);
+  }
   const required: WaveCard[] = [];
   const leftover: WaveCard[] = [];
   let used = 0;
   for (const c of kept.filter((x) => x.wave < 4)) {
-    if (examIds.has(c.word.id)) required.push(c); // exam words don't use up tonight's time
+    if (examIds.has(c.word.id) || extraIds.has(c.word.id)) required.push(c); // exam and make-up words don't use up tonight's time
     else if (c.wave === 1 || (!wave1Only && (budgetSec === null || used + secPerCard <= budgetSec))) {
       required.push(c);
       used += secPerCard;

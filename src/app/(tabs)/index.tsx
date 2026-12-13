@@ -20,6 +20,11 @@ import { getCompanionChosen, getUserName, getUserNameKo } from '../../lib/settin
 import { streak } from '../../lib/streak';
 import { ExamPill, StreakPill } from '../../components/home/header-pills';
 import { trophyToShow } from '../../lib/trophy';
+import { MakeupCard } from '../../components/home/makeup-card';
+import { homeMakeup, settleMakeups } from '../../lib/makeup';
+import { noteGain } from '../../lib/daily-goal';
+import { cramChip } from '../../lib/cram';
+import { Glass } from '../../components/glass/glass';
 
 // Home (screen 14, docs/plans/simple-home-and-add.md): progress and what to do, nothing else.
 // Date + avatar, the growing companion, today's waves as water drops, and the one Next thing.
@@ -34,14 +39,17 @@ export default function HomeScreen() {
   const [st, setSt] = useState(() => streak()); // after today(), which marks a finished day
   const [name, setName] = useState(() => ({ en: getUserName(), ko: getUserNameKo() }));
   const [back, setBack] = useState(() => !!welcomeBack()); // the first day after away days
+  const [makeup, setMakeup] = useState(() => homeMakeup()); // a missed day this week (Batch 6)
 
   // Fresh numbers every time Home appears (e.g. after a review, or a name typed in Settings)
   const refresh = useCallback(() => {
-    setG(growth()); setT(today()); setExam(examStatus()); setSt(streak()); setBack(!!welcomeBack());
+    settleMakeups(); // a finished make-up fills its day in, before the streak is read
+    setG(growth()); setT(today()); setExam(examStatus()); setSt(streak()); setBack(!!welcomeBack()); setMakeup(homeMakeup());
     setName({ en: getUserName(), ko: getUserNameKo() });
   }, []);
   useFocusEffect(useCallback(() => {
     refresh(); void prefetchHanja(); void prepareMasteryClips();
+    setTimeout(() => noteGain(), 0); // today's exam points (Progress's THIS WEEK), after the screen appears
     // "Choose what grows", once, until a choice is saved
     if (!getCompanionChosen()) nav.push('/choose-companion');
     // An exam just finished: its trophy, once (docs/plans/warrior-trophy.md)
@@ -74,9 +82,18 @@ export default function HomeScreen() {
         contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: 12, gap: 4 }}>
         {/* Date (or the exam pill inside an exam's window) · streak · avatar */}
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          {exam
-            ? <ExamPill s={exam} onPress={() => nav.push({ pathname: '/exam-details', params: { id: exam.exam.id } })} />
-            : <Text style={{ fontSize: 14, fontWeight: '600', color: c.textSecondary }}>{date}</Text>}
+          {exam ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
+              <ExamPill s={exam} onPress={() => nav.push({ pathname: '/exam-details', params: { id: exam.exam.id } })} />
+              {/* The last 7 days before an exam: a small Cram chip (Batch 6) */}
+              {cramChip(exam.exam) && (
+                <Glass radius={14} onPress={() => nav.push({ pathname: '/cram', params: { exam: exam.exam.id } })} accessibilityRole="button"
+                  accessibilityLabel={`Cram for ${exam.exam.name}`} style={{ height: 28, paddingHorizontal: 10, justifyContent: 'center' }}>
+                  <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontSize: 13, fontWeight: '700', color: c.ink }}>Cram</Text>
+                </Glass>
+              )}
+            </View>
+          ) : <Text style={{ fontSize: 14, fontWeight: '600', color: c.textSecondary }}>{date}</Text>}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <StreakPill s={st} />
             <AvatarButton name={name.en} />
@@ -90,7 +107,7 @@ export default function HomeScreen() {
         </View>
 
         <GrowthSection g={g} meter={t.scene} wavesDone={t.sceneDone} finished={t.finished}
-          buds={exam ? earnedGear(exam.scoreNow) : null} />
+          buds={exam ? earnedGear(exam.earned) : null} />
 
         {/* The Next card sits at the bottom, just above the tab bar (scrolls on a short phone) */}
         <View style={{ flexGrow: 1, minHeight: 16 }} />
@@ -101,6 +118,7 @@ export default function HomeScreen() {
           ) : (
             <NextCard step={next} onGo={go} onSkip={skip} note={t.note} late={t.late} comeback={t.comeback} />
           )}
+          {makeup && <MakeupCard m={makeup} onChange={refresh} />}
         </View>
       </ScrollView>
       <UndoToast onUndo={refresh} aboveTabBar />

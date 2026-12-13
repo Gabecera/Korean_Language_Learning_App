@@ -9,6 +9,7 @@ import { reviewSecondsPerCard, spentTodaySec } from './timing';
 import { isUserGroup } from './user-words';
 import { buildWaves } from './waves';
 import { prepLeftToday } from './prep';
+import { heldForMakeup, spreadTonight } from './makeup';
 
 // Vocab time budget (review waves Part 3): each course's "Vocab time a day" (default 45 min)
 // covers tonight's homework + Today's review waves 1–3. Today's review uses the budget of the
@@ -69,11 +70,17 @@ export function tonightBudget(): TonightBudget {
 // "+5 min a night" words join Wave 3 · Words to keep fresh, so a night is still just three waves. They're
 // inside the review limit (bot findings Batch 3): the ones past it are offered as the optional bonus
 // (`examExtra`), unless a "+5 min a night" is on, which counts as yes. Busy nights leave them out.
+// Make-ups (Batch 6, lib/makeup.ts): cards waiting for a make-up are held out; a make-up spread over 3 nights
+// adds tonight's share to wave 3 (busy nights too: it was your choice).
 export function todaysWaves(allWords: Word[]) {
   const b = tonightBudget();
-  if (b.busy) return { ...buildWaves(allWords, b.leftSec, b.secPerCard, true, { wholePile: true }), budget: b };
+  const hold = heldForMakeup();
+  const extra = spreadTonight();
+  if (b.busy) return { ...buildWaves(allWords, b.leftSec, b.secPerCard, true, { wholePile: true, hold, extra }), budget: b };
   const w = buildWaves(allWords, b.leftSec, b.secPerCard, false, {
     wholePile: true,
+    hold,
+    extra,
     exam: (dueIds) => {
       const prep = prepLeftToday().map((i) => i.id);
       // "Add 5 min tonight" (exam-projection.ts): the night's extra shaky exam words

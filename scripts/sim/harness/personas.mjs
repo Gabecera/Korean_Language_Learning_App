@@ -15,6 +15,7 @@ export const PERSONAS = {
     homework: 0.45, examPrep: false, optional: { bonus: 0.1, practice: 0, warmup: 0.3 },
     strength: 0.75, companion: 'warrior',
     cram: { minutes: 90 }, // the night before any quiz or exam
+    cramSession: [20, 30], // Batch 6: starts that night with the app's Cram (20–30 min) on tomorrow's exam
   },
   priya: {
     from: 'Adds 40–60 new words a day, studies 2+ hours a day in the app at first',
@@ -28,12 +29,14 @@ export const PERSONAS = {
     homework: 0.9, examPrep: false, optional: { bonus: 0.15, practice: 0, warmup: 0.5 },
     strength: 0.85, companion: 'warrior',
     reviewsPerDay: 40, // Settings → Limit reviews: 40 a day
+    makeup: 'spread', // Batch 6: a missed day → "Spread over 3 nights"
   },
   rosa: {
     from: 'Very steady: 20 min every morning, never skips',
     time: '08:00', studyChance: { weekday: 1, weekend: 1 }, minutes: [20, 20], secPerCard: [9, 12],
     homework: 1, examPrep: true, optional: { bonus: 0.3, practice: 0.3, warmup: 1 },
     strength: 0.9, companion: 'plant',
+    makeup: 'now', // Batch 6: a missed day → "Make up Tuesday" right away
   },
   danny: {
     from: 'Studies late, usually 11:45 PM–12:10 AM (crosses midnight)',

@@ -43,7 +43,7 @@ if (!logColumns.includes('exam_id')) db.execSync('ALTER TABLE review_log ADD COL
 // Added in review waves Part 2: which wave a Today's review answer was in (1–4; null otherwise)
 if (!logColumns.includes('wave')) db.execSync('ALTER TABLE review_log ADD COLUMN wave INTEGER');
 
-export type LogMode = 'review' | 'homework' | 'exam' | 'prep' | 'mastery' | 'quiz' | 'writing'; // quiz = marked missed on a paper quiz (lib/quiz-misses.ts); writing = used wrongly in an AI-checked piece (tricky only, never logged)
+export type LogMode = 'review' | 'homework' | 'exam' | 'prep' | 'mastery' | 'quiz' | 'writing' | 'cram' | 'makeup'; // cram / makeup (Batch 6): real study outside the review limit (lib/cram.ts, lib/makeup.ts) // quiz = marked missed on a paper quiz (lib/quiz-misses.ts); writing = used wrongly in an AI-checked piece (tricky only, never logged)
 
 // Homework sessions (Phase 2). The whole state of a session (the pile, right-in-a-row counts,
 // finished words…) is one JSON column, saved after every card so closing the app never loses it.

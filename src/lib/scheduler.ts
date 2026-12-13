@@ -1,7 +1,7 @@
 import { createEmptyCard, fsrs, generatorParameters, Rating, State, type Card, type Grade } from 'ts-fsrs';
 import { isKept, type Word } from '../data/words';
 import { countToday, loadSavedCard, loadSavedCards, logReview, newToday, saveCard, wordsInOpenHomework, type LogMode } from './db';
-import { studyDay } from './day';
+import { studyDay, studyDayEnd } from './day';
 import { getNewPerDay, getReviewsPerDay, getTargetRecall } from './settings';
 import { comebackCap } from './comeback';
 
@@ -62,6 +62,23 @@ export function previewIntervals(card: Card): Record<Choice, string> {
   return out;
 }
 
+// Answer listeners (Batch 6c, lib/week-points.ts): told about every rating that changes a card, with the
+// card before (null = a new word) and after. Registered at import, so scheduler.ts imports nothing back.
+export type AnswerEvent = { wordId: string; before: Card | null; after: Card; mode: LogMode; wave: number | null; isNew: boolean; at: number };
+const answerListeners: ((e: AnswerEvent) => void)[] = [];
+export function onAnswer(fn: (e: AnswerEvent) => void) {
+  answerListeners.push(fn);
+}
+
+// Recall of a card at a moment (FSRS retrievability), for a card already in memory
+export function recallAt(card: Card, at: number): number {
+  try {
+    return steadyScheduler().retrievability(card, new Date(at));
+  } catch {
+    return 0;
+  }
+}
+
 // Save your rating and return the card's next state
 export function applyRating(
   wordId: string,
@@ -77,6 +94,10 @@ export function applyRating(
   const { card: next } = scheduler().next(card, new Date(), GRADE[choice]);
   saveCard(wordId, JSON.stringify(next), next.due.getTime());
   logReview(wordId, GRADE[choice], isNew, voiceId, guessOff, mode, examId, wave);
+  const event: AnswerEvent = { wordId, before: isNew ? null : card, after: next, mode, wave, isNew, at: Date.now() };
+  for (const fn of answerListeners) {
+    try { fn(event); } catch { /* a listener never breaks an answer */ }
+  }
   return next;
 }
 
@@ -168,13 +189,30 @@ export function buildSession(allWords: Word[], extraNew = 0): Word[] {
     : kept;
   const { newCount, reviewCount } = countToday(today);
   const startedToday = newToday(today);
+  const end = studyDayEnd(now);
   const due = words
-    .filter((w) => saved.has(w.id) && saved.get(w.id)!.due <= now)
+    .filter((w) => saved.has(w.id) && dueTonight(saved.get(w.id)!, now, end))
     .sort((a, b) => saved.get(a.id)!.due - saved.get(b.id)!.due);
   const learning = due.filter((w) => startedToday.has(w.id));
   const reviews = due.filter((w) => !startedToday.has(w.id)).slice(0, reviewRoom(reviewCount));
   const fresh = words.filter((w) => !saved.has(w.id)).slice(0, Math.max(0, getNewPerDay() + extraNew - newCount));
   return [...learning, ...reviews, ...fresh];
+}
+
+// Due tonight (Batch 6b): a review card (days between reviews) counts as due for the whole study day it
+// falls due in, not from the minute FSRS picked (the time of day you last reviewed it). Otherwise cards
+// last reviewed at 11:20 PM turn up only at 11:20 PM, so a wave you cleared at 10:55 refills while you
+// do homework, and the watering can comes back. Learning and relearning steps (minutes apart) keep their
+// exact time.
+function dueTonight(card: { fsrs: string; due: number }, now: number, end: number): boolean {
+  if (card.due <= now) return true;
+  if (card.due >= end) return false;
+  try {
+    const s = (JSON.parse(card.fsrs) as { state?: number }).state;
+    return s === State.Review;
+  } catch {
+    return false;
+  }
 }
 
 // The pieces of today's session, before limits (review waves Part 2 splits them):
@@ -190,7 +228,8 @@ export function sessionPieces(allWords: Word[]) {
     ? kept.filter((w) => !held.has(w.id) || (saved.has(w.id) && !savedStillLearning(saved.get(w.id)!.fsrs)))
     : kept;
   const startedToday = newToday(today);
-  const due = words.filter((w) => saved.has(w.id) && saved.get(w.id)!.due <= now);
+  const end = studyDayEnd(now);
+  const due = words.filter((w) => saved.has(w.id) && dueTonight(saved.get(w.id)!, now, end));
   return {
     saved,
     reviews: due.filter((w) => !startedToday.has(w.id)),

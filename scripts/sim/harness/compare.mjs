@@ -3,14 +3,14 @@
 // Lower is better for every number here except where `better: 'higher'`.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CHECKS, RECALL_GAP, backlog, examRows, expectedStreak, trophyLabel } from './report.mjs';
+import { CHECKS, RECALL_GAP, backlog, examRows, streakWrong, trophyLabel } from './report.mjs';
 
 function results(dir) {
   const f = join(dir, 'summary.md');
   if (!existsSync(f)) throw new Error(`No summary.md in ${dir}`);
   const out = {};
   for (const line of readFileSync(f, 'utf8').split('\n')) {
-    const m = /^\| (\d[ab]?)\. .*? \| \*\*(PASS|FAIL|SKIP|INFO)\*\* \| (.*) \|$/.exec(line);
+    const m = /^\| (\d+[ab]?)\. .*? \| \*\*(PASS|FAIL|SKIP|INFO)\*\* \| (.*) \|$/.exec(line);
     if (m) out[m[1]] = { result: m[2], why: m[3] };
   }
   return out;
@@ -36,10 +36,7 @@ const sum = (xs) => xs.reduce((a, b) => a + b, 0);
 function numbers({ reports, restores }) {
   const by = (bot) => reports.find((r) => r.bot === bot);
   const exams = examRows(reports).filter((e) => e.gap != null);
-  const streakOff = (r) => {
-    const done = new Set(r.days.filter((d) => d.done).map((d) => d.date));
-    return r.days.filter((d) => expectedStreak(done, d.date, new Set(r.awayDays ?? [])) !== d.streak).length;
-  };
+  const streakOff = (r) => streakWrong(r).length;
   // Over the review limit by choice (the exam words offered past it, or "+5 min a night" on) doesn't count
   const overLimit = (r) => r.limits.byDate.filter((d) => d.new > r.limits.newPerDay || (r.limits.reviewsPerDay != null && d.reviews > r.limits.reviewsPerDay && !d.examYes)).length;
   const firstLooks = (r) => r.timings.filter((t) => t.first).map((t) => t.ms);
@@ -161,6 +158,27 @@ function examTable(oldReports, newReports) {
   return L.join('\n');
 }
 
+// Batch 6 (new run only): daily goals, make-ups, extra minutes, crams
+function batch6Table(reports) {
+  const rs = reports.filter((r) => r.batch6);
+  if (!rs.length) return null;
+  const pad = (s, n) => String(s).padEnd(n);
+  const f1 = (x) => (x == null || Number.isNaN(x) ? '–' : (Math.round(x * 10) / 10).toFixed(1));
+  const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+  const L = [`${pad('Batch 6 (new run)', 12)}${pad('pts/study day', 15)}${pad('homework / reviews / cram / extra', 36)}${pad('goal met', 12)}${pad('make-ups (counted)', 20)}${pad('extra-min nights', 18)}crams`];
+  for (const r of rs) {
+    const x = r.batch6;
+    const mins = [...new Set(x.boostNights.map((b) => b.minutes))].join('/') || '–';
+    const studied = x.weekLines.filter((w) => w.studied && w.actions);
+    const by = (k) => f1(mean(studied.map((w) => w.actions[k])));
+    const withGoal = studied.filter((w) => w.goal != null && w.goal > 0);
+    const met = `${withGoal.filter((w) => w.net >= w.goal).length}/${withGoal.length}`;
+    L.push(`${pad(r.bot, 12)}${pad(f1(mean(studied.map((w) => w.total))), 15)}${pad(`${by('homework')} / ${by('reviews')} / ${by('cram')} / ${by('extra')}`, 36)}${pad(met, 12)}${pad(`${x.makeups.length} (${x.makeups.filter((m) => m.filled).length})`, 20)}${pad(`${x.boostNights.length} (+${mins} min)`, 18)}${x.crams.length}`);
+  }
+  L.push('Points = the nearest exam\'s Earned so far that day, by action (study days). Goal met = days at or over the day\'s goal (the average still needed).');
+  return L.join('\n');
+}
+
 export function compareRuns(oldDir, newDir) {
   const a = load(oldDir);
   const b = load(newDir);
@@ -186,7 +204,7 @@ export function compareRuns(oldDir, newDir) {
     // An old run before the split has one check 6: it stands for both
     const o = (a.checks[k] ?? a.checks[k.replace(/[ab]$/, '')])?.result ?? '–';
     const n = b.checks[k]?.result ?? '–';
-    const mark = o === n ? '' : o === 'FAIL' && n === 'PASS' ? '  ✓ better' : o === 'PASS' && n === 'FAIL' ? '  ✗ worse' : '  (changed)';
+    const mark = o === n ? '' : o === '–' ? '  (new check)' : o === 'FAIL' && n === 'PASS' ? '  ✓ better' : o === 'PASS' && n === 'FAIL' ? '  ✗ worse' : '  (changed)';
     if (mark.includes('better')) better++;
     if (mark.includes('worse')) worse++;
     L.push(`${pad(name, 38)}${pad(o, 6)}${pad(n, 6)}${mark}`);
@@ -208,6 +226,8 @@ export function compareRuns(oldDir, newDir) {
   L.push('', streakTable(a.reports, b.reports));
   L.push('', breakTable(a.reports, b.reports));
   L.push('', examTable(a.reports, b.reports));
+  const b6 = batch6Table(b.reports);
+  if (b6) L.push('', b6);
   L.push('', `${better} better, ${worse} worse.`);
   return `${L.join('\n')}\n`;
 }

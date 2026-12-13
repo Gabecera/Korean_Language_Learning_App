@@ -158,13 +158,21 @@ export function expectedStreak(done, today, away = new Set()) {
   }
   return n;
 }
+// Days the app's streak differs from the rule. A made-up day (Batch 6) counts from the night it was filled in.
+export function streakWrong(r) {
+  const done = new Set(r.days.filter((d) => d.done).map((d) => d.date));
+  const away = new Set(r.awayDays ?? []);
+  const filled = (r.batch6?.makeups ?? []).filter((m) => m.filled);
+  const doneOn = (date) => (filled.some((m) => m.filled <= date) ? new Set([...done, ...filled.filter((m) => m.filled <= date).map((m) => m.day)]) : done);
+  return r.days.map((d) => ({ ...d, expected: expectedStreak(doneOn(d.date), d.date, away) })).filter((d) => d.expected !== d.streak);
+}
 export function checkStreak(reports) {
   const problems = [];
   const notes = [];
   for (const r of reports) {
     const done = new Set(r.days.filter((d) => d.done).map((d) => d.date));
     const away = new Set(r.awayDays ?? []);
-    const wrong = r.days.map((d) => ({ ...d, expected: expectedStreak(done, d.date, away) })).filter((d) => d.expected !== d.streak);
+    const wrong = streakWrong(r);
     for (const d of wrong.slice(0, 3)) problems.push(`${r.bot} ${d.date}${d.away ? ` (${d.away})` : ''}: app says ${d.streak}, the rule gives ${d.expected}`);
     if (wrong.length > 3) problems.push(`${r.bot}: ${wrong.length} days differ in all`);
     const dates = r.streakKeys.map((k) => k.date);
@@ -181,6 +189,87 @@ export function checkStreak(reports) {
   for (const r of reports.filter((x) => x.awayDays?.length)) notes.push(`${r.bot}: away days in the app ${short(r.awayDays[0])}–${short(r.awayDays.at(-1))}`);
   return problems.length ? bad(problems[0], [...problems, ...notes])
     : ok(`Matches the rule (4 AM study day, away days) on every day for every bot${awayList.length ? `, including ${awayList.join(' and ')}` : ''}; no day counted twice.`, notes);
+}
+
+// ---------- Batch 6 checks (docs/plans/progress-minutes-cram.md §5) ----------
+
+// 10: a made-up day counts for the streak only if it was made up in the same Mon–Sun week; away days never get one
+export function checkMakeup(reports) {
+  const rs = reports.filter((r) => r.batch6);
+  if (!rs.length) return skip('No Batch 6 data in this run.');
+  const problems = [];
+  const notes = [];
+  for (const r of rs) {
+    const away = new Set(r.awayDays ?? []);
+    const { makeups, madeUp } = r.batch6;
+    for (const m of makeups) {
+      if (away.has(m.day)) problems.push(`${r.bot}: a make-up was offered for ${m.day}, an away day`);
+      if (m.filled && mondayOf(m.filled) !== mondayOf(m.day)) problems.push(`${r.bot}: ${m.day} counted again on ${m.filled}, a later week`);
+    }
+    for (const d of madeUp) {
+      const m = makeups.find((x) => x.day === d && x.filled);
+      if (!m) problems.push(`${r.bot}: ${d} is a made-up streak day with no finished make-up`);
+    }
+    const unfilledLater = makeups.filter((m) => !m.filled && m.how === 'spread').length;
+    if (makeups.length) notes.push(`${r.bot}: ${makeups.length} make-up(s) (${makeups.map((m) => `${m.day} ${m.how} ${m.cards} cards → ${m.filled ? `counted ${m.filled}` : 'not counted'}`).join('; ')})${unfilledLater ? `; ${unfilledLater} spread one(s) not finished inside the week` : ''}`);
+  }
+  const n = rs.reduce((a, r) => a + r.batch6.makeups.length, 0);
+  const filled = rs.reduce((a, r) => a + r.batch6.makeups.filter((m) => m.filled).length, 0);
+  if (!n) return info('No bot missed a day it could make up this run.', notes);
+  return problems.length ? bad(problems[0], [...problems, ...notes]) : ok(`${n} make-up(s), ${filled} counted for the streak, all inside their week; none offered for an away day.`, notes);
+}
+
+// 11: with N minutes on, each night's extra words = N × 60 ÷ 20 (fewer only when the pool runs out)
+export function checkBoostNights(reports) {
+  const rows = reports.flatMap((r) => (r.batch6?.boostNights ?? []).map((b) => ({ bot: r.bot, ...b })));
+  if (!rows.length) return info('No bot had extra minutes on this run.');
+  const off = rows.filter((b) => b.got !== b.expected);
+  const mins = [...new Set(rows.map((b) => `${b.bot} ${b.exam} +${b.minutes}`))];
+  const detail = [...off.map((b) => `${b.bot} ${b.date} ${b.exam}: +${b.minutes} min → ${b.got} words, expected ${b.expected} (${b.want} wanted)`), `Minutes used: ${mins.join('; ')}`];
+  const full = rows.filter((b) => b.got === b.want).length;
+  return off.length ? bad(`${off.length} of ${rows.length} nights had the wrong number of extra words.`, detail)
+    : ok(`${rows.length} nights with extra minutes: every night got N × 60 ÷ 20 words (${full} full, ${rows.length - full} limited by the words left).`, detail);
+}
+
+// 12: a cram never lowers the expected score, and its answers never count against the review limit
+export function checkCram(reports) {
+  const rows = reports.flatMap((r) => (r.batch6?.crams ?? []).map((c) => ({ bot: r.bot, ...c })));
+  if (!rows.length) return info('No bot crammed this run.');
+  // Batch 6b: before/after = Earned so far (a cram is real study, so it should go up); forecast kept for comparison
+  const down = rows.filter((c) => c.answers > 0 && Math.round(c.after * 1000) < Math.round(c.before * 1000));
+  const up = rows.filter((c) => c.after > c.before);
+  const counted = rows.filter((c) => c.counted[0] !== c.counted[1]);
+  const detail = [
+    ...down.map((c) => `${c.bot} ${c.exam} (${c.date}): earned so far ${pct(c.before)} → ${pct(c.after)}`),
+    ...counted.map((c) => `${c.bot} ${c.exam} (${c.date}): reviews counted today ${c.counted[0]} → ${c.counted[1]}`),
+    ...rows.map((c) => `${c.bot} ${c.exam} ${c.date}: ${c.minutes} min, ${c.answers} answers, earned ${pct(c.before)} → ${pct(c.after)}${c.forecastBefore != null ? ` (forecast ${pct(c.forecastBefore)} → ${pct(c.forecastAfter)})` : ''}`),
+  ];
+  const gain = sum(rows.map((c) => c.after - c.before)) / rows.length;
+  if (down.length || counted.length) {
+    return bad(`${down.length} cram(s) lowered Earned so far; ${counted.length} counted against the review limit.`, detail);
+  }
+  const fgain = rows.every((c) => c.forecastBefore != null) ? sum(rows.map((c) => c.forecastAfter - c.forecastBefore)) / rows.length : null;
+  return ok(`${rows.length} crams: Earned so far went up on ${up.length} and never down (average +${pts(gain)} points${fgain != null ? `; the forecast moved +${pts(fgain)}` : ''}), and no cram answer counted against the limit.`, detail);
+}
+
+// 13 (Batch 6c): THIS WEEK's points add up. Each day the points filed under Homework / Reviews / Cram / Extra
+// should equal the exam's Earned so far at day end minus the day's start (days the exam got new words skipped,
+// since adding words lowers the average, and exam days). Also: the day's goal = (90% − start) ÷ study days left is never negative.
+export function checkCatchUp(reports) {
+  const rows = reports.flatMap((r) => (r.batch6?.weekLines ?? []).map((w) => ({ bot: r.bot, ...w })));
+  if (!rows.length) return skip('No Batch 6 data in this run.');
+  // Exam day skipped: answers after the exam don't count for it, but the live projection keeps measuring now
+  const usable = rows.filter((w) => w.start != null && w.end != null && w.sameWords && !w.examDay);
+  const off = usable.filter((w) => Math.abs(w.net - (w.end - w.start) * 100) > 0.5);
+  const badGoal = rows.filter((w) => w.goal != null && w.goal < 0);
+  const detail = [
+    ...off.slice(0, 20).map((w) => `${w.bot} ${w.date} ${w.exam}: actions ${w.net.toFixed(2)} vs earned ${(w.start * 100).toFixed(1)} → ${(w.end * 100).toFixed(1)}`),
+    ...badGoal.slice(0, 5).map((w) => `${w.bot} ${w.date}: goal ${w.goal}`),
+  ];
+  const behind = rows.filter((w) => w.behindLine != null).length;
+  const share = usable.length ? off.length / usable.length : 0;
+  if (badGoal.length || share > 0.05) return bad(`${off.length} of ${usable.length} days don't add up (more than half a point off)${badGoal.length ? `; ${badGoal.length} negative goals` : ''}.`, detail);
+  return ok(`Points add up on ${usable.length - off.length} of ${usable.length} days (within half a point); "behind" shown on ${behind} days.`, detail);
 }
 
 export const trophyLabel = (t) => (t ? `${t.tier} (${t.basis === 'score' ? 'score' : 'expected'} ${Math.round(t.value * 100)}%)` : '–');
@@ -289,6 +378,7 @@ export const CHECKS = [
   ['1', '1. No crashes or errors'], ['2', '2. Sync'], ['3', '3. Restore'], ['4', '4. Daily limits + backlog'], ['5', '5. Streak'],
   ['6a', '6a. Exams: forecast vs FSRS recall'], ['6b', '6b. Exams: forecast vs bot score'],
   ['7', '7. Danny: limits + speed'], ['8', '8. Rosa: hospital homework'], ['9', '9. Same seed, same summary'],
+  ['10', '10. Make-up days'], ['11', '11. Extra minutes: words a night'], ['12', '12. Cram'], ['13', '13. THIS WEEK points add up'],
 ];
 
 // Checks 2 and 4–8 come only from the run's data, so they make the hash for check 9
@@ -296,6 +386,7 @@ export function dataChecks(reports, { maskTimings = false } = {}) {
   return {
     2: checkSync(reports), 4: checkLimits(reports), 5: checkStreak(reports), '6a': checkForecastRecall(reports), '6b': checkExams(reports),
     7: checkDanny(reports, { maskTimings }), 8: checkRosa(reports),
+    10: checkMakeup(reports), 11: checkBoostNights(reports), 12: checkCram(reports), 13: checkCatchUp(reports),
   };
 }
 export function hashOf(reports) {

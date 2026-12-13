@@ -4,20 +4,41 @@ import { useFocusEffect } from 'expo-router';
 
 import { typography, useTheme } from '../constants/colors';
 import { AuroraBackground } from '../components/glass/aurora-background';
-import { CloseButton, glassCard } from '../components/glass/form';
+import { CloseButton, chipStyle, chipText, glassCard } from '../components/glass/form';
 import { ExamStatusLine } from '../components/exam-chart';
 import { Flame } from '../components/home/header-pills';
-import { projection } from '../lib/exam-projection';
+import { GOAL_SHARE, projection } from '../lib/exam-projection';
 import { nav } from '../lib/nav';
 import { TIER_LABEL, trophies, trophyBasisLine } from '../lib/trophy';
 import { TrophyCup } from '../components/trophy-cup';
 import { answersByDay, examReadiness, recallLast30, studyStreak, voiceRows, wordCounts } from '../lib/progress';
+import { fmtPct, noteGain, pickWeekExam, thisWeek, type WeekColumn } from '../lib/daily-goal';
+import { makeupFor } from '../lib/makeup';
+import { makeupSheet } from '../components/home/makeup-card';
+import { WeekChart } from '../components/progress/week-chart';
+import { studyDay } from '../lib/day';
 
 // Progress (a modal, opened from the avatar on Home): last 14 days, how well you remember, your words, each voice, exam readiness.
 // Worked out each time it opens (all on the phone).
 
+// The THIS WEEK flash: only for points not seen here yet (localStorage, phone only)
+const SEEN_KEY = 'progress.pointsSeen';
+function unseenToday(value: number): boolean {
+  let seen: { day: number; value: number } | null = null;
+  try {
+    seen = JSON.parse(localStorage.getItem(SEEN_KEY) ?? 'null');
+  } catch {}
+  const today = studyDay();
+  localStorage.setItem(SEEN_KEY, JSON.stringify({ day: today, value }));
+  return value > 0 && (!seen || seen.day !== today || value > seen.value);
+}
+
 function load() {
+  noteGain(true);
+  const week = thisWeek();
   return {
+    week,
+    flash: unseenToday(week.today.total),
     days: answersByDay(14),
     streak: studyStreak(),
     recall: recallLast30(),
@@ -54,6 +75,62 @@ export default function ProgressScreen() {
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Progress</Text>
         <CloseButton c={c} onPress={() => nav.back()} />
+      </View>
+
+      {/* This week: what each day's actions added toward the next exam (Batch 6c) */}
+      <Text style={label}>THIS WEEK</Text>
+      <View style={card}>
+        {p.week.exams.length > 1 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {p.week.exams.map((e) => {
+              const on = e.id === p.week.exam?.id;
+              return (
+                <Pressable key={e.id} accessibilityRole="button" accessibilityState={{ selected: on }}
+                  onPress={() => { pickWeekExam(e.id); setP(load()); }}
+                  style={{ ...chipStyle(c, on), paddingHorizontal: 12, paddingVertical: 6 }}>
+                  <Text maxFontSizeMultiplier={1.3} style={chipText(c, on)}>{e.name} · {new Date(e.date!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        )}
+        {p.week.exam && (
+          <View style={{ gap: 2 }}>
+            <Text style={{ fontSize: 13, color: c.textSecondary }}>{p.week.chain}</Text>
+            {p.week.earned !== null && (
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
+                {[
+                  ['Now', fmtPct(p.week.earned * 100)],
+                  ['Goal', fmtPct(GOAL_SHARE * 100)],
+                  ['Needed a day', p.week.needPerDay ? `+${fmtPct(p.week.needPerDay)}` : 'Reached ✓'],
+                ].map(([k, v]) => (
+                  <View key={k} style={{ flex: 1, borderRadius: 14, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassFill, paddingVertical: 8, paddingHorizontal: 10 }}>
+                    <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 11, color: c.textSecondary }}>{k}</Text>
+                    <Text maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 20, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{v}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+            {p.week.earned !== null && p.week.needPerDay !== null && p.week.needPerDay > 0 && p.week.daysLeft !== null && (
+              <Text style={{ fontSize: 13, color: c.textSecondary }}>
+                {fmtPct((GOAL_SHARE - p.week.earned) * 100)} to go over {p.week.daysLeft} study {p.week.daysLeft === 1 ? 'day' : 'days'} before {p.week.exam.name}.
+              </Text>
+            )}
+          </View>
+        )}
+        {p.week.exam && (
+          <WeekChart week={p.week} flash={p.flash} onMissed={(col: WeekColumn) => {
+            const m = makeupFor(col.day);
+            if (m) makeupSheet(m, () => setP(load()));
+          }} />
+        )}
+        <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{p.week.todayLine}</Text>
+        {p.week.behindLine && <Text style={{ fontSize: 13, color: c.amberText }}>{p.week.behindLine}</Text>}
+        {p.week.exam && (
+          <Text style={small}>
+            Each column is how much that day raised your {p.week.exam.name} score, by what you did. The day’s goal is what you still need, spread over the days left, so it goes up after a missed day. Tap a day for its numbers.
+          </Text>
+        )}
       </View>
 
       {/* Last 14 days */}

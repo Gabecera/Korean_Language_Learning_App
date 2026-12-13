@@ -21,6 +21,7 @@ import { projection } from '../../../src/lib/exam-projection';
 import { streak } from '../../../src/lib/streak';
 import { recallChance } from '../../../src/lib/scheduler';
 import { getMaxStage, getNewPerDay, getReviewsPerDay } from '../../../src/lib/settings';
+import { studyDay } from '../../../src/lib/day';
 import { restoreCheck } from './restore-check.mjs';
 
 const BOT = process.env.SIM_BOT;
@@ -29,13 +30,24 @@ const SEED = Number(process.env.SIM_SEED || 1);
 const OUT_DIR = process.env.SIM_OUT_DIR || process.env.SIM_RUN_DIR; // where this run's files go
 const CHECK_ONLY = process.env.SIM_MODE === 'check-adds';
 const KEEP_REMOTE = process.env.SIM_KEEP_REMOTE === '1';
-const VARIANT = process.env.SIM_VARIANT || null; // 'rosa-skips-hospital-homework': she never does the hospital week's set
+const VARIANT = process.env.SIM_VARIANT || null; // 'rosa-skips-hospital-homework': she never does the hospital week's set; 'marcus-no-cram': no Cram sessions
+const NO_CRAM = VARIANT === 'marcus-no-cram';
 const built = JSON.parse(readFileSync(process.env.SIM_COURSE, 'utf8'));
 const plan = JSON.parse(readFileSync(process.env.SIM_PLAN, 'utf8'));
 const persona = PERSONAS[BOT];
 const events = EVENTS[BOT] ?? [];
 if (!persona) throw new Error(`No persona for ${BOT} in harness/personas.mjs`);
 const rng = makeRng(hash(`${SEED}:${BOT}:habits`));
+// Night-level habits (study tonight? how long? homework? optional pills?) draw from their own stream per day and
+// purpose, so a session that uses more random numbers (a cram, a long review) doesn't change later nights' choices.
+// That keeps runs paired: --marcus-no-cram is the same Marcus on the same nights, only without the Cram session.
+const habitStreams = new Map();
+let habitDay = '';
+function habit(purpose) {
+  const key = `${habitDay}:${purpose}`;
+  if (!habitStreams.has(key)) habitStreams.set(key, makeRng(hash(`${SEED}:${BOT}:${key}`)));
+  return habitStreams.get(key);
+}
 const memory = makeMemory(persona, makeRng(hash(`${SEED}:${BOT}:memory`)));
 const cal = makeCalendar(built, process.env.SIM_START_DATE);
 
@@ -217,7 +229,7 @@ function decide(card) {
 
 // ---------- Today's life ----------
 function lifeToday(date, week, wd) {
-  const out = { away: null, effort: 1, minutes: null, cram: null };
+  const out = { away: null, effort: 1, minutes: null, cram: null, cramFor: [] };
   const flu = event('flu');
   if (flu && week === flu.week) {
     const dayInWeek = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(wd);
@@ -248,6 +260,7 @@ function lifeToday(date, week, wd) {
     if (tomorrow.length) {
       const midterm = tomorrow.some((a) => a.type === 'midterm') && event('all-nighter');
       out.cram = midterm ? event('all-nighter').allNighter.minutes : persona.cram.minutes;
+      out.cramFor = tomorrow.map((a) => a.id); // built exam ids (Batch 6: the Cram session is on these)
     }
   }
   return out;
@@ -281,18 +294,69 @@ function sessionDone(t, started) {
   return (t.meter.length > 0 && t.meter.every((m) => m.done)) || hwFinished || (t.meter.length === 0 && !homeworkPart());
 }
 
-async function session(minutes, date) {
+// Batch 6 records (checks 10–13)
+const makeupLog = []; // { day (date), offered (date), how, filled (date) }
+const cramLog = [];   // { exam, date, minutes, before, after, counted: [before, after], answers }
+const boostNights = []; // { date, exam, minutes, want, got, expected }
+const weekLines = [];   // Progress → THIS WEEK at day end (Batch 6c): today's points by action, the goal, start → end
+const examWordsSeen = new Map(); // exam id → word count at the last day end (a change = words added; check 13 skips that day)
+async function cramSession(date, life, deadline, secPerCard) {
+  if (!persona.cramSession || NO_CRAM || !life.cramFor.length) return [];
+  const out = [];
+  for (const builtId of life.cramFor) {
+    const id = examIds.get(builtId);
+    const e = id ? getExam(id) : null;
+    if (!e || Date.now() >= deadline) continue;
+    const p0 = projection(e, undefined, true);
+    if (!p0) continue;
+    const minutes = Math.round(habit('cram').between(...persona.cramSession));
+    const counted0 = screen.reviewsCountedToday();
+    const r = await reviewScreen(screen.cramStart(e.id, minutes), decide, { deadline, secPerCard });
+    const p1 = projection(e, undefined, true);
+    const counted1 = screen.reviewsCountedToday();
+    // Batch 6b: the cram screen shows Earned so far (no more reviews assumed); the forecast is kept for comparison
+    cramLog.push({ exam: e.name, examId: e.id, date, minutes, before: p0.earned, after: p1?.earned ?? p0.earned,
+      forecastBefore: p0.score, forecastAfter: p1?.score ?? p0.score, counted: [counted0, counted1], answers: r.answers.length });
+    note('cram', `Crammed ${minutes} min for ${e.name}: earned so far ${pct(p0.earned)} → ${pct(p1?.earned ?? p0.earned)} (forecast ${pct(p0.score)} → ${pct(p1?.score ?? p0.score)}).`);
+    out.push(...r.answers);
+  }
+  return out;
+}
+async function session(minutes, date, life = { cramFor: [] }) {
   setAppState('active');
   const started = Date.now();
   const deadline = started + minutes * 60_000;
-  const secPerCard = rng.between(...persona.secPerCard);
-  const opts = { deadline, secPerCard, takeBonus: () => rng() < persona.optional.bonus };
+  const secPerCard = habit('pace').between(...persona.secPerCard);
+  const opts = { deadline, secPerCard, takeBonus: () => habit('bonus')() < persona.optional.bonus };
   let firstLook = true;
   let leftRequired = 0;
   let outOfTime = false;
   let answers = [];
+  // Marcus, the night before an exam: the Cram button first (Batch 6), then the usual Home flow
+  answers.push(...await cramSession(date, life, deadline, secPerCard));
   for (let step = 0; step < 40 && Date.now() < deadline; step++) {
-    const h = screen.homeFocus();
+    const h = screen.homeFocus({ first: step === 0 });
+    for (const f of h.filled) {
+      const m = makeupLog.find((x) => x.dayMs === f && !x.filled);
+      if (m) m.filled = todayIso();
+      note('makeup', `${new Date(f).toLocaleDateString('en-US', { weekday: 'long' })} counts again (made up).`);
+    }
+    if (step === 0) for (const b of screen.boostNight()) boostNights.push({ date, ...b });
+    // A missed day this week: Rosa makes it up now, Tom spreads it over 3 nights (Batch 6)
+    if (h.makeup && persona.makeup && !makeupLog.some((x) => x.dayMs === h.makeup.day && (x.how === 'spread' || x.offered === todayIso()))) {
+      const m = h.makeup;
+      makeupLog.push({ dayMs: m.day, day: todayIso(m.day), offered: todayIso(), how: persona.makeup, cards: m.left.length, filled: null });
+      if (persona.makeup === 'spread') {
+        screen.makeUpSpread(m);
+        note('makeup', `Spread ${m.name}'s ${m.left.length} cards over 3 nights.`);
+        continue;
+      }
+      note('makeup', `Making up ${m.name} (${m.left.length} cards).`);
+      const r = await reviewScreen(screen.makeUpNow(m), decide, opts);
+      answers.push(...r.answers);
+      if (r.closed) break;
+      continue;
+    }
     timings.push({ date, first: step === 0, ms: h.todayMs });
     if (sessionDone(h.t, started)) day.done = true;
     if (h.welcome && !diary.some((x) => x.kind === 'welcome-back' && x.week === weekNo)) note('welcome-back', `Home said "Welcome back" (after ${h.welcome.name}).`);
@@ -338,8 +402,8 @@ async function session(minutes, date) {
     if (next.kind === 'done') {
       // The Done card: optional pills and "Go over today's again"
       const pill = h.t.optional.find((o) => o.label === 'Easy words' || o.label === 'Weekend catch-up' || / exam words? left$/.test(o.label));
-      if (pill && rng() < persona.optional.bonus) params = screen.paramsOf(pill.href);
-      else if (h.t.goOverAgain && rng() < persona.optional.practice) params = screen.paramsOf(h.t.goOverAgain);
+      if (pill && habit('bonus')() < persona.optional.bonus) params = screen.paramsOf(pill.href);
+      else if (h.t.goOverAgain && habit('practice')() < persona.optional.practice) params = screen.paramsOf(h.t.goOverAgain);
       if (!params) break;
       const r = await reviewScreen(params, decide, { ...opts, takeBonus: () => false });
       answers.push(...r.answers);
@@ -360,7 +424,7 @@ async function session(minutes, date) {
         quizEarly.add(next.examId);
         note('confusing', `Home asked me to mark missed words for ${getExam(next.examId)?.name} before I'd taken it.`);
       }
-      const tab = rng() < persona.homework && !skipsSet(tonight()?.unitId) ? screen.homeworkTab() : null;
+      const tab = habit('homework')() < persona.homework && !skipsSet(tonight()?.unitId) ? screen.homeworkTab() : null;
       params = tab ?? (h.t.meter.some((m) => !m.done) ? screen.reviewTab() : null);
       if (!params) break;
       const r = await reviewScreen(params, decide, opts);
@@ -369,7 +433,7 @@ async function session(minutes, date) {
       continue;
     }
     if (next.kind === 'warmup') {
-      if (rng() < persona.optional.warmup) params = screen.go(next);
+      if (habit('warmup')() < persona.optional.warmup) params = screen.go(next);
       else {
         screen.skip(next);
         continue;
@@ -377,7 +441,7 @@ async function session(minutes, date) {
     } else if (next.kind === 'homework') {
       const hw = tonight();
       const key = `${hw?.unitId ?? 'none'}:${todayIso()}`; // decided each day
-      if (!homeworkChoice.has(key)) homeworkChoice.set(key, rng() < persona.homework);
+      if (!homeworkChoice.has(key)) homeworkChoice.set(key, habit('homework')() < persona.homework);
       if (skipsSet(hw?.unitId)) {
         // The variant: she leaves the hospital week's set alone, every day
         if (!diary.some((x) => x.kind === 'missed-homework' && x.note.includes('never doing'))) note('missed-homework', `Never doing ${hw.title}: I missed that week.`);
@@ -449,6 +513,21 @@ function recordDay(date, life) {
     const pr = ex ? projection(ex) : null;
     if (pr) forecast7.set(ex.id, pr.score);
   }
+  // Progress → THIS WEEK (check 13): today's points by action should add up to the exam's Earned so far
+  // at day end minus the day's start (unless words were added to the exam today)
+  const wk = screen.progressScreen();
+  if (wk.exam) {
+    const pe = projection(wk.exam);
+    const row = db.getFirstSync('SELECT start, goal FROM day_goal WHERE day = ? AND exam_id = ?', [studyDay(), wk.exam.id]);
+    const words = pe?.words ?? null;
+    const sameWords = examWordsSeen.has(wk.exam.id) && examWordsSeen.get(wk.exam.id) === words;
+    examWordsSeen.set(wk.exam.id, words);
+    weekLines.push({
+      date, exam: wk.exam.name, examId: wk.exam.id, goal: wk.goalToday, behindLine: wk.behindLine, studied: day.studied,
+      actions: wk.today.actions, total: wk.today.total, net: wk.today.net,
+      start: row ? row.start : null, end: pe ? pe.earned : null, sameWords, examDay: pe ? pe.days === 0 : false,
+    });
+  }
   const st = streak();
   days.push({
     date, tz: process.env.TZ, away: life.away, studied: day.studied, done: day.done,
@@ -497,6 +576,10 @@ function reportData(left, sync) {
     bot: BOT, seed: SEED, variant: VARIANT, start: cal.start, finalTz: process.env.TZ, days, away, awayDays, exams: examLog,
     limits: { newPerDay: getNewPerDay(), reviewsPerDay: getReviewsPerDay(), byDate: limits },
     streakKeys: keys, timings, homeOffers, sets,
+    batch6: {
+      makeups: makeupLog, crams: cramLog, boostNights, weekLines,
+      madeUp: db.getAllSync('SELECT day FROM streak_days WHERE made_up = 1 ORDER BY day').map((r) => new Date(r.day).toISOString().slice(0, 10)),
+    },
     errors, syncQueueLeft: left, sync,
     words: { inApp: appWordOf.size, imported: built.import_on_day_1?.words.length ?? 0 },
   };
@@ -636,6 +719,8 @@ async function main() {
   for (let d = 1; d <= DAYS; d++) {
     dayNo = d;
     const date = cal.addDays(cal.start, d - 1);
+    habitDay = date;
+    habitStreams.clear();
     const wk = cal.weekOf(date);
     if (!week || wk !== week.week) {
       if (week) endWeek(cal.addDays(date, -1));
@@ -654,9 +739,9 @@ async function main() {
     // When things happen today: tests in class, then (or before) the study session
     const testAt = localAt(date, cal.classTime);
     const studyAt = localAt(date, persona.time);
-    let study = !life.away && (life.cram != null || rng() < (['Sat', 'Sun'].includes(wd) ? persona.studyChance.weekend : persona.studyChance.weekday));
+    let study = !life.away && (life.cram != null || habit('study')() < (['Sat', 'Sun'].includes(wd) ? persona.studyChance.weekend : persona.studyChance.weekday));
     if (d === 1) study = true;
-    const minutes = life.cram ?? life.minutes ?? Math.round(rng.between(...persona.minutes) * life.effort);
+    const minutes = life.cram ?? life.minutes ?? Math.round(habit('minutes').between(...persona.minutes) * life.effort);
     if (life.away && !diary.some((x) => x.kind === 'away' && x.note.includes(life.away) && x.week === wk)) note('away', `No study: ${life.away}.`);
     // Rosa puts her hospital stay in the app as away days (Sick) on its first morning; Tom just disappears
     const hospital = event('hospital');
@@ -674,7 +759,7 @@ async function main() {
         if (d === 1 && built.import_on_day_1) await importList();
         await addDueWords(date);
         addDueExams(date);
-        await session(Math.max(5, minutes), date);
+        await session(Math.max(5, minutes), date, life);
       }
     }
     // A homework set waiting on a day off

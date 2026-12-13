@@ -48,6 +48,7 @@ export default function RootLayout() {
         <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
         <Stack.Screen name="progress" options={{ presentation: 'modal' }} />
         <Stack.Screen name="add/[kind]" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.92] }} />
+        <Stack.Screen name="cram" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.5] }} />
         <Stack.Screen name="course-settings" options={{ presentation: 'modal' }} />
         <Stack.Screen name="hints" options={{ presentation: 'modal' }} />
         <Stack.Screen name="exam" options={{ presentation: 'modal' }} />
