@@ -8,8 +8,8 @@ import { typography, useTheme } from '../../constants/colors';
 import { ExamChart, ExamStatusLine } from '../../components/exam-chart';
 import { Glass } from '../../components/glass/glass';
 import { loadSavedCards } from '../../lib/db';
-import { allExams, examHeading, examSubtitle, projection, type Projection } from '../../lib/exam-projection';
-import type { Exam } from '../../lib/exams';
+import { allExams, examHeading, examSubtitle, nextMilestone, pct, projection, type Projection } from '../../lib/exam-projection';
+import { relativeDay, type Exam } from '../../lib/exams';
 import { nav } from '../../lib/nav';
 import { UndoToast } from '../../components/undo-toast';
 
@@ -103,11 +103,29 @@ function ExamCard({ e, group, p, loading }: { e: Exam; group?: string; p: Projec
         <>
           <ExamStatusLine p={p} />
           <ExamChart p={p} height={90} compact />
+          <NextMilestoneLine p={p} />
         </>
       ) : (
         <Text style={{ fontSize: 14, color: c.textSecondary }}>The forecast starts when you study its words (homework).</Text>
       )}
     </Glass>
+  );
+}
+
+// "Next milestone · Quiz 7 · Fri · goal 38% ✓" under the chart (Dec 13), when there's one still to come
+function NextMilestoneLine({ p }: { p: Projection }) {
+  const c = useTheme();
+  const m = nextMilestone(p);
+  if (!m) return null;
+  const color = m.ok ? c.good : c.amberLine;
+  const status = m.value === null ? '' : m.ok ? ' ✓' : ` · forecast ${pct(m.value)}`;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <View style={{ width: 10, height: 10, marginHorizontal: 2, backgroundColor: color, transform: [{ rotate: '45deg' }] }} />
+      <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, color: c.textSecondary }}>
+        <Text style={{ fontWeight: '700', color: m.ok ? c.goodText : c.amberText }}>Next milestone</Text> · {m.exam.name} · {relativeDay(m.day)} · goal {pct(m.goal)}{status}
+      </Text>
+    </View>
   );
 }
 

@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import Animated, { useAnimatedProps, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
-import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 
 import { useTheme } from '../constants/colors';
 import { useReduceMotion } from './glass/accessibility';
-import { minutesNeeded, pct, pctNum, statusText, type BoostView, type Point, type Projection } from '../lib/exam-projection';
+import { milestoneTag, minutesNeeded, nextMilestone, pct, pctNum, statusText, type BoostView, type Point, type Projection } from '../lib/exam-projection';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 // Goal-vs-you chart (docs/design/glass/YourExam.dc.html): the expected score in percent (bot findings
 // Batch 4; adding words to the exam can make it dip, since new words count 0 until studied). You =
@@ -20,6 +21,9 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
 // Dec 13: past percentages are shown: a % scale on the left (full chart only), a dot on each past day of
 // the You line with its % on a few of them (spaced out), and the newest change (yesterday's point → today)
 // drawn in a lighter green (goodNew) that flashes 3 times when the chart appears, with "+3%" by today's dot.
+// Milestones, made easier to see (Dec 13): a full-height dashed guide, a bigger diamond with a soft halo, a
+// "Q3 · 38%" pill above it (full chart), and the next one to come pulses a ring 3 times when the chart
+// appears (Reduce Motion: no pulse). Green = reached (or forecast to), amber = short.
 
 const DAY = 86_400_000;
 
@@ -65,6 +69,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
     for (const pt of you.slice(0, -1)) {
       const before = labeled.at(-1);
       if (x(last.day) - x(pt.day) < 44) break;
+      if (marks.some((m) => Math.abs(x(m.day) - x(pt.day)) < 58)) continue; // a milestone pill sits there (76 pt wide)
       if (!before || (x(pt.day) - x(before.day) >= 40 && Math.abs(pctNum(pt.value) - pctNum(before.value)) >= 3)) labeled.push(pt);
     }
   }
@@ -98,6 +103,21 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
     );
   }, [freshKey, reduce, width]); // eslint-disable-line react-hooks/exhaustive-deps
   const freshProps = useAnimatedProps(() => ({ strokeOpacity: fresh.value }));
+  // The next milestone: a ring that grows and fades, 3 times, when the chart appears
+  const coming = nextMilestone(view ? { ...p, milestones: view.milestones } : p);
+  const nextMark2 = coming && marks.some((m) => m.exam.id === coming.exam.id) ? coming : null;
+  const ring = useSharedValue(0);
+  useEffect(() => {
+    if (reduce || !width || !nextMark2) return;
+    ring.value = 0;
+    ring.value = withSequence(
+      withTiming(1, { duration: 900 }), withTiming(0, { duration: 0 }),
+      withTiming(1, { duration: 900 }), withTiming(0, { duration: 0 }),
+      withTiming(1, { duration: 900 }), withTiming(0, { duration: 0 }),
+    );
+  }, [nextMark2?.exam.id, reduce, width]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dr = compact ? 6 : 8.5; // diamond size
+  const ringProps = useAnimatedProps(() => ({ r: dr + 2 + ring.value * 12, strokeOpacity: ring.value > 0 ? 0.9 * (1 - ring.value) : 0 }));
 
   const label = p.days < 0
     ? `Expected score on exam day ${pct(p.score)}, goal ${pct(p.goal)}`
@@ -134,7 +154,8 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
             ))}
             {area ? <Path d={area} fill="url(#fillYou)" /> : null}
             {marks.map((m) => (
-              <Line key={`t${m.exam.id}`} x1={x(m.day)} x2={x(m.day)} y1={height} y2={y(m.goal)} stroke={m.ok ? c.goodEdge : c.amberEdge} strokeWidth={1} />
+              <Line key={`t${m.exam.id}`} x1={x(m.day)} x2={x(m.day)} y1={height} y2={0} stroke={m.ok ? c.good : c.amberLine}
+                strokeWidth={1.5} strokeDasharray="3 4" strokeOpacity={0.55} />
             ))}
             <Path d={path(p.goalLine)} fill="none" stroke={c.muted} strokeWidth={1.5} strokeDasharray="6 4" />
             {p.forecastLine.length > 1 && (
@@ -157,10 +178,16 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
             )}
             {/* Milestone diamonds: green when you (or the forecast) reach that goal, amber when short */}
             {marks.map((m) => {
-              const cx = x(m.day), cy = y(m.goal), r = compact ? 4.5 : 6;
+              const cx = x(m.day), cy = y(m.goal), r = dr, color = m.ok ? c.good : c.amberLine;
               return (
-                <Path key={`d${m.exam.id}`} d={`M${cx} ${cy - r} L${cx + r} ${cy} L${cx} ${cy + r} L${cx - r} ${cy} Z`}
-                  fill={m.ok ? c.good : c.amberLine} stroke={c.auroraBase} strokeWidth={1.5} />
+                <G key={`d${m.exam.id}`}>
+                  <Circle cx={cx} cy={cy} r={r + 6} fill={color} fillOpacity={0.22} />
+                  {nextMark2?.exam.id === m.exam.id && !reduce && (
+                    <AnimatedCircle cx={cx} cy={cy} fill="none" stroke={color} strokeWidth={2} animatedProps={ringProps} />
+                  )}
+                  <Path d={`M${cx} ${cy - r} L${cx + r} ${cy} L${cx} ${cy + r} L${cx - r} ${cy} Z`}
+                    fill={color} stroke={c.auroraBase} strokeWidth={2} />
+                </G>
               );
             })}
             {flash && !reduce && (
@@ -193,11 +220,31 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
             )}
           </View>
         )}
+        {/* Milestone pills ("Q3 · 38%") above their diamonds (below when there's no room) */}
+        {width > 0 && !compact && marks.length > 0 && (
+          <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height }}>
+            {marks.map((m) => {
+              const cy = y(m.goal);
+              const above = cy - 34 >= 0;
+              return (
+                <View key={`p${m.exam.id}`} style={{ position: 'absolute', left: Math.min(width - 76, Math.max(GUTTER - 4, x(m.day) - 38)), width: 76, alignItems: 'center', top: above ? cy - 34 : cy + 13 }}>
+                  <Text maxFontSizeMultiplier={1.2} numberOfLines={1}
+                    style={{
+                      fontSize: 11, fontWeight: '800', color: m.ok ? c.goodText : c.amberText, backgroundColor: m.ok ? c.goodBg : c.amberBg,
+                      borderWidth: 1, borderColor: m.ok ? c.goodEdge : c.amberEdge, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 9, overflow: 'hidden', fontVariant: ['tabular-nums'],
+                    }}>
+                    {milestoneTag(m)}{m.ok ? ' ✓' : ''}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        )}
         {/* "+7 min" tags over the chart */}
         {width > 0 && (nextMark && nextNeed !== null || examNeed !== null) && (
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height }}>
             {nextMark && nextNeed !== null && nextNeed > 0 && (
-              <Tag left={x(nextMark.day)} top={y(nextMark.goal)} text={`+${nextNeed} min`} reached={nextMark.ok} />
+              <Tag left={x(nextMark.day)} top={y(nextMark.goal) + 40} text={`+${nextNeed} min`} reached={nextMark.ok} />
             )}
             {examNeed !== null && examNeed > 0 && <Tag left={width - 30} top={y(p.goal)} text={`+${examNeed} min`} reached={false} />}
           </View>
@@ -206,12 +253,12 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', height: 14 }}>
         <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontSize: 11, color: c.muted }}>{p.days > 0 && you.length === 1 ? 'Today' : fmt(p.start)}</Text>
         <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontSize: 11, color: c.muted }}>Exam · {fmt(end)}</Text>
-        {/* Milestone labels ("Q3") under their ticks, when they don't crowd the end labels */}
-        {width > 0 && !compact && marks.map((m) => {
+        {/* Compact chart: "Q3" under each milestone's guide, when it doesn't crowd the end labels (the full chart has pills) */}
+        {width > 0 && compact && marks.map((m) => {
           const at = x(m.day);
           if (at < 46 || at > width - 96) return null;
           return (
-            <Text key={`l${m.exam.id}`} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ position: 'absolute', left: at - 16, width: 32, textAlign: 'center', fontSize: 11, fontWeight: '700', color: m.ok ? c.goodText : c.amberText }}>{m.short}</Text>
+            <Text key={`l${m.exam.id}`} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ position: 'absolute', left: at - 16, width: 32, textAlign: 'center', fontSize: 11, fontWeight: '800', color: m.ok ? c.goodText : c.amberText }}>{m.short}</Text>
           );
         })}
         {/* "Today" under the dot, when there's room between the two end labels */}
@@ -240,7 +287,7 @@ function Legend({ color, kind, text }: { color: string; kind: 'solid' | 'dotted'
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
       {kind === 'diamond'
-        ? <View style={{ width: 8, height: 8, marginHorizontal: 3, backgroundColor: color, transform: [{ rotate: '45deg' }] }} />
+        ? <View style={{ width: 10, height: 10, marginHorizontal: 2, backgroundColor: color, transform: [{ rotate: '45deg' }] }} />
         : kind === 'solid'
         ? <View style={{ width: 14, height: 3, borderRadius: 2, backgroundColor: color }} />
         : <View style={{ width: 14, borderTopWidth: 2, borderStyle: kind, borderColor: color }} />}

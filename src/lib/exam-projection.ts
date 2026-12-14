@@ -202,13 +202,19 @@ function milestonesFor(e: Exam, unitsWith: UnitSums, total: number, valueAt: (da
     const day = dayStart(m.date!);
     const value = valueAt(day);
     if (m.kind === 'quiz') quizNo++;
-    const num = m.name.match(/\d+/)?.[0];
+    const num = m.name.match(/\d+/g)?.at(-1); // the last number: "Quiz 1A-2" → 2, "Quiz 7" → 7
     const short = m.kind === 'quiz' ? `Q${num ?? quizNo}` : m.name.slice(0, 3);
     const words = [...covered].reduce((a, id) => a + (unitsWith[id]?.[1] ?? 0), 0);
     const goal = GOAL_SHARE * Math.min(1, words / total);
     return { exam: m, day, short, scope: scopeLabel(m, units), goal, value, past: day < today, ok: value !== null && value >= goal - 1e-9, units: [...covered], words, total };
   });
 }
+
+// The next milestone still to come (null when all are past or there are none)
+export const nextMilestone = (p: Projection): Milestone | null => p.milestones.find((m) => !m.past) ?? null;
+
+// "Q3 · 38%": a milestone's chart pill
+export const milestoneTag = (m: Milestone): string => `${m.short} · ${pct(m.goal)}`;
 
 // null = no date, or none of its words studied yet. fresh = skip the 3-second cache (right after answers)
 export function projection(e: Exam, saved = loadSavedCards(), fresh = false): Projection | null {
@@ -251,11 +257,21 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
     // Rows from before Batch 4 have no score: then the old ready share stands in
     const h: Point[] = scored.length ? scored.map((r) => ({ day: r.day, value: r.earned ?? r.score! })) : rows.map((r) => ({ day: r.day, value: r.total ? r.ready / r.total : 0 }));
     const final = h.at(-1)!.value;
+    // Its milestones too (the quizzes on the way, what you had on each): word counts per unit from the last
+    // saved day; days the chart never saved have no value
+    let unitsLast: UnitSums = {};
+    try { unitsLast = JSON.parse([...rows].reverse().find((r) => r.units)?.units ?? '{}') as UnitSums; } catch {}
+    const counted = Object.values(unitsLast).reduce((a, u) => a + u[1], 0);
+    const valueAt = (day: number) => [...h].reverse().find((pt) => pt.day <= day)?.value ?? null;
+    const milestones = milestonesFor(e, unitsLast, counted, valueAt).filter((m) => m.day >= h[0].day);
+    const goalLine: Point[] = [{ day: h[0].day, value: Math.min(h[0].value, milestones[0]?.goal ?? GOAL_SHARE) }];
+    for (const m of milestones) if (m.day > h[0].day) goalLine.push({ day: m.day, value: m.goal });
+    goalLine.push({ day: examDay, value: GOAL_SHARE });
     return {
       exam: e, days, words: last.total, total: last.total, notStudied: 0, ready: last.ready, scoreNow: final, earned: final, score: final,
       goal: GOAL_SHARE, short: final < GOAL_SHARE, planned: 0, pool: [], hasPrep, prepStart, boost: null, amber: final < GOAL_SHARE,
-      history: h, forecastLine: [], goalLine: [{ day: h[0].day, value: h[0].value }, { day: examDay, value: GOAL_SHARE }], start: h[0].day,
-      milestones: [],
+      history: h, forecastLine: [], goalLine, start: h[0].day,
+      milestones,
     };
   }
 

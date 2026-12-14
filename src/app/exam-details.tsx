@@ -12,7 +12,7 @@ import { AuroraBackground } from '../components/glass/aurora-background';
 import { Glass } from '../components/glass/glass';
 import { GlowButton } from '../components/glass/glow-button';
 import { UndoToast } from '../components/undo-toast';
-import { CHECKPOINTS, boostAt, examHeading, examSubtitle, gearShare, needsLine, pct, pctNum, projection, startBoost, stopBoost, type Point, type Projection } from '../lib/exam-projection';
+import { CHECKPOINTS, boostAt, examHeading, examSubtitle, gearShare, needsLine, nextMilestone, pct, pctNum, projection, startBoost, stopBoost, type Point, type Projection } from '../lib/exam-projection';
 import { MAX_BOOST_MIN } from '../lib/exam-boost';
 import { cramOffered } from '../lib/cram';
 import { forgetExamStatus } from '../lib/exam-status';
@@ -158,6 +158,60 @@ export default function ExamDetails() {
               </Text>
             </Glass>
 
+            {/* Milestones: the unit quizzes on the way, each with its goal (docs/plans/exam-milestones.md). Dec 13: right
+                under the chart, with a "2 of 4 reached" count and the next one highlighted */}
+            {p.milestones.length > 0 && (() => {
+              const next = nextMilestone(p);
+              const done = p.milestones.filter((m) => m.past);
+              const reached = done.filter((m) => m.ok).length;
+              return (
+                <Glass radius={24} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 12 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                    <Text style={{ ...typography.label, color: c.muted }}>Milestones</Text>
+                    {done.length > 0 && (
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: reached === done.length ? c.goodText : c.textSecondary }}>
+                        {reached} of {done.length} reached{reached === done.length ? ' ✓' : ''}
+                      </Text>
+                    )}
+                  </View>
+                  {p.milestones.map((m) => {
+                    const v = m.value ?? 0;
+                    const short = Math.max(1, Math.round((m.goal - v) * 100));
+                    const line = m.value === null
+                      ? `Goal ${pct(m.goal)}`
+                      : m.past
+                      ? `Goal ${pct(m.goal)} · you had ${pct(v)}${m.ok ? ' ✓' : ''}`
+                      : `Goal ${pct(m.goal)} · forecast ${pct(v)}${m.ok ? ' ✓' : ` · ${short} ${short === 1 ? 'point' : 'points'} short`}`;
+                    const isNext = next?.exam.id === m.exam.id;
+                    const color = m.ok ? c.good : c.amberLine;
+                    return (
+                      <Pressable key={m.exam.id} onPress={() => nav.push({ pathname: '/exam-details', params: { id: m.exam.id } })}
+                        accessibilityRole="button" accessibilityLabel={`${isNext ? 'Next milestone: ' : ''}${m.exam.name}. ${line}`}
+                        style={({ pressed }) => ({
+                          flexDirection: 'row', alignItems: 'center', gap: 12, opacity: pressed ? 0.7 : m.past ? 0.85 : 1,
+                          ...(isNext ? { marginHorizontal: -10, paddingHorizontal: 10, paddingVertical: 10, borderRadius: 16, backgroundColor: m.ok ? c.goodBg : c.amberBg, borderWidth: 1, borderColor: m.ok ? c.goodEdge : c.amberEdge } : {}),
+                        })}>
+                        <View style={{ width: 26, height: 26, alignItems: 'center', justifyContent: 'center' }}>
+                          <View style={{ position: 'absolute', width: 26, height: 26, borderRadius: 13, backgroundColor: color, opacity: 0.22 }} />
+                          <View style={{ width: 12, height: 12, backgroundColor: color, transform: [{ rotate: '45deg' }] }} />
+                        </View>
+                        <View style={{ flex: 1, gap: 2 }}>
+                          {isNext && <Text style={{ fontSize: 11, fontWeight: '800', letterSpacing: 0.6, color: m.ok ? c.goodText : c.amberText }}>NEXT</Text>}
+                          <Text style={{ fontSize: isNext ? 16 : 15, fontWeight: isNext ? '700' : '600', color: c.ink }} numberOfLines={1}>
+                            {m.exam.name} · <Text style={{ fontWeight: '400', color: c.textSecondary }}>{m.past ? new Date(m.day).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : relativeDay(m.day)} · {m.scope}</Text>
+                          </Text>
+                          <Text style={{ fontSize: 13, fontWeight: '600', color: m.ok ? c.goodText : c.amberText }}>{line}</Text>
+                        </View>
+                        <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
+                      </Pressable>
+                    );
+                  })}
+                  <Text style={{ fontSize: 12, color: c.muted }}>Each goal is the {p.exam.name} average you need by that quiz: {pct(p.goal)} of the words covered so far, so the goals climb to {pct(p.goal)} on exam day.</Text>
+                </Glass>
+              );
+            })()}
+
+
             {/* Extra minutes a night: 0–30 on a slider; the chart, number and diamonds follow it live */}
             {p.boost && (() => {
               const b = p.boost;
@@ -189,36 +243,6 @@ export default function ExamDetails() {
                 </Glass>
               );
             })()}
-
-            {/* Milestones: the unit quizzes on the way, each with its goal (docs/plans/exam-milestones.md) */}
-            {p.milestones.length > 0 && (
-              <Glass radius={24} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 12 }}>
-                <Text style={{ ...typography.label, color: c.muted }}>Milestones</Text>
-                {p.milestones.map((m) => {
-                  const v = m.value ?? 0;
-                  const short = Math.max(1, Math.round((m.goal - v) * 100));
-                  const line = m.value === null
-                    ? `Goal ${pct(m.goal)}`
-                    : m.past
-                    ? `Goal ${pct(m.goal)} · you had ${pct(v)}${m.ok ? ' ✓' : ''}`
-                    : `Goal ${pct(m.goal)} · forecast ${pct(v)}${m.ok ? ' ✓' : ` · ${short} ${short === 1 ? 'point' : 'points'} short`}`;
-                  return (
-                    <Pressable key={m.exam.id} onPress={() => nav.push({ pathname: '/exam-details', params: { id: m.exam.id } })}
-                      accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, opacity: pressed ? 0.7 : 1 })}>
-                      <View style={{ width: 10, height: 10, marginHorizontal: 2, backgroundColor: m.ok ? c.good : c.amberLine, transform: [{ rotate: '45deg' }] }} />
-                      <View style={{ flex: 1, gap: 2 }}>
-                        <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }} numberOfLines={1}>
-                          {m.exam.name} · <Text style={{ fontWeight: '400', color: c.textSecondary }}>{m.past ? new Date(m.day).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : relativeDay(m.day)} · {m.scope}</Text>
-                        </Text>
-                        <Text style={{ fontSize: 13, fontWeight: '600', color: m.ok ? c.goodText : c.amberText }}>{line}</Text>
-                      </View>
-                      <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
-                    </Pressable>
-                  );
-                })}
-                <Text style={{ fontSize: 12, color: c.muted }}>Each goal is the {p.exam.name} average you need by that quiz: {pct(p.goal)} of the words covered so far, so the goals climb to {pct(p.goal)} on exam day.</Text>
-              </Glass>
-            )}
 
             <Glass radius={24} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 12 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
