@@ -28,8 +28,8 @@ Decisions:
    - Review tab and `WAVE_NAMES`; Homework tab; Exams tab (`statusText`, `needsLine`, `examHeading`, `examSubtitle`, `relativeDay`, `examWhen`); Groups tab, group cards, offline line.
 2. ✅ **Studying**: `review.tsx` (the session, header, rating buttons `SrsButton` (amber now a prop), report menu, done screens), `wave-moment` (Korean subtitles in `koSub()`), `homework-moment`, `foe-meter`, `ready-gain`, `mastery.tsx` + `mastery-step`, `hints.tsx`, `cram.tsx`. Also `formatInterval` (10분 / 4일 / 2개월), `voiceName()` in i18n.ts (Female 2 → 여성 2, translated where shown), `CloseButton`'s default label.
 3. ✅ **Exams**: `exam-details.tsx` (milestones card, minutes slider texts, Earned bar, gear names `CHECKPOINTS` / `gearLabel`), `exam-chart` legend and labels, `exam.tsx`, `exam-start.tsx`, `quiz-misses.tsx`, `tricky.tsx`, `trophy.tsx` + `lib/trophy.ts`, `event.tsx`. Also `EXAM_KINDS`, `scopeLabel`, default exam names (퀴즈 N / 중간고사 / 기말고사; `examHeading` doesn't double 중간고사), event kinds and Sick / Trip (병가 / 여행), `exam-time`. Gear: 방패 / 투구 / 검, plant care 비료 / 가지치기 / 지지대.
-4. **Courses**: `group/[id].tsx` and `components/course/*` (path, unit menu, set cards), `set/[id].tsx` + `words-screen`, `course-menus.ts` sheets, `course-settings.tsx`, `homework.ts` titles ("Unit 5 · …"), `scopeLabel`.
-5. **Adding and writing**: `add-words.tsx`, `paste-list`, `already-in`, `add/[kind].tsx`, `edit-word.tsx`, `track-picker`, `write.tsx`, `writing.tsx`, `writing-tips.tsx`, and the writing-check lines in `writing-ai.ts`.
+4. ✅ **Courses**: `group/[id].tsx` and `components/course/*` (path, unit menu, set cards), `set/[id].tsx` + `words-screen`, `course-menus.ts` sheets, `course-settings.tsx`, `homework.ts` titles ("Unit 5 · …"), `scopeLabel`. Also `track-picker` (`TRACKS`) and `keepCost` in stats.ts, since the course menus show them. Default unit name `N과`.
+5. **Adding and writing**: `add-words.tsx`, `paste-list`, `already-in`, `add/[kind].tsx`, `edit-word.tsx`, `write.tsx`, `writing.tsx`, `writing-tips.tsx`, and the writing-check lines in `writing-ai.ts`.
 6. **The rest**:
    - `progress.tsx` + THIS WEEK (`daily-goal.ts` lines, week chart).
    - `choose-companion`, undo toast labels (`offerUndo` callers), error messages from `account.ts` / `restore.ts` / `sync.ts`.
@@ -73,4 +73,7 @@ After each part, open every screen of that part with Korean on (and once in Engl
 | Check my writing | 글 확인 |
 | Plant / Warrior | 식물 / 전사 |
 | Undo | 실행 취소 |
+| Keep / Quiz only / Already know (word tracks) | 기억 유지 / 퀴즈만 / 이미 앎 |
+| Course settings / Save settings | 과정 설정 / 설정 저장 |
+| Start homework / Resume homework | 숙제 시작 / 숙제 이어서 |
 | Cancel / Close / Save / Delete | 취소 / 닫기 / 저장 / 삭제 |

@@ -130,5 +130,6 @@ export function keepCost(n: number): string | null {
   const perDay = (n * showingsPerWord().showings) / 30;
   const minutes = Math.round((perDay * COST.secondsPerShowing) / 60);
   const reviews = perDay < 1 ? 'less than 1 review' : `about ${Math.round(perDay)} review${Math.round(perDay) === 1 ? '' : 's'}`;
-  return `Keeping ${n === 1 ? 'this word' : `these ${n} words`} adds ${reviews} a day next month${minutes >= 1 ? ` (about ${minutes} min)` : ''}.`;
+  return t(`Keeping ${n === 1 ? 'this word' : `these ${n} words`} adds ${reviews} a day next month${minutes >= 1 ? ` (about ${minutes} min)` : ''}.`,
+    `${n === 1 ? '이 단어를' : `이 단어 ${n}개를`} 기억 유지에 두면 다음 달에 하루 ${perDay < 1 ? '복습 1번 미만' : `약 ${Math.round(perDay)}번 복습`}이 늘어요${minutes >= 1 ? ` (약 ${minutes}분)` : ''}.`);
 }

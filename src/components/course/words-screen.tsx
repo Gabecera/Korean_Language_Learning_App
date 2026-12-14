@@ -20,6 +20,7 @@ import { nav } from '../../lib/nav';
 import { dismissUndo } from '../../lib/undo';
 import { isUserGroup, listGroupSets, listUnits } from '../../lib/user-words';
 import { moveTo, setMenu, trackMenu, type CourseCtx } from '../../lib/course-menus';
+import { locale, t } from '../../lib/i18n';
 
 // The words of one homework set, of "No unit", or of the whole group (docs/plans/course-path.md).
 // The editing that used to crowd the course page lives here: tap a word to edit it, hold to move it,
@@ -56,8 +57,8 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
     return (
       <AuroraBackground>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-          <Text style={{ color: c.ink, fontSize: 17 }}>This list no longer exists.</Text>
-          <Pressable onPress={() => nav.back()}><Text style={{ color: c.ink, fontWeight: '600' }}>Back</Text></Pressable>
+          <Text style={{ color: c.ink, fontSize: 17 }}>{t('This list no longer exists.', '이 목록은 더 이상 없어요.')}</Text>
+          <Pressable onPress={() => nav.back()}><Text style={{ color: c.ink, fontWeight: '600' }}>{t('Back', '뒤로')}</Text></Pressable>
         </View>
       </AuroraBackground>
     );
@@ -76,12 +77,13 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
   const open = scope !== 'all' ? openSession(group.id, key) : null;
   const resume = !!open && open.state.queue.length > 0;
 
-  const title = set ? set.name : scope === 'none' ? 'Not in a unit' : scope === 'all' && units.length ? 'All words' : group.name;
-  const back = set && unit ? unit.name : scope === 'all' && !units.length ? 'Back' : group.name;
+  const title = set ? set.name : scope === 'none' ? t('Not in a unit', '단원 없음') : scope === 'all' && units.length ? t('All words', '전체 단어') : group.name;
+  const back = set && unit ? unit.name : scope === 'all' && !units.length ? t('Back', '뒤로') : group.name;
+  const count = t(`${words.length} word${words.length === 1 ? '' : 's'}`, `단어 ${words.length}개`);
   const subtitle = set
-    ? `${new Date(set.day).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} · ${words.length} word${words.length === 1 ? '' : 's'}`
-      + (homeworkWords.length ? ` · ${doneCount} of ${homeworkWords.length} through homework` : '')
-    : `${words.length} word${words.length === 1 ? '' : 's'}${scope === 'all' && units.length ? ` · ${group.name}` : ''}`;
+    ? `${new Date(set.day).toLocaleDateString(locale(), { weekday: 'short', month: 'short', day: 'numeric' })} · ${count}`
+      + (homeworkWords.length ? t(` · ${doneCount} of ${homeworkWords.length} through homework`, ` · 숙제 ${homeworkWords.length}개 중 ${doneCount}개 완료`) : '')
+    : `${count}${scope === 'all' && units.length ? ` · ${group.name}` : ''}`;
 
   // Homework for this set ('none' = words with no unit): resume, or start fresh
   function homework() {
@@ -91,35 +93,35 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
     go(open!.id);
   }
   function homeworkAgain() {
-    Alert.alert(`${title} homework again?`, 'Goes through every word once more, the way homework does.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Start', onPress: () => nav.push({ pathname: '/review', params: { mode: 'homework', group: group!.id, unit: key, session: startSession(group!.id, key, homeworkWords.map((w) => w.id)) } }) },
+    Alert.alert(t(`${title} homework again?`, `${title} 숙제를 다시 할까요?`), t('Goes through every word once more, the way homework does.', '숙제처럼 모든 단어를 한 번 더 해요.'), [
+      { text: t('Cancel', '취소'), style: 'cancel' },
+      { text: t('Start', '시작'), onPress: () => nav.push({ pathname: '/review', params: { mode: 'homework', group: group!.id, unit: key, session: startSession(group!.id, key, homeworkWords.map((w) => w.id)) } }) },
     ]);
   }
 
   // The one main button
   const main = scope === 'all'
-    ? <GlowButton label={units.length ? 'Study all words' : 'Study this group'} icon="play.fill" size="lg" disabled={words.length === 0}
+    ? <GlowButton label={units.length ? t('Study all words', '전체 단어 공부') : t('Study this group', '이 그룹 공부')} icon="play.fill" size="lg" disabled={words.length === 0}
         onPress={() => nav.push({ pathname: '/review', params: { group: group.id } })} />
     : homeworkWords.length === 0 ? null
     : resume
-      ? <GlowButton label={`Resume homework · ${open!.state.done.length} of ${open!.state.words.length}`} icon="arrow.clockwise" size="lg" onPress={homework} />
+      ? <GlowButton label={t(`Resume homework · ${open!.state.done.length} of ${open!.state.words.length}`, `숙제 이어서 · ${open!.state.words.length}개 중 ${open!.state.done.length}개`)} icon="arrow.clockwise" size="lg" onPress={homework} />
       : hwDone
-        ? <GlowButton label="Homework done ✓ · do it again" icon="checkmark" size="lg" onPress={homeworkAgain} />
-        : <GlowButton label={doneCount ? `Homework · ${homeworkWords.length - doneCount} to go` : 'Start homework'} icon="checklist" size="lg" onPress={homework} />;
+        ? <GlowButton label={t('Homework done ✓ · do it again', '숙제 완료 ✓ · 다시 하기')} icon="checkmark" size="lg" onPress={homeworkAgain} />
+        : <GlowButton label={doneCount ? t(`Homework · ${homeworkWords.length - doneCount} to go`, `숙제 · ${homeworkWords.length - doneCount}개 남음`) : t('Start homework', '숙제 시작')} icon="checklist" size="lg" onPress={homework} />;
 
   const voiceLabel = (w: Word) => {
     const o = originalWord(w.id);
     const voices = variantsFor(w.id).length;
-    if (voices === 0) return 'Phone voice';
-    if (o && (o.word !== w.word || o.sentenceKo !== w.sentenceKo)) return 'Edited · some parts use phone voice';
-    return `${voices} voices`;
+    if (voices === 0) return t('Phone voice', '휴대폰 음성');
+    if (o && (o.word !== w.word || o.sentenceKo !== w.sentenceKo)) return t('Edited · some parts use phone voice', '수정됨 · 일부는 휴대폰 음성');
+    return t(`${voices} voices`, `음성 ${voices}개`);
   };
   // In All words: where the word lives ("Unit 2 · Set 3")
   const placeOf = (w: Word) => {
     if (scope !== 'all' || !units.length) return null;
     const u = units.find((x) => x.id === w.unitId);
-    if (!u) return 'Not in a unit';
+    if (!u) return t('Not in a unit', '단원 없음');
     const s = sets.find((x) => x.id === w.setId);
     return s ? `${u.name} · ${s.name}` : u.name;
   };
@@ -134,8 +136,8 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
     return (
       <Pressable
         onPress={() => (selecting ? toggle(w.id) : nav.push({ pathname: '/edit-word', params: { id: w.id } }))}
-        onLongPress={userGroup && !selecting ? () => moveTo(ctx, [w.id], `Move ${w.word} to…`) : undefined}
-        accessibilityHint={selecting ? undefined : userGroup ? 'Tap to edit, hold to move' : 'Tap to edit'}
+        onLongPress={userGroup && !selecting ? () => moveTo(ctx, [w.id], t(`Move ${w.word} to…`, `${w.word} 옮기기…`)) : undefined}
+        accessibilityHint={selecting ? undefined : userGroup ? t('Tap to edit, hold to move', '누르면 수정, 길게 누르면 옮기기') : t('Tap to edit', '누르면 수정')}
         style={({ pressed }) => ({ ...rowStyle(c), flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, opacity: pressed ? 0.7 : 1,
           ...(on ? { borderColor: c.goodEdge, backgroundColor: c.goodBg } : null) })}>
         {selecting && <SymbolView name={on ? 'checkmark.circle.fill' : 'circle'} size={22} tintColor={on ? c.good : c.muted} />}
@@ -147,8 +149,8 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
                 <Text style={{ fontSize: 10, fontWeight: '700', color: c.textSecondary }}>{TRACKS.find((t) => t.value === w.track)?.short}</Text>
               </View>
             )}
-            {finished.has(w.id) && set && <SymbolView name="checkmark" size={11} weight="bold" tintColor={c.good} accessibilityLabel="Through homework" />}
-            {mastered.has(w.id) && <Text style={{ fontSize: 11, fontWeight: '700', color: c.goodText }}>MASTERED ✓</Text>}
+            {finished.has(w.id) && set && <SymbolView name="checkmark" size={11} weight="bold" tintColor={c.good} accessibilityLabel={t('Through homework', '숙제 완료')} />}
+            {mastered.has(w.id) && <Text style={{ fontSize: 11, fontWeight: '700', color: c.goodText }}>{t('MASTERED ✓', '마스터 ✓')}</Text>}
           </View>
           <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={1}>{w.meaning}</Text>
           <Text style={{ fontSize: 11, color: c.textSecondary }}>{place ? `${place} · ` : ''}{voiceLabel(w)}</Text>
@@ -162,7 +164,7 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
     <AuroraBackground>
       {/* Top bar: glass back (with where you came from), a small title once scrolled, ⋯ for a set */}
       <View style={{ paddingTop: insets.top + 8, paddingBottom: 10, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Glass radius={20} onPress={() => nav.back()} accessibilityRole="button" accessibilityLabel={`Back to ${back}`} hitSlop={8}
+        <Glass radius={20} onPress={() => nav.back()} accessibilityRole="button" accessibilityLabel={t(`Back to ${back}`, `${back}(으)로 돌아가기`)} hitSlop={8}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingLeft: 12, paddingRight: 14, maxWidth: 200 }}>
           <SymbolView name="chevron.left" size={15} weight="semibold" tintColor={c.ink} />
           <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ flexShrink: 1, fontSize: 15, fontWeight: '600', color: c.ink }}>{back}</Text>
@@ -171,13 +173,13 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
           {title}
         </Text>
         {set && userGroup ? (
-          <Glass radius={20} onPress={() => setMenu(ctx, set, () => nav.back())} accessibilityRole="button" accessibilityLabel={`${set.name} options`} hitSlop={8}
+          <Glass radius={20} onPress={() => setMenu(ctx, set, () => nav.back())} accessibilityRole="button" accessibilityLabel={t(`${set.name} options`, `${set.name} 옵션`)} hitSlop={8}
             style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
             <SymbolView name="ellipsis" size={16} weight="semibold" tintColor={c.ink} />
           </Glass>
         ) : (
           <Glass radius={20} onPress={() => nav.push({ pathname: '/add-words', params: { group: group.id, ...(unit ? { unit: unit.id } : {}) } })}
-            accessibilityRole="button" accessibilityLabel="Add words" hitSlop={8}
+            accessibilityRole="button" accessibilityLabel={t('Add words', '단어 추가')} hitSlop={8}
             style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
             <SymbolView name="plus" size={16} weight="semibold" tintColor={c.ink} />
           </Glass>
@@ -209,7 +211,7 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
                   style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, minHeight: 34, borderRadius: 17, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
                   <SymbolView name="checkmark.circle" size={13} tintColor={c.ink} />
                   <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>
-                    {!selecting ? 'Select' : allTicked ? 'Deselect all' : `Select all ${words.length}`}
+                    {!selecting ? t('Select', '선택') : allTicked ? t('Deselect all', '모두 해제') : t(`Select all ${words.length}`, `${words.length}개 모두 선택`)}
                   </Text>
                 </Pressable>
               </View>
@@ -217,7 +219,7 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
           </View>
         }
         renderItem={({ item }) => wordRow(item)}
-        ListEmptyComponent={<Text style={{ color: c.textSecondary, fontSize: 15 }}>No words here yet. Tap + to add some.</Text>}
+        ListEmptyComponent={<Text style={{ color: c.textSecondary, fontSize: 15 }}>{t('No words here yet. Tap + to add some.', '아직 단어가 없어요. +를 눌러 추가하세요.')}</Text>}
       />
 
       <UndoToast onUndo={refresh} hidden={selecting} />
@@ -227,16 +229,16 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
         <Glass radius={30} style={{ position: 'absolute', left: 12, right: 12, bottom: insets.bottom + 8, padding: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Pressable onPress={stopSelecting} accessibilityRole="button"
             style={({ pressed }) => ({ paddingHorizontal: 16, height: 48, justifyContent: 'center', borderRadius: 24, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
-            <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Cancel</Text>
+            <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{t('Cancel', '취소')}</Text>
           </Pressable>
           <Pressable disabled={selected.size === 0} accessibilityRole="button"
-            onPress={() => trackMenu(ctx, [...selected], `${selected.size} word${selected.size === 1 ? '' : 's'}: which track?`, stopSelecting)}
+            onPress={() => trackMenu(ctx, [...selected], t(`${selected.size} word${selected.size === 1 ? '' : 's'}: which track?`, `단어 ${selected.size}개: 어떻게 할까요?`), stopSelecting)}
             style={({ pressed }) => ({ paddingHorizontal: 16, height: 48, justifyContent: 'center', borderRadius: 24, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: selected.size === 0 ? 0.4 : pressed ? 0.6 : 1 })}>
-            <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Track…</Text>
+            <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{t('Track…', '분류…')}</Text>
           </Pressable>
           <View style={{ flex: 1 }}>
-            <GlowButton label={selected.size === 0 ? 'Tick words' : `Move ${selected.size} to…`} disabled={selected.size === 0}
-              onPress={() => moveTo(ctx, [...selected], `Move ${selected.size} word${selected.size === 1 ? '' : 's'} to…`, stopSelecting)} />
+            <GlowButton label={selected.size === 0 ? t('Tick words', '단어를 고르세요') : t(`Move ${selected.size} to…`, `${selected.size}개 옮기기…`)} disabled={selected.size === 0}
+              onPress={() => moveTo(ctx, [...selected], t(`Move ${selected.size} word${selected.size === 1 ? '' : 's'} to…`, `단어 ${selected.size}개 옮기기…`), stopSelecting)} />
           </View>
         </Glass>
       )}

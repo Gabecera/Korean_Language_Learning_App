@@ -31,6 +31,7 @@ import { allTricky } from '../../lib/tricky';
 import { offerUndo } from '../../lib/undo';
 import { writingCount } from '../../lib/writing';
 import { setMenu, type CourseCtx } from '../../lib/course-menus';
+import { shortDate, t } from '../../lib/i18n';
 
 // A course as a path (docs/plans/course-path.md): one main button (this course's next homework), then a
 // vertical line through the units in order, with a flag after the units each exam covers and a divider
@@ -71,8 +72,8 @@ export default function GroupScreen() {
     return (
       <AuroraBackground>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-          <Text style={{ color: c.ink, fontSize: 17 }}>This group no longer exists.</Text>
-          <Pressable onPress={() => nav.back()}><Text style={{ color: c.ink, fontWeight: '600' }}>Back</Text></Pressable>
+          <Text style={{ color: c.ink, fontSize: 17 }}>{t('This group no longer exists.', '이 그룹은 더 이상 없어요.')}</Text>
+          <Pressable onPress={() => nav.back()}><Text style={{ color: c.ink, fontWeight: '600' }}>{t('Back', '뒤로')}</Text></Pressable>
         </View>
       </AuroraBackground>
     );
@@ -115,33 +116,34 @@ export default function GroupScreen() {
   }
 
   function confirmDeleteGroup() {
-    Alert.alert('Delete group?', `Delete ${group!.name}, its ${group!.words.length} words and their progress? You can undo for a few seconds.`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => {
+    Alert.alert(t('Delete group?', '그룹을 삭제할까요?'),
+      t(`Delete ${group!.name}, its ${group!.words.length} words and their progress? You can undo for a few seconds.`, `${group!.name}과(와) 단어 ${group!.words.length}개, 진도를 모두 삭제할까요? 몇 초 동안은 되돌릴 수 있어요.`), [
+      { text: t('Cancel', '취소'), style: 'cancel' },
+      { text: t('Delete', '삭제'), style: 'destructive', onPress: () => {
         const gid = group!.id;
         deleteGroupSoon(gid); // hidden now, really deleted after the Undo time
-        offerUndo(`Deleted ${group!.name}`, () => undoDeleteGroup(gid));
+        offerUndo(t(`Deleted ${group!.name}`, `${group!.name} 삭제됨`), () => undoDeleteGroup(gid));
         nav.back();
       } },
     ]);
   }
 
   function newUnit() {
-    Alert.prompt('New unit', 'For example “Unit 3” or “3과”.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Add', onPress: (name?: string) => {
+    Alert.prompt(t('New unit', '새 단원'), t('For example “Unit 3” or “3과”.', '예: “3과” 또는 “Unit 3”.'), [
+      { text: t('Cancel', '취소'), style: 'cancel' },
+      { text: t('Add', '추가'), onPress: (name?: string) => {
         if (!name?.trim()) return;
         const u = addUnit(group!.id, name);
         refresh();
         setOpenPick(u.id);
       } },
-    ], 'plain-text', `Unit ${units.length + 1}`);
+    ], 'plain-text', t(`Unit ${units.length + 1}`, `${units.length + 1}과`));
   }
 
   function addExamMenu() {
-    const options = [...EXAM_KINDS.map((k) => k.label), ...EVENT_KINDS.map((k) => k.label), 'Cancel'];
+    const options = [...EXAM_KINDS.map((k) => k.label), ...EVENT_KINDS.map((k) => k.label), t('Cancel', '취소')];
     ActionSheetIOS.showActionSheetWithOptions(
-      { title: 'Add exam or event', message: 'Projects and presentations make the nights before them lighter.', options, cancelButtonIndex: options.length - 1 },
+      { title: t('Add exam or event', '시험이나 일정 추가'), message: t('Projects and presentations make the nights before them lighter.', '프로젝트와 발표가 있으면 그 전날 밤들은 가볍게 해요.'), options, cancelButtonIndex: options.length - 1 },
       (i) => {
         if (i < EXAM_KINDS.length) nav.push({ pathname: '/exam', params: { group: group!.id, kind: EXAM_KINDS[i].value } });
         else if (i < EXAM_KINDS.length + EVENT_KINDS.length) nav.push({ pathname: '/event', params: { group: group!.id, kind: EVENT_KINDS[i - EXAM_KINDS.length].value } });
@@ -152,15 +154,15 @@ export default function GroupScreen() {
   // Puts a unit in a book: one of the group's books, a new one, or none
   function bookMenu(u: Unit) {
     const books = listBooks(group!.id);
-    const options = [...books, 'New book…', 'No book', 'Cancel'];
+    const options = [...books, t('New book…', '새 교재…'), t('No book', '교재 없음'), t('Cancel', '취소')];
     ActionSheetIOS.showActionSheetWithOptions(
-      { title: `${u.name}: which book?`, message: 'For example 4A and 4B. Exams can pick a whole book.', options, cancelButtonIndex: options.length - 1 },
+      { title: t(`${u.name}: which book?`, `${u.name}: 어느 교재?`), message: t('For example 4A and 4B. Exams can pick a whole book.', '예: 4A, 4B. 시험 범위로 교재 전체를 고를 수 있어요.'), options, cancelButtonIndex: options.length - 1 },
       (i) => {
         if (i < books.length) setUnitBook(u.id, books[i]);
         else if (i === books.length) {
-          Alert.prompt('New book', 'For example “4A”.', [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Save', onPress: (name?: string) => { if (name?.trim()) { setUnitBook(u.id, name); refresh(); } } },
+          Alert.prompt(t('New book', '새 교재'), t('For example “4A”.', '예: “4A”.'), [
+            { text: t('Cancel', '취소'), style: 'cancel' },
+            { text: t('Save', '저장'), onPress: (name?: string) => { if (name?.trim()) { setUnitBook(u.id, name); refresh(); } } },
           ], 'plain-text');
           return;
         } else if (i === books.length + 1) setUnitBook(u.id, null);
@@ -171,15 +173,16 @@ export default function GroupScreen() {
   }
 
   function unitMenu(u: Unit, index: number) {
-    const options = ['Rename', u.book ? `Book: ${u.book}` : 'Set book…', 'Set quiz date', 'Move up', 'Move down', 'Delete unit', 'Cancel'];
+    const options = [t('Rename', '이름 바꾸기'), u.book ? t(`Book: ${u.book}`, `교재: ${u.book}`) : t('Set book…', '교재 지정…'), t('Set quiz date', '퀴즈 날짜 지정'),
+      t('Move up', '위로 이동'), t('Move down', '아래로 이동'), t('Delete unit', '단원 삭제'), t('Cancel', '취소')];
     const disabled = [index === 0 ? 3 : -1, index === units.length - 1 ? 4 : -1].filter((i) => i >= 0);
     ActionSheetIOS.showActionSheetWithOptions(
       { title: u.name, options, destructiveButtonIndex: 5, cancelButtonIndex: 6, disabledButtonIndices: disabled },
       (i) => {
         if (i === 0) {
-          Alert.prompt('Rename unit', undefined, [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Save', onPress: (name?: string) => { renameUnit(u.id, name ?? ''); refresh(); } },
+          Alert.prompt(t('Rename unit', '단원 이름 바꾸기'), undefined, [
+            { text: t('Cancel', '취소'), style: 'cancel' },
+            { text: t('Save', '저장'), onPress: (name?: string) => { renameUnit(u.id, name ?? ''); refresh(); } },
           ], 'plain-text', u.name);
         } else if (i === 1) bookMenu(u);
         else if (i === 2) {
@@ -190,10 +193,10 @@ export default function GroupScreen() {
           refresh();
         } else if (i === 5) {
           const quizzes = examsOnlyFor(u.id).length;
-          const also = quizzes ? ` Its quiz${quizzes > 1 ? 'zes' : ''} will be deleted too.` : '';
-          Alert.alert(`Delete ${u.name}?`, `Its words move to “Not in a unit”. No words are deleted.${also}`, [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Delete unit', style: 'destructive', onPress: () => { deleteUnit(u.id); refresh(); } },
+          const also = quizzes ? t(` Its quiz${quizzes > 1 ? 'zes' : ''} will be deleted too.`, ' 이 단원의 퀴즈도 삭제돼요.') : '';
+          Alert.alert(t(`Delete ${u.name}?`, `${u.name}을(를) 삭제할까요?`), t(`Its words move to “Not in a unit”. No words are deleted.${also}`, `단어는 “단원 없음”으로 옮겨져요. 단어는 삭제되지 않아요.${also}`), [
+            { text: t('Cancel', '취소'), style: 'cancel' },
+            { text: t('Delete unit', '단원 삭제'), style: 'destructive', onPress: () => { deleteUnit(u.id); refresh(); } },
           ]);
         }
       },
@@ -203,7 +206,6 @@ export default function GroupScreen() {
   // ---------- Exams ----------
 
   const proj = new Map<string, Projection | null>(exams.map((e) => [e.id, e.date !== null ? projection(e) : null]));
-  const shortDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   const examTone = (e: Exam): Tone => {
     const p = proj.get(e.id);
     if (!p) return 'plain';
@@ -214,16 +216,16 @@ export default function GroupScreen() {
     return p.amber ? 'amber' : 'good';
   };
   const examLine = (e: Exam): string => {
-    if (e.date === null) return 'No date yet · tap to set one';
+    if (e.date === null) return t('No date yet · tap to set one', '날짜 없음 · 눌러서 지정');
     const p = proj.get(e.id);
-    if (!p) return e.date < today ? `${shortDate(e.date)} · done` : `${relativeDay(e.date)} · ${shortDate(e.date)}`;
+    if (!p) return e.date < today ? `${shortDate(e.date)} · ${t('done', '끝')}` : `${relativeDay(e.date)} · ${shortDate(e.date)}`;
     if (p.days < 0) {
       const real = realScore(e); // a typed score, or a quiz's marked misses
       const ok = real !== null ? real >= GOAL_SHARE : !p.short;
-      return `${shortDate(e.date)} · ${real !== null ? `your score ${realPct(real)}` : `expected ${pct(p.score)}`}${ok ? ' ✓' : ''}`;
+      return `${shortDate(e.date)} · ${real !== null ? t(`your score ${realPct(real)}`, `내 점수 ${realPct(real)}`) : t(`expected ${pct(p.score)}`, `예상 ${pct(p.score)}`)}${ok ? ' ✓' : ''}`;
     }
-    if (p.days === 0) return 'Today · 화이팅!';
-    return `${relativeDay(e.date)} · ${p.amber ? `a little short (${pct(p.score)} of ${pct(p.goal)})` : `${pct(p.score)} ✓`}`;
+    if (p.days === 0) return t('Today · 화이팅!', '오늘 · 화이팅!');
+    return `${relativeDay(e.date)} · ${p.amber ? t(`a little short (${pct(p.score)} of ${pct(p.goal)})`, `조금 부족 (${pct(p.score)} / ${pct(p.goal)})`) : `${pct(p.score)} ✓`}`;
   };
   // Where each exam's flag goes: after the last unit it covers; whole-course and undated exams at the end
   const anchor = (e: Exam) => {
@@ -252,7 +254,7 @@ export default function GroupScreen() {
           onPress={() => (p ? nav.push({ pathname: '/exam-details', params: { id: e.id } }) : nav.push({ pathname: '/exam', params: { group: group.id, id: e.id } }))}
           extra={misses >= 0 ? (
             <View style={{ flexDirection: 'row' }}>
-              <PathPill icon="xmark.circle" label={misses ? `Missed ${misses}` : 'Mark missed'} accessibilityLabel={`Mark the words you missed on ${e.name}`}
+              <PathPill icon="xmark.circle" label={misses ? t(`Missed ${misses}`, `틀린 단어 ${misses}개`) : t('Mark missed', '틀린 단어 표시')} accessibilityLabel={t(`Mark the words you missed on ${e.name}`, `${e.name}에서 틀린 단어 표시`)}
                 onPress={() => nav.push({ pathname: '/quiz-misses', params: { exam: e.id } })} />
             </View>
           ) : undefined} />
@@ -266,10 +268,10 @@ export default function GroupScreen() {
     const done = hw.filter((w) => finished.has(w.id)).length;
     const open = openSession(group.id, x.id);
     const resume = !!open && open.state.queue.length > 0;
-    const sub = resume ? `Resume ${open!.state.done.length}/${open!.state.words.length}`
-      : hw.length && done === hw.length ? `${words.length} words · done`
-      : done ? `${hw.length - done} to go`
-      : `${words.length} word${words.length === 1 ? '' : 's'}`;
+    const sub = resume ? t(`Resume ${open!.state.done.length}/${open!.state.words.length}`, `이어서 ${open!.state.done.length}/${open!.state.words.length}`)
+      : hw.length && done === hw.length ? t(`${words.length} words · done`, `단어 ${words.length}개 · 완료`)
+      : done ? t(`${hw.length - done} to go`, `${hw.length - done}개 남음`)
+      : t(`${words.length} word${words.length === 1 ? '' : 's'}`, `단어 ${words.length}개`);
     return (
       <SetCard key={x.id} name={x.name} sub={sub} share={hw.length ? done / hw.length : 0} resume={resume}
         onPress={() => nav.push({ pathname: '/set/[id]', params: { id: x.id, group: group.id } })}
@@ -285,12 +287,12 @@ export default function GroupScreen() {
     const share = homeworkShare(words);
     const setsDone = own.filter(setDone).length;
     const isOpen = openId === key;
-    const name = u ? u.name : 'Not in a unit';
-    const sub = words.length === 0 ? 'No words yet'
-      : share >= 1 ? `${words.length} words · done`
-      : own.length > 1 ? `${setsDone} of ${own.length} sets`
-      : share > 0 ? `${Math.round(share * 100)}% through homework`
-      : u && index > currentIndex ? 'Not started' : `${words.length} word${words.length === 1 ? '' : 's'}`;
+    const name = u ? u.name : t('Not in a unit', '단원 없음');
+    const sub = words.length === 0 ? t('No words yet', '아직 단어 없음')
+      : share >= 1 ? t(`${words.length} words · done`, `단어 ${words.length}개 · 완료`)
+      : own.length > 1 ? t(`${setsDone} of ${own.length} sets`, `세트 ${own.length}개 중 ${setsDone}개`)
+      : share > 0 ? t(`${Math.round(share * 100)}% through homework`, `숙제 ${Math.round(share * 100)}% 완료`)
+      : u && index > currentIndex ? t('Not started', '시작 전') : t(`${words.length} word${words.length === 1 ? '' : 's'}`, `단어 ${words.length}개`);
     const dim = !isOpen && share === 0 && u !== null && index > currentIndex;
     const ever = words.filter((w) => tricky.has(w.id));
     const trickyNow = ever.filter((w) => tricky.get(w.id)!.status === 'tricky').length;
@@ -300,7 +302,7 @@ export default function GroupScreen() {
     let body: ReactNode;
     if (!isOpen) {
       body = (
-        <Pressable onPress={() => toggleOpen(key)} accessibilityRole="button" accessibilityLabel={`${name}, ${sub}`} accessibilityHint="Opens this unit"
+        <Pressable onPress={() => toggleOpen(key)} accessibilityRole="button" accessibilityLabel={`${name}, ${sub}`} accessibilityHint={t('Opens this unit', '단원 열기')}
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 28, opacity: pressed ? 0.6 : 1 })}>
           <Text numberOfLines={1} lineBreakStrategyIOS="hangul-word" style={{ flex: 1, fontSize: 17, fontWeight: '600', color: c.ink }}>{name}</Text>
           <Text numberOfLines={1} style={{ fontSize: 13, color: share >= 1 ? c.goodText : c.textSecondary }}>{sub}</Text>
@@ -310,13 +312,13 @@ export default function GroupScreen() {
       body = (
         <Glass radius={24} blur={false} style={{ padding: 14, gap: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
-            <Pressable onPress={() => toggleOpen(key)} accessibilityRole="button" accessibilityLabel={`${name}, ${sub}`} accessibilityHint="Closes this unit" style={{ flex: 1, gap: 2 }}>
+            <Pressable onPress={() => toggleOpen(key)} accessibilityRole="button" accessibilityLabel={`${name}, ${sub}`} accessibilityHint={t('Closes this unit', '단원 닫기')} style={{ flex: 1, gap: 2 }}>
               <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.3} style={{ fontSize: 19, fontWeight: '700', color: c.ink }}>{name}</Text>
-              <Text style={{ fontSize: 13, color: c.textSecondary }}>{words.length} word{words.length === 1 ? '' : 's'}{own.length > 1 ? ` · ${setsDone} of ${own.length} sets done` : ''}</Text>
+              <Text style={{ fontSize: 13, color: c.textSecondary }}>{t(`${words.length} word${words.length === 1 ? '' : 's'}`, `단어 ${words.length}개`)}{own.length > 1 ? t(` · ${setsDone} of ${own.length} sets done`, ` · 세트 ${own.length}개 중 ${setsDone}개 완료`) : ''}</Text>
               <OfflineLine status={wordsOffline(words.map((w) => w.id), offline)} c={c} />
             </Pressable>
             {u && (
-              <Pressable onPress={() => unitMenu(u, index)} hitSlop={6} accessibilityRole="button" accessibilityLabel={`${u.name} options`}
+              <Pressable onPress={() => unitMenu(u, index)} hitSlop={6} accessibilityRole="button" accessibilityLabel={t(`${u.name} options`, `${u.name} 옵션`)}
                 style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
                 <SymbolView name="ellipsis" size={16} weight="semibold" tintColor={c.ink} />
               </Pressable>
@@ -332,45 +334,45 @@ export default function GroupScreen() {
             )
           ) : (
             <View style={{ flexDirection: 'row' }}>
-              <SetCard name="Words" sub={`${words.length} word${words.length === 1 ? '' : 's'}`} share={share} resume={false}
+              <SetCard name={t('Words', '단어')} sub={t(`${words.length} word${words.length === 1 ? '' : 's'}`, `단어 ${words.length}개`)} share={share} resume={false}
                 onPress={() => nav.push({ pathname: '/set/[id]', params: { id: 'none', group: group.id } })} />
             </View>
           )}
           {words.length === 0 && (
-            <Text style={{ fontSize: 13, color: c.textSecondary }}>No words yet. Add some with Add words, or move words here from a set.</Text>
+            <Text style={{ fontSize: 13, color: c.textSecondary }}>{t('No words yet. Add some with Add words, or move words here from a set.', '아직 단어가 없어요. 단어 추가로 넣거나 다른 세트에서 옮겨 오세요.')}</Text>
           )}
 
           {words.length > 0 && (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {legacy && legacy.state.queue.length > 0 && (
-                <PathPill icon="arrow.clockwise" main label={`Resume ${legacy.state.done.length}/${legacy.state.words.length}`}
+                <PathPill icon="arrow.clockwise" main label={t(`Resume ${legacy.state.done.length}/${legacy.state.words.length}`, `이어서 ${legacy.state.done.length}/${legacy.state.words.length}`)}
                   onPress={() => startHomework(u!.id, legacy.id)} />
               )}
-              <PathPill icon="play.fill" label="Study" accessibilityLabel={`Study ${name}`}
+              <PathPill icon="play.fill" label={t('Study', '공부')} accessibilityLabel={t(`Study ${name}`, `${name} 공부`)}
                 onPress={() => nav.push({ pathname: '/review', params: { group: group.id, unit: key } })} />
               {trickyNow > 0 && (
-                <PathPill icon="exclamationmark.triangle" tint={c.amberText} label={`Tricky ${trickyNow}`} accessibilityLabel={`${trickyNow} tricky words in ${name}`}
+                <PathPill icon="exclamationmark.triangle" tint={c.amberText} label={t(`Tricky ${trickyNow}`, `어려운 단어 ${trickyNow}`)} accessibilityLabel={t(`${trickyNow} tricky words in ${name}`, `${name}의 어려운 단어 ${trickyNow}개`)}
                   onPress={() => nav.push({ pathname: '/tricky', params: { group: group.id, unit: key } })} />
               )}
-              <PathPill icon="pencil" label="Write" accessibilityLabel={`Write with ${name}`}
+              <PathPill icon="pencil" label={t('Write', '글쓰기')} accessibilityLabel={t(`Write with ${name}`, `${name} 단어로 글쓰기`)}
                 onPress={() => nav.push({ pathname: '/write', params: { group: group.id, unit: key } })} />
             </View>
           )}
 
           {u && dating === u.id && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 16, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip }}>
-              <Text style={{ fontSize: 14, color: c.ink }}>Quiz date</Text>
+              <Text style={{ fontSize: 14, color: c.ink }}>{t('Quiz date', '퀴즈 날짜')}</Text>
               <Host matchContents>
                 <DatePicker selection={draftDate} displayedComponents={['date']} onDateChange={setDraftDate} />
               </Host>
               <View style={{ flex: 1 }} />
               {quiz && (
                 <Pressable onPress={() => { setUnitQuiz(u, null); setDating(null); refresh(); }} hitSlop={8}>
-                  <Text style={{ fontSize: 14, color: c.amberText }}>Remove</Text>
+                  <Text style={{ fontSize: 14, color: c.amberText }}>{t('Remove', '삭제')}</Text>
                 </Pressable>
               )}
               <Pressable onPress={() => { setUnitQuiz(u, dayStart(draftDate.getTime())); setDating(null); refresh(); }} hitSlop={8}>
-                <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Done</Text>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>{t('Done', '완료')}</Text>
               </Pressable>
             </View>
           )}
@@ -405,7 +407,7 @@ export default function GroupScreen() {
   rows.push((first, last) => (
     <PathRow key="add" first={first} last={last} node={<SymbolView name="plus.circle.fill" size={24} tintColor={c.textSecondary} />}>
       <Pressable onPress={newUnit} accessibilityRole="button" style={({ pressed }) => ({ minHeight: 28, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
-        <Text style={{ fontSize: 16, fontWeight: '600', color: c.textSecondary }}>New unit</Text>
+        <Text style={{ fontSize: 16, fontWeight: '600', color: c.textSecondary }}>{t('New unit', '새 단원')}</Text>
       </Pressable>
     </PathRow>
   ));
@@ -414,9 +416,9 @@ export default function GroupScreen() {
   const nextName = next ? pileName(group.id, next.key) : null;
   const main = next && nextName
     ? <GlowButton size="lg" icon={next.sessionId ? 'arrow.clockwise' : 'play.fill'}
-        label={next.sessionId ? `Resume ${nextName} · ${next.done} of ${next.total}` : `Homework: ${nextName}`}
+        label={next.sessionId ? t(`Resume ${nextName} · ${next.done} of ${next.total}`, `${nextName} 이어서 · ${next.total}개 중 ${next.done}개`) : t(`Homework: ${nextName}`, `숙제: ${nextName}`)}
         onPress={() => startHomework(next.key, next.sessionId)} />
-    : <GlowButton size="lg" icon="play.fill" label="Study this course" disabled={group.words.length === 0}
+    : <GlowButton size="lg" icon="play.fill" label={t('Study this course', '이 과정 공부')} disabled={group.words.length === 0}
         onPress={() => nav.push({ pathname: '/review', params: { group: group.id } })} />;
 
   const everTricky = group.words.filter((w) => tricky.has(w.id));
@@ -430,7 +432,7 @@ export default function GroupScreen() {
         paddingTop: insets.top + 8, paddingBottom: 10, paddingHorizontal: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
         borderBottomWidth: 1, borderBottomColor: scrolled ? c.glassEdge : 'transparent',
       }}>
-        <Glass radius={20} onPress={() => nav.back()} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8}
+        <Glass radius={20} onPress={() => nav.back()} accessibilityRole="button" accessibilityLabel={t('Back', '뒤로')} hitSlop={8}
           style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
           <SymbolView name="chevron.left" size={16} weight="semibold" tintColor={c.ink} />
         </Glass>
@@ -439,10 +441,10 @@ export default function GroupScreen() {
           {group.name}
         </Text>
         <Glass radius={20} onPress={() => nav.push({ pathname: '/add-words', params: { group: group.id } })} hitSlop={8}
-          accessibilityRole="button" accessibilityLabel="Add words to this course"
+          accessibilityRole="button" accessibilityLabel={t('Add words to this course', '이 과정에 단어 추가')}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 40 }}>
           <SymbolView name="plus" size={14} weight="semibold" tintColor={c.ink} />
-          <Text maxFontSizeMultiplier={1.2} style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>Add words</Text>
+          <Text maxFontSizeMultiplier={1.2} style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>{t('Add words', '단어 추가')}</Text>
         </Glass>
       </View>
 
@@ -457,14 +459,14 @@ export default function GroupScreen() {
             <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ flex: 1, ...typography.title, color: c.ink }}>{group.name}</Text>
             <Host matchContents>
               <Menu label={<UIImage systemName="ellipsis.circle" size={24} color={c.ink} />}>
-                <UIButton label="Course settings" systemImage="slider.horizontal.3" onPress={() => nav.push({ pathname: '/course-settings', params: { group: group.id } })} />
-                <UIButton label="Add exam or event" systemImage="calendar.badge.plus" onPress={addExamMenu} />
-                <UIButton label="New unit" systemImage="plus.rectangle.on.rectangle" onPress={newUnit} />
-                <UIButton label="Delete course" systemImage="trash" role="destructive" onPress={confirmDeleteGroup} />
+                <UIButton label={t('Course settings', '과정 설정')} systemImage="slider.horizontal.3" onPress={() => nav.push({ pathname: '/course-settings', params: { group: group.id } })} />
+                <UIButton label={t('Add exam or event', '시험이나 일정 추가')} systemImage="calendar.badge.plus" onPress={addExamMenu} />
+                <UIButton label={t('New unit', '새 단원')} systemImage="plus.rectangle.on.rectangle" onPress={newUnit} />
+                <UIButton label={t('Delete course', '과정 삭제')} systemImage="trash" role="destructive" onPress={confirmDeleteGroup} />
               </Menu>
             </Host>
           </View>
-          <Text style={{ fontSize: 14, color: c.textSecondary }}>{group.words.length} words{units.length ? ` · ${units.length} unit${units.length === 1 ? '' : 's'}` : ''}</Text>
+          <Text style={{ fontSize: 14, color: c.textSecondary }}>{t(`${group.words.length} words${units.length ? ` · ${units.length} unit${units.length === 1 ? '' : 's'}` : ''}`, `단어 ${group.words.length}개${units.length ? ` · 단원 ${units.length}개` : ''}`)}</Text>
           <OfflineLine status={wordsOffline(group.words.map((w) => w.id), offline)} c={c} />
           {nearest && nearestP && (
             <Pressable onPress={() => nav.push({ pathname: '/exam-details', params: { id: nearest.id } })} accessibilityRole="button"
@@ -474,7 +476,7 @@ export default function GroupScreen() {
               })}>
               <SymbolView name="graduationcap.fill" size={13} tintColor={nearestP.amber ? c.amberText : c.goodText} />
               <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ flexShrink: 1, fontSize: 13, fontWeight: '600', color: nearestP.amber ? c.amberText : c.goodText }}>
-                {examWhen(nearest)} · {nearestP.days === 0 ? '화이팅!' : nearestP.amber ? 'a little short' : 'on track ✓'}
+                {examWhen(nearest)} · {nearestP.days === 0 ? '화이팅!' : nearestP.amber ? t('a little short', '조금 부족') : t('on track ✓', '순조로워요 ✓')}
               </Text>
             </Pressable>
           )}
@@ -486,11 +488,11 @@ export default function GroupScreen() {
                   alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 32, borderRadius: 16,
                   borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1,
                 })}>
-                <SymbolView name={ev.kind === 'project' ? 'folder.fill' : ev.kind === 'away' ? (ev.name === 'Trip' ? 'airplane' : 'bed.double.fill') : 'person.wave.2.fill'} size={13} tintColor={c.ink} />
+                <SymbolView name={ev.kind === 'project' ? 'folder.fill' : ev.kind === 'away' ? (ev.name === 'Trip' || ev.name === '여행' ? 'airplane' : 'bed.double.fill') : 'person.wave.2.fill'} size={13} tintColor={c.ink} />
                 <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ flexShrink: 1, fontSize: 13, fontWeight: '600', color: d < 0 ? c.textSecondary : c.ink }}>
                   {ev.kind === 'away'
                     ? `${ev.name || eventLabel(ev.kind)} · ${awayRange(ev)}`
-                    : `${ev.name || eventLabel(ev.kind)} · ${relativeDay(ev.date)}${d < 0 ? ' · done' : d >= 1 && d <= busyNights ? ' · vocab light tonight' : ''}`}
+                    : `${ev.name || eventLabel(ev.kind)} · ${relativeDay(ev.date)}${d < 0 ? t(' · done', ' · 끝') : d >= 1 && d <= busyNights ? t(' · vocab light tonight', ' · 오늘 밤 단어 가볍게') : ''}`}
                 </Text>
               </Pressable>
             );
@@ -503,7 +505,7 @@ export default function GroupScreen() {
         <View>
           {units.length === 0 && noUnitWords.length === 0 && (
             <Text style={{ fontSize: 14, color: c.textSecondary, marginBottom: 12 }}>
-              Start with a unit (like “Unit 1” or “1과”), then add its words. Each day’s words become a homework set.
+              {t('Start with a unit (like “Unit 1” or “1과”), then add its words. Each day’s words become a homework set.', '먼저 단원(예: “1과”)을 만들고 단어를 추가하세요. 하루에 추가한 단어가 숙제 세트 하나가 돼요.')}
             </Text>
           )}
           {rows.map((r, i) => r(i === 0, i === rows.length - 1))}
@@ -512,14 +514,14 @@ export default function GroupScreen() {
         {/* Small tiles: tricky words, writing, every word */}
         <View style={{ flexDirection: 'row', gap: 10 }}>
           {everTricky.length > 0 && (
-            <CourseTile icon="exclamationmark.triangle.fill" tint={c.amberText} label="Tricky words" count={`${trickyNow} now · ${everTricky.length} ever`}
+            <CourseTile icon="exclamationmark.triangle.fill" tint={c.amberText} label={t('Tricky words', '어려운 단어')} count={t(`${trickyNow} now · ${everTricky.length} ever`, `지금 ${trickyNow} · 전체 ${everTricky.length}`)}
               onPress={() => nav.push({ pathname: '/tricky', params: { group: group.id } })} />
           )}
           {writingN > 0 && (
-            <CourseTile icon="pencil" label="Writing" count={`${writingN} piece${writingN === 1 ? '' : 's'}`}
+            <CourseTile icon="pencil" label={t('Writing', '글쓰기')} count={t(`${writingN} piece${writingN === 1 ? '' : 's'}`, `${writingN}편`)}
               onPress={() => nav.push({ pathname: '/writing', params: { group: group.id } })} />
           )}
-          <CourseTile icon="list.bullet" label="All words" count={`${group.words.length}`}
+          <CourseTile icon="list.bullet" label={t('All words', '전체 단어')} count={`${group.words.length}`}
             onPress={() => nav.push({ pathname: '/set/[id]', params: { id: 'all', group: group.id } })} />
         </View>
       </ScrollView>

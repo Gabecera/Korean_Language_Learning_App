@@ -5,6 +5,7 @@ import Svg, { Circle } from 'react-native-svg';
 
 import { useTheme } from '../../constants/colors';
 import { Glass } from '../glass/glass';
+import { t } from '../../lib/i18n';
 
 // The course path's pieces (docs/plans/course-path.md): a vertical line on the left with a stop for
 // each unit, a flag for each exam and a divider when the book changes; the content sits to its right.
@@ -68,7 +69,7 @@ export function SetCard({ name, sub, share, resume, onPress, onLongPress }: {
   const c = useTheme();
   return (
     <Glass radius={20} blur={false} onPress={onPress} onLongPress={onLongPress} accessibilityRole="button"
-      accessibilityLabel={`${name}, ${sub}`} accessibilityHint={onLongPress ? 'Hold for options' : undefined}
+      accessibilityLabel={`${name}, ${sub}`} accessibilityHint={onLongPress ? t('Hold for options', '길게 누르면 옵션') : undefined}
       style={{ width: 118, padding: 12, gap: 8, ...(resume ? { borderColor: c.goodEdge } : null) }}>
       <Ring share={share} size={30} />
       <View style={{ gap: 1 }}>

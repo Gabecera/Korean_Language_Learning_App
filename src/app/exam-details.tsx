@@ -12,7 +12,7 @@ import { AuroraBackground } from '../components/glass/aurora-background';
 import { Glass } from '../components/glass/glass';
 import { GlowButton } from '../components/glass/glow-button';
 import { UndoToast } from '../components/undo-toast';
-import { CHECKPOINTS, boostAt, examHeading, examSubtitle, gearShare, needsLine, nextMilestone, pct, pctNum, projection, realPct, realScore, GOAL_SHARE, examHeadingShort, startBoost, stopBoost, type Point, type Projection } from '../lib/exam-projection';
+import { CHECKPOINTS, boostAt, examHeading, examSubtitle, gearShare, needsLine, nextMilestone, pct, pctNum, projection, realPct, GOAL_SHARE, examHeadingShort, startBoost, stopBoost, type Point, type Projection } from '../lib/exam-projection';
 import { MAX_BOOST_MIN } from '../lib/exam-boost';
 import { cramOffered } from '../lib/cram';
 import { forgetExamStatus } from '../lib/exam-status';

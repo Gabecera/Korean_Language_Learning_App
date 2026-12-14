@@ -1,12 +1,13 @@
 import { Pressable, Text, View } from 'react-native';
 import { useTheme } from '../constants/colors';
 import type { Track } from '../data/words';
+import { t as tr } from '../lib/i18n';
 
 // Keep / Quiz only / Already know (see Track in data/words.ts)
 export const TRACKS: { value: Track; label: string; short: string; help: string }[] = [
-  { value: 'keep', label: 'Keep', short: '', help: 'Today’s review keeps it for the long run, plus homework and exams.' },
-  { value: 'quiz', label: 'Quiz only', short: 'QUIZ ONLY', help: 'Homework and exam review only. Never in Today’s review.' },
-  { value: 'known', label: 'Already know', short: 'KNOW', help: 'Exam review only. Skipped in homework and Today’s review.' },
+  { value: 'keep', label: tr('Keep', '기억 유지'), short: '', help: tr('Today’s review keeps it for the long run, plus homework and exams.', '오늘의 복습에서 오래 기억하게 하고, 숙제와 시험에도 나와요.') },
+  { value: 'quiz', label: tr('Quiz only', '퀴즈만'), short: tr('QUIZ ONLY', '퀴즈만'), help: tr('Homework and exam review only. Never in Today’s review.', '숙제와 시험 복습에만 나와요. 오늘의 복습에는 안 나와요.') },
+  { value: 'known', label: tr('Already know', '이미 앎'), short: tr('KNOW', '앎'), help: tr('Exam review only. Skipped in homework and Today’s review.', '시험 복습에만 나와요. 숙제와 오늘의 복습에서는 빠져요.') },
 ];
 
 // A three-part switch. small = compact, for rows in a list.

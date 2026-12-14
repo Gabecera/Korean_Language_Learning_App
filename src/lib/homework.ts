@@ -7,6 +7,7 @@ import { getGroups } from './groups';
 import type { Choice } from './scheduler';
 import { getSet, listSets, listUnits, listUserGroups, type Unit } from './user-words';
 import { newId } from './new-id';
+import { t as tr } from './i18n';
 
 // Homework mode (Phase 2): learn a homework set (Phase 4a: a unit's daily vocab set) in one sitting, like a stack of paper
 // flashcards where the ones you miss go back into the pile.
@@ -73,11 +74,11 @@ export function unitWords(groupId: string, key: string): Word[] {
 // What a homework pile is called: "Set 2 · Unit 3", "Unit 3", "No unit", "Tricky words"
 // (null if its set or unit was deleted)
 export function pileName(groupId: string, key: string): string | null {
-  if (key === 'none') return 'No unit';
-  if (key.startsWith('tricky:')) return 'Tricky words';
+  if (key === 'none') return tr('No unit', '단원 없음');
+  if (key.startsWith('tricky:')) return tr('Tricky words', '어려운 단어');
   const units = listUnits(groupId);
   const set = getSet(key);
-  if (set) return `${set.name} · ${units.find((u) => u.id === set.unitId)?.name ?? 'Unit'}`;
+  if (set) return `${set.name} · ${units.find((u) => u.id === set.unitId)?.name ?? tr('Unit', '단원')}`;
   return units.find((u) => u.id === key)?.name ?? null;
 }
 
@@ -373,7 +374,7 @@ export function homeworkDoneToday(): DoneToday | null {
     for (const id of trickyWords(s.state)) tricky.add(id);
   }
   return {
-    title: [unitName, group?.name].filter(Boolean).join(' · ') || 'Homework',
+    title: [unitName, group?.name].filter(Boolean).join(' · ') || tr('Homework', '숙제'),
     units: units.length,
     words: units.reduce((n, s) => n + s.state.done.length, 0),
     minutes: Math.max(1, Math.round(sessions.reduce((n, s) => n + s.state.activeMs, 0) / 60000)),
