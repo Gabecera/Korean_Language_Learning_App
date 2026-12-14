@@ -7,9 +7,11 @@ import { useReduceMotion } from '../glass/accessibility';
 // The last plant stage, 꽃나무 (Blossom tree), drawn instead of an emoji: reaching it takes 900 words
 // remembered, so it should feel like a reward. A trunk with branches, a full pink canopy with small
 // five-petal flowers, a warm glow behind it, fallen petals at its foot and a few petals drifting down
-// (Reduce Motion: no drifting). Drawn in a 160 × 140 box; its foot stands in the pot's soil.
+// (Reduce Motion: no drifting). Drawn in a 160 × 140 box; its foot stands in the pot's soil. The view is
+// TOP px taller than that, above the box, so the top of the canopy and its glow aren't cut off.
 
-export const TREE = { w: 160, h: 140 };
+const TOP = 20;
+export const TREE = { w: 160, h: 140 + TOP };
 
 // Canopy circles [x, y, r]: a darker back layer for depth, the main bloom, then light highlights
 const BACK: [number, number, number][] = [[40, 62, 24], [120, 62, 24], [80, 74, 26], [58, 40, 22], [104, 40, 22]];
@@ -57,7 +59,7 @@ function DriftingPetal({ x, y, fall, ms, delay }: (typeof DRIFT)[number]) {
   }, [t, ms, delay]);
   return (
     <Animated.View pointerEvents="none" style={{
-      position: 'absolute', left: x, top: y, width: 8, height: 5,
+      position: 'absolute', left: x, top: y + TOP, width: 8, height: 5,
       borderTopLeftRadius: 5, borderBottomRightRadius: 5, borderTopRightRadius: 1.5, borderBottomLeftRadius: 1.5,
       backgroundColor: '#F7A8C4',
       opacity: t.interpolate({ inputRange: [0, 0.1, 0.8, 1], outputRange: [0, 1, 1, 0] }),
@@ -75,7 +77,7 @@ export function BlossomTree() {
   const reduceMotion = useReduceMotion();
   return (
     <View style={{ width: TREE.w, height: TREE.h }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Svg width={TREE.w} height={TREE.h} viewBox={`0 0 ${TREE.w} ${TREE.h}`}>
+      <Svg width={TREE.w} height={TREE.h} viewBox={`0 ${-TOP} ${TREE.w} ${TREE.h}`}>
         <Defs>
           <RadialGradient id="treeGlow" cx="50%" cy="50%" r="50%">
             <Stop offset="0" stopColor={dark ? '#FFD9A0' : '#FFFFFF'} stopOpacity={dark ? 0.45 : 0.8} />
