@@ -16,6 +16,7 @@ import { nav } from '../lib/nav';
 import { markedMisses, saveMisses } from '../lib/quiz-misses';
 import { pushQueue } from '../lib/sync';
 import { offerUndo } from '../lib/undo';
+import { t } from '../lib/i18n';
 import { listUnits } from '../lib/user-words';
 
 // Mark the words I missed (/quiz-misses?exam=): tap the words you got wrong on a paper quiz.
@@ -36,7 +37,8 @@ export default function QuizMissesScreen() {
       let s = out.find((x) => x.key === key);
       if (!s) {
         const u = units.get(key);
-        out.push((s = { key, title: u ? [u.book, u.name].filter(Boolean).join(' · ') : 'No unit', data: [] }));
+        out.push((s = { key, title: u ? [u.book, u.name].filter(Boolean)
+          .join(' · ') : t('No unit', '단원 없음'), data: [] }));
       }
       s.data.push(w);
     }
@@ -59,7 +61,7 @@ export default function QuizMissesScreen() {
     void pushQueue();
     setSaved(new Set(picked));
     setDone(added);
-    offerUndo(added ? `Marked ${added} word${added === 1 ? '' : 's'} as missed` : 'Saved', () => {
+    offerUndo(added ? t(`Marked ${added} word${added === 1 ? '' : 's'} as missed`, `틀린 단어 ${added}개 표시됨`) : t('Saved', '저장됨'), () => {
       undo();
       void pushQueue();
       const back = markedMisses(examId);
@@ -73,7 +75,7 @@ export default function QuizMissesScreen() {
     return (
       <AuroraBackground>
         <View style={{ flex: 1, padding: 24, paddingTop: insets.top + 24 }}>
-          <Text style={{ fontSize: 17, color: c.ink }}>This exam was deleted.</Text>
+          <Text style={{ fontSize: 17, color: c.ink }}>{t('This exam was deleted.', '삭제된 시험이에요.')}</Text>
         </View>
       </AuroraBackground>
     );
@@ -84,7 +86,7 @@ export default function QuizMissesScreen() {
     <AuroraBackground>
       <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, paddingTop: 20, gap: 12 }}>
         <View style={{ flex: 1 }}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }}>Missed words</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }}>{t('Missed words', '틀린 단어')}</Text>
           <Text style={{ fontSize: 14, color: c.textSecondary }} numberOfLines={1}>{exam.name}</Text>
         </View>
         <CloseButton c={c} onPress={() => nav.back()} />
@@ -92,25 +94,26 @@ export default function QuizMissesScreen() {
 
       {done !== null ? (
         <View style={{ padding: 16, gap: 12 }}>
-          <Text style={{ fontSize: 20, fontWeight: '700', color: c.ink }}>Saved ✓</Text>
+          <Text style={{ fontSize: 20, fontWeight: '700', color: c.ink }}>{t('Saved ✓', '저장됨 ✓')}</Text>
           <Text style={{ fontSize: 15, color: c.textSecondary, lineHeight: 21 }}>
             {ids.length
-              ? `${ids.length} word${ids.length === 1 ? ' is' : 's are'} marked for ${exam.name}. They’re tricky now and come back first in Today’s review (wave 1), tonight or tomorrow.`
-              : 'No words are marked for this quiz.'}
+              ? t(`${ids.length} word${ids.length === 1 ? ' is' : 's are'} marked for ${exam.name}. They’re tricky now and come back first in Today’s review (wave 1), tonight or tomorrow.`,
+                `${exam.name}에서 단어 ${ids.length}개를 표시했어요. 이제 어려운 단어가 되어 오늘 밤이나 내일 오늘의 복습(웨이브 1)에 가장 먼저 나와요.`)
+              : t('No words are marked for this quiz.', '이 퀴즈에 표시한 단어가 없어요.')}
           </Text>
           {ids.length > 0 && (
-            <GlowButton label="Practice these now" icon="play.fill"
+            <GlowButton label={t('Practice these now', '지금 연습')} icon="play.fill"
               onPress={() => nav.replace({ pathname: '/review', params: { mode: 'practice', group: exam.groupId, ids: ids.join(',') } })} />
           )}
           <Pressable onPress={() => nav.back()} accessibilityRole="button" style={capsule(c)}>
-            <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Done</Text>
+            <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{t('Done', '완료')}</Text>
           </Pressable>
-          <Text style={{ fontSize: 13, color: c.textSecondary }}>Practice doesn’t change anything; the real review is in Today’s review.</Text>
+          <Text style={{ fontSize: 13, color: c.textSecondary }}>{t('Practice doesn’t change anything; the real review is in Today’s review.', '연습은 아무것도 바꾸지 않아요. 진짜 복습은 오늘의 복습에서 해요.')}</Text>
         </View>
       ) : (
         <>
           <Text style={{ fontSize: 14, color: c.textSecondary, paddingHorizontal: 16, paddingBottom: 8, lineHeight: 20 }}>
-            Tap the words you got wrong. They become tricky and count as a Repeat, so they come back first in Today’s review.
+            {t('Tap the words you got wrong. They become tricky and count as a Repeat, so they come back first in Today’s review.', '틀린 단어를 누르세요. 어려운 단어가 되고 ‘다시’로 기록돼서 오늘의 복습에 가장 먼저 나와요.')}
           </Text>
           <SectionList
             sections={sections}
@@ -141,7 +144,7 @@ export default function QuizMissesScreen() {
           />
           <Glass radius={32} style={{ position: 'absolute', left: 12, right: 12, bottom: insets.bottom + 8, padding: 10 }}>
             <GlowButton onPress={save} disabled={!changed}
-              label={changed ? `Save (${picked.size} missed)` : picked.size ? `Saved ✓ (${picked.size} missed)` : 'Tap the words you missed'} />
+              label={changed ? t(`Save (${picked.size} missed)`, `저장 (틀린 단어 ${picked.size}개)`) : picked.size ? t(`Saved ✓ (${picked.size} missed)`, `저장됨 ✓ (틀린 단어 ${picked.size}개)`) : t('Tap the words you missed', '틀린 단어를 누르세요')} />
           </Glass>
         </>
       )}

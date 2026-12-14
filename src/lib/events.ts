@@ -3,6 +3,7 @@ import { db } from './db';
 import { dayStart, studyDay } from './day';
 import { queueChange } from './sync';
 import { newId } from './new-id';
+import { t } from './i18n';
 
 // Course calendar items (review waves Part 5): projects and presentations, a name and a day.
 // The nights before one (course setting busyNights, default 2) are busy nights: less vocab time
@@ -15,11 +16,11 @@ import { newId } from './new-id';
 
 export type EventKind = 'project' | 'presentation' | 'away';
 export const EVENT_KINDS: { value: EventKind; label: string }[] = [
-  { value: 'project', label: 'Project' },
-  { value: 'presentation', label: 'Presentation' },
-  { value: 'away', label: 'Away (sick, trip)' },
+  { value: 'project', label: t('Project', '프로젝트') },
+  { value: 'presentation', label: t('Presentation', '발표') },
+  { value: 'away', label: t('Away (sick, trip)', '자리 비움 (병가, 여행)') },
 ];
-export const AWAY_NAMES = ['Sick', 'Trip'];
+export const AWAY_NAMES = [t('Sick', '병가'), t('Trip', '여행')];
 // endDate = the last day (local midnight); the same as date for a one-day event
 export type CourseEvent = { id: string; groupId: string; kind: EventKind; name: string; date: number; endDate: number };
 
@@ -31,7 +32,7 @@ const toEvent = (r: Row): CourseEvent => ({
 });
 const DAY = 86_400_000;
 
-export const eventLabel = (k: EventKind) => (k === 'away' ? 'Away' : EVENT_KINDS.find((x) => x.value === k)?.label ?? 'Event');
+export const eventLabel = (k: EventKind) => (k === 'away' ? t('Away', '자리 비움') : EVENT_KINDS.find((x) => x.value === k)?.label ?? t('Event', '일정'));
 
 export function listEvents(groupId: string): CourseEvent[] {
   return db.getAllSync<Row>('SELECT * FROM course_events WHERE group_id = ? ORDER BY event_date, created_at', [groupId]).map(toEvent);

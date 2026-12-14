@@ -27,7 +27,7 @@ Decisions:
    - `today.ts` steps and options, `exam-status.ts` pill, `stats.ts` backlog line.
    - Review tab and `WAVE_NAMES`; Homework tab; Exams tab (`statusText`, `needsLine`, `examHeading`, `examSubtitle`, `relativeDay`, `examWhen`); Groups tab, group cards, offline line.
 2. ✅ **Studying**: `review.tsx` (the session, header, rating buttons `SrsButton` (amber now a prop), report menu, done screens), `wave-moment` (Korean subtitles in `koSub()`), `homework-moment`, `foe-meter`, `ready-gain`, `mastery.tsx` + `mastery-step`, `hints.tsx`, `cram.tsx`. Also `formatInterval` (10분 / 4일 / 2개월), `voiceName()` in i18n.ts (Female 2 → 여성 2, translated where shown), `CloseButton`'s default label.
-3. **Exams**: `exam-details.tsx` (milestones card, minutes slider texts, Earned bar, gear names `CHECKPOINTS` / `gearLabel`), `exam-chart` legend and labels, `exam.tsx`, `exam-start.tsx`, `quiz-misses.tsx`, `tricky.tsx`, `trophy.tsx` + `lib/trophy.ts`, `event.tsx`.
+3. ✅ **Exams**: `exam-details.tsx` (milestones card, minutes slider texts, Earned bar, gear names `CHECKPOINTS` / `gearLabel`), `exam-chart` legend and labels, `exam.tsx`, `exam-start.tsx`, `quiz-misses.tsx`, `tricky.tsx`, `trophy.tsx` + `lib/trophy.ts`, `event.tsx`. Also `EXAM_KINDS`, `scopeLabel`, default exam names (퀴즈 N / 중간고사 / 기말고사; `examHeading` doesn't double 중간고사), event kinds and Sick / Trip (병가 / 여행), `exam-time`. Gear: 방패 / 투구 / 검, plant care 비료 / 가지치기 / 지지대.
 4. **Courses**: `group/[id].tsx` and `components/course/*` (path, unit menu, set cards), `set/[id].tsx` + `words-screen`, `course-menus.ts` sheets, `course-settings.tsx`, `homework.ts` titles ("Unit 5 · …"), `scopeLabel`.
 5. **Adding and writing**: `add-words.tsx`, `paste-list`, `already-in`, `add/[kind].tsx`, `edit-word.tsx`, `track-picker`, `write.tsx`, `writing.tsx`, `writing-tips.tsx`, and the writing-check lines in `writing-ai.ts`.
 6. **The rest**:
@@ -59,6 +59,11 @@ After each part, open every screen of that part with Korean on (and once in Engl
 | Expected score / forecast / goal | 예상 점수 / 예상 / 목표 |
 | Milestone | 중간 목표 |
 | Cram | 벼락치기 |
+| Earned so far / Still shaky | 지금까지 얻은 점수 / 아직 불안한 단어 |
+| Shield / Helmet / Sword | 방패 / 투구 / 검 |
+| Fertilizer / Pruning / Trellis | 비료 / 가지치기 / 지지대 |
+| Gold / Silver / Bronze trophy, Finisher ribbon | 금 / 은 / 동 트로피, 완주 리본 |
+| Project / Presentation / Away | 프로젝트 / 발표 / 자리 비움 |
 | Warm-up | 워밍업 |
 | Make up (a missed day) / Mark as away | 보충 / 자리 비움 표시 |
 | streak / rest day | 연속 / 쉬는 날 |

@@ -3,6 +3,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { useTheme } from '../constants/colors';
 import { CHECKPOINTS, type GearKey } from '../lib/exam-projection';
+import { t } from '../lib/i18n';
 
 // Exam checkpoints (Part 3c-4, docs/design/glass/YourExam.dc.html) at 70% · 85% · 95% of Ready now.
 // Warrior: gear (Shield, Helmet, Sword). Plant: plant care (Fertilizer, Pruning, Trellis). Earned = filled
@@ -14,7 +15,7 @@ const GEAR: Record<GearKey, string> = {
   sword: 'M20 4v5l-9 7-4 4-3-3 4-4 7-9zM6.5 11.5l6 6',
 };
 // Plant companion: what a plant needs to grow healthy and strong (fed, pruned, held up)
-const CARE_NAMES: Record<GearKey, string> = { shield: 'Fertilizer', helmet: 'Pruning', sword: 'Trellis' };
+const CARE_NAMES: Record<GearKey, string> = { shield: t('Fertilizer', '비료'), helmet: t('Pruning', '가지치기'), sword: t('Trellis', '지지대') };
 const CARE: Record<GearKey, string> = {
   // A tied sack with a sprout on it
   shield: 'M8 7 6.5 4h11L16 7M7 7h10l2 13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1L7 7zM12 18v-4M12 15.5c-2 0-3-1-3-3 2 0 3 1 3 3zM12 14.5c2 0 3-1 3-3-2 0-3 1-3 3z',
@@ -53,7 +54,7 @@ export function GearRow({ share, plant = false }: { share: number; plant?: boole
         const name = gearLabel(cp.key, plant);
         return (
           <View key={cp.key} style={{ alignItems: 'center', gap: 5 }} accessible
-            accessibilityLabel={`${name} at ${Math.round(cp.at * 100)}%, ${earned ? 'earned' : 'not yet earned'}`}>
+            accessibilityLabel={t(`${name} at ${Math.round(cp.at * 100)}%, ${earned ? 'earned' : 'not yet earned'}`, `${Math.round(cp.at * 100)}%에 ${name}, ${earned ? '획득' : '아직 획득 안 함'}`)}>
             <GearIcon gear={cp.key} earned={earned} plant={plant} />
             <Text style={{ fontSize: 11, fontWeight: earned ? '600' : '400', color: earned ? c.ink : c.muted }}>
               {name} {Math.round(cp.at * 100)}%
@@ -68,5 +69,6 @@ export function GearRow({ share, plant = false }: { share: number; plant?: boole
 // "Helmet at 85%" / "Pruning at 85%" (the next one), or "All gear earned ✓" / "All plant care earned ✓"
 export function nextGearLine(share: number, plant = false): string {
   const next = CHECKPOINTS.find((cp) => share < cp.at);
-  return next ? `${gearLabel(next.key, plant)} at ${Math.round(next.at * 100)}%` : plant ? 'All plant care earned ✓' : 'All gear earned ✓';
+  return next ? t(`${gearLabel(next.key, plant)} at ${Math.round(next.at * 100)}%`, `${Math.round(next.at * 100)}%에 ${gearLabel(next.key, plant)}`)
+    : plant ? t('All plant care earned ✓', '식물 돌보기 모두 완료 ✓') : t('All gear earned ✓', '장비 모두 획득 ✓');
 }

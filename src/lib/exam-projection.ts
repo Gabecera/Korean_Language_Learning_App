@@ -574,9 +574,9 @@ const examHeadingShort = (e: Exam) => (isKo() ? KO[e.kind] : EN[e.kind]) ?? e.na
 // Earned so far (the details page's bar; Batch 6b, was scoreNow). Each checkpoint reached = one
 // piece of gear (plant: a bud opens). It can drop back after misses or when words are added: then it's just not earned, no message.
 export const CHECKPOINTS = [
-  { key: 'shield', label: 'Shield', at: 0.7 },
-  { key: 'helmet', label: 'Helmet', at: 0.85 },
-  { key: 'sword', label: 'Sword', at: 0.95 },
+  { key: 'shield', label: t('Shield', '방패'), at: 0.7 },
+  { key: 'helmet', label: t('Helmet', '투구'), at: 0.85 },
+  { key: 'sword', label: t('Sword', '검'), at: 0.95 },
 ] as const;
 export type GearKey = (typeof CHECKPOINTS)[number]['key'];
 
@@ -751,7 +751,7 @@ const EN: Partial<Record<Exam['kind'], string>> = { midterm: 'Midterm', final: '
 // "중간고사 · Midterm"; quizzes and other exams use their own name
 export function examHeading(e: Exam): string {
   const ko = KO[e.kind];
-  if (ko && isKo()) return e.name && e.name !== EN[e.kind] ? `${ko} · ${e.name}` : ko;
+  if (ko && isKo()) return e.name && e.name !== EN[e.kind] && e.name !== ko ? `${ko} · ${e.name}` : ko;
   return ko ? `${ko} · ${e.name || EN[e.kind]}` : e.name || t('Exam', '시험');
 }
 

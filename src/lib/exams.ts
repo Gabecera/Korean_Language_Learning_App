@@ -17,10 +17,10 @@ import { locale, t } from './i18n';
 
 export type ExamKind = 'quiz' | 'midterm' | 'final' | 'other';
 export const EXAM_KINDS: { value: ExamKind; label: string }[] = [
-  { value: 'quiz', label: 'Quiz' },
-  { value: 'midterm', label: 'Midterm' },
-  { value: 'final', label: 'Final' },
-  { value: 'other', label: 'Other' },
+  { value: 'quiz', label: t('Quiz', '퀴즈') },
+  { value: 'midterm', label: t('Midterm', '중간고사') },
+  { value: 'final', label: t('Final', '기말고사') },
+  { value: 'other', label: t('Other', '기타') },
 ];
 
 export type Exam = {
@@ -147,10 +147,10 @@ export function examWords(e: Exam): Word[] {
 
 // "4A", "Units 1–4", "Unit 3, 4B", "All units"
 export function scopeLabel(e: Pick<Exam, 'unitIds' | 'books'>, units: Unit[]): string {
-  if (coversAll(e)) return 'All units';
+  if (coversAll(e)) return t('All units', '전체 단원');
   const inBooks = new Set(units.filter((u) => u.book && e.books.includes(u.book)).map((u) => u.id));
   const extra = units.filter((u) => e.unitIds.includes(u.id) && !inBooks.has(u.id)).map((u) => u.name);
-  return [...e.books, ...extra].join(', ') || 'No units';
+  return [...e.books, ...extra].join(', ') || t('No units', '단원 없음');
 }
 
 // ---------- Dates ----------
@@ -220,14 +220,14 @@ export function suggestExam(groupId: string, kind: ExamKind): ExamInput {
   if (kind === 'quiz') {
     const newest = latestUnitId(groupId);
     const unit = units.find((u) => u.id === newest);
-    return { name: unit ? `${unit.name} quiz` : `Quiz ${count('quiz') + 1}`, kind, date: null, unitIds: unit ? [unit.id] : [], books: [] };
+    return { name: unit ? t(`${unit.name} quiz`, `${unit.name} 퀴즈`) : t(`Quiz ${count('quiz') + 1}`, `퀴즈 ${count('quiz') + 1}`), kind, date: null, unitIds: unit ? [unit.id] : [], books: [] };
   }
   if (kind === 'midterm') {
-    return { name: count('midterm') ? `Midterm ${count('midterm') + 1}` : 'Midterm', kind, date: null, unitIds: [], books: books.slice(0, 1) };
+    return { name: count('midterm') ? t(`Midterm ${count('midterm') + 1}`, `중간고사 ${count('midterm') + 1}`) : t('Midterm', '중간고사'), kind, date: null, unitIds: [], books: books.slice(0, 1) };
   }
   if (kind === 'final') {
     const last = getCourseSettings(groupId).finalCovers === 'last' && books.length > 1;
-    return { name: 'Final', kind, date: null, unitIds: [], books: last ? books.slice(-1) : [] };
+    return { name: t('Final', '기말고사'), kind, date: null, unitIds: [], books: last ? books.slice(-1) : [] };
   }
   return { name: '', kind, date: null, unitIds: [], books: [] };
 }
@@ -246,7 +246,7 @@ export function suggestQuiz(groupId: string): ExamInput {
   const unitIds = since.filter((id) => known.has(id));
   const d = new Date(today);
   d.setDate(d.getDate() + (((5 - d.getDay() + 7) % 7) || 7));
-  return { name: `Quiz ${quizzes.length + 1}`, kind: 'quiz', date: dayStart(d.getTime()), unitIds: unitIds.length ? unitIds : newest ? [newest] : [], books: [] };
+  return { name: t(`Quiz ${quizzes.length + 1}`, `퀴즈 ${quizzes.length + 1}`), kind: 'quiz', date: dayStart(d.getTime()), unitIds: unitIds.length ? unitIds : newest ? [newest] : [], books: [] };
 }
 
 // ---------- A unit's quiz (the "Set quiz date" shortcut in the unit menu) ----------

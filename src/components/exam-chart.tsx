@@ -5,6 +5,7 @@ import Animated, { useAnimatedProps, useSharedValue, withSequence, withTiming } 
 import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 
 import { useTheme } from '../constants/colors';
+import { shortDate, t as tr } from '../lib/i18n';
 import { useReduceMotion } from './glass/accessibility';
 import { milestoneTag, minutesNeeded, nextMilestone, pct, pctNum, statusText, type BoostView, type Point, type Projection } from '../lib/exam-projection';
 
@@ -74,7 +75,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
     }
   }
   const area = you.length > 1 ? `${path(you)} L${x(last.day).toFixed(1)} ${height} L${x(you[0].day).toFixed(1)} ${height} Z` : '';
-  const fmt = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const fmt = shortDate;
   // "+7 min" tags: the next diamond not reached, and the exam end while short (the fewest minutes that get there)
   const nextMark = !compact && p.boost ? marks.find((m) => !m.past && !m.ok && m.value !== null) ?? null : null;
   const nextNeed = nextMark ? minutesNeeded(p, nextMark) : null;
@@ -120,18 +121,18 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
   const ringProps = useAnimatedProps(() => ({ r: dr + 2 + ring.value * 12, strokeOpacity: ring.value > 0 ? 0.9 * (1 - ring.value) : 0 }));
 
   const label = p.days < 0
-    ? `Expected score on exam day ${pct(p.score)}, goal ${pct(p.goal)}`
-    : `Earned so far ${pct(p.earned)}, forecast ${pct(p.score)} by exam day, goal ${pct(p.goal)}`;
+    ? tr(`Expected score on exam day ${pct(p.score)}, goal ${pct(p.goal)}`, `시험 날 예상 점수 ${pct(p.score)}, 목표 ${pct(p.goal)}`)
+    : tr(`Earned so far ${pct(p.earned)}, forecast ${pct(p.score)} by exam day, goal ${pct(p.goal)}`, `지금까지 얻은 점수 ${pct(p.earned)}, 시험 날 예상 ${pct(p.score)}, 목표 ${pct(p.goal)}`);
 
   return (
     <View style={{ gap: 8 }}>
       {!compact && (
         <View style={{ flexDirection: 'row', gap: 14, flexWrap: 'wrap' }}>
-          <Legend color={c.good} kind="solid" text={`You ${pct(last.value)}`} />
-          {p.days >= 0 && <Legend color={lineColor} kind="dotted" text={`${p.short ? 'Current pace' : 'Forecast'} ${pct(p.score)}`} />}
-          {boostLine && <Legend color={c.good} kind="dashed" text={`With +${boostMin} min ${pct(boostForecast)}`} />}
-          <Legend color={c.muted} kind="dashed" text="Goal path" />
-          {marks.length > 0 && <Legend color={c.good} kind="diamond" text="Quiz goals" />}
+          <Legend color={c.good} kind="solid" text={tr(`You ${pct(last.value)}`, `나 ${pct(last.value)}`)} />
+          {p.days >= 0 && <Legend color={lineColor} kind="dotted" text={`${p.short ? tr('Current pace', '지금 속도') : tr('Forecast', '예상')} ${pct(p.score)}`} />}
+          {boostLine && <Legend color={c.good} kind="dashed" text={tr(`With +${boostMin} min ${pct(boostForecast)}`, `+${boostMin}분이면 ${pct(boostForecast)}`)} />}
+          <Legend color={c.muted} kind="dashed" text={tr('Goal path', '목표 경로')} />
+          {marks.length > 0 && <Legend color={c.good} kind="diamond" text={tr('Quiz goals', '퀴즈 목표')} />}
         </View>
       )}
       <View style={{ height }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
@@ -244,15 +245,15 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
         {width > 0 && (nextMark && nextNeed !== null || examNeed !== null) && (
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height }}>
             {nextMark && nextNeed !== null && nextNeed > 0 && (
-              <Tag left={x(nextMark.day)} top={y(nextMark.goal) + 40} text={`+${nextNeed} min`} reached={nextMark.ok} />
+              <Tag left={x(nextMark.day)} top={y(nextMark.goal) + 40} text={tr(`+${nextNeed} min`, `+${nextNeed}분`)} reached={nextMark.ok} />
             )}
-            {examNeed !== null && examNeed > 0 && <Tag left={width - 30} top={y(p.goal)} text={`+${examNeed} min`} reached={false} />}
+            {examNeed !== null && examNeed > 0 && <Tag left={width - 30} top={y(p.goal)} text={tr(`+${examNeed} min`, `+${examNeed}분`)} reached={false} />}
           </View>
         )}
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', height: 14 }}>
-        <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontSize: 11, color: c.muted }}>{p.days > 0 && you.length === 1 ? 'Today' : fmt(p.start)}</Text>
-        <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontSize: 11, color: c.muted }}>Exam · {fmt(end)}</Text>
+        <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontSize: 11, color: c.muted }}>{p.days > 0 && you.length === 1 ? tr('Today', '오늘') : fmt(p.start)}</Text>
+        <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontSize: 11, color: c.muted }}>{tr('Exam', '시험')} · {fmt(end)}</Text>
         {/* Compact chart: "Q3" under each milestone's guide, when it doesn't crowd the end labels (the full chart has pills) */}
         {width > 0 && compact && marks.map((m) => {
           const at = x(m.day);
@@ -263,7 +264,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
         })}
         {/* "Today" under the dot, when there's room between the two end labels */}
         {width > 0 && p.days > 0 && you.length > 1 && x(last.day) > 70 && x(last.day) < width - 110 && (
-          <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ position: 'absolute', left: x(last.day) - 30, width: 60, textAlign: 'center', fontSize: 11, fontWeight: '600', color: c.textSecondary }}>Today</Text>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ position: 'absolute', left: x(last.day) - 30, width: 60, textAlign: 'center', fontSize: 11, fontWeight: '600', color: c.textSecondary }}>{tr('Today', '오늘')}</Text>
         )}
       </View>
     </View>

@@ -20,6 +20,7 @@ import { pct } from '../lib/exam-projection';
 import { growth, PLACEHOLDER } from '../lib/growth';
 import type { Companion } from '../lib/settings';
 import { nav } from '../lib/nav';
+import { t as tr } from '../lib/i18n';
 import type { MeterPart } from '../lib/today';
 import { markTrophySeen, saveExamScore, tierFor, trophyBasisLine, trophyFor, type Trophy, type TrophyTier } from '../lib/trophy';
 
@@ -45,11 +46,11 @@ export default function TrophyScreen() {
   const load = (): Shown | null => {
     if (test) {
       const share = TEST_SHARE[params.tier ?? 'gold'];
-      return { name: 'Midterm', tier: tierFor(share), basis: 'expected', value: share, expected: share, words: 150, ready: Math.round(share * 150) };
+      return { name: tr('Midterm', '중간고사'), tier: tierFor(share), basis: 'expected', value: share, expected: share, words: 150, ready: Math.round(share * 150) };
     }
     const e = params.exam ? getExam(params.exam) : null;
-    const tr = e ? trophyFor(e) : null;
-    return tr ? { ...tr, name: examTitle(tr.exam) } : null;
+    const found = e ? trophyFor(e) : null;
+    return found ? { ...found, name: examTitle(found.exam) } : null;
   };
   const [t, setT] = useState(load);
   // Ask for the real score first, once (the trophy is marked seen as it opens), unless it's in already
@@ -96,8 +97,8 @@ export default function TrophyScreen() {
     return (
       <AuroraBackground>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 }}>
-          <Text style={{ fontSize: 17, color: c.ink }}>This trophy isn’t available.</Text>
-          <GlowButton label="Close" onPress={() => nav.back()} />
+          <Text style={{ fontSize: 17, color: c.ink }}>{tr('This trophy isn’t available.', '이 트로피는 볼 수 없어요.')}</Text>
+          <GlowButton label={tr('Close', '닫기')} onPress={() => nav.back()} />
         </View>
       </AuroraBackground>
     );
@@ -109,23 +110,23 @@ export default function TrophyScreen() {
         <View style={{ flex: 1, paddingTop: insets.top + 28, paddingBottom: insets.bottom + 12, paddingHorizontal: 20, gap: 16 }}>
           <View style={{ flex: 1, justifyContent: 'center', gap: 16 }}>
             <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word"
-              style={{ fontSize: 30, fontWeight: '700', letterSpacing: -0.5, color: c.ink, textAlign: 'center' }}>{t.name} done. How did it go?</Text>
+              style={{ fontSize: 30, fontWeight: '700', letterSpacing: -0.5, color: c.ink, textAlign: 'center' }}>{tr(`${t.name} done. How did it go?`, `${t.name} 끝! 어땠어요?`)}</Text>
             <Glass radius={26} style={{ padding: 18, gap: 12 }}>
-              <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Enter your score (optional)</Text>
+              <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{tr('Enter your score (optional)', '점수 입력 (선택)')}</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <TextInput value={score} onChangeText={(x) => setScore(x.replace(/[^0-9]/g, '').slice(0, 3))} placeholder="82"
-                  placeholderTextColor={c.muted} keyboardType="number-pad" autoFocus accessibilityLabel="Your score in percent"
+                  placeholderTextColor={c.muted} keyboardType="number-pad" autoFocus accessibilityLabel={tr('Your score in percent', '내 점수 (퍼센트)')}
                   returnKeyType="done" onSubmitEditing={() => finishAsking(true)} style={[glassInput(c), { flex: 1, fontSize: 22 }]} />
                 <Text style={{ fontSize: 20, color: c.textSecondary }}>%</Text>
               </View>
               <Text style={{ fontSize: 13, color: c.textSecondary }}>
-                Your trophy uses it. Without it, the trophy uses your expected score: {pct(t.expected)}.
+                {tr(`Your trophy uses it. Without it, the trophy uses your expected score: ${pct(t.expected)}.`, `트로피에 쓰여요. 없으면 예상 점수(${pct(t.expected)})로 정해져요.`)}
               </Text>
             </Glass>
           </View>
-          <GlowButton label="Save score" size="lg" disabled={scoreValue === null} onPress={() => finishAsking(true)} />
+          <GlowButton label={tr('Save score', '점수 저장')} size="lg" disabled={scoreValue === null} onPress={() => finishAsking(true)} />
           <Pressable onPress={() => finishAsking(false)} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', padding: 8 }}>
-            <Text style={{ fontSize: 16, fontWeight: '600', color: c.textSecondary }}>Skip</Text>
+            <Text style={{ fontSize: 16, fontWeight: '600', color: c.textSecondary }}>{tr('Skip', '건너뛰기')}</Text>
           </Pressable>
         </View>
       </AuroraBackground>
@@ -133,13 +134,16 @@ export default function TrophyScreen() {
   }
 
   const won = t.tier !== 'ribbon';
-  const title = won ? (companion === 'warrior' ? `${t.name} boss defeated!` : `${t.name} done! 수고했어요`) : `${t.name} done ✓`;
+  const title = won
+    ? (companion === 'warrior' ? tr(`${t.name} boss defeated!`, `${t.name} 보스 격파!`) : tr(`${t.name} done! 수고했어요`, `${t.name} 끝! 수고했어요`))
+    : tr(`${t.name} done ✓`, `${t.name} 끝 ✓`);
   const line = trophyBasisLine(t);
-  const solid = `${t.ready} of ${t.words} words solid on exam day${t.basis === 'score' ? ` · expected ${pct(t.expected)}` : ''}`;
-  const sub = t.tier === 'gold' ? 'Gold trophy. You reached the goal.'
-    : t.tier === 'silver' ? 'Silver trophy. So close to the goal.'
-    : t.tier === 'bronze' ? 'Bronze trophy. A solid exam.'
-    : 'Finisher ribbon. You saw it through.';
+  const solid = tr(`${t.ready} of ${t.words} words solid on exam day${t.basis === 'score' ? ` · expected ${pct(t.expected)}` : ''}`,
+    `시험 날 단어 ${t.words}개 중 ${t.ready}개 확실${t.basis === 'score' ? ` · 예상 ${pct(t.expected)}` : ''}`);
+  const sub = t.tier === 'gold' ? tr('Gold trophy. You reached the goal.', '금 트로피. 목표를 달성했어요.')
+    : t.tier === 'silver' ? tr('Silver trophy. So close to the goal.', '은 트로피. 목표에 거의 다 왔어요.')
+    : t.tier === 'bronze' ? tr('Bronze trophy. A solid exam.', '동 트로피. 탄탄한 시험이었어요.')
+    : tr('Finisher ribbon. You saw it through.', '완주 리본. 끝까지 해냈어요.');
   const stage = test ? 5 : g.stage;
 
   return (
@@ -178,7 +182,7 @@ export default function TrophyScreen() {
           </View>
         </View>
 
-        <GlowButton label="Put it on the shelf" icon="trophy.fill" size="lg" onPress={() => nav.back()} />
+        <GlowButton label={tr('Put it on the shelf', '선반에 올리기')} icon="trophy.fill" size="lg" onPress={() => nav.back()} />
       </View>
     </AuroraBackground>
   );

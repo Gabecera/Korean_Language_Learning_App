@@ -2,6 +2,7 @@ import { Switch, Text, View } from 'react-native';
 import { DatePicker, Host } from '@expo/ui/swift-ui';
 
 import { useTheme } from '../constants/colors';
+import { t } from '../lib/i18n';
 
 // An exam's optional time of day (bot findings, Batch 1): a "Has a time" switch and, when on, an
 // hour-and-minute picker. value = minutes after midnight (19:00 = 1140) or null. Used by the exam
@@ -14,8 +15,8 @@ export function ExamTimeRow({ value, onChange }: { value: number | null; onChang
   return (
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-        <Text style={{ fontSize: 16, color: c.ink }}>Has a time</Text>
-        <Switch value={value !== null} accessibilityLabel="Has a time"
+        <Text style={{ fontSize: 16, color: c.ink }}>{t('Has a time', '시간 지정')}</Text>
+        <Switch value={value !== null} accessibilityLabel={t('Has a time', '시간 지정')}
           onValueChange={(on) => onChange(on ? DEFAULT_EXAM_TIME : null)} />
       </View>
       {value !== null && (

@@ -1,5 +1,6 @@
 import { CHECKPOINTS, allExams, earnedGear, forgetProjections, pct, projection, type GearKey } from './exam-projection';
 import { dayStart, getExam, setExamScore, type Exam } from './exams';
+import { t as tr } from './i18n';
 
 // Exam trophies (docs/plans/warrior-trophy.md): after a midterm, final or other exam, a trophy by your
 // real score if you entered it (asked once on the trophy screen, or Edit exam), otherwise by the
@@ -29,7 +30,9 @@ export function tierFor(share: number): TrophyTier {
   return share >= 0.95 ? 'gold' : share >= 0.85 ? 'silver' : share >= 0.7 ? 'bronze' : 'ribbon';
 }
 
-export const TIER_LABEL: Record<TrophyTier, string> = { gold: 'Gold trophy', silver: 'Silver trophy', bronze: 'Bronze trophy', ribbon: 'Finisher ribbon' };
+export const TIER_LABEL: Record<TrophyTier, string> = {
+  gold: tr('Gold trophy', '금 트로피'), silver: tr('Silver trophy', '은 트로피'), bronze: tr('Bronze trophy', '동 트로피'), ribbon: tr('Finisher ribbon', '완주 리본'),
+};
 
 // Exams with a boss get a trophy (quizzes are milestones on the way)
 export const hasTrophy = (e: Exam) => e.kind !== 'quiz' && e.date !== null;
@@ -50,7 +53,7 @@ export function trophyFor(e: Exam, groupName = ''): Trophy | null {
 
 // "Your score 82%" / "Expected 88%"
 export const trophyBasisLine = (t: Pick<Trophy, 'basis' | 'value'>) =>
-  t.basis === 'score' ? `Your score ${Math.round(t.value * 100)}%` : `Expected ${pct(t.value)}`;
+  t.basis === 'score' ? tr(`Your score ${Math.round(t.value * 100)}%`, `내 점수 ${Math.round(t.value * 100)}%`) : tr(`Expected ${pct(t.value)}`, `예상 ${pct(t.value)}`);
 
 // Saves your real score (0–100, null clears it) next to the exam-day expected score (raw, before the
 // correction), so later forecasts learn from it (scoreBias in exam-projection.ts)

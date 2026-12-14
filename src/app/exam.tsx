@@ -10,6 +10,7 @@ import { GlowButton } from '../components/glass/glow-button';
 import { capsule, chipStyle, chipText as glassChipText, CloseButton, glassCard, glassInput } from '../components/glass/form';
 import { ExamTimeRow } from '../components/exam-time';
 import { offerUndo } from '../lib/undo';
+import { t } from '../lib/i18n';
 import { listUnits, type Unit } from '../lib/user-words';
 import { canMarkMisses, markedMisses } from '../lib/quiz-misses';
 import { forgetProjections } from '../lib/exam-projection';
@@ -71,23 +72,23 @@ export default function ExamScreen() {
     if (existing) {
       updateExam(existing.id, draft);
       if (scorable && scoreOk && scoreValue !== existing.score) saveExamScore(existing.id, scoreValue);
-      offerUndo(`Saved ${name}`, () => {
+      offerUndo(t(`Saved ${name}`, `${name} 저장됨`), () => {
         updateExam(existing.id, existing);
         if (scorable) setExamScore(existing.id, existing.score, existing.scoreExpected);
         forgetProjections();
       });
     } else {
       const newId = addExam(groupId, draft);
-      offerUndo(`Added ${name}`, () => deleteExam(newId));
+      offerUndo(t(`Added ${name}`, `${name} 추가됨`), () => deleteExam(newId));
     }
     nav.back();
   }
 
   function remove() {
     if (!existing) return;
-    Alert.alert(`Delete ${existing.name}?`, 'The exam is removed. Your words and their progress stay.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => { deleteExam(existing.id); nav.back(); } },
+    Alert.alert(t(`Delete ${existing.name}?`, `${existing.name}을(를) 삭제할까요?`), t('The exam is removed. Your words and their progress stay.', '시험만 삭제돼요. 단어와 진도는 그대로예요.'), [
+      { text: t('Cancel', '취소'), style: 'cancel' },
+      { text: t('Delete', '삭제'), style: 'destructive', onPress: () => { deleteExam(existing.id); nav.back(); } },
     ]);
   }
 
@@ -113,15 +114,15 @@ export default function ExamScreen() {
     <ScrollView style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ flex: 1, ...typography.title, fontSize: 28, color: c.ink }}>{existing ? 'Edit exam' : 'New exam'}</Text>
-        <CloseButton c={c} onPress={() => nav.back()} label="Close without saving" />
+        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ flex: 1, ...typography.title, fontSize: 28, color: c.ink }}>{existing ? t('Edit exam', '시험 수정') : t('New exam', '새 시험')}</Text>
+        <CloseButton c={c} onPress={() => nav.back()} label={t('Close without saving', '저장하지 않고 닫기')} />
       </View>
 
-      <Text style={label}>NAME</Text>
-      <TextInput value={draft.name} onChangeText={(name) => set({ name })} placeholder="For example “Quiz 3” or “Midterm”"
+      <Text style={label}>{t('NAME', '이름')}</Text>
+      <TextInput value={draft.name} onChangeText={(name) => set({ name })} placeholder={t('For example “Quiz 3” or “Midterm”', '예: “퀴즈 3” 또는 “중간고사”')}
         placeholderTextColor={c.muted} returnKeyType="done" style={glassInput(c)} />
 
-      <Text style={label}>KIND</Text>
+      <Text style={label}>{t('KIND', '종류')}</Text>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {EXAM_KINDS.map((k) => {
           const on = draft.kind === k.value;
@@ -134,11 +135,11 @@ export default function ExamScreen() {
         })}
       </View>
 
-      <Text style={label}>DATE</Text>
+      <Text style={label}>{t('DATE', '날짜')}</Text>
       <View style={card}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-          <Text style={{ fontSize: 16, color: c.ink }}>Has a date</Text>
-          <Switch value={draft.date !== null} accessibilityLabel="Has a date"
+          <Text style={{ fontSize: 16, color: c.ink }}>{t('Has a date', '날짜 지정')}</Text>
+          <Switch value={draft.date !== null} accessibilityLabel={t('Has a date', '날짜 지정')}
             onValueChange={(on) => set({ date: on ? dayStart(Date.now() + 7 * 86_400_000) : null })} />
         </View>
         {draft.date !== null && (
@@ -148,38 +149,38 @@ export default function ExamScreen() {
           </Host>
         )}
         {draft.date !== null && <ExamTimeRow value={draft.time ?? null} onChange={(time) => set({ time })} />}
-        <Text style={note}>With a date, the exam shows on its units and on Home as it gets close. With a time, Home asks about missed words right after it.</Text>
+        <Text style={note}>{t('With a date, the exam shows on its units and on Home as it gets close. With a time, Home asks about missed words right after it.', '날짜가 있으면 시험이 단원과 홈에 표시돼요(가까워지면). 시간이 있으면 시험이 끝나자마자 홈에서 틀린 단어를 물어봐요.')}</Text>
       </View>
 
       {scorable && (
         <>
-          <Text style={label}>YOUR SCORE</Text>
+          <Text style={label}>{t('YOUR SCORE', '내 점수')}</Text>
           <View style={card}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <TextInput value={score} onChangeText={(t) => setScore(t.replace(/[^0-9]/g, '').slice(0, 3))} placeholder="Optional"
-                placeholderTextColor={c.muted} keyboardType="number-pad" returnKeyType="done" accessibilityLabel="Your score in percent"
+              <TextInput value={score} onChangeText={(v) => setScore(v.replace(/[^0-9]/g, '').slice(0, 3))} placeholder={t('Optional', '선택')}
+                placeholderTextColor={c.muted} keyboardType="number-pad" returnKeyType="done" accessibilityLabel={t('Your score in percent', '내 점수 (퍼센트)')}
                 style={[glassInput(c), { flex: 1 }]} />
               <Text style={{ fontSize: 17, color: c.textSecondary }}>%</Text>
             </View>
-            <Text style={note}>Your real score picks the trophy. Without one, the trophy uses the expected score on exam day.</Text>
+            <Text style={note}>{t('Your real score picks the trophy. Without one, the trophy uses the expected score on exam day.', '실제 점수로 트로피가 정해져요. 점수가 없으면 시험 날 예상 점수를 써요.')}</Text>
           </View>
         </>
       )}
 
-      <Text style={label}>COVERS</Text>
+      <Text style={label}>{t('COVERS', '범위')}</Text>
       <View style={card}>
         <Pressable onPress={() => set({ unitIds: [], books: [] })} accessibilityState={{ selected: coversAll(draft) }}
           style={[chip(coversAll(draft)), { alignSelf: 'flex-start' }]}>
-          <Text style={chipText(coversAll(draft))}>All units</Text>
+          <Text style={chipText(coversAll(draft))}>{t('All units', '전체 단원')}</Text>
         </Pressable>
-        {units.length === 0 && <Text style={note}>This group has no units yet, so the exam covers all its words.</Text>}
+        {units.length === 0 && <Text style={note}>{t('This group has no units yet, so the exam covers all its words.', '아직 단원이 없어서 그룹의 모든 단어가 시험 범위예요.')}</Text>}
         {books.map((book) => {
           const on = draft.books.includes(book);
           return (
             <View key={book} style={{ gap: 2 }}>
               <Pressable onPress={() => toggleBook(book)} accessibilityState={{ selected: on }}
                 style={[chip(on), { alignSelf: 'flex-start', marginTop: 6 }]}>
-                <Text style={chipText(on)}>All of {book}</Text>
+                <Text style={chipText(on)}>{t(`All of ${book}`, `${book} 전체`)}</Text>
               </Pressable>
               {units.filter((u) => u.book === book).map(unitRow)}
             </View>
@@ -187,29 +188,29 @@ export default function ExamScreen() {
         })}
         {noBook.length > 0 && (
           <View style={{ gap: 2 }}>
-            {books.length > 0 && <Text style={[label, { marginTop: 8 }]}>NO BOOK</Text>}
+            {books.length > 0 && <Text style={[label, { marginTop: 8 }]}>{t('NO BOOK', '교재 없음')}</Text>}
             {noBook.map(unitRow)}
           </View>
         )}
         <Text style={note}>
-          {scopeLabel(draft, units)} · {words} word{words === 1 ? '' : 's'}
-          {books.length > 0 && draft.books.length > 0 ? '. Units added to a picked book later are included too.' : ''}
-          {coversAll(draft) ? '. Includes words with no unit.' : ''}
+          {scopeLabel(draft, units)} · {t(`${words} word${words === 1 ? '' : 's'}`, `단어 ${words}개`)}
+          {books.length > 0 && draft.books.length > 0 ? t('. Units added to a picked book later are included too.', '. 고른 교재에 나중에 추가된 단원도 포함돼요.') : ''}
+          {coversAll(draft) ? t('. Includes words with no unit.', '. 단원 없는 단어도 포함돼요.') : ''}
         </Text>
       </View>
 
-      <GlowButton label={existing ? 'Save' : 'Add exam'} onPress={save} disabled={!draft.name.trim()} />
+      <GlowButton label={existing ? t('Save', '저장') : t('Add exam', '시험 추가')} onPress={save} disabled={!draft.name.trim()} />
       {existing && canMarkMisses(existing) && (
         <Pressable onPress={() => nav.push({ pathname: '/quiz-misses', params: { exam: existing.id } })}
           style={capsule(c)}>
           <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>
-            Mark missed words{markedMisses(existing.id).size ? ` (${markedMisses(existing.id).size})` : ''}
+            {t('Mark missed words', '틀린 단어 표시')}{markedMisses(existing.id).size ? ` (${markedMisses(existing.id).size})` : ''}
           </Text>
         </Pressable>
       )}
       {existing && (
         <Pressable onPress={remove} style={{ alignItems: 'center', paddingVertical: 12 }}>
-          <Text style={{ fontSize: 15, fontWeight: '600', color: c.amberText }}>Delete exam</Text>
+          <Text style={{ fontSize: 15, fontWeight: '600', color: c.amberText }}>{t('Delete exam', '시험 삭제')}</Text>
         </Pressable>
       )}
     </ScrollView>
