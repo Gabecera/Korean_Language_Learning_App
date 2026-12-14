@@ -7,7 +7,7 @@ import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Stop } from 'react-na
 import { useTheme } from '../constants/colors';
 import { shortDate, t as tr } from '../lib/i18n';
 import { useReduceMotion } from './glass/accessibility';
-import { milestoneTag, minutesNeeded, nextMilestone, pct, pctNum, statusText, type BoostView, type Point, type Projection } from '../lib/exam-projection';
+import { minutesNeeded, nextMilestone, pct, pctNum, statusText, type BoostView, type Point, type Projection } from '../lib/exam-projection';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -70,7 +70,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
     for (const pt of you.slice(0, -1)) {
       const before = labeled.at(-1);
       if (x(last.day) - x(pt.day) < 44) break;
-      if (marks.some((m) => Math.abs(x(m.day) - x(pt.day)) < 58)) continue; // a milestone pill sits there (76 pt wide)
+      if (marks.some((m) => Math.abs(x(m.day) - x(pt.day)) < 58)) continue; // a milestone pill may sit there
       if (!before || (x(pt.day) - x(before.day) >= 40 && Math.abs(pctNum(pt.value) - pctNum(before.value)) >= 3)) labeled.push(pt);
     }
   }
@@ -118,6 +118,25 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
     );
   }, [nextMark2?.exam.id, reduce, width]); // eslint-disable-line react-hooks/exhaustive-deps
   const dr = compact ? 6 : 8.5; // diamond size
+  // "+3%" by today's dot: above it, or below when a milestone diamond sits right above
+  const changeBelow = marks.some((m) => Math.abs(x(m.day) - x(last.day)) < 34 && y(m.goal) < y(last.value));
+  // Milestone tags ("Q2") at the foot of each dashed guide, where the chart is empty: the next one first,
+  // the others when there's room (not on top of another tag or of the You line). The card below lists them all
+  const tags: { m: (typeof marks)[number]; at: number }[] = [];
+  if (!compact && width > 0) {
+    const order = [...marks].sort((a, b) => (a.exam.id === coming?.exam.id ? -1 : b.exam.id === coming?.exam.id ? 1 : a.day - b.day));
+    const lineAt = (day: number) => {
+      const before = you.filter((pt) => pt.day <= day).at(-1);
+      return before && day <= last.day ? y(before.value) : null;
+    };
+    for (const m of order) {
+      const at = x(m.day);
+      if (tags.some((tg) => Math.abs(tg.at - at) < 34)) continue;
+      const ly = lineAt(m.day);
+      if (ly !== null && ly > height - 30) continue;
+      tags.push({ m, at });
+    }
+  }
   const ringProps = useAnimatedProps(() => ({ r: dr + 2 + ring.value * 12, strokeOpacity: ring.value > 0 ? 0.9 * (1 - ring.value) : 0 }));
 
   const label = p.days < 0
@@ -215,26 +234,25 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
             ))}
             {prev && change !== 0 && (
               <Text maxFontSizeMultiplier={1.2} numberOfLines={1}
-                style={{ position: 'absolute', left: Math.min(width - 44, x(last.day) - 22), width: 44, textAlign: 'center', top: Math.max(0, y(last.value) - 22), fontSize: 11, fontWeight: '700', color: change > 0 ? c.goodText : c.amberText, fontVariant: ['tabular-nums'] }}>
+                style={{ position: 'absolute', left: Math.min(width - 44, x(last.day) - 22), width: 44, textAlign: 'center', top: changeBelow ? Math.min(height - 16, y(last.value) + 9) : Math.max(0, y(last.value) - 22), fontSize: 11, fontWeight: '700', color: change > 0 ? c.goodText : c.amberText, fontVariant: ['tabular-nums'] }}>
                 {change > 0 ? '+' : ''}{change}%
               </Text>
             )}
           </View>
         )}
-        {/* Milestone pills ("Q3 · 38%") above their diamonds (below when there's no room) */}
-        {width > 0 && !compact && marks.length > 0 && (
+        {/* Milestone tags ("Q2") at the foot of their guides */}
+        {tags.length > 0 && (
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height }}>
-            {marks.map((m) => {
-              const cy = y(m.goal);
-              const above = cy - 34 >= 0;
+            {tags.map(({ m, at }) => {
+              const isNext = m.exam.id === coming?.exam.id;
               return (
-                <View key={`p${m.exam.id}`} style={{ position: 'absolute', left: Math.min(width - 76, Math.max(GUTTER - 4, x(m.day) - 38)), width: 76, alignItems: 'center', top: above ? cy - 34 : cy + 13 }}>
+                <View key={`p${m.exam.id}`} style={{ position: 'absolute', left: Math.min(width - 44, Math.max(GUTTER - 4, at - 22)), width: 44, alignItems: 'center', top: height - 20 }}>
                   <Text maxFontSizeMultiplier={1.2} numberOfLines={1}
                     style={{
-                      fontSize: 11, fontWeight: '800', color: m.ok ? c.goodText : c.amberText, backgroundColor: m.ok ? c.goodBg : c.amberBg,
-                      borderWidth: 1, borderColor: m.ok ? c.goodEdge : c.amberEdge, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 9, overflow: 'hidden', fontVariant: ['tabular-nums'],
+                      fontSize: 11, fontWeight: '800', color: m.ok ? c.goodText : c.amberText, overflow: 'hidden', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1,
+                      ...(isNext ? { backgroundColor: m.ok ? c.goodBg : c.amberBg, borderWidth: 1, borderColor: m.ok ? c.goodEdge : c.amberEdge } : {}),
                     }}>
-                    {milestoneTag(m)}{m.ok ? ' ✓' : ''}
+                    {m.short}{m.past && m.ok ? ' ✓' : ''}
                   </Text>
                 </View>
               );
@@ -254,7 +272,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', height: 14 }}>
         <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontSize: 11, color: c.muted }}>{p.days > 0 && you.length === 1 ? tr('Today', '오늘') : fmt(p.start)}</Text>
         <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontSize: 11, color: c.muted }}>{tr('Exam', '시험')} · {fmt(end)}</Text>
-        {/* Compact chart: "Q3" under each milestone's guide, when it doesn't crowd the end labels (the full chart has pills) */}
+        {/* Compact chart: "Q3" under each milestone's guide, when it doesn't crowd the end labels (the full chart has tags at the foot of each guide) */}
         {width > 0 && compact && marks.map((m) => {
           const at = x(m.day);
           if (at < 46 || at > width - 96) return null;
