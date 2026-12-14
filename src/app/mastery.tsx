@@ -271,7 +271,7 @@ function WordCheck({ id, fromCard, queued, step, onDone }: {
         <CloseButton c={c} onPress={() => { stop(); nav.back(); }} />
       </View>
 
-      {!word && <Text style={{ fontSize: 16, color: c.ink }}>{tr('This word isn’t in your groups anymore.', '이 단어는 이제 그룹에 없어요.')}</Text>}
+      {!word && <Text style={{ fontSize: 16, color: c.ink }}>{tr('This word isn’t in your folders anymore.', '이 단어는 이제 폴더에 없어요.')}</Text>}
 
       {word && phase === 'finding' && (
         <View style={[card, { alignItems: 'center', paddingVertical: 32 }]}>

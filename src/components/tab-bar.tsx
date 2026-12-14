@@ -19,7 +19,7 @@ export const TABS: { name: string; label: string; icon: SFSymbol; selected: SFSy
   { name: 'review-tab', label: t('Review', '복습'), icon: 'rectangle.portrait.on.rectangle.portrait.angled', selected: 'rectangle.portrait.on.rectangle.portrait.angled.fill' },
   { name: 'homework', label: t('Homework', '숙제'), icon: 'book.closed', selected: 'book.closed.fill' },
   { name: 'exams', label: t('Exams', '시험'), icon: 'graduationcap', selected: 'graduationcap.fill' },
-  { name: 'groups', label: t('Groups', '그룹'), icon: 'square.on.square', selected: 'square.fill.on.square.fill' },
+  { name: 'groups', label: t('Library', '보관함'), icon: 'books.vertical', selected: 'books.vertical.fill' },
 ];
 
 // Sizes from the design (pill and + are 64pt); plus-menu.tsx uses the same numbers to put ✕ exactly over +
@@ -72,7 +72,7 @@ export function PillTabBar({ state, emitter, navigateToTab, insets }: BottomTabB
     }}>
       <TabPill focused={focused} onPress={press} />
       <Glass radius={BAR.plus / 2} onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel={tr('Add', '추가')}
-        accessibilityHint={tr('Add words, a set, homework, a quiz or a group', '단어, 세트, 숙제, 퀴즈, 그룹 추가')}
+        accessibilityHint={tr('Add words, a set, homework, a quiz or a folder', '단어, 세트, 숙제, 퀴즈, 폴더 추가')}
         style={{ width: BAR.plus, height: BAR.plus, alignItems: 'center', justifyContent: 'center' }}>
         <SymbolView name="plus" size={26} weight="medium" tintColor={c.ink} />
       </Glass>

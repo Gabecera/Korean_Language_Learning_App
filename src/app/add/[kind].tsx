@@ -25,7 +25,7 @@ import { t } from '../../lib/i18n';
 // They share one layout: Cancel + centered title, glass chips and fields over the aurora, a short
 // muted note and one GlowButton at the bottom. The course you used last is picked for you.
 
-const TITLES: Record<string, string> = { set: t('New set', '새 세트'), homework: t('Add homework', '숙제 추가'), quiz: t('Add quiz', '퀴즈 추가'), group: t('New group', '새 그룹') };
+const TITLES: Record<string, string> = { set: t('New set', '새 세트'), homework: t('Add homework', '숙제 추가'), quiz: t('Add quiz', '퀴즈 추가'), group: t('New folder', '새 폴더') };
 
 export default function AddSheet() {
   const { kind } = useLocalSearchParams<{ kind: string }>();
@@ -151,9 +151,9 @@ function NoCourse({ title }: { title: string }) {
   return (
     <Shell title={title}>
       <View style={[glassCard(c), { alignItems: 'center', paddingVertical: 24 }]}>
-        <Text style={{ fontSize: 15, color: c.textSecondary, textAlign: 'center' }}>{t('Make a group for your class first.', '먼저 수업용 그룹을 만드세요.')}</Text>
+        <Text style={{ fontSize: 15, color: c.textSecondary, textAlign: 'center' }}>{t('Make a folder for your class first.', '먼저 수업용 폴더를 만드세요.')}</Text>
         <Pressable onPress={() => nav.replace('/add/group')} accessibilityRole="button" style={capsule(c)}>
-          <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{t('New group', '새 그룹')}</Text>
+          <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{t('New folder', '새 폴더')}</Text>
         </Pressable>
       </View>
     </Shell>
@@ -275,10 +275,10 @@ function GroupSheet({ title }: { title: string }) {
   };
   return (
     <Shell title={title} note={t('You can change course settings later.', '과정 설정은 나중에 바꿀 수 있어요.')}
-      button={<GlowButton label={t('Create group', '그룹 만들기')} onPress={create} disabled={!name.trim()} />}>
+      button={<GlowButton label={t('Create folder', '폴더 만들기')} onPress={create} disabled={!name.trim()} />}>
       <Field title={t('Name', '이름')}>
         <TextInput value={name} onChangeText={setName} placeholder={t('Sogang 4A', '서강 4A')} placeholderTextColor={c.muted} autoFocus
-          style={glassInput(c)} returnKeyType="done" accessibilityLabel={t('Group name', '그룹 이름')} />
+          style={glassInput(c)} returnKeyType="done" accessibilityLabel={t('Folder name', '폴더 이름')} />
       </Field>
       <Field title={t('Course level', '과정 수준')}>
         <Chips>{COURSE_LEVELS.map((l) => <Chip key={l} text={l} on={l === level} onPress={() => setLevel(l)} />)}</Chips>

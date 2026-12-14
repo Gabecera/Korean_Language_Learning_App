@@ -32,7 +32,7 @@ export function GroupCard({ g, c, offline }: { g: GroupSummary; c: Theme; offlin
           width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 1,
           borderColor: course ? c.goodEdge : c.glassEdge, backgroundColor: course ? c.goodBg : c.glassChip,
         }}>
-          <SymbolView name={course ? 'graduationcap.fill' : 'square.stack.fill'} size={16} tintColor={course ? c.goodText : c.textSecondary} />
+          <SymbolView name={course ? 'graduationcap.fill' : 'folder.fill'} size={16} tintColor={course ? c.goodText : c.textSecondary} />
         </View>
         <Text style={{ flex: 1, fontSize: 18, fontWeight: '700', color: c.ink }} numberOfLines={2}>{g.name}</Text>
         {g.due > 0 && (

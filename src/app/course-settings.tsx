@@ -348,7 +348,7 @@ export default function CourseSettingsScreen() {
             : s.writingWords === 'unit'
               ? tr('Home’s Write button uses the whole unit of the set you just studied.', '홈의 글쓰기 버튼은 방금 공부한 세트의 단원 전체를 써요.')
               : tr('Home’s Write button uses this course’s tricky words.', '홈의 글쓰기 버튼은 이 과정의 어려운 단어를 써요.')}
-          {tr(' The group page and Tricky words screen have their own Write buttons.', ' 그룹 페이지와 어려운 단어 화면에는 각자 글쓰기 버튼이 있어요.')}
+          {tr(' The course page and Tricky words screen have their own Write buttons.', ' 과정 페이지와 어려운 단어 화면에는 각자 글쓰기 버튼이 있어요.')}
         </Text>
         {line}
         <View style={row}>

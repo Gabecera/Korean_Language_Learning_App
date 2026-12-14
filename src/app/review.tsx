@@ -118,7 +118,7 @@ export default function ReviewScreen() {
   const wholeGroup: Group =
     groupId && groupId !== 'all'
       ? groups.find((g) => g.id === groupId) ?? groups[0]
-      : { id: 'all', name: tr('All groups', '모든 그룹'), words: groups.flatMap((g) => g.words) };
+      : { id: 'all', name: tr('All folders', '모든 폴더'), words: groups.flatMap((g) => g.words) };
   const [unitName] = useState(() =>
     !unitId ? null
       : unitId === 'none' ? tr('No unit', '단원 없음')
@@ -914,8 +914,8 @@ export default function ReviewScreen() {
           )}
           {blockedByLimit && (
             <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
-              {tr(`You've learned ${fresh.learnedToday} new words today (your limit is ${fresh.limit}). ${fresh.waiting} new word${fresh.waiting > 1 ? 's' : ''} in this group will unlock tomorrow.`,
-                `오늘 새 단어 ${fresh.learnedToday}개를 배웠어요 (한도 ${fresh.limit}개). 이 그룹의 새 단어 ${fresh.waiting}개는 내일 열려요.`)}
+              {tr(`You've learned ${fresh.learnedToday} new words today (your limit is ${fresh.limit}). ${fresh.waiting} new word${fresh.waiting > 1 ? 's' : ''} in this folder will unlock tomorrow.`,
+                `오늘 새 단어 ${fresh.learnedToday}개를 배웠어요 (한도 ${fresh.limit}개). 이 폴더의 새 단어 ${fresh.waiting}개는 내일 열려요.`)}
             </Text>
           )}
           {nextIn !== null && (
@@ -955,7 +955,7 @@ export default function ReviewScreen() {
                 nav.replace({ pathname: '/review', params: { group: group.id, ...unitParam } });
               } },
             ])}>
-            <Text style={{ color: c.amberText, fontWeight: '600' }}>{tr('Reset this group\'s progress', '이 그룹 진도 초기화')}</Text>
+            <Text style={{ color: c.amberText, fontWeight: '600' }}>{tr('Reset this folder\'s progress', '이 폴더 진도 초기화')}</Text>
           </Pressable>
         </View>
         </ScrollView>

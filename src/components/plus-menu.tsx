@@ -22,7 +22,7 @@ export type AddKind = 'group' | 'quiz' | 'homework' | 'set' | 'words';
 
 // Top to bottom on screen
 const ITEMS: { kind: AddKind; label: string; icon: SFSymbol | null }[] = [
-  { kind: 'group', label: t('Group', '그룹'), icon: 'folder.badge.plus' },
+  { kind: 'group', label: t('Folder', '폴더'), icon: 'folder.badge.plus' },
   { kind: 'quiz', label: t('Quiz', '퀴즈'), icon: 'list.bullet.clipboard' },
   { kind: 'homework', label: t('Homework', '숙제'), icon: 'book.closed' },
   { kind: 'set', label: t('Set', '세트'), icon: 'square.3.layers.3d' },

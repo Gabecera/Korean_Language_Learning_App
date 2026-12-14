@@ -31,7 +31,7 @@ import { allTricky } from '../../lib/tricky';
 import { offerUndo } from '../../lib/undo';
 import { writingCount } from '../../lib/writing';
 import { setMenu, type CourseCtx } from '../../lib/course-menus';
-import { shortDate, t } from '../../lib/i18n';
+import { josa, shortDate, t } from '../../lib/i18n';
 
 // A course as a path (docs/plans/course-path.md): one main button (this course's next homework), then a
 // vertical line through the units in order, with a flag after the units each exam covers and a divider
@@ -72,7 +72,7 @@ export default function GroupScreen() {
     return (
       <AuroraBackground>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-          <Text style={{ color: c.ink, fontSize: 17 }}>{t('This group no longer exists.', '이 그룹은 더 이상 없어요.')}</Text>
+          <Text style={{ color: c.ink, fontSize: 17 }}>{t('This course no longer exists.', '이 과정은 더 이상 없어요.')}</Text>
           <Pressable onPress={() => nav.back()}><Text style={{ color: c.ink, fontWeight: '600' }}>{t('Back', '뒤로')}</Text></Pressable>
         </View>
       </AuroraBackground>
@@ -116,8 +116,8 @@ export default function GroupScreen() {
   }
 
   function confirmDeleteGroup() {
-    Alert.alert(t('Delete group?', '그룹을 삭제할까요?'),
-      t(`Delete ${group!.name}, its ${group!.words.length} words and their progress? You can undo for a few seconds.`, `${group!.name}과(와) 단어 ${group!.words.length}개, 진도를 모두 삭제할까요? 몇 초 동안은 되돌릴 수 있어요.`), [
+    Alert.alert(t('Delete course?', '과정을 삭제할까요?'),
+      t(`Delete ${group!.name}, its ${group!.words.length} words and their progress? You can undo for a few seconds.`, `${josa(group!.name, '과', '와')} 단어 ${group!.words.length}개, 진도를 모두 삭제할까요? 몇 초 동안은 되돌릴 수 있어요.`), [
       { text: t('Cancel', '취소'), style: 'cancel' },
       { text: t('Delete', '삭제'), style: 'destructive', onPress: () => {
         const gid = group!.id;

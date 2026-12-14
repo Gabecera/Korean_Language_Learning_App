@@ -118,7 +118,7 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
 
   // The one main button
   const main = scope === 'all'
-    ? <GlowButton label={units.length ? t('Study all words', '전체 단어 공부') : t('Study this group', '이 그룹 공부')} icon="play.fill" size="lg" disabled={words.length === 0}
+    ? <GlowButton label={units.length ? t('Study all words', '전체 단어 공부') : t('Study this folder', '이 폴더 공부')} icon="play.fill" size="lg" disabled={words.length === 0}
         onPress={() => nav.push({ pathname: '/review', params: { group: group.id } })} />
     : homeworkWords.length === 0 ? null
     : resume

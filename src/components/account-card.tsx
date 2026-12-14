@@ -182,7 +182,7 @@ export function AccountCard({ c }: { c: Theme }) {
               <>
                 <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{t('In your backup', '백업 내용')}</Text>
                 <Text style={{ fontSize: 15, color: c.ink, lineHeight: 22 }}>
-                  {t(`${n(s.words, 'word', '단어')} in ${n(s.groups, 'group', '그룹')}`, `그룹 ${s.groups}개, 단어 ${s.words}개`)}{'\n'}
+                  {t(`${n(s.words, 'word', '단어')} in ${n(s.groups, 'folder', '폴더')}`, `폴더 ${s.groups}개, 단어 ${s.words}개`)}{'\n'}
                   {t(`${n(s.studied, 'word', '단어')} studied`, `공부한 단어 ${s.studied}개`)} · {n(s.answers, 'answer', '답')}{'\n'}
                   {n(s.exams, 'exam', '시험')} · {n(s.writing, 'writing piece', '글')}
                 </Text>

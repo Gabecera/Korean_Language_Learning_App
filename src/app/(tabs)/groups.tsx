@@ -26,13 +26,13 @@ export default function AllGroupsScreen() {
   return (
     <View style={{ flex: 1 }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: 10, gap: 12 }}>
-        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{t('Groups', '그룹')} <Text style={{ color: c.muted }}>{groups.length}</Text></Text>
+        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{t('Library', '보관함')} <Text style={{ color: c.muted }}>{groups.length}</Text></Text>
         <View style={{
           flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: c.glassEdge, borderRadius: 22,
           borderCurve: 'continuous', backgroundColor: c.glassFill, boxShadow: c.glassShadow, paddingHorizontal: 14, height: 44,
         }}>
           <SymbolView name="magnifyingglass" size={16} tintColor={c.muted} />
-          <TextInput value={query} onChangeText={setQuery} placeholder={t('Search groups', '그룹 검색')} placeholderTextColor={c.muted}
+          <TextInput value={query} onChangeText={setQuery} placeholder={t('Search your library', '보관함 검색')} placeholderTextColor={c.muted}
             autoCorrect={false} clearButtonMode="while-editing" returnKeyType="search"
             style={{ flex: 1, height: 44, fontSize: 16, color: c.ink }} />
         </View>
@@ -40,7 +40,7 @@ export default function AllGroupsScreen() {
       <SectionList
         sections={[
           { key: 'courses', title: t('Courses', '과정'), data: shown.filter((g) => g.course) },
-          { key: 'groups', title: t('Word groups', '단어 그룹'), data: shown.filter((g) => !g.course) },
+          { key: 'groups', title: t('Folders', '폴더'), data: shown.filter((g) => !g.course) },
         ].filter((s) => s.data.length > 0)}
         keyExtractor={(g) => g.id}
         stickySectionHeadersEnabled={false}
@@ -55,7 +55,7 @@ export default function AllGroupsScreen() {
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 24 }}
-        ListEmptyComponent={<Text style={{ fontSize: 15, color: c.textSecondary }}>{t(`No group matches “${query.trim()}”.`, `“${query.trim()}”에 맞는 그룹이 없어요.`)}</Text>}
+        ListEmptyComponent={<Text style={{ fontSize: 15, color: c.textSecondary }}>{t(`Nothing matches “${query.trim()}”.`, `“${query.trim()}”에 맞는 것이 없어요.`)}</Text>}
       />
       <UndoToast onUndo={refresh} aboveTabBar />
     </View>

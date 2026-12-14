@@ -151,7 +151,7 @@ export default function AddWordsScreen() {
     }
     let targetId = groupId;
     if (groupId === NEW) {
-      if (!newGroupName.trim()) { setProblem(t('Give the new group a name first.', '먼저 새 그룹의 이름을 정하세요.')); return; }
+      if (!newGroupName.trim()) { setProblem(t('Give the new folder a name first.', '먼저 새 폴더의 이름을 정하세요.')); return; }
       targetId = createGroup();
     }
     const inUnit = targetId === groupId ? unitId : null;
@@ -198,7 +198,7 @@ export default function AddWordsScreen() {
   // For list mode: the group and unit to add to (creates the new group if needed)
   function resolveTarget(): { groupId: string; unitId: string | null; setId?: string } | null {
     if (groupId !== NEW) return { groupId, unitId, setId: unitId ? setIdForAdd : undefined };
-    if (!newGroupName.trim()) { setProblem(t('Give the new group a name first.', '먼저 새 그룹의 이름을 정하세요.')); return null; }
+    if (!newGroupName.trim()) { setProblem(t('Give the new folder a name first.', '먼저 새 폴더의 이름을 정하세요.')); return null; }
     setProblem(null);
     return { groupId: createGroup(), unitId: null };
   }
@@ -307,12 +307,12 @@ export default function AddWordsScreen() {
       {/* Group */}
       {/* "ADD TO GROUP" on the left, the "+ New group" chip on the right (selected when chosen) */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Text style={label}>{t('ADD TO GROUP', '추가할 그룹')}</Text>
-        <Pressable onPress={() => chooseGroup(NEW)} hitSlop={10} accessibilityLabel={t('Add to a new group', '새 그룹에 추가')}
+        <Text style={label}>{t('ADD TO FOLDER', '추가할 폴더')}</Text>
+        <Pressable onPress={() => chooseGroup(NEW)} hitSlop={10} accessibilityLabel={t('Add to a new folder', '새 폴더에 추가')}
           accessibilityState={{ selected: newOn }}
           style={({ pressed }) => [chipStyle(c, newOn), { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 6, opacity: pressed ? 0.6 : 1 }]}>
           <SymbolView name="plus" size={13} tintColor={newOn ? c.ink : c.textSecondary} />
-          <Text style={chipText(c, newOn)}>{t('New group', '새 그룹')}</Text>
+          <Text style={chipText(c, newOn)}>{t('New folder', '새 폴더')}</Text>
         </Pressable>
       </View>
       <ScrollView ref={chipRow} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -320,17 +320,17 @@ export default function AddWordsScreen() {
           <Chip key={g.id} text={g.name} on={g.id === groupId} onPress={() => chooseGroup(g.id)} />
         ))}
         {tooMany && (
-          <Pressable onPress={() => { setSearching((v) => !v); setGroupQuery(''); }} accessibilityLabel={t('Search all groups', '모든 그룹 검색')}
+          <Pressable onPress={() => { setSearching((v) => !v); setGroupQuery(''); }} accessibilityLabel={t('Search all folders', '모든 폴더 검색')}
             style={({ pressed }) => [chipStyle(c, false), { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 14, paddingVertical: 8, borderStyle: 'dashed', opacity: pressed ? 0.6 : 1 }]}>
             <SymbolView name="magnifyingglass" size={12} tintColor={c.textSecondary} />
-            <Text style={chipText(c, false)}>{searching ? t('Close', '닫기') : t(`More groups (${chips.length})`, `그룹 더 보기 (${chips.length})`)}</Text>
+            <Text style={chipText(c, false)}>{searching ? t('Close', '닫기') : t(`More folders (${chips.length})`, `폴더 더 보기 (${chips.length})`)}</Text>
           </Pressable>
         )}
       </ScrollView>
       {/* Search all groups: type part of a name, tap the group */}
       {tooMany && searching && (
         <View style={[glassCard(c), { gap: 4, padding: 10 }]}>
-          <TextInput value={groupQuery} onChangeText={setGroupQuery} placeholder={t('Search groups', '그룹 검색')} placeholderTextColor={c.muted}
+          <TextInput value={groupQuery} onChangeText={setGroupQuery} placeholder={t('Search folders', '폴더 검색')} placeholderTextColor={c.muted}
             autoFocus autoCorrect={false} clearButtonMode="while-editing" style={[input, { fontSize: 15, paddingVertical: 10 }]} />
           {found.map((g) => (
             <Pressable key={g.id} onPress={() => { chooseGroup(g.id); setSearching(false); setGroupQuery(''); }}
@@ -339,14 +339,14 @@ export default function AddWordsScreen() {
               {g.id === groupId && <SymbolView name="checkmark" size={14} tintColor={c.good} />}
             </Pressable>
           ))}
-          {found.length === 0 && <Text style={{ fontSize: 14, color: c.muted, padding: 6 }}>{t('No group matches.', '맞는 그룹이 없어요.')}</Text>}
+          {found.length === 0 && <Text style={{ fontSize: 14, color: c.muted, padding: 6 }}>{t('No folder matches.', '맞는 폴더가 없어요.')}</Text>}
           {!gq && chips.length > found.length && (
             <Text style={{ fontSize: 13, color: c.muted, paddingHorizontal: 6 }}>{t(`Type to find the other ${chips.length - found.length}.`, `입력해서 나머지 ${chips.length - found.length}개를 찾으세요.`)}</Text>
           )}
         </View>
       )}
       {groupId === NEW && (
-        <TextInput value={newGroupName} onChangeText={setNewGroupName} placeholder={t('New group name, e.g. 여행 표현', '새 그룹 이름, 예: 여행 표현')}
+        <TextInput value={newGroupName} onChangeText={setNewGroupName} placeholder={t('New folder name, e.g. 여행 표현', '새 폴더 이름, 예: 여행 표현')}
           placeholderTextColor={c.muted} style={input} />
       )}
 

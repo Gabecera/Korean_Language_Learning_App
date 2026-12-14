@@ -17,7 +17,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="review-tab" options={{ title: t('Review', '복습') }} />
       <Tabs.Screen name="homework" options={{ title: t('Homework', '숙제') }} />
       <Tabs.Screen name="exams" options={{ title: t('Exams', '시험') }} />
-      <Tabs.Screen name="groups" options={{ title: t('Groups', '그룹') }} />
+      <Tabs.Screen name="groups" options={{ title: t('Library', '보관함') }} />
     </Tabs>
     </AuroraBackground>
   );

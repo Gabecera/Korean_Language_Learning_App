@@ -70,7 +70,7 @@ export default function TrickyScreen() {
     return (
       <AuroraBackground>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-          <Text style={{ color: c.ink, fontSize: 17 }}>{t('This group no longer exists.', '이 그룹은 더 이상 없어요.')}</Text>
+          <Text style={{ color: c.ink, fontSize: 17 }}>{t('This folder no longer exists.', '이 폴더는 더 이상 없어요.')}</Text>
           <Pressable onPress={() => nav.back()}><Text style={{ color: c.ink, fontWeight: '600' }}>{t('Back', '뒤로')}</Text></Pressable>
         </View>
       </AuroraBackground>

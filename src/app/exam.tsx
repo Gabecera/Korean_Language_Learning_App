@@ -173,7 +173,7 @@ export default function ExamScreen() {
           style={[chip(coversAll(draft)), { alignSelf: 'flex-start' }]}>
           <Text style={chipText(coversAll(draft))}>{t('All units', '전체 단원')}</Text>
         </Pressable>
-        {units.length === 0 && <Text style={note}>{t('This group has no units yet, so the exam covers all its words.', '아직 단원이 없어서 그룹의 모든 단어가 시험 범위예요.')}</Text>}
+        {units.length === 0 && <Text style={note}>{t('This course has no units yet, so the exam covers all its words.', '아직 단원이 없어서 과정의 모든 단어가 시험 범위예요.')}</Text>}
         {books.map((book) => {
           const on = draft.books.includes(book);
           return (
