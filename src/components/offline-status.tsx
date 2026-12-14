@@ -6,6 +6,7 @@ import type { Theme } from '../constants/colors';
 import { getGroups } from '../lib/groups';
 import { offlineSnapshot, offlineStatus, onAudioChange, type OfflineSnapshot, type OfflineStatus } from '../lib/server-audio';
 import { downloadVoices } from '../lib/sync';
+import { t } from '../lib/i18n';
 
 // "Ready offline ✓" (offline rule 4): does the phone have recorded voices for every word you'll
 // study soon from this group or unit? Worked out after the screen appears (not in its first
@@ -51,33 +52,33 @@ export function OfflineLine({ status, c, compact = false }: { status: OfflineSta
   const { missing, waiting } = status;
   const size = compact ? 12 : 13;
   const text = { fontSize: size, color: c.textSecondary } as const;
-  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const plural = (n: number, one: string, many: string, ko: string) => t(`${n} ${n === 1 ? one : many}`, `${ko} ${n}개`);
 
   if (missing.length === 0 && waiting === 0) {
     return (
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }} accessibilityLabel="Ready offline">
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }} accessibilityLabel={t('Ready offline', '오프라인 준비 완료')}>
         <SymbolView name="checkmark.circle.fill" size={size} tintColor={c.goodText} />
-        <Text style={[text, { color: c.goodText, fontWeight: '600' }]}>Ready offline</Text>
+        <Text style={[text, { color: c.goodText, fontWeight: '600' }]}>{t('Ready offline', '오프라인 준비 완료')}</Text>
       </View>
     );
   }
 
-  const waitingText = waiting > 0 ? plural(waiting, 'word still getting voices', 'words still getting voices') : '';
+  const waitingText = waiting > 0 ? plural(waiting, 'word still getting voices', 'words still getting voices', '목소리를 기다리는 단어') : '';
   if (missing.length === 0) {
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
         <SymbolView name="clock" size={size} tintColor={c.textSecondary} />
-        <Text style={text} numberOfLines={1}>{waitingText}{compact ? '' : ' · iPhone voice for now'}</Text>
+        <Text style={text} numberOfLines={1}>{waitingText}{compact ? '' : t(' · iPhone voice for now', ' · 지금은 iPhone 목소리')}</Text>
       </View>
     );
   }
 
-  const label = `${plural(missing.length, 'voice', 'voices')} to download${waiting > 0 ? ` · ${waitingText}` : ''}`;
+  const label = t(`${plural(missing.length, 'voice', 'voices', '')} to download`, `내려받을 목소리 ${missing.length}개`) + (waiting > 0 ? ` · ${waitingText}` : '');
   const download = async () => {
     setBusy(true);
     const ok = await downloadVoices(missing);
     setBusy(false);
-    if (!ok) Alert.alert('Couldn’t download', 'Connect to the internet and try again. Until then these words use the iPhone voice.');
+    if (!ok) Alert.alert(t('Couldn’t download', '내려받지 못했어요'), t('Connect to the internet and try again. Until then these words use the iPhone voice.', '인터넷에 연결한 뒤 다시 시도하세요. 그때까지는 iPhone 목소리를 써요.'));
   };
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -86,10 +87,10 @@ export function OfflineLine({ status, c, compact = false }: { status: OfflineSta
         <Text style={text} numberOfLines={1}>{label}</Text>
       </View>
       {!compact && (
-        <Pressable onPress={download} disabled={busy} hitSlop={8} accessibilityRole="button" accessibilityLabel="Download voices now"
+        <Pressable onPress={download} disabled={busy} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('Download voices now', '지금 목소리 내려받기')}
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 32, borderRadius: 999, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
           {busy && <ActivityIndicator size="small" color={c.ink} />}
-          <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{busy ? 'Downloading…' : 'Download now'}</Text>
+          <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{busy ? t('Downloading…', '내려받는 중…') : t('Download now', '지금 내려받기')}</Text>
         </Pressable>
       )}
     </View>

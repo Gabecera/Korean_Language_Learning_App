@@ -1,0 +1,68 @@
+# Plan: the app in Korean (Settings → LANGUAGE)
+
+Gabe asked (Dec 14, 2026) for a switch in Settings that puts the whole app in Korean.
+
+Decisions:
+- **Phased.** Untranslated screens stay English until their part ships.
+- **Card study content stays English.** That means word meanings and the example sentences' English translations. Only the app's own text (buttons, labels, messages, alerts, accessibility labels) changes.
+- **Style like real Korean apps.** Buttons and labels are nouns ("저장", "숙제 시작", "단어 추가"). Messages use 해요체, or 합니다 where an app would ("앱이 다시 시작됩니다").
+
+## How it works
+- `app_settings.uiLanguage` = `en` (default) / `ko`. Use `getUiLanguage` / `setUiLanguage` in settings.ts. It syncs with the other app settings.
+- `src/lib/i18n.ts` reads it once at launch:
+  - `t('Save', '저장')` returns the text in the app's language.
+  - `isKo()`, `language()`.
+  - `locale()` = `'ko-KR'` in Korean, else the phone's own. Pass it to every `toLocaleDateString` / `toLocaleString`.
+  - `shortDate`, `weekday`, `longDate`.
+- Both languages sit side by side in the code. There are no key files, so a missing translation is easy to spot (`grep` for a screen's `<Text>` without `t(`).
+- Settings → LANGUAGE (English / 한국어) saves the choice and calls `reloadAppAsync()`. Every screen and module-level string (`WAVE_NAMES`, `REPORT_KIND`, tab labels) is built again.
+- Plurals: Korean has none, so write the Korean as `단어 ${n}개` and leave the English `word/words` choice inside the English half.
+- A local variable named `t` (for example `const [t, setT] = useState(today())` on Home) shadows the helper. Import it as `t as tr`, or rename the variable.
+- The simulator runs in English. Its bots match English labels (`'Easy words'`, `/ exam words? left$/`), so English text must stay exactly as it was.
+
+## Parts
+1. ✅ **Switch + everyday screens**:
+   - Settings, including the account card and report pills; the tab bar and + menu; the avatar menu.
+   - Home: greeting, header pills, streak popover, growth section, watering and training lines, Next / Done cards, make-up card.
+   - `today.ts` steps and options, `exam-status.ts` pill, `stats.ts` backlog line.
+   - Review tab and `WAVE_NAMES`; Homework tab; Exams tab (`statusText`, `needsLine`, `examHeading`, `examSubtitle`, `relativeDay`, `examWhen`); Groups tab, group cards, offline line.
+2. **Studying**: `review.tsx` (the session, header, rating buttons `SrsButton`, report menu, done screens), `wave-moment`, `homework-moment`, `foe-meter`, `ready-gain`, `mastery.tsx` + `mastery-step`, `hints.tsx`, `cram.tsx`.
+3. **Exams**: `exam-details.tsx` (milestones card, minutes slider texts, Earned bar, gear names `CHECKPOINTS` / `gearLabel`), `exam-chart` legend and labels, `exam.tsx`, `exam-start.tsx`, `quiz-misses.tsx`, `tricky.tsx`, `trophy.tsx` + `lib/trophy.ts`, `event.tsx`.
+4. **Courses**: `group/[id].tsx` and `components/course/*` (path, unit menu, set cards), `set/[id].tsx` + `words-screen`, `course-menus.ts` sheets, `course-settings.tsx`, `homework.ts` titles ("Unit 5 · …"), `scopeLabel`.
+5. **Adding and writing**: `add-words.tsx`, `paste-list`, `already-in`, `add/[kind].tsx`, `edit-word.tsx`, `track-picker`, `write.tsx`, `writing.tsx`, `writing-tips.tsx`, and the writing-check lines in `writing-ai.ts`.
+6. **The rest**:
+   - `progress.tsx` + THIS WEEK (`daily-goal.ts` lines, week chart).
+   - `choose-companion`, undo toast labels (`offerUndo` callers), error messages from `account.ts` / `restore.ts` / `sync.ts`.
+   - The iPhone voice fallback note.
+   - Developer tools stay English.
+
+After each part, open every screen of that part with Korean on (and once in English) and check that nothing is cut off. Korean is usually shorter, but watch pills with `numberOfLines={1}`.
+
+## Word list (use the same Korean everywhere)
+| English | 한국어 |
+|---|---|
+| Home / Review / Homework / Exams / Groups | 홈 / 복습 / 숙제 / 시험 / 그룹 |
+| Settings / Progress | 설정 / 진도 |
+| Wave 1 Tricky / 2 Quick check / 3 Words to keep fresh / Bonus | 어려운 단어 / 빠른 확인 / 기억 유지 / 보너스 |
+| wave | 웨이브 |
+| Repeat / Hard / Okay / Easy | 다시 / 어려움 / 좋음 / 쉬움 (Part 2) |
+| Continue | 계속하기 |
+| Done for today ✓ | 오늘 할 일 끝 ✓ |
+| Easy words | 쉬운 단어 |
+| Real-speech check | 실제 말하기 듣기 |
+| Weekend catch-up | 주말 따라잡기 |
+| Course / Word group / Unit / Set | 과정 / 단어 그룹 / 단원 / 세트 |
+| Quiz / Midterm / Final / Exam | 퀴즈 / 중간고사 / 기말고사 / 시험 |
+| Expected score / forecast / goal | 예상 점수 / 예상 / 목표 |
+| Milestone | 중간 목표 |
+| Cram | 벼락치기 |
+| Warm-up | 워밍업 |
+| Make up (a missed day) / Mark as away | 보충 / 자리 비움 표시 |
+| streak / rest day | 연속 / 쉬는 날 |
+| Tricky words (screen) | 어려운 단어 |
+| Mark missed words / I didn't miss any | 틀린 단어 표시 / 다 맞았어요 |
+| Ready offline | 오프라인 준비 완료 |
+| Check my writing | 글 확인 |
+| Plant / Warrior | 식물 / 전사 |
+| Undo | 실행 취소 |
+| Cancel / Close / Save / Delete | 취소 / 닫기 / 저장 / 삭제 |

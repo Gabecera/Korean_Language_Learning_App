@@ -119,6 +119,16 @@ export function setUserNameKo(name: string) {
   write('userNameKo', name.trim().slice(0, 30));
 }
 
+// The app's own language (Settings → LANGUAGE; docs/plans/korean-ui.md). Word meanings and sentence
+// translations stay English either way. Read once at launch by lib/i18n.ts; changing it reloads the app.
+export type UiLanguage = 'en' | 'ko';
+export function getUiLanguage(): UiLanguage {
+  return read('uiLanguage') === 'ko' ? 'ko' : 'en';
+}
+export function setUiLanguage(l: UiLanguage) {
+  write('uiLanguage', l);
+}
+
 // ---------- Growth (docs/plans/simple-home-and-add.md, Part 2) ----------
 // What grows on Home (chosen on the "Choose what grows" screen later; Plant until then), and the
 // highest stage reached, so the companion never shrinks when a remembered word lapses.

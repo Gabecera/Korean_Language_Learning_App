@@ -8,6 +8,7 @@ import { queueChange } from './sync';
 import { everTricky, nowTricky } from './tricky';
 import { latestUnitId, listBooks, listUnits, parseList, type Unit } from './user-words';
 import { newId } from './new-id';
+import { locale, t } from './i18n';
 
 // Exams (Phase 3): a quiz, midterm or final covering some units of a group (course).
 // An exam picks units one by one and/or whole books ("4A"); picking nothing = every unit,
@@ -154,16 +155,16 @@ export function scopeLabel(e: Pick<Exam, 'unitIds' | 'books'>, units: Unit[]): s
 
 // ---------- Dates ----------
 
-const KIND_LABEL: Record<ExamKind, string> = { quiz: 'Quiz', midterm: 'Midterm', final: 'Final', other: '' };
+const KIND_LABEL: Record<ExamKind, string> = { quiz: t('Quiz', '퀴즈'), midterm: t('Midterm', '중간고사'), final: t('Final', '기말고사'), other: '' };
 
 // "Quiz tomorrow", "Midterm Thu 12/4"; exams of kind "other" use their name
 export function examWhen(e: Pick<Exam, 'kind' | 'name' | 'date'>): string {
   const label = KIND_LABEL[e.kind] || e.name;
   if (e.date === null) return label;
   const days = daysUntil(e.date);
-  if (days === 0) return `${label} today`;
-  if (days === 1) return `${label} tomorrow`;
-  return `${label} ${new Date(e.date).toLocaleDateString(undefined, { weekday: 'short', month: 'numeric', day: 'numeric' })}`;
+  if (days === 0) return t(`${label} today`, `오늘 ${label}`);
+  if (days === 1) return t(`${label} tomorrow`, `내일 ${label}`);
+  return `${label} ${new Date(e.date).toLocaleDateString(locale(), { weekday: 'short', month: 'numeric', day: 'numeric' })}`;
 }
 
 // When the exam is over (bot findings, Batch 1): its day at its time, or without a time 4 AM the next
@@ -197,10 +198,10 @@ export function timeLabel(minutes: number): string {
 // "today", "tomorrow", "in 6 days", "3 days ago"
 export function relativeDay(ms: number): string {
   const days = daysUntil(ms);
-  if (days === 0) return 'today';
-  if (days === 1) return 'tomorrow';
-  if (days === -1) return 'yesterday';
-  return days > 0 ? `in ${days} days` : `${-days} days ago`;
+  if (days === 0) return t('today', '오늘');
+  if (days === 1) return t('tomorrow', '내일');
+  if (days === -1) return t('yesterday', '어제');
+  return days > 0 ? t(`in ${days} days`, `${days}일 후`) : t(`${-days} days ago`, `${-days}일 전`);
 }
 
 // The nearest exam from today on that covers this unit (null = "No unit")

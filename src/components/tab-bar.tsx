@@ -7,6 +7,7 @@ import type { EdgeInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../constants/colors';
 import { Glass } from './glass/glass';
 import { PlusMenu } from './plus-menu';
+import { t, t as tr } from '../lib/i18n';
 
 // The tab bar (glass redesign Part 2, docs/design/glass/YourHome2.dc.html): a frosted glass pill with
 // Home · Review · Homework · Exams · Groups, and a separate round glass + that opens the Add menu (plus-menu.tsx).
@@ -14,11 +15,11 @@ import { PlusMenu } from './plus-menu';
 // looks like it floats while tab screens still need no extra bottom padding.
 
 export const TABS: { name: string; label: string; icon: SFSymbol; selected: SFSymbol }[] = [
-  { name: 'index', label: 'Home', icon: 'house', selected: 'house.fill' },
-  { name: 'review-tab', label: 'Review', icon: 'rectangle.portrait.on.rectangle.portrait.angled', selected: 'rectangle.portrait.on.rectangle.portrait.angled.fill' },
-  { name: 'homework', label: 'Homework', icon: 'book.closed', selected: 'book.closed.fill' },
-  { name: 'exams', label: 'Exams', icon: 'graduationcap', selected: 'graduationcap.fill' },
-  { name: 'groups', label: 'Groups', icon: 'square.on.square', selected: 'square.fill.on.square.fill' },
+  { name: 'index', label: t('Home', '홈'), icon: 'house', selected: 'house.fill' },
+  { name: 'review-tab', label: t('Review', '복습'), icon: 'rectangle.portrait.on.rectangle.portrait.angled', selected: 'rectangle.portrait.on.rectangle.portrait.angled.fill' },
+  { name: 'homework', label: t('Homework', '숙제'), icon: 'book.closed', selected: 'book.closed.fill' },
+  { name: 'exams', label: t('Exams', '시험'), icon: 'graduationcap', selected: 'graduationcap.fill' },
+  { name: 'groups', label: t('Groups', '그룹'), icon: 'square.on.square', selected: 'square.fill.on.square.fill' },
 ];
 
 // Sizes from the design (pill and + are 64pt); plus-menu.tsx uses the same numbers to put ✕ exactly over +
@@ -36,7 +37,7 @@ export function TabPill({ focused, onPress, solid = false }: { focused: string; 
           return (
             <Pressable key={t.name} onPress={onPress && (() => onPress(t.name))} disabled={!onPress}
               accessibilityRole="tab" accessibilityState={{ selected: on }}
-              accessibilityLabel={`${t.label}, tab, ${i + 1} of ${TABS.length}`}
+              accessibilityLabel={tr(`${t.label}, tab, ${i + 1} of ${TABS.length}`, `${t.label}, 탭, ${TABS.length}개 중 ${i + 1}번째`)}
               style={{
                 flex: 1, height: BAR.height - 14, borderRadius: 22, borderCurve: 'continuous',
                 alignItems: 'center', justifyContent: 'center', gap: 2,
@@ -70,8 +71,8 @@ export function PillTabBar({ state, emitter, navigateToTab, insets }: BottomTabB
       paddingHorizontal: BAR.side, paddingTop: BAR.top, paddingBottom: barBottom(insets),
     }}>
       <TabPill focused={focused} onPress={press} />
-      <Glass radius={BAR.plus / 2} onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel="Add"
-        accessibilityHint="Add words, a set, homework, a quiz or a group"
+      <Glass radius={BAR.plus / 2} onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel={tr('Add', '추가')}
+        accessibilityHint={tr('Add words, a set, homework, a quiz or a group', '단어, 세트, 숙제, 퀴즈, 그룹 추가')}
         style={{ width: BAR.plus, height: BAR.plus, alignItems: 'center', justifyContent: 'center' }}>
         <SymbolView name="plus" size={26} weight="medium" tintColor={c.ink} />
       </Glass>

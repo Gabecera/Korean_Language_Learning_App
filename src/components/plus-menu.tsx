@@ -7,6 +7,7 @@ import type { EdgeInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '../constants/colors';
 import { nav } from '../lib/nav';
+import { t } from '../lib/i18n';
 import { Glass } from './glass/glass';
 import { BAR, TabPill, barBottom } from './tab-bar';
 
@@ -21,11 +22,11 @@ export type AddKind = 'group' | 'quiz' | 'homework' | 'set' | 'words';
 
 // Top to bottom on screen
 const ITEMS: { kind: AddKind; label: string; icon: SFSymbol | null }[] = [
-  { kind: 'group', label: 'Group', icon: 'folder.badge.plus' },
-  { kind: 'quiz', label: 'Quiz', icon: 'list.bullet.clipboard' },
-  { kind: 'homework', label: 'Homework', icon: 'book.closed' },
-  { kind: 'set', label: 'Set', icon: 'square.3.layers.3d' },
-  { kind: 'words', label: 'Words', icon: null }, // shows "가"
+  { kind: 'group', label: t('Group', '그룹'), icon: 'folder.badge.plus' },
+  { kind: 'quiz', label: t('Quiz', '퀴즈'), icon: 'list.bullet.clipboard' },
+  { kind: 'homework', label: t('Homework', '숙제'), icon: 'book.closed' },
+  { kind: 'set', label: t('Set', '세트'), icon: 'square.3.layers.3d' },
+  { kind: 'words', label: t('Words', '단어'), icon: null }, // shows "가"
 ];
 
 const CIRCLE = 60;
@@ -86,7 +87,7 @@ function MenuContent({ onClose, onChoose, focused, insets }: {
       <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: dark ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.25)' }} />
       {/* Tap outside = close */}
       <Pressable style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} onPress={onClose}
-        accessibilityRole="button" accessibilityLabel="Close menu" />
+        accessibilityRole="button" accessibilityLabel={t('Close menu', '메뉴 닫기')} />
 
       <View style={{ flex: 1, justifyContent: 'flex-end' }} pointerEvents="box-none">
         {/* The five choices, right-aligned over the + */}
@@ -102,7 +103,7 @@ function MenuContent({ onClose, onChoose, focused, insets }: {
           pointerEvents="box-none">
           <View style={{ flex: 1, opacity: 0.6 }} pointerEvents="none"><TabPill focused={focused} solid /></View>
           {/* The glass + again (solid: the screen behind is already blurred), rotated 45° = ✕ */}
-          <Glass radius={BAR.plus / 2} blur={false} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close"
+          <Glass radius={BAR.plus / 2} blur={false} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('Close', '닫기')}
             style={{ width: BAR.plus, height: BAR.plus, alignItems: 'center', justifyContent: 'center' }}>
             <Animated.View style={{ transform: [{ rotate }] }}>
               <SymbolView name="plus" size={26} weight="medium" tintColor={c.ink} />
@@ -132,7 +133,7 @@ function Item({ item, reduce, delay, onPress }: {
   const words = item.kind === 'words';
   return (
     <Animated.View style={{ opacity, transform: [{ translateY }, { scale }] }}>
-      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`Add ${item.label.toLowerCase()}`}
+      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t(`Add ${item.label.toLowerCase()}`, `${item.label} 추가`)}
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 16, opacity: pressed ? 0.7 : 1 })}>
         <Text style={{ fontSize: 17, fontWeight: '500', color: words ? c.goodText : c.ink }}>{item.label}</Text>
         <Glass radius={CIRCLE / 2} blur={false} style={{ width: CIRCLE, height: CIRCLE, alignItems: 'center', justifyContent: 'center' }}>

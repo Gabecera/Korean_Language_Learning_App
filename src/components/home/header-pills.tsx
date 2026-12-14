@@ -6,6 +6,7 @@ import { useTheme } from '../../constants/colors';
 import { examPill, type ExamStatus } from '../../lib/exam-status';
 import type { Streak } from '../../lib/streak';
 import { Glass } from '../glass/glass';
+import { t } from '../../lib/i18n';
 
 // Home's header pills (plan doc, Home §1 and "Exam countdown on home"; glass look from YourHome2.dc.html).
 
@@ -19,7 +20,7 @@ export function ExamPill({ s, onPress }: { s: ExamStatus; onPress: () => void })
     : null;
   const fg = tint?.fg ?? c.ink;
   return (
-    <Glass radius={20} onPress={onPress} accessibilityRole="button" accessibilityHint="Shows how ready you are for this exam"
+    <Glass radius={20} onPress={onPress} accessibilityRole="button" accessibilityHint={t('Shows how ready you are for this exam', '이 시험 준비 상태 보기')}
       style={{ flexShrink: 1, height: 40, overflow: 'hidden' }}>
       <View style={{
         flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: 13,
@@ -52,18 +53,18 @@ export function StreakPill({ s }: { s: Streak }) {
     // ● studied · ◉ made up later · ○ not (yet)
     const dots = s.weekKinds.map((k) => (k === 'madeUp' ? '◉' : k === 'done' ? '●' : '○')).join(' ');
     Alert.alert(
-      `${s.days}-day streak`,
-      `This week (Mon–Sun)\n${dots}\n\nLongest: ${s.longest} ${s.longest === 1 ? 'day' : 'days'}\n\n` +
-        'A day counts when your waves or homework are done. One rest day a week never breaks it.' +
-        (s.restUsed ? '\n\nThis week’s rest day is used.' : ''),
+      t(`${s.days}-day streak`, `${s.days}일 연속`),
+      t(`This week (Mon–Sun)\n${dots}\n\nLongest: ${s.longest} ${s.longest === 1 ? 'day' : 'days'}\n\n`, `이번 주 (월–일)\n${dots}\n\n최장 기록: ${s.longest}일\n\n`) +
+        t('A day counts when your waves or homework are done. One rest day a week never breaks it.', '복습 웨이브나 숙제를 끝내면 하루로 셉니다. 일주일에 하루는 쉬어도 끊기지 않아요.') +
+        (s.restUsed ? t('\n\nThis week’s rest day is used.', '\n\n이번 주 쉬는 날을 썼어요.') : ''),
     );
   }
   return (
-    <Glass radius={20} onPress={show} accessibilityRole="button" accessibilityLabel={`${s.days}-day streak${s.restUsed ? ', rest day used' : ''}`}
+    <Glass radius={20} onPress={show} accessibilityRole="button" accessibilityLabel={t(`${s.days}-day streak${s.restUsed ? ', rest day used' : ''}`, `${s.days}일 연속${s.restUsed ? ', 쉬는 날 사용' : ''}`)}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingLeft: 10, paddingRight: 14 }}>
       <Flame />
       <Text maxFontSizeMultiplier={1.2} style={{ fontSize: 16, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{s.days}</Text>
-      {s.restUsed && <Text maxFontSizeMultiplier={1.2} style={{ fontSize: 11, color: c.muted }}>rest day used</Text>}
+      {s.restUsed && <Text maxFontSizeMultiplier={1.2} style={{ fontSize: 11, color: c.muted }}>{t('rest day used', '쉬는 날 사용')}</Text>}
     </Glass>
   );
 }

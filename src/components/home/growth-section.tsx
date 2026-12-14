@@ -3,6 +3,7 @@ import { AccessibilityInfo, Animated, Text, View, useColorScheme } from 'react-n
 import * as Haptics from 'expo-haptics';
 
 import { useTheme } from '../../constants/colors';
+import { isKo, t } from '../../lib/i18n';
 import type { Growth } from '../../lib/growth';
 import type { MeterPart } from '../../lib/today';
 import { CHECKPOINTS } from '../../lib/exam-projection';
@@ -42,11 +43,11 @@ export function GrowthSection({ g, meter, wavesDone, buds, finished }: {
   // Warrior: the boss stands there during an exam's window, and the earned gear shows next to the warrior
   const gear = buds ? CHECKPOINTS.filter((_, i) => buds[i]).map((cp) => cp.key) : [];
   const markers = warrior
-    ? (buds ? `, facing the exam boss${gear.length ? `, ${gear.length} gear earned` : ''}` : '')
-    : buds ? `, ${buds.filter(Boolean).length} of ${buds.length} ${dew ? 'dew drops lit' : 'buds open'}` : '';
+    ? (buds ? t(`, facing the exam boss${gear.length ? `, ${gear.length} gear earned` : ''}`, `, 시험 보스와 대결 중${gear.length ? `, 장비 ${gear.length}개 획득` : ''}`) : '')
+    : buds ? t(`, ${buds.filter(Boolean).length} of ${buds.length} ${dew ? 'dew drops lit' : 'buds open'}`, `, ${buds.length}개 중 ${buds.filter(Boolean).length}개 ${dew ? '이슬 빛남' : '꽃봉오리 핌'}`) : '';
   return (
     <View style={{ alignItems: 'center', gap: 4 }}>
-      <View style={{ alignSelf: 'stretch', height: STAGE_H, alignItems: 'center' }} accessible accessibilityLabel={`${g.name[1]}${markers}`}>
+      <View style={{ alignSelf: 'stretch', height: STAGE_H, alignItems: 'center' }} accessible accessibilityLabel={`${isKo() ? g.name[0] : g.name[1]}${markers}`}>
         <View pointerEvents="none" style={{ position: 'absolute', top: -10, bottom: -10, left: -20, right: -20, backgroundImage: glow }} />
         <View pointerEvents="none" style={{
           position: 'absolute', bottom: 2, width: 250, height: 46, borderRadius: 125,
@@ -59,18 +60,18 @@ export function GrowthSection({ g, meter, wavesDone, buds, finished }: {
       </View>
 
       {/* Just the stage's name: no "3 of 5" (Gabe: users don't need to know how many stages there are) */}
-      <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={{ fontSize: 24, fontWeight: '700', color: c.ink }}>{g.name[0]} {g.name[1]}</Text>
+      <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={{ fontSize: 24, fontWeight: '700', color: c.ink }}>{isKo() ? g.name[0] : `${g.name[0]} ${g.name[1]}`}</Text>
 
       {/* No progress bar to the next stage on purpose: only what you've grown, and today's gain */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Text style={{ fontSize: 15, color: c.textSecondary }}>{g.remembered} words remembered</Text>
+        <Text style={{ fontSize: 15, color: c.textSecondary }}>{t(`${g.remembered} words remembered`, `기억하는 단어 ${g.remembered}개`)}</Text>
         {g.today > 0 && (
           <View style={{
             borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, borderWidth: 1,
             backgroundColor: dark ? 'rgba(124,227,166,0.16)' : 'rgba(255,255,255,0.7)',
             borderColor: dark ? 'rgba(124,227,166,0.4)' : 'rgba(255,255,255,0.9)',
           }}>
-            <Text style={{ fontSize: 13, fontWeight: '600', color: dark ? '#B9FFD6' : '#14794A' }}>+{g.today} today</Text>
+            <Text style={{ fontSize: 13, fontWeight: '600', color: dark ? '#B9FFD6' : '#14794A' }}>{t(`+${g.today} today`, `오늘 +${g.today}`)}</Text>
           </View>
         )}
       </View>

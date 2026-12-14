@@ -7,6 +7,7 @@ import { examDayRecall, recallChance, replayEarned } from './scheduler';
 import { studyDayEnd } from './day';
 import { listUnits, listUserGroups } from './user-words';
 import { isDev } from './dev';
+import { isKo, locale, shortDate, t, weekday } from './i18n';
 
 // Progress projection for one exam (Exams tab + exam details page, docs/plans/exams-tab.md).
 // The same numbers as Home's exam pill (exam-status.ts). Bot findings Batch 4: the main number is the
@@ -551,21 +552,22 @@ export function minutesNeeded(p: Projection, ms: Milestone | null = null): numbe
 export function needsLine(p: Projection): string | null {
   if (!p.boost) return null;
   const next = p.milestones.find((ms) => !ms.past && !ms.ok && ms.value !== null);
-  const when = (day: number) => new Date(day).toLocaleDateString('en-US', { weekday: 'short' });
-  const date = (day: number) => new Date(day).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const when = (day: number) => weekday(day);
+  const date = (day: number) => shortDate(day);
+  const short = (goal: number, day: number, best: number) => t(`Even ${MAX_BOOST_MIN} min won’t quite reach ${pct(goal)} by ${date(day)}. It would get you to ${pct(best)}.`,
+    `매일 ${MAX_BOOST_MIN}분을 더해도 ${date(day)}까지 ${pct(goal)}에는 조금 못 미쳐요. ${pct(best)}까지 오를 수 있어요.`);
   if (next) {
     const m = minutesNeeded(p, next);
-    if (m !== null) return `${next.exam.name} ${when(next.day)} needs +${m} min a night`;
-    const best = milestoneWith(p, next, MAX_BOOST_MIN).value ?? 0;
-    return `Even ${MAX_BOOST_MIN} min won’t quite reach ${pct(next.goal)} by ${date(next.day)}. It would get you to ${pct(best)}.`;
+    if (m !== null) return t(`${next.exam.name} ${when(next.day)} needs +${m} min a night`, `${next.exam.name} (${when(next.day)}): 매일 밤 +${m}분 필요`);
+    return short(next.goal, next.day, milestoneWith(p, next, MAX_BOOST_MIN).value ?? 0);
   }
   if (!p.short) return null;
   const m = minutesNeeded(p);
-  if (m !== null) return `${examHeadingShort(p.exam)} ${when(p.exam.date!)} needs +${m} min a night`;
-  return `Even ${MAX_BOOST_MIN} min won’t quite reach ${pct(p.goal)} by ${date(p.exam.date!)}. It would get you to ${pct(forecastWith(kitOf(p)!, MAX_BOOST_MIN))}.`;
+  if (m !== null) return t(`${examHeadingShort(p.exam)} ${when(p.exam.date!)} needs +${m} min a night`, `${examHeadingShort(p.exam)} (${when(p.exam.date!)}): 매일 밤 +${m}분 필요`);
+  return short(p.goal, p.exam.date!, forecastWith(kitOf(p)!, MAX_BOOST_MIN));
 }
 
-const examHeadingShort = (e: Exam) => EN[e.kind] ?? e.name;
+const examHeadingShort = (e: Exam) => (isKo() ? KO[e.kind] : EN[e.kind]) ?? e.name;
 
 // ---------- Gear checkpoints and tonight's gain (Part 3c-4, docs/plans/exam-gear-buds.md) ----------
 
@@ -688,7 +690,7 @@ export function boostLeftToday(exclude: Set<string>): { id: string; exam: string
   return out.filter((i) => !answered.has(i.id));
 }
 
-const examWord = (e: Exam) => (EN[e.kind] ?? (e.kind === 'quiz' ? 'quiz' : 'exam')).toLowerCase();
+const examWord = (e: Exam) => (isKo() ? KO[e.kind] ?? (e.kind === 'quiz' ? '퀴즈' : '시험') : (EN[e.kind] ?? (e.kind === 'quiz' ? 'quiz' : 'exam')).toLowerCase());
 
 // 0.92 → 92. A predicted or earned exam number never shows above 99: recall is never certain, and
 // "100%" after a cram looked like a promise the real scores (84–92%) didn't keep. Real scores you
@@ -699,44 +701,46 @@ export const pct = (x: number) => `${pctNum(x)}%`;
 
 // "On track: about 92% by Dec 30" / "A little short: about 84% (goal 90%)"
 export function statusText(p: Projection): { title: string; detail: string } {
-  const date = new Date(p.exam.date!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const date = shortDate(p.exam.date!);
   const goal = pct(GOAL_SHARE);
-  const solid = `${p.ready} of ${p.words} words solid`;
+  const solid = t(`${p.ready} of ${p.words} words solid`, `단어 ${p.words}개 중 ${p.ready}개 확실`);
   if (p.days < 0) {
-    const real = p.exam.score !== null ? `Your score ${p.exam.score}% · ` : '';
+    const real = p.exam.score !== null ? t(`Your score ${p.exam.score}% · `, `내 점수 ${p.exam.score}% · `) : '';
     return p.short
-      ? { title: `${real}Expected ${pct(p.score)} on exam day`, detail: `${solid}. Exam done. 수고했어요!` }
-      : { title: `${real}Reached ${goal} expected ✓`, detail: `Expected ${pct(p.score)} on exam day · ${solid}. 수고했어요!` };
+      ? { title: real + t(`Expected ${pct(p.score)} on exam day`, `시험 날 예상 ${pct(p.score)}`), detail: t(`${solid}. Exam done. 수고했어요!`, `${solid}. 시험 끝! 수고했어요!`) }
+      : { title: real + t(`Reached ${goal} expected ✓`, `예상 ${goal} 달성 ✓`), detail: t(`Expected ${pct(p.score)} on exam day · ${solid}. 수고했어요!`, `시험 날 예상 ${pct(p.score)} · ${solid}. 수고했어요!`) };
   }
-  if (p.days === 0) return { title: `Expected score today: ${pct(p.score)}`, detail: '화이팅! A short warm-up of your shakiest words is on Home.' };
+  if (p.days === 0) return { title: t(`Expected score today: ${pct(p.score)}`, `오늘 예상 점수: ${pct(p.score)}`), detail: t('화이팅! A short warm-up of your shakiest words is on Home.', '화이팅! 홈에 불안한 단어로 짧은 워밍업이 있어요.') };
   // Words never studied count 0: the extra minutes can't help them, homework does
-  const unstudied = p.notStudied > 0 ? ` ${p.notStudied} ${p.notStudied === 1 ? 'word isn’t' : 'words aren’t'} studied yet: homework brings ${p.notStudied === 1 ? 'it' : 'them'} in.` : '';
+  const unstudied = p.notStudied > 0 ? t(` ${p.notStudied} ${p.notStudied === 1 ? 'word isn’t' : 'words aren’t'} studied yet: homework brings ${p.notStudied === 1 ? 'it' : 'them'} in.`,
+    ` 아직 공부하지 않은 단어 ${p.notStudied}개는 숙제로 배우게 돼요.`) : '';
   const b = p.boost;
   if (b?.on) {
-    const tonight = b.tonight ? `Tonight: ${b.tonight} shaky ${examWord(p.exam)} words in your words to keep fresh.` : 'Tonight’s extra words are done ✓';
+    const tonight = b.tonight ? t(`Tonight: ${b.tonight} shaky ${examWord(p.exam)} words in your words to keep fresh.`, `오늘 밤: 불안한 ${examWord(p.exam)} 단어 ${b.tonight}개가 기억 유지에 들어 있어요.`)
+      : t('Tonight’s extra words are done ✓', '오늘 밤 추가 단어 완료 ✓');
     return b.reachable
-      ? { title: `On track with +${b.minutes} min a night: about ${pct(b.forecast)}`, detail: tonight }
-      : { title: `About ${pct(b.forecast)} with +${b.minutes} min (goal ${goal})`, detail: `${tonight} Your shakiest words come first.${unstudied}` };
+      ? { title: t(`On track with +${b.minutes} min a night: about ${pct(b.forecast)}`, `매일 밤 +${b.minutes}분으로 순조로워요: 약 ${pct(b.forecast)}`), detail: tonight }
+      : { title: t(`About ${pct(b.forecast)} with +${b.minutes} min (goal ${goal})`, `+${b.minutes}분으로 약 ${pct(b.forecast)} (목표 ${goal})`), detail: tonight + t(' Your shakiest words come first.', ' 가장 불안한 단어부터 나와요.') + unstudied };
   }
   if (p.short) {
-    const title = `A little short: about ${pct(p.score)} (goal ${goal})`;
+    const title = t(`A little short: about ${pct(p.score)} (goal ${goal})`, `조금 부족해요: 약 ${pct(p.score)} (목표 ${goal})`);
     if (b) {
       return {
         title,
         detail: b.reachable
-          ? `${b.minutes} extra minutes a night on your shakiest ${examWord(p.exam)} words gets you to about ${pct(b.forecast)}.`
-          : `Even ${b.minutes} min won’t quite reach ${goal} by ${date}. It would get you to ${pct(b.forecast)}.${unstudied}`,
+          ? t(`${b.minutes} extra minutes a night on your shakiest ${examWord(p.exam)} words gets you to about ${pct(b.forecast)}.`, `매일 밤 ${b.minutes}분씩 불안한 ${examWord(p.exam)} 단어를 더 하면 약 ${pct(b.forecast)}까지 올라요.`)
+          : t(`Even ${b.minutes} min won’t quite reach ${goal} by ${date}. It would get you to ${pct(b.forecast)}.`, `${b.minutes}분을 더해도 ${date}까지 ${goal}에는 조금 못 미쳐요. ${pct(b.forecast)}까지 오를 수 있어요.`) + unstudied,
       };
     }
     return {
       title,
       detail: (!p.hasPrep
-        ? 'Prep reviews are off for this exam. Exam review on its words helps.'
-        : `Prep starts ${new Date(p.prepStart).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}: a few minutes a night on your shakiest words.`) + unstudied,
+        ? t('Prep reviews are off for this exam. Exam review on its words helps.', '이 시험은 대비 복습이 꺼져 있어요. 시험 단어 복습이 도움이 돼요.')
+        : t(`Prep starts ${shortDate(p.prepStart)}: a few minutes a night on your shakiest words.`, `${shortDate(p.prepStart)}부터 대비 시작: 매일 밤 몇 분씩 불안한 단어를 복습해요.`)) + unstudied,
     };
   }
-  if (b?.offToday) return { title: `Back on track: about ${pct(p.score)} by ${date}`, detail: 'So the extra minutes are off ✓ Keep doing your nightly waves.' };
-  return { title: `On track: about ${pct(p.score)} by ${date}`, detail: 'Keep doing your nightly waves. No cramming needed.' };
+  if (b?.offToday) return { title: t(`Back on track: about ${pct(p.score)} by ${date}`, `다시 순조로워요: ${date}까지 약 ${pct(p.score)}`), detail: t('So the extra minutes are off ✓ Keep doing your nightly waves.', '그래서 추가 시간은 껐어요 ✓ 매일 밤 웨이브만 계속하세요.') };
+  return { title: t(`On track: about ${pct(p.score)} by ${date}`, `순조로워요: ${date}까지 약 ${pct(p.score)}`), detail: t('Keep doing your nightly waves. No cramming needed.', '매일 밤 웨이브만 계속하세요. 벼락치기는 필요 없어요.') };
 }
 
 // ---------- Titles ----------
@@ -747,16 +751,17 @@ const EN: Partial<Record<Exam['kind'], string>> = { midterm: 'Midterm', final: '
 // "중간고사 · Midterm"; quizzes and other exams use their own name
 export function examHeading(e: Exam): string {
   const ko = KO[e.kind];
-  return ko ? `${ko} · ${e.name || EN[e.kind]}` : e.name || 'Exam';
+  if (ko && isKo()) return e.name && e.name !== EN[e.kind] ? `${ko} · ${e.name}` : ko;
+  return ko ? `${ko} · ${e.name || EN[e.kind]}` : e.name || t('Exam', '시험');
 }
 
 // "Wed, Dec 30 · in 18 days · Sogang 4A · 1과–5과"
 export function examSubtitle(e: Exam, groupName?: string): string {
   const parts: string[] = [];
   if (e.date !== null) {
-    parts.push(new Date(e.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }));
+    parts.push(new Date(e.date).toLocaleDateString(locale(), { weekday: 'short', month: 'short', day: 'numeric' }));
     parts.push(relativeDay(e.date));
-  } else parts.push('No date yet');
+  } else parts.push(t('No date yet', '날짜 없음'));
   const group = groupName ?? listUserGroups().find((g) => g.id === e.groupId)?.name;
   if (group) parts.push(group);
   parts.push(scopeLabel(e, listUnits(e.groupId)));

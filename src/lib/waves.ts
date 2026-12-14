@@ -4,6 +4,7 @@ import { studyDayEnd } from './day';
 import { recallChance, reviewRoom, sessionPieces, startOfToday } from './scheduler';
 import { getNewPerDay, getTargetRecall } from './settings';
 import { allTricky } from './tricky';
+import { t } from './i18n';
 
 // Review waves (docs/plans/review-waves.md, Part 2): Today's review in order of importance.
 //   1 · Tricky now   tricky or improving (tricky_words)          required, normal reviews
@@ -17,7 +18,9 @@ import { allTricky } from './tricky';
 
 export type Wave = 1 | 2 | 3 | 4;
 // Names shown everywhere (plan doc): 1 = tricky now, 2 = once tricky (one answer each), 3 = at risk
-export const WAVE_NAMES: Record<Wave, string> = { 1: 'Tricky', 2: 'Quick check', 3: 'Words to keep fresh', 4: 'Bonus' };
+export const WAVE_NAMES: Record<Wave, string> = {
+  1: t('Tricky', '어려운 단어'), 2: t('Quick check', '빠른 확인'), 3: t('Words to keep fresh', '기억 유지'), 4: t('Bonus', '보너스'),
+};
 export type WaveCard = { word: Word; wave: Wave; recall: number };
 
 // Recall under this = at risk: 85%, or 5 points under Target recall if that's set lower than 90%

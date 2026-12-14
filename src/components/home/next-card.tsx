@@ -6,6 +6,7 @@ import type { Optional, NextStep } from '../../lib/today';
 import { Glass } from '../glass/glass';
 import { GlowButton } from '../glass/glow-button';
 import { nav } from '../../lib/nav';
+import { t } from '../../lib/i18n';
 
 // Home's Next card (screen 14; glass look from YourHome2.dc.html): "UP NEXT", the single next thing
 // and one glowing Continue button. Done state (screen 2): "수고했어요! Done for today ✓", optional
@@ -14,7 +15,7 @@ export function NextCard({ step, onGo, onSkip, note, late = 0, comeback = null }
   const c = useTheme();
   return (
     <Glass style={{ padding: 18, gap: 4 }}>
-      <Text style={{ ...typography.label, color: c.muted }}>Up next</Text>
+      <Text style={{ ...typography.label, color: c.muted }}>{t('Up next', '다음 할 일')}</Text>
       <Text style={{ fontSize: 22, fontWeight: '700', color: c.ink }}>{upNextTitle(step.title)}</Text>
       <Text style={{ fontSize: 15, color: c.textSecondary, marginBottom: 12 }} numberOfLines={2}>{step.detail}</Text>
       <GlowButton label={step.button} icon={step.kind === 'quiz' ? undefined : 'play.fill'} onPress={onGo} />
@@ -35,10 +36,10 @@ export function NextCard({ step, onGo, onSkip, note, late = 0, comeback = null }
 function LateLine({ count }: { count: number }) {
   const c = useTheme();
   if (count <= 0) return null;
-  const text = `${count} late ${count === 1 ? 'set' : 'sets'}`;
+  const text = t(`${count} late ${count === 1 ? 'set' : 'sets'}`, `늦은 세트 ${count}개`);
   return (
     <Pressable onPress={() => nav.push('/homework')} accessibilityRole="button" accessibilityLabel={text}
-      accessibilityHint="Opens the Homework tab" hitSlop={8}
+      accessibilityHint={t('Opens the Homework tab', '숙제 탭 열기')} hitSlop={8}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', marginTop: 10, opacity: pressed ? 0.6 : 1 })}>
       <SymbolView name="clock" size={13} tintColor={c.textSecondary} />
       <Text style={{ fontSize: 13, color: c.textSecondary }}>{text}</Text>
@@ -48,8 +49,8 @@ function LateLine({ count }: { count: number }) {
 }
 
 // "Next: quick check" → "Quick check" (the card's "UP NEXT" label already says next)
-function upNextTitle(t: string): string {
-  const s = t.replace(/^Next:\s*/i, '');
+function upNextTitle(title: string): string {
+  const s = title.replace(/^Next:\s*/i, '');
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
@@ -71,18 +72,18 @@ export function DoneCard({ optional, onOpen, goOverAgain, note, backlog, late = 
     <Glass style={{ padding: 18, gap: 12 }}>
       <View style={{ alignItems: 'center', gap: 2 }}>
         <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 26, fontWeight: '800', color: c.ink }}>수고했어요!</Text>
-        <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>Done for today ✓</Text>
+        <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{t('Done for today ✓', '오늘 할 일 끝 ✓')}</Text>
       </View>
       {optional.length > 0 && (
         <View style={{ gap: 8 }}>
-          <Text style={{ fontSize: 13, color: c.muted }}>Optional, if you have time</Text>
+          <Text style={{ fontSize: 13, color: c.muted }}>{t('Optional, if you have time', '시간이 있으면 해 보세요 (선택)')}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {optional.map((o) => (
-              <Glass key={o.label} radius={18} blur={false} onPress={() => onOpen(o)} accessibilityRole="button" accessibilityLabel={`${o.label}, about ${o.minutes} minutes${o.question ? `, ${o.question}` : ''}`}
+              <Glass key={o.label} radius={18} blur={false} onPress={() => onOpen(o)} accessibilityRole="button" accessibilityLabel={t(`${o.label}, about ${o.minutes} minutes`, `${o.label}, 약 ${o.minutes}분`) + (o.question ? `, ${o.question}` : '')}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, maxWidth: '100%', paddingHorizontal: 13, paddingVertical: 6 }}>
                 <SymbolView name={o.icon} size={13} tintColor={c.good} />
                 <Text maxFontSizeMultiplier={1.5} style={{ flexShrink: 1, fontSize: 13, fontWeight: '600', color: c.ink }}>{o.label}</Text>
-                <Text maxFontSizeMultiplier={1.5} style={{ fontSize: 13, color: c.muted }}>{o.minutes} min{o.question ? ` · ${o.question}` : ''}</Text>
+                <Text maxFontSizeMultiplier={1.5} style={{ fontSize: 13, color: c.muted }}>{t(`${o.minutes} min`, `${o.minutes}분`)}{o.question ? ` · ${o.question}` : ''}</Text>
               </Glass>
             ))}
           </View>
@@ -90,7 +91,7 @@ export function DoneCard({ optional, onOpen, goOverAgain, note, backlog, late = 
       )}
       {goOverAgain && (
         <Pressable onPress={goOverAgain} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 4 }}>
-          <Text style={{ fontSize: 15, color: c.textSecondary }}>Go over today’s again</Text>
+          <Text style={{ fontSize: 15, color: c.textSecondary }}>{t('Go over today’s again', '오늘 단어 다시 보기')}</Text>
         </Pressable>
       )}
       {comeback && <NoteLine text={comeback} icon="arrow.uturn.backward" />}
@@ -98,7 +99,7 @@ export function DoneCard({ optional, onOpen, goOverAgain, note, backlog, late = 
       <LateLine count={late} />
       {/* New words piling up faster than you learn them: a quiet line, tap = Settings (New words a day) */}
       {backlog && (
-        <Pressable onPress={() => nav.push('/settings')} accessibilityRole="button" accessibilityHint="Opens Settings, where you can change new words a day"
+        <Pressable onPress={() => nav.push('/settings')} accessibilityRole="button" accessibilityHint={t('Opens Settings, where you can change new words a day', '설정에서 하루 새 단어 수를 바꿀 수 있어요')}
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: c.glassEdge, opacity: pressed ? 0.6 : 1 })}>
           <SymbolView name="tray.full" size={14} tintColor={c.amberText} style={{ marginTop: 2 }} />
           <Text style={{ flex: 1, fontSize: 13, lineHeight: 18, color: c.textSecondary }}>{backlog}</Text>

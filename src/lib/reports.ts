@@ -1,5 +1,6 @@
 import { db, type Report, type ReportStatus } from './db';
 import { supabase } from './supabase';
+import { t } from './i18n';
 
 // Problem reports with a status (supabase/sql/23-problem-reports.sql). The phone sends each report once
 // (Supabase table user_reports) and reads back the status and reply the developer set. The developer's
@@ -8,15 +9,15 @@ import { supabase } from './supabase';
 type Client = NonNullable<typeof supabase>;
 
 export const REPORT_KIND: Record<string, string> = {
-  audio: 'Audio sounds wrong',
-  sentence: 'Example sentence is wrong',
-  meaning: 'Meaning is wrong',
-  clip: 'Mastery clip is bad',
-  suggestion: 'Bad dictionary suggestion',
+  audio: t('Audio sounds wrong', '소리가 이상해요'),
+  sentence: t('Example sentence is wrong', '예문이 틀렸어요'),
+  meaning: t('Meaning is wrong', '뜻이 틀렸어요'),
+  clip: t('Mastery clip is bad', '듣기 클립이 이상해요'),
+  suggestion: t('Bad dictionary suggestion', '사전 추천이 이상해요'),
 };
 
 export const STATUS_LABEL: Record<ReportStatus, string> = {
-  open: 'Sent', looking: 'Looking into it', fixed: 'Fixed ✓', wont_fix: 'Won’t fix',
+  open: t('Sent', '보냄'), looking: t('Looking into it', '확인 중'), fixed: t('Fixed ✓', '해결됨 ✓'), wont_fix: t('Won’t fix', '수정 안 함'),
 };
 
 // A new report: send it with the next push

@@ -5,6 +5,7 @@ import { db, loadSavedCards } from './db';
 import { examWhen, listExams, dayStart } from './exams';
 import { isUserGroup, listUnits } from './user-words';
 import { getNewPerDay } from './settings';
+import { t } from './i18n';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -88,11 +89,11 @@ export function newWordBacklog() {
 
   let message: string | null = null;
   if (waiting > 0 && perDay === 0) {
-    message = `${waiting} new words are waiting, but new words are set to 0 a day.`;
+    message = t(`${waiting} new words are waiting, but new words are set to 0 a day.`, `새 단어 ${waiting}개가 기다리고 있지만, 하루 새 단어가 0개로 설정돼 있어요.`);
   } else if (waiting > 0 && addedPerDay > perDay) {
-    message = `You're adding about ${addedPerDay} words a day but learning ${perDay}. ${waiting} new words are waiting (about ${days} days).`;
+    message = t(`You're adding about ${addedPerDay} words a day but learning ${perDay}. ${waiting} new words are waiting (about ${days} days).`, `하루에 약 ${addedPerDay}단어를 추가하지만 ${perDay}단어만 배우고 있어요. 새 단어 ${waiting}개가 기다리고 있어요 (약 ${days}일).`);
   } else if (days >= 7) {
-    message = `${waiting} new words are waiting: about ${days} days at ${perDay} a day.`;
+    message = t(`${waiting} new words are waiting: about ${days} days at ${perDay} a day.`, `새 단어 ${waiting}개가 기다리고 있어요: 하루 ${perDay}개씩 약 ${days}일.`);
   }
   return { waiting, perDay, days, addedPerDay, message };
 }

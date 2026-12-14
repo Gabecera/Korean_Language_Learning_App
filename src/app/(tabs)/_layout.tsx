@@ -2,6 +2,7 @@ import { Tabs } from 'expo-router';
 
 import { AuroraBackground } from '../../components/glass/aurora-background';
 import { PillTabBar } from '../../components/tab-bar';
+import { t } from '../../lib/i18n';
 
 // The tab bar: Home · Review · Homework · Exams · Groups, plus a round + (components/tab-bar.tsx).
 // A custom bar instead of NativeTabs: the design's pill + separate + button can't be drawn with the
@@ -12,11 +13,11 @@ export default function TabsLayout() {
   return (
     <AuroraBackground>
     <Tabs tabBar={(props) => <PillTabBar {...props} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: 'transparent' } }}>
-      <Tabs.Screen name="index" options={{ title: 'Home' }} />
-      <Tabs.Screen name="review-tab" options={{ title: 'Review' }} />
-      <Tabs.Screen name="homework" options={{ title: 'Homework' }} />
-      <Tabs.Screen name="exams" options={{ title: 'Exams' }} />
-      <Tabs.Screen name="groups" options={{ title: 'Groups' }} />
+      <Tabs.Screen name="index" options={{ title: t('Home', '홈') }} />
+      <Tabs.Screen name="review-tab" options={{ title: t('Review', '복습') }} />
+      <Tabs.Screen name="homework" options={{ title: t('Homework', '숙제') }} />
+      <Tabs.Screen name="exams" options={{ title: t('Exams', '시험') }} />
+      <Tabs.Screen name="groups" options={{ title: t('Groups', '그룹') }} />
     </Tabs>
     </AuroraBackground>
   );

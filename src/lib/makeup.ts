@@ -7,6 +7,7 @@ import { recallChance } from './scheduler';
 import { markMadeUp, weekDays, type WeekDay } from './streak';
 import { reviewSecondsPerCard } from './timing';
 import { listUserGroups } from './user-words';
+import { isKo } from './i18n';
 
 // Make-up for missed days (Batch 6, docs/plans/progress-minutes-cram.md §2).
 // A study day this week that was missed (not away, not the free rest day) can be made up:
@@ -45,7 +46,7 @@ export type Makeup = {
   perNight: number;        // spread: minutes a night
 };
 
-const weekdayName = (day: number) => new Date(day).toLocaleDateString('en-US', { weekday: 'long' });
+const weekdayName = (day: number) => new Date(day).toLocaleDateString(isKo() ? 'ko-KR' : 'en-US', { weekday: 'long' });
 const DISMISS_KEY = 'makeup.notNow';
 const NIGHT_KEY = 'makeup.night'; // spread: tonight's cards, fixed for the night { [day]: { night, ids } }
 

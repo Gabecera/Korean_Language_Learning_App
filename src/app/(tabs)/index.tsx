@@ -25,6 +25,7 @@ import { homeMakeup, settleMakeups } from '../../lib/makeup';
 import { noteGain } from '../../lib/daily-goal';
 import { cramChip, settleCrams } from '../../lib/cram';
 import { Glass } from '../../components/glass/glass';
+import { isKo, t as tr } from '../../lib/i18n';
 
 // Home (screen 14, docs/plans/simple-home-and-add.md): progress and what to do, nothing else.
 // Date + avatar, the growing companion, today's waves as water drops, and the one Next thing.
@@ -57,7 +58,7 @@ export default function HomeScreen() {
     else { const tr = trophyToShow(); if (tr) nav.push({ pathname: '/trophy', params: { exam: tr.exam.id } }); }
   }, [refresh]));
 
-  const date = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const date = new Date().toLocaleDateString(isKo() ? 'ko-KR' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   const next = t.next;
   const hello = greeting(name.en, name.ko, next.kind === 'done', g.companion, back);
 
@@ -89,8 +90,8 @@ export default function HomeScreen() {
               {/* The last 7 days before an exam: a small Cram chip (Batch 6) */}
               {cramChip(exam.exam) && (
                 <Glass radius={14} onPress={() => nav.push({ pathname: '/cram', params: { exam: exam.exam.id } })} accessibilityRole="button"
-                  accessibilityLabel={`Cram for ${exam.exam.name}`} style={{ height: 28, paddingHorizontal: 10, justifyContent: 'center' }}>
-                  <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontSize: 13, fontWeight: '700', color: c.ink }}>Cram</Text>
+                  accessibilityLabel={tr(`Cram for ${exam.exam.name}`, `${exam.exam.name} 벼락치기`)} style={{ height: 28, paddingHorizontal: 10, justifyContent: 'center' }}>
+                  <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontSize: 13, fontWeight: '700', color: c.ink }}>{tr('Cram', '벼락치기')}</Text>
                 </Glass>
               )}
             </View>
@@ -131,13 +132,14 @@ export default function HomeScreen() {
 // The day you come back from away days: "다시 만나서 반가워요, 게이브" / "Welcome back, Gabe. Take it easy today."
 function greeting(en: string, ko: string, done: boolean, companion: 'plant' | 'warrior', back = false) {
   const koName = ko || en;
-  if (back) return { ko: koName ? `다시 만나서 반가워요, ${koName}` : '다시 만나서 반가워요', en: `Welcome back${en ? `, ${en}` : ''}. Take it easy today.` };
+  if (back) return { ko: koName ? `다시 만나서 반가워요, ${koName}` : '다시 만나서 반가워요', en: tr(`Welcome back${en ? `, ${en}` : ''}. Take it easy today.`, '오늘은 천천히 해요.') };
   const h = new Date().getHours();
   const [koHello, enHello] = h >= 5 && h < 12 ? ['좋은 아침이에요', 'Good morning']
     : h >= 12 && h < 17 ? ['좋은 오후예요', 'Good afternoon']
     : ['좋은 저녁이에요', 'Good evening'];
   const line = companion === 'warrior'
-    ? (done ? 'Training done for today.' : 'Your training is waiting.')
-    : (done ? 'Your garden is watered for today.' : 'Your garden is waiting.');
-  return { ko: koName ? `${koHello}, ${koName}` : koHello, en: `${enHello}${en ? `, ${en}` : ''}. ${line}` };
+    ? (done ? tr('Training done for today.', '오늘 훈련 끝!') : tr('Your training is waiting.', '훈련이 기다리고 있어요.'))
+    : (done ? tr('Your garden is watered for today.', '오늘 정원에 물을 다 줬어요.') : tr('Your garden is waiting.', '정원이 기다리고 있어요.'));
+  // In Korean the second line is just the companion line (the first line is already the greeting)
+  return { ko: koName ? `${koHello}, ${koName}` : koHello, en: isKo() ? line : `${enHello}${en ? `, ${en}` : ''}. ${line}` };
 }

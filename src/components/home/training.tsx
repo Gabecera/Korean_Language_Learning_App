@@ -4,6 +4,7 @@ import * as Haptics from 'expo-haptics';
 import Svg, { Circle, Ellipse, Line, Path, Rect } from 'react-native-svg';
 
 import { useTheme } from '../../constants/colors';
+import { t } from '../../lib/i18n';
 import type { GearKey } from '../../lib/exam-projection';
 import { startOfToday } from '../../lib/scheduler';
 import type { MeterPart } from '../../lib/today';
@@ -38,15 +39,15 @@ function writeSeen(count: number) {
 // "2 hits left" / "Foe defeated ✓" (Home's line under the stats)
 // finished = today's tasks are all done (Home: every wave + tonight's homework); default = every wave
 export function trainingLine(parts: MeterPart[], done: number, boss: boolean, finished = parts.length > 0 && done >= parts.length): string {
-  if (finished) return boss ? 'Boss down for tonight ✓' : 'Foe defeated ✓';
-  if (parts.length === 0) return 'No foe today';
-  if (done >= parts.length) return 'Homework left';
+  if (finished) return boss ? t('Boss down for tonight ✓', '오늘 밤 보스 쓰러뜨림 ✓') : t('Foe defeated ✓', '적을 물리쳤어요 ✓');
+  if (parts.length === 0) return t('No foe today', '오늘은 적이 없어요');
+  if (done >= parts.length) return t('Homework left', '숙제가 남았어요');
   if (parts.some((p) => p.homework && !p.done)) {
     const waves = parts.filter((p) => !p.homework && !p.done).length;
-    return waves ? `Homework + ${waves} ${waves === 1 ? 'hit' : 'hits'} left` : 'Homework hit left';
+    return waves ? t(`Homework + ${waves} ${waves === 1 ? 'hit' : 'hits'} left`, `숙제 + ${waves}번 공격 남음`) : t('Homework hit left', '숙제 공격 남음');
   }
   const left = parts.length - done;
-  return `${left} ${left === 1 ? 'hit' : 'hits'} left`;
+  return t(`${left} ${left === 1 ? 'hit' : 'hits'} left`, `${left}번 공격 남음`);
 }
 
 export function TrainingLabel({ parts, done, boss, finished }: { parts: MeterPart[]; done: number; boss: boolean; finished?: boolean }) {

@@ -16,13 +16,14 @@ import { listUnits, listUserGroups } from './user-words';
 import { startOfToday } from './scheduler';
 import { isDev } from './dev';
 import { comebackToday } from './comeback';
+import { isKo, t } from './i18n';
 
 // Home (docs/plans/simple-home-and-add.md, "Home tab"): the Today meter and the one Next thing.
 
 export const WAVE_LABELS: Record<1 | 2 | 3, { name: string; next: string }> = {
-  1: { name: 'Tricky', next: 'tricky words' },
-  2: { name: 'Quick check', next: 'quick check' },
-  3: { name: 'Words to keep fresh', next: 'words to keep fresh' },
+  1: { name: t('Tricky', '어려운 단어'), next: t('tricky words', '어려운 단어') },
+  2: { name: t('Quick check', '빠른 확인'), next: t('quick check', '빠른 확인') },
+  3: { name: t('Words to keep fresh', '기억 유지'), next: t('words to keep fresh', '기억 유지') },
 };
 
 const mins = (sec: number) => Math.max(1, Math.round(sec / 60));
@@ -195,7 +196,7 @@ function quizTomorrow(): string | null {
   for (const g of listUserGroups()) {
     for (const e of listExams(g.id)) {
       if (e.kind === 'quiz' && e.date !== null && daysUntil(e.date) === 1) {
-        return `Quiz tomorrow · ${scopeLabel(e, listUnits(g.id))}`;
+        return t(`Quiz tomorrow · ${scopeLabel(e, listUnits(g.id))}`, `내일 퀴즈 · ${scopeLabel(e, listUnits(g.id))}`);
       }
     }
   }
@@ -230,23 +231,26 @@ export function today(): Today {
   if (warm) {
     const n = Math.min(WARMUP_WORDS, warmupWords(warm).length);
     next = {
-      kind: 'warmup', examId: warm.id, title: examTitle(warm) === warm.name ? `Warm-up before ${warm.name}` : `Warm-up before the ${examTitle(warm).toLowerCase()}`,
-      detail: `Optional · your ${n} shakiest words · ${mins(n * sec * 1.5)} min`,
-      button: 'Start warm-up', href: '/', skip: 'Skip warm-up', // href replaced on tap by startWarmupHref()
+      kind: 'warmup', examId: warm.id,
+      title: isKo() ? `${examTitle(warm)} 전 워밍업` : examTitle(warm) === warm.name ? `Warm-up before ${warm.name}` : `Warm-up before the ${examTitle(warm).toLowerCase()}`,
+      detail: t(`Optional · your ${n} shakiest words · ${mins(n * sec * 1.5)} min`, `선택 · 가장 불안한 단어 ${n}개 · ${mins(n * sec * 1.5)}분`),
+      button: t('Start warm-up', '워밍업 시작'), href: '/', skip: t('Skip warm-up', '워밍업 건너뛰기'), // href replaced on tap by startWarmupHref()
     };
   } else if (quiz) {
     const isQuiz = quiz.kind === 'quiz';
     next = {
       kind: 'quiz', examId: quiz.id,
-      title: isQuiz ? 'Mark the words you missed' : 'How did it go?',
-      detail: isQuiz ? `${quiz.name} · about 1 min` : `Mark the words you missed on the ${examTitle(quiz).toLowerCase()} · about 1 min`,
-      button: 'Mark missed words', href: { pathname: '/quiz-misses', params: { exam: quiz.id } }, skip: 'I didn’t miss any',
+      title: isQuiz ? t('Mark the words you missed', '틀린 단어 표시') : t('How did it go?', '시험 어땠어요?'),
+      detail: isQuiz ? t(`${quiz.name} · about 1 min`, `${quiz.name} · 약 1분`)
+        : t(`Mark the words you missed on the ${examTitle(quiz).toLowerCase()} · about 1 min`, `${examTitle(quiz)}에서 틀린 단어 표시 · 약 1분`),
+      button: t('Mark missed words', '틀린 단어 표시'), href: { pathname: '/quiz-misses', params: { exam: quiz.id } }, skip: t('I didn’t miss any', '다 맞았어요'),
     };
   } else if (hw) {
     next = {
-      kind: 'homework', title: 'Next: homework',
-      detail: `${hw.title} · ${hw.words} ${hw.sessionId ? 'left' : 'words'} · about ${hw.minutes} min`,
-      button: 'Continue', href: '/homework', // replaced on tap by startHomeworkHref()
+      kind: 'homework', title: t('Next: homework', '숙제'),
+      detail: t(`${hw.title} · ${hw.words} ${hw.sessionId ? 'left' : 'words'} · about ${hw.minutes} min`,
+        `${hw.title} · ${hw.sessionId ? '남은 단어' : '단어'} ${hw.words}개 · 약 ${hw.minutes}분`),
+      button: t('Continue', '계속하기'), href: '/homework', // replaced on tap by startHomeworkHref()
     };
   } else if (wave) {
     // "· 4 are midterm words" during the exam window
@@ -254,18 +258,20 @@ export function today(): Today {
     if (status && status.days > 0) {
       const examIds = new Set(examWords(status.exam).map((x) => x.id));
       const n = waves.required.filter((c) => c.wave === wave.wave && examIds.has(c.word.id)).length;
-      if (n > 0) onExam = ` · ${n} ${n === 1 ? 'is a' : 'are'} ${examTitle(status.exam).toLowerCase()} ${n === 1 ? 'word' : 'words'}`;
+      if (n > 0) onExam = t(` · ${n} ${n === 1 ? 'is a' : 'are'} ${examTitle(status.exam).toLowerCase()} ${n === 1 ? 'word' : 'words'}`, ` · ${examTitle(status.exam)} 단어 ${n}개`);
     }
     next = {
-      kind: 'wave', title: `Next: ${WAVE_LABELS[wave.wave].next}`,
-      detail: `Wave ${wave.wave} · ${wave.left} ${wave.left === 1 ? 'card' : 'cards'}${onExam || ` · about ${mins(wave.left * sec)} min`}`,
-      button: 'Continue', href: { pathname: '/review', params: { group: 'all' } },
+      kind: 'wave', title: t(`Next: ${WAVE_LABELS[wave.wave].next}`, WAVE_LABELS[wave.wave].next),
+      detail: t(`Wave ${wave.wave} · ${wave.left} ${wave.left === 1 ? 'card' : 'cards'}`, `웨이브 ${wave.wave} · 카드 ${wave.left}장`)
+        + (onExam || t(` · about ${mins(wave.left * sec)} min`, ` · 약 ${mins(wave.left * sec)}분`)),
+      button: t('Continue', '계속하기'), href: { pathname: '/review', params: { group: 'all' } },
     };
   } else if (fresh > 0) {
     next = {
-      kind: 'new', title: 'Next: new words',
-      detail: `${fresh} ${fresh === 1 ? 'word' : 'words'} · about ${mins((fresh * SHOWINGS_PER_NEW * sec) / SHOWINGS_PER_REVIEW)} min`,
-      button: 'Continue', href: { pathname: '/review', params: { group: 'all', mode: 'new' } },
+      kind: 'new', title: t('Next: new words', '새 단어'),
+      detail: t(`${fresh} ${fresh === 1 ? 'word' : 'words'} · about ${mins((fresh * SHOWINGS_PER_NEW * sec) / SHOWINGS_PER_REVIEW)} min`,
+        `단어 ${fresh}개 · 약 ${mins((fresh * SHOWINGS_PER_NEW * sec) / SHOWINGS_PER_REVIEW)}분`),
+      button: t('Continue', '계속하기'), href: { pathname: '/review', params: { group: 'all', mode: 'new' } },
     };
   }
 
@@ -278,19 +284,19 @@ export function today(): Today {
       // Exam words past the review limit (bot findings Batch 3): your choice tonight, so going over is fine
       const n = waves.examExtra;
       optional.push({
-        label: `${n} exam ${n === 1 ? 'word' : 'words'} left`, question: 'do them tonight?', minutes: mins(bonus * sec),
+        label: t(`${n} exam ${n === 1 ? 'word' : 'words'} left`, `남은 시험 단어 ${n}개`), question: t('do them tonight?', '오늘 밤에 할까요?'), minutes: mins(bonus * sec),
         icon: 'graduationcap.fill', href: { pathname: '/review', params: { group: 'all', start: 'bonus' } },
       });
     } else if (bonus > 0 && waves.budget.catchUp) {
       // Weekend after a busy week (lib/events.ts catchUpDay): the bonus wave, capped at the course's catch-up minutes
       const n = Math.min(bonus, Math.max(1, Math.floor((waves.budget.catchUpMin * 60) / Math.max(1, sec))));
-      optional.push({ label: 'Weekend catch-up', minutes: mins(n * sec), icon: 'calendar', href: { pathname: '/review', params: { group: 'all', start: 'bonus', catchup: '1' } } });
+      optional.push({ label: t('Weekend catch-up', '주말 따라잡기'), minutes: mins(n * sec), icon: 'calendar', href: { pathname: '/review', params: { group: 'all', start: 'bonus', catchup: '1' } } });
     } else if (bonus > 0) {
       const n = Math.min(bonus, Math.max(3, Math.round(60 / Math.max(1, sec)))); // about a minute's worth to start
-      optional.push({ label: 'Easy words', minutes: mins(n * sec), icon: 'bolt.fill', href: { pathname: '/review', params: { group: 'all', start: 'bonus' } } });
+      optional.push({ label: t('Easy words', '쉬운 단어'), minutes: mins(n * sec), icon: 'bolt.fill', href: { pathname: '/review', params: { group: 'all', start: 'bonus' } } });
     }
     const m = masteryOffer();
-    if (m) optional.push({ label: 'Real-speech check', minutes: m.minutes, icon: 'headphones', href: { pathname: '/mastery', params: { ids: m.ids.join(','), from: 'queue' } } });
+    if (m) optional.push({ label: t('Real-speech check', '실제 말하기 듣기'), minutes: m.minutes, icon: 'headphones', href: { pathname: '/mastery', params: { ids: m.ids.join(','), from: 'queue' } } });
   }
   const again = next.kind === 'done' || getPreviewDone() ? requiredReviewedToday(all) : [];
   const goOverAgain: Href | null = again.length
@@ -310,7 +316,7 @@ export function today(): Today {
   const sceneDone = wavesDone + (hwPart?.done ? 1 : 0);
   const backlog = next.kind === 'done' ? newWordBacklog().message : null;
   const late = lateHomework().length;
-  const comeback = comebackToday() ? 'Welcome back · catching up over a few nights' : null;
+  const comeback = comebackToday() ? t('Welcome back · catching up over a few nights', '다시 오셨네요 · 며칠에 걸쳐 따라잡아요') : null;
   const result: Today = { meter, wavesDone, scene, sceneDone, next, optional, goOverAgain, finished, note: quizTomorrow(), backlog, late, comeback };
   return getPreviewDone() ? previewDone(result) : result;
 }

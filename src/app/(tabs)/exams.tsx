@@ -11,6 +11,7 @@ import { loadSavedCards } from '../../lib/db';
 import { allExams, examHeading, examSubtitle, nextMilestone, pct, projection, type Projection } from '../../lib/exam-projection';
 import { relativeDay, type Exam } from '../../lib/exams';
 import { nav } from '../../lib/nav';
+import { t } from '../../lib/i18n';
 import { UndoToast } from '../../components/undo-toast';
 
 // The Exams tab (docs/plans/exams-tab.md; the aurora behind it is the tabs layout's): one glass card per upcoming dated exam, nearest first,
@@ -40,13 +41,13 @@ export default function ExamsTab() {
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: 24, gap: 14 }}>
-        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Exams</Text>
+        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{t('Exams', '시험')}</Text>
 
         {empty && (
           <Glass style={{ padding: 20, gap: 6 }}>
-            <Text style={{ fontSize: 17, fontWeight: '700', color: c.ink }}>No exams yet</Text>
+            <Text style={{ fontSize: 17, fontWeight: '700', color: c.ink }}>{t('No exams yet', '아직 시험이 없어요')}</Text>
             <Text style={{ fontSize: 15, color: c.textSecondary }}>
-              Add a quiz, midterm or final from a course page (Groups → a course → + Add exam). Each one gets a forecast here.
+              {t('Add a quiz, midterm or final from a course page (Groups → a course → + Add exam). Each one gets a forecast here.', '과정 페이지에서 퀴즈, 중간고사, 기말고사를 추가하세요 (그룹 → 과정 → + 시험 추가). 시험마다 여기에 예상 점수가 나와요.')}
             </Text>
           </Glass>
         )}
@@ -57,10 +58,10 @@ export default function ExamsTab() {
 
         {undated.length > 0 && (
           <Glass blur={false} radius={24} style={{ overflow: 'hidden' }}>
-            <Text style={{ ...typography.label, color: c.muted, paddingHorizontal: 16, paddingTop: 13, paddingBottom: 6 }}>No date yet</Text>
+            <Text style={{ ...typography.label, color: c.muted, paddingHorizontal: 16, paddingTop: 13, paddingBottom: 6 }}>{t('No date yet', '날짜 없음')}</Text>
             {undated.map((e) => (
               <Row key={e.id} title={examHeading(e)} detail={examSubtitle(e, groupNames.get(e.groupId))}
-                onPress={() => nav.push({ pathname: '/exam', params: { group: e.groupId, id: e.id } })} hint="Opens the exam to set its date" />
+                onPress={() => nav.push({ pathname: '/exam', params: { group: e.groupId, id: e.id } })} hint={t('Opens the exam to set its date', '시험을 열어 날짜 정하기')} />
             ))}
           </Glass>
         )}
@@ -69,7 +70,7 @@ export default function ExamsTab() {
           <Glass blur={false} radius={24} style={{ overflow: 'hidden' }}>
             <Pressable onPress={() => setShowPast((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: showPast }}
               style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14 }}>
-              <Text style={{ flex: 1, fontSize: 15, fontWeight: '600', color: c.ink }}>Past exams ({past.length})</Text>
+              <Text style={{ flex: 1, fontSize: 15, fontWeight: '600', color: c.ink }}>{t('Past exams', '지난 시험')} ({past.length})</Text>
               <SymbolView name={showPast ? 'chevron.up' : 'chevron.down'} size={13} tintColor={c.muted} />
             </Pressable>
             {showPast && past.map((e) => (
@@ -106,7 +107,7 @@ function ExamCard({ e, group, p, loading }: { e: Exam; group?: string; p: Projec
           <NextMilestoneLine p={p} />
         </>
       ) : (
-        <Text style={{ fontSize: 14, color: c.textSecondary }}>The forecast starts when you study its words (homework).</Text>
+        <Text style={{ fontSize: 14, color: c.textSecondary }}>{t('The forecast starts when you study its words (homework).', '시험 단어를 공부하면(숙제) 예상 점수가 시작돼요.')}</Text>
       )}
     </Glass>
   );
@@ -118,12 +119,12 @@ function NextMilestoneLine({ p }: { p: Projection }) {
   const m = nextMilestone(p);
   if (!m) return null;
   const color = m.ok ? c.good : c.amberLine;
-  const status = m.value === null ? '' : m.ok ? ' ✓' : ` · forecast ${pct(m.value)}`;
+  const status = m.value === null ? '' : m.ok ? ' ✓' : t(` · forecast ${pct(m.value)}`, ` · 예상 ${pct(m.value)}`);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
       <View style={{ width: 10, height: 10, marginHorizontal: 2, backgroundColor: color, transform: [{ rotate: '45deg' }] }} />
       <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, color: c.textSecondary }}>
-        <Text style={{ fontWeight: '700', color: m.ok ? c.goodText : c.amberText }}>Next milestone</Text> · {m.exam.name} · {relativeDay(m.day)} · goal {pct(m.goal)}{status}
+        <Text style={{ fontWeight: '700', color: m.ok ? c.goodText : c.amberText }}>{t('Next milestone', '다음 중간 목표')}</Text> · {m.exam.name} · {relativeDay(m.day)} · {t('goal', '목표')} {pct(m.goal)}{status}
       </Text>
     </View>
   );

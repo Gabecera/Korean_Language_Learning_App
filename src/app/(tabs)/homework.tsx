@@ -10,6 +10,7 @@ import { GlowButton } from '../../components/glass/glow-button';
 import { lateHomework, startSession, tonight, unitWords, upcomingHomework, type Tonight } from '../../lib/homework';
 import { getSet } from '../../lib/user-words';
 import { nav } from '../../lib/nav';
+import { t } from '../../lib/i18n';
 
 // The Homework tab (screen 3 of docs/plans/simple-home-and-add.md; glass Part 4a): tonight's homework in a
 // glass card (exam badge, set name, words and minutes, progress when resuming, one GlowButton), then
@@ -34,10 +35,10 @@ export default function HomeworkTab() {
 
   return (
     <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: 24, gap: 16 }}>
-      <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Homework</Text>
+      <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{t('Homework', '숙제')}</Text>
 
       <Glass style={{ padding: 20, gap: 6 }}>
-        <Text style={{ ...typography.label, color: c.muted }}>Tonight</Text>
+        <Text style={{ ...typography.label, color: c.muted }}>{t('Tonight', '오늘 밤')}</Text>
         {hw ? (
           <>
             {hw.examLabel && (
@@ -47,33 +48,33 @@ export default function HomeworkTab() {
             )}
             <Text style={{ fontSize: 22, fontWeight: '700', color: c.ink }}>{hw.title}</Text>
             <Text style={{ fontSize: 15, color: c.textSecondary }}>
-              {hw.sessionId ? `${hw.words} words left` : `${hw.words} new words`} · about {hw.minutes} min
+              {hw.sessionId ? t(`${hw.words} words left`, `남은 단어 ${hw.words}개`) : t(`${hw.words} new words`, `새 단어 ${hw.words}개`)} · {t(`about ${hw.minutes} min`, `약 ${hw.minutes}분`)}
             </Text>
             {hw.sessionId && total > 0 && (
               <View style={{ gap: 6, marginTop: 6 }}>
                 <View style={{ height: 6, borderRadius: 3, backgroundColor: c.chartGrid, overflow: 'hidden' }}>
                   <View style={{ height: 6, width: `${(hw.doneCount / total) * 100}%`, backgroundColor: c.good }} />
                 </View>
-                <Text style={{ fontSize: 13, color: c.textSecondary, fontVariant: ['tabular-nums'] }}>{hw.doneCount} of {total} done</Text>
+                <Text style={{ fontSize: 13, color: c.textSecondary, fontVariant: ['tabular-nums'] }}>{t(`${hw.doneCount} of ${total} done`, `${total}개 중 ${hw.doneCount}개 완료`)}</Text>
               </View>
             )}
             <View style={{ height: 10 }} />
-            <GlowButton label={hw.sessionId ? 'Continue homework' : 'Start homework'} icon="play.fill" onPress={start} />
+            <GlowButton label={hw.sessionId ? t('Continue homework', '숙제 계속하기') : t('Start homework', '숙제 시작')} icon="play.fill" onPress={start} />
           </>
         ) : (
           <>
-            <Text style={{ fontSize: 18, fontWeight: '600', color: c.ink }}>No homework tonight ✓</Text>
+            <Text style={{ fontSize: 18, fontWeight: '600', color: c.ink }}>{t('No homework tonight ✓', '오늘 밤 숙제 없음 ✓')}</Text>
             <Glass radius={20} blur={false} onPress={() => nav.push('/add-words')} accessibilityRole="button"
               style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 40, marginTop: 8 }}>
               <SymbolView name="plus" size={13} weight="semibold" tintColor={c.ink} />
-              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Add words</Text>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>{t('Add words', '단어 추가')}</Text>
             </Glass>
           </>
         )}
       </Glass>
 
-      <HomeworkList title="Coming up" items={next} />
-      <HomeworkList title="Late" items={late} />
+      <HomeworkList title={t('Coming up', '다음 숙제')} items={next} />
+      <HomeworkList title={t('Late', '늦은 숙제')} items={late} />
     </ScrollView>
   );
 }
@@ -92,7 +93,7 @@ function HomeworkList({ title, items }: { title: string; items: Tonight[] }) {
       <Glass style={{ paddingVertical: 4 }}>
         {items.map((n, i) => (
           <Pressable key={n.unitId} onPress={() => open(n)}
-            accessibilityRole="button" accessibilityLabel={`${n.title}, ${n.words} words${n.examLabel ? `, ${n.examLabel}` : ''}`}
+            accessibilityRole="button" accessibilityLabel={t(`${n.title}, ${n.words} words`, `${n.title}, 단어 ${n.words}개`) + (n.examLabel ? `, ${n.examLabel}` : '')}
             style={({ pressed }) => ({
               flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingVertical: 14, opacity: pressed ? 0.6 : 1,
               borderTopWidth: i ? 1 : 0, borderTopColor: c.glassEdge,
@@ -100,7 +101,7 @@ function HomeworkList({ title, items }: { title: string; items: Tonight[] }) {
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }} numberOfLines={1}>{n.title}</Text>
               <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={1}>
-                {n.sessionId ? `${n.words} left` : `${n.words} words`} · about {n.minutes} min{n.examLabel ? ` · ${n.examLabel}` : ''}
+                {n.sessionId ? t(`${n.words} left`, `${n.words}개 남음`) : t(`${n.words} words`, `단어 ${n.words}개`)} · {t(`about ${n.minutes} min`, `약 ${n.minutes}분`)}{n.examLabel ? ` · ${n.examLabel}` : ''}
               </Text>
             </View>
             <SymbolView name="chevron.right" size={12} tintColor={c.muted} />

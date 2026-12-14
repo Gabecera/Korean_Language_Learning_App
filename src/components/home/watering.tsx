@@ -4,6 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 
 import { useTheme } from '../../constants/colors';
+import { t } from '../../lib/i18n';
 import { startOfToday } from '../../lib/scheduler';
 import type { MeterPart } from '../../lib/today';
 import { BlossomTree, TREE } from './blossom-tree';
@@ -54,18 +55,18 @@ export function newestWave(allParts: MeterPart[]): number {
 }
 
 export function wateredLine(parts: MeterPart[], done: number): string {
-  if (parts.length === 0) return 'Nothing to water today';
-  if (done >= parts.length) return 'Watered today ✓';
+  if (parts.length === 0) return t('Nothing to water today', '오늘은 물 줄 게 없어요');
+  if (done >= parts.length) return t('Watered today ✓', '오늘 물 주기 완료 ✓');
   const hw = parts.find((p) => p.homework);
   if (hw) { // homework brings the sun; the waves are the water
     const waves = parts.filter((p) => !p.homework);
     const wavesDone = done - (hw.done ? 1 : 0);
     const water = waves.length === 0 ? null
-      : wavesDone >= waves.length ? 'watered ✓' : `${wavesDone} of ${waves.length} ${waves.length === 1 ? 'wave' : 'waves'} watered`;
-    if (!hw.done) return water ? `${water[0].toUpperCase()}${water.slice(1)} · homework brings the sun` : 'Homework brings the sun';
-    return water ? `Sun's out ✓ · ${water}` : 'Sun’s out ✓';
+      : wavesDone >= waves.length ? t('watered ✓', '물 주기 완료 ✓') : t(`${wavesDone} of ${waves.length} ${waves.length === 1 ? 'wave' : 'waves'} watered`, `웨이브 ${waves.length}개 중 ${wavesDone}개 물 주기 완료`);
+    if (!hw.done) return water ? t(`${water[0].toUpperCase()}${water.slice(1)} · homework brings the sun`, `${water} · 숙제를 하면 해가 떠요`) : t('Homework brings the sun', '숙제를 하면 해가 떠요');
+    return water ? t(`Sun's out ✓ · ${water}`, `해가 떴어요 ✓ · ${water}`) : t('Sun’s out ✓', '해가 떴어요 ✓');
   }
-  return `${done} of ${parts.length} ${parts.length === 1 ? 'wave' : 'waves'} watered`;
+  return t(`${done} of ${parts.length} ${parts.length === 1 ? 'wave' : 'waves'} watered`, `웨이브 ${parts.length}개 중 ${done}개 물 주기 완료`);
 }
 
 // The pour: the can tilts in, the drop falls into the pot, its soil band turns wet, the plant bounces.

@@ -3,6 +3,7 @@ import { getCourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
 import { pct, projection } from './exam-projection';
 import { dayStart, daysUntil, examWords, getExam, weakestFirst, type Exam } from './exams';
+import { t } from './i18n';
 
 // The exam window on Home (docs/plans/simple-home-and-add.md, "Exam countdown on home", Part 3c).
 // Every exam that isn't a quiz (midterm, final, custom), from the course's prepDays before it
@@ -25,7 +26,7 @@ export type ExamStatus = {
   boost: { on: boolean; minutes: number } | null; // "Add 5 min tonight" (exam-projection.ts)
 };
 
-const KIND: Record<string, string> = { midterm: 'Midterm', final: 'Final' };
+const KIND: Record<string, string> = { midterm: t('Midterm', '중간고사'), final: t('Final', '기말고사') };
 export const examTitle = (e: Exam) => KIND[e.kind] ?? e.name;
 
 // The nearest non-quiz exam whose window includes today
@@ -72,11 +73,11 @@ function statusOf(e: Exam | null): ExamStatus | null {
 export type PillTone = 'gray' | 'amber' | 'green';
 export function examPill(s: ExamStatus): { text: string; tone: PillTone } {
   const name = examTitle(s.exam);
-  if (s.days === 0) return { text: `${name} today · 화이팅!`, tone: 'green' };
-  const when = s.days === 1 ? `${name} tomorrow` : `${name} in ${s.days} days`;
+  if (s.days === 0) return { text: t(`${name} today · 화이팅!`, `오늘 ${name} · 화이팅!`), tone: 'green' };
+  const when = s.days === 1 ? t(`${name} tomorrow`, `내일 ${name}`) : t(`${name} in ${s.days} days`, `${name} D-${s.days}`);
   const score = pct(s.score);
-  if (s.boost?.on) return { text: `${when} · ${score} · +${s.boost.minutes} min a night ✓`, tone: s.days <= 3 ? 'amber' : 'gray' };
-  if (s.short) return { text: s.boost ? `${when} · ${score} · +${s.boost.minutes} min tonight` : `${when} · ${score}`, tone: 'amber' };
+  if (s.boost?.on) return { text: `${when} · ${score} · ` + t(`+${s.boost.minutes} min a night ✓`, `매일 밤 +${s.boost.minutes}분 ✓`), tone: s.days <= 3 ? 'amber' : 'gray' };
+  if (s.short) return { text: s.boost ? `${when} · ${score} · ` + t(`+${s.boost.minutes} min tonight`, `오늘 밤 +${s.boost.minutes}분`) : `${when} · ${score}`, tone: 'amber' };
   return { text: `${when} · ${score} ✓`, tone: s.days <= 3 ? 'amber' : 'gray' };
 }
 
