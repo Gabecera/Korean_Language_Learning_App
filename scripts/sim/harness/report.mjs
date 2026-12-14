@@ -318,7 +318,9 @@ export function checkCatchUp(reports) {
 
 export const trophyLabel = (t) => (t ? `${t.tier} (${t.basis === 'score' ? 'score' : 'expected'} ${t.basis === 'score' ? Math.round(t.value * 100) : Math.min(99, Math.round(t.value * 100))}%)` : '–');
 export function examRows(reports) {
-  return reports.flatMap((r) => r.exams.map((e) => ({ bot: r.bot, ...e, gap: e.forecast == null ? null : e.forecast - e.score })));
+  return reports.flatMap((r) => r.exams.map((e) => ({
+    bot: r.bot, ...e, raw: e.forecastRaw === undefined ? e.forecast : e.forecastRaw, gap: e.forecast == null ? null : e.forecast - e.score,
+  })));
 }
 // 6a: the app's forecast on exam day (its expected score, the one the trophy uses) against the app's own
 // FSRS recall at class time over the same words (the exam's Keep words; never studied = 0). Must match.
@@ -329,16 +331,38 @@ export function checkForecastRecall(reports) {
   const rows = examRows(reports).filter((e) => e.appExam && !e.pretend);
   if (!rows.length) return skip('No exams in the app in this run.');
   const none = rows.filter((e) => e.forecast == null || e.appRecall == null);
-  const off = rows.filter((e) => e.forecast != null && e.appRecall != null && Math.abs(e.forecast - e.appRecall) > RECALL_GAP);
-  const worst = rows.filter((e) => e.forecast != null && e.appRecall != null)
-    .sort((a, b) => Math.abs(b.forecast - b.appRecall) - Math.abs(a.forecast - a.appRecall))[0];
+  // The raw forecast (before the correction from real results, check 16) is what must match FSRS
+  const off = rows.filter((e) => e.raw != null && e.appRecall != null && Math.abs(e.raw - e.appRecall) > RECALL_GAP);
+  const worst = rows.filter((e) => e.raw != null && e.appRecall != null)
+    .sort((a, b) => Math.abs(b.raw - b.appRecall) - Math.abs(a.raw - a.appRecall))[0];
   const detail = [
-    ...off.map((e) => `${e.bot} ${e.exam}: forecast ${appPct(e.forecast)}, FSRS recall ${pct(e.appRecall)}`),
+    ...off.map((e) => `${e.bot} ${e.exam}: raw forecast ${appPct(e.raw)}, FSRS recall ${pct(e.appRecall)}`),
     ...none.map((e) => `${e.bot} ${e.exam}: the app had no forecast (nothing studied)`),
   ];
-  const gap = worst ? ` (largest gap ${pts(Math.abs(worst.forecast - worst.appRecall))}, ${worst.bot} ${worst.exam})` : '';
-  return off.length ? bad(`${off.length} of ${rows.length} exams more than ${pts(RECALL_GAP)} points from the app's FSRS recall; worst ${worst.bot} ${worst.exam}: ${appPct(worst.forecast)} vs ${pct(worst.appRecall)}.`, detail)
-    : ok(`All ${rows.length - none.length} forecasts within ${pts(RECALL_GAP)} points of the app's own FSRS recall${gap}${none.length ? `; ${none.length} exam(s) had nothing studied` : ''}${pretend.length ? `; ${pretend.length} left out (pretend-short switch on: ${pretend.map((e) => `${e.bot} ${e.exam} ${e.date}`).join(', ')})` : ''}.`, detail);
+  const gap = worst ? ` (largest gap ${pts(Math.abs(worst.raw - worst.appRecall))}, ${worst.bot} ${worst.exam})` : '';
+  return off.length ? bad(`${off.length} of ${rows.length} exams more than ${pts(RECALL_GAP)} points from the app's FSRS recall; worst ${worst.bot} ${worst.exam}: ${appPct(worst.raw)} vs ${pct(worst.appRecall)}.`, detail)
+    : ok(`All ${rows.length - none.length} raw forecasts within ${pts(RECALL_GAP)} points of the app's own FSRS recall${gap}${none.length ? `; ${none.length} exam(s) had nothing studied` : ''}${pretend.length ? `; ${pretend.length} left out (pretend-short switch on: ${pretend.map((e) => `${e.bot} ${e.exam} ${e.date}`).join(', ')})` : ''}.`, detail);
+}
+
+// 16: the forecast correction from real results (scoreBias in exam-projection.ts). On exams that had at
+// least one earlier result (a score the bot typed in, or quiz misses it marked), the corrected forecast must
+// miss the bot's score by less than the raw one on average, and by at most BIAS_MAX_MISS points.
+export const BIAS_MAX_MISS = 0.13;
+export function biasRows(reports) {
+  return examRows(reports).filter((e) => !e.pretend && e.forecast != null && e.raw != null && e.biasFrom > 0);
+}
+export function checkBias(reports) {
+  const rows = biasRows(reports);
+  if (!rows.length) return skip('No exam had an earlier result.');
+  const miss = (rs, k) => sum(rs.map((e) => Math.abs(e[k] - e.score))) / rs.length;
+  const raw = miss(rows, 'raw');
+  const adj = miss(rows, 'forecast');
+  const byBot = [...new Set(rows.map((e) => e.bot))].map((bot) => {
+    const rs = rows.filter((e) => e.bot === bot);
+    return `${bot}: ${rs.length} exams, raw miss ${pts(miss(rs, 'raw'))} → corrected ${pts(miss(rs, 'forecast'))} points (last correction ${Math.round(rs.at(-1).bias * 100)})`;
+  });
+  const msg = `${rows.length} exams with an earlier result: average miss ${pts(raw)} points raw → ${pts(adj)} corrected`;
+  return adj < raw && adj <= BIAS_MAX_MISS ? ok(`${msg}.`, byBot) : bad(`${msg} (must be lower, and at most ${pts(BIAS_MAX_MISS)}).`, byBot);
 }
 
 // 6b: forecast vs the bot's score. Reported only: the bots' memory model is made up, so it can't
@@ -425,7 +449,7 @@ export const CHECKS = [
   ['6a', '6a. Exams: forecast vs FSRS recall'], ['6b', '6b. Exams: forecast vs bot score'],
   ['7', '7. Danny: limits + speed'], ['8', '8. Rosa: hospital homework'], ['9', '9. Same seed, same summary'],
   ['10', '10. Make-up days'], ['11', '11. Extra minutes: words a night'], ['12', '12. Cram'], ['13', '13. THIS WEEK points add up'], ['14', '14. Crammed words come back after the exam'],
-  ['15', '15. Exam chart past days rebuilt'],
+  ['15', '15. Exam chart past days rebuilt'], ['16', '16. Forecast correction from real results'],
 ];
 
 // Checks 2 and 4–8 come only from the run's data, so they make the hash for check 9
@@ -434,6 +458,7 @@ export function dataChecks(reports, { maskTimings = false } = {}) {
     2: checkSync(reports), 4: checkLimits(reports), 5: checkStreak(reports), '6a': checkForecastRecall(reports), '6b': checkExams(reports),
     7: checkDanny(reports, { maskTimings }), 8: checkRosa(reports),
     10: checkMakeup(reports), 11: checkBoostNights(reports), 12: checkCram(reports), 13: checkCatchUp(reports), 14: checkCramFollowUp(reports), 15: checkReplay(reports),
+    16: checkBias(reports),
   };
 }
 export function hashOf(reports) {
@@ -465,13 +490,14 @@ export function summaryMd({ meta, reports, restores, exits, repeat }) {
   const skipped = CHECKS.length - passed - failed - infos;
   L.push(`${passed} passed, ${failed} failed${infos ? `, ${infos} reported only` : ''}${skipped ? `, ${skipped} skipped` : ''}.`, '');
 
-  L.push('## Exams (check 6)', '', '| Bot | Exam | Date | Forecast (exam day) | 7 days before | FSRS recall (app) | Bot score | Forecast − score | Trophy |', '|---|---|---|---|---|---|---|---|---|');
+  L.push('## Exams (check 6)', '', '| Bot | Exam | Date | Forecast (exam day) | Raw (correction, results) | 7 days before | FSRS recall (app) | Bot score | Forecast − score | Trophy |', '|---|---|---|---|---|---|---|---|---|---|');
   for (const e of examRows(reports)) {
     const gap = e.gap == null ? '–' : `${e.gap > 0 ? '+' : ''}${Math.round(e.gap * 100)}`;
-    const recall = e.appRecall === undefined ? pct(e.avgRecall) : `${pct(e.appRecall)}${e.forecast != null && e.appRecall != null && Math.abs(e.forecast - e.appRecall) > RECALL_GAP ? ' ✗' : ''}`;
-    L.push(`| ${e.bot} | ${e.exam} | ${e.date} | ${appPct(e.forecast)} | ${appPct(e.forecast7)} | ${recall} | ${pct(e.score)} | ${gap} | ${trophyLabel(e.trophy)} |`);
+    const recall = e.appRecall === undefined ? pct(e.avgRecall) : `${pct(e.appRecall)}${e.raw != null && e.appRecall != null && Math.abs(e.raw - e.appRecall) > RECALL_GAP ? ' ✗' : ''}`;
+    const raw = e.raw == null || !e.biasFrom ? '–' : `${appPct(e.raw)} (${e.bias > 0 ? '+' : ''}${Math.round(e.bias * 100)}, ${e.biasFrom})`;
+    L.push(`| ${e.bot} | ${e.exam} | ${e.date} | ${appPct(e.forecast)} | ${raw} | ${appPct(e.forecast7)} | ${recall} | ${pct(e.score)} | ${gap} | ${trophyLabel(e.trophy)} |`);
   }
-  L.push('', 'Forecast = the app\'s expected score on exam day (average predicted recall over the exam\'s Keep words, never studied = 0; the Exams tab, Home\'s pill, the trophy). 7 days before = the same a week out. FSRS recall = the app\'s own recall at class time over those words (check 6a: within 3 points). Score = the bot\'s hidden memory on the test, over all the class\'s words (check 6b, reported only). Trophy = tier (by the score the bot typed in, or the expected score when it skipped).', '');
+  L.push('', 'Forecast = the app\'s expected score on exam day, corrected by the student\'s earlier real results (check 16; Raw = before it, with the correction in points and how many results it came from). Raw = (average predicted recall over the exam\'s Keep words, never studied = 0; the Exams tab, Home\'s pill, the trophy). 7 days before = the same a week out. FSRS recall = the app\'s own recall at class time over those words (check 6a: within 3 points). Score = the bot\'s hidden memory on the test, over all the class\'s words (check 6b, reported only). Trophy = tier (by the score the bot typed in, or the expected score when it skipped).', '');
 
   const lines = BREAKS.map(([bot, reason]) => reports.find((r) => r.bot === bot) && backlogLine(backlog(reports.find((r) => r.bot === bot), reason))).filter(Boolean);
   if (lines.length) L.push('## Backlog after a break (check 4)', '', ...lines.map((x) => `- ${x}`), '', '"Due" = Keep cards due by the end of the day and not reviewed. Pre-break level = the most due at the end of any day in the 2 weeks before.', '');

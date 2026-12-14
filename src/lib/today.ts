@@ -7,6 +7,7 @@ import { newWordBacklog } from './stats';
 import { newWordsSession, requiredReviewedToday, type Wave } from './waves';
 import { homeworkDoneToday, lateHomework, startSession, tonight, unitWords } from './homework';
 import { daysUntil, examHappenedAt, examWords, getExam, listExams, scopeLabel, type Exam } from './exams';
+import { forgetProjections } from './exam-projection';
 import { examStatus, examTitle, warmupWords, WARMUP_WORDS } from './exam-status';
 import { markStreakDay } from './streak';
 import { markedMisses } from './quiz-misses';
@@ -121,6 +122,7 @@ function previewDone(t: Today): Today {
 const quizSkipKey = (id: string) => `home.quizNoMisses.${id}`;
 export function skipQuizMisses(examId: string) {
   localStorage.setItem(quizSkipKey(examId), '1');
+  forgetProjections(); // "no misses" is a quiz result too
 }
 // The exam-day warm-up: gone once started or skipped
 const warmupKey = (id: string) => `home.warmup.${id}`;

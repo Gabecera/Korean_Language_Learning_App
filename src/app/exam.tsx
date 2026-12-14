@@ -12,6 +12,7 @@ import { ExamTimeRow } from '../components/exam-time';
 import { offerUndo } from '../lib/undo';
 import { listUnits, type Unit } from '../lib/user-words';
 import { canMarkMisses, markedMisses } from '../lib/quiz-misses';
+import { forgetProjections } from '../lib/exam-projection';
 import { saveExamScore } from '../lib/trophy';
 import {
   EXAM_KINDS, addExam, coversAll, dayStart, deleteExam, examWords, getExam, scopeLabel, setExamScore, suggestExam, updateExam,
@@ -73,6 +74,7 @@ export default function ExamScreen() {
       offerUndo(`Saved ${name}`, () => {
         updateExam(existing.id, existing);
         if (scorable) setExamScore(existing.id, existing.score, existing.scoreExpected);
+        forgetProjections();
       });
     } else {
       const newId = addExam(groupId, draft);

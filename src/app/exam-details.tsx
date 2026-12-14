@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Host, Slider } from '@expo/ui/swift-ui';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -132,6 +132,7 @@ export default function ExamDetails() {
         ) : (
           <>
             <ExamStatusCard p={p} />
+            <BiasLine p={p} />
 
             <Glass radius={26} style={{ padding: 16, gap: 10 }}>
               {(() => {
@@ -320,5 +321,29 @@ function Pill({ icon, label, onPress }: { icon: SFSymbol; label: string; onPress
       <SymbolView name={icon} size={14} tintColor={c.ink} />
       <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{label}</Text>
     </Glass>
+  );
+}
+
+// "Adjusted −12 points from your last 3 results": the forecast correction (scoreBias), only when it moves
+// the numbers by a point or more. Tap = what it means.
+function BiasLine({ p }: { p: Projection }) {
+  const c = useTheme();
+  const points = Math.round(p.bias * 100);
+  if (!points || !p.biasFrom) return null;
+  const sign = points > 0 ? '+' : '−';
+  const from = p.biasFrom === 1 ? 'your last result' : `your last ${p.biasFrom} results`;
+  const explain = () => Alert.alert(
+    'Adjusted from your real results',
+    `Your real scores have come in ${points < 0 ? 'lower' : 'higher'} than the app expected, so its numbers are now ${Math.abs(points)} points ${points < 0 ? 'lower' : 'higher'}. Enter your score after each exam (and mark missed quiz words) to keep it accurate.`,
+  );
+  return (
+    <Pressable onPress={explain} accessibilityRole="button" accessibilityHint="Explains the adjustment"
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 6, marginTop: -4 }}>
+      <SymbolView name="slider.horizontal.3" size={13} tintColor={c.textSecondary} />
+      <Text style={{ fontSize: 13, color: c.textSecondary, flexShrink: 1 }}>
+        Adjusted {sign}{Math.abs(points)} points from {from}
+      </Text>
+      <SymbolView name="info.circle" size={13} tintColor={c.textSecondary} />
+    </Pressable>
   );
 }

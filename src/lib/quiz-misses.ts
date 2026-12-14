@@ -1,5 +1,6 @@
 import { isKept } from '../data/words';
 import { db, loadSavedCard, saveCard } from './db';
+import { forgetProjections } from './exam-projection';
 import { daysUntil, examHappenedAt, examWords, getExam, type Exam } from './exams';
 import { applyRating, cardFor } from './scheduler';
 import { noteAnswer, restoreTricky, trickySnapshot } from './tricky';
@@ -70,6 +71,7 @@ export function saveMisses(examId: string, ids: string[]): { added: number; undo
     db.runSync('DELETE FROM quiz_misses WHERE exam_id = ? AND word_id = ?', [examId, id]);
     restore.push(() => db.runSync('INSERT OR REPLACE INTO quiz_misses (exam_id, word_id, at) VALUES (?, ?, ?)', [examId, id, at]));
   }
-  return { added: added.length, undo: () => restore.reverse().forEach((r) => r()) };
+  forgetProjections(); // a quiz result: later forecasts learn from it
+  return { added: added.length, undo: () => { restore.reverse().forEach((r) => r()); forgetProjections(); } };
 }
 

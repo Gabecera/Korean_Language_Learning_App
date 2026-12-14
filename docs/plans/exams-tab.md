@@ -48,6 +48,18 @@ Pushed from a card and from Home's exam pill (replaces the alert). Matches `Your
 - Short = forecast under goal: forecast line and status turn amber.
 - Chart start = the prep window's first day (`prepDays` before), or the first recorded day if earlier, or today.
 
+## Forecast correction from real results (Dec 13, 2026)
+FSRS's recall is an average over many learners, and in the simulator the expected score was ~19 points too
+high on average, steadily per student (Danny 0, Tom +36). So the numbers of an upcoming exam are shifted by
+`scoreBias(examDay)` in exam-projection.ts, learned from exams that are over before that day:
+- midterm / final / other with a typed score: score vs `score_expected` (raw exam-day expected score)
+- quiz with missed words marked (or "I didn't miss any"): 1 − missed ÷ its words vs its raw exam-day projection
+- bias = Σ k·gap ÷ (Σ k + 0.5), k = 0.8 per newer result; capped at ±0.35; one correction across courses.
+Applies to scoreNow, earned, score, the You line and the forecast line (so everything downstream agrees).
+Saved numbers and past exams stay raw. Exam details: "Adjusted −12 points from your last 3 results".
+Offline test on run 22: average miss 20.4 → 10.4 points (plain average 10.4, log-odds 13.3). Simulator check 16
+(run 24: 20 → 11 on 68 exams; Ava's midterm 71% → 83% because the honest number got her extra minutes).
+
 ## Look
 Built with the Part 1 glass pieces (`AuroraBackground`, `Glass`) so it already matches the redesign; the other tabs
 move to glass in Part 2–4. Chart drawn with `react-native-svg` (`npx expo install react-native-svg`, in Expo Go).

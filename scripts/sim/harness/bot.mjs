@@ -194,7 +194,8 @@ function sitExams(date) {
     const score = a.word_ids.length ? (ids.length - t.missed.length) / a.word_ids.length : 0;
     const e = appId ? getExam(appId) : null;
     const p = e ? projection(e, undefined, true) : null;
-    const forecast = p ? p.score : null; // the expected score shown on exam day (the trophy's)
+    const forecast = p ? p.score : null; // the expected score shown on exam day, corrected by earlier results (scoreBias)
+    const forecastRaw = p ? p.rawScore : null; // before the correction (= the app's FSRS recall; the trophy's "Expected")
     const ready = p && p.words ? p.ready / p.words : null;
     if (appId) results.set(appId, { missed: t.missed });
     // The app's own FSRS recall right now for each of the exam's words (never studied / not in the app = 0)
@@ -236,7 +237,7 @@ function sitExams(date) {
     const scope = { untaught: a.untaught, taught: a.word_ids.length, inApp: ids.length, inScope: ids.filter((x) => scopeIds.has(x)).length, scopeSize: scopeIds.size, outside, missing };
     const row = {
       scope, pretend: pretendDays.has(date), // Priya's scenario: the pretend-short switch was on (forecast capped, not real)
-      day: dayNo, date, exam: a.name, type: a.type, words: a.word_ids.length, notInApp, score, expected: t.expected, forecast, ready, avgRecall,
+      day: dayNo, date, exam: a.name, type: a.type, words: a.word_ids.length, notInApp, score, expected: t.expected, forecast, forecastRaw, bias: p?.bias ?? null, biasFrom: p?.biasFrom ?? 0, ready, avgRecall,
       appRecall, forecast7: appId ? forecast7.get(appId) ?? null : null, trophy: null, appExam: appId ?? null,
     };
     examLog.push(row);
@@ -639,7 +640,8 @@ function recordDay(date, life) {
     const ids = examWords(wk.exam).filter(isKept).map((w) => w.id);
     const replay = pe ? replayEarned(ids, [Date.now()], examMoment(wk.exam), getCourseSettings(wk.exam.groupId).examChangesSchedule)[0] : null;
     weekLines.push({
-      replay,
+      // The live number is corrected by earlier results (scoreBias); the replay is raw, so it gets the same correction
+      replay: replay == null ? null : Math.max(0, Math.min(1, replay + pe.bias)),
       date, exam: wk.exam.name, examId: wk.exam.id, size: wk.size, goal: wk.goalToday, behindLine: wk.behindLine, studied: day.studied,
       actions: wk.today.actions, total: wk.today.total, net: wk.today.net,
       start: row ? row.start : null, end: pe ? pe.earned : null, sameWords, examDay: pe ? pe.days === 0 : false,

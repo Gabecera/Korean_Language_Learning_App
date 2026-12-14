@@ -1,4 +1,4 @@
-import { CHECKPOINTS, allExams, earnedGear, pct, projection, type GearKey } from './exam-projection';
+import { CHECKPOINTS, allExams, earnedGear, forgetProjections, pct, projection, type GearKey } from './exam-projection';
 import { dayStart, getExam, setExamScore, type Exam } from './exams';
 
 // Exam trophies (docs/plans/warrior-trophy.md): after a midterm, final or other exam, a trophy by your
@@ -52,12 +52,13 @@ export function trophyFor(e: Exam, groupName = ''): Trophy | null {
 export const trophyBasisLine = (t: Pick<Trophy, 'basis' | 'value'>) =>
   t.basis === 'score' ? `Your score ${Math.round(t.value * 100)}%` : `Expected ${pct(t.value)}`;
 
-// Saves your real score (0–100, null clears it) next to the exam-day expected score, for tuning the
-// forecast later with real results (nothing is tuned yet)
+// Saves your real score (0–100, null clears it) next to the exam-day expected score (raw, before the
+// correction), so later forecasts learn from it (scoreBias in exam-projection.ts)
 export function saveExamScore(examId: string, score: number | null) {
   const e = getExam(examId);
   if (!e) return;
-  setExamScore(examId, score, score === null ? null : projection(e)?.score ?? null);
+  setExamScore(examId, score, score === null ? null : projection(e)?.rawScore ?? null);
+  forgetProjections();
 }
 
 // The Progress page's shelf: every past exam's trophy, newest first

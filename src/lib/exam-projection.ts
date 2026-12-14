@@ -1,7 +1,7 @@
 import { getCourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
 import { MAX_BOOST_MIN, allBoosts, getBoost, putBoost, removeBoost, wordsPerNight } from './exam-boost';
-import { coversAll, dayStart, daysUntil, examMoment, examUnits, getExam, listExams, relativeDay, scopeLabel, studyDay, type Exam } from './exams';
+import { coversAll, dayStart, daysUntil, examHappenedAt, examMoment, examUnits, examWords, getExam, listExams, relativeDay, scopeLabel, studyDay, type Exam } from './exams';
 import { PREP, examPrep, todaysPrep, type PrepWord } from './prep';
 import { examDayRecall, recallChance, replayEarned } from './scheduler';
 import { studyDayEnd } from './day';
@@ -18,6 +18,8 @@ import { isDev } from './dev';
 //   Every answer raises it (a new word 0 → R, a review grows stability and resets the clock); a skipped day
 //   leaves it as it is (the forecast is what drops). On exam day it equals scoreNow. → the "You" line, the Earned bar, gear, THIS WEEK
 // - goal = 90% expected score
+// All three (and the You and forecast lines) are corrected by scoreBias(): your real results on earlier exams
+// vs what the app expected then (docs/plans/exams-tab.md, "Forecast correction"). What's saved stays raw.
 // - ready = words predicted at the course's prep target or more ("120 of 150 words solid", a detail line)
 // Predictions are made for max(exam time (noon without one), now). On exam day no more reviews are
 // assumed: the expected score is the plain FSRS recall at exam time (once it starts, right now). Chart lines (all 0–1): You (one point a day, SQLite
@@ -71,6 +73,9 @@ export type Projection = {
   boost: BoostState | null; // "Add 5 min tonight" (null = can't be offered: no prep, not in the window, exam day)
   amber: boolean;          // status color: short, unless the extra minutes on now get there
   milestones: Milestone[]; // the smaller exams on the way (unit quizzes), with their goals (docs/plans/exam-milestones.md)
+  bias: number;            // the correction from your real results added to every number above (0 for past exams)
+  biasFrom: number;        // how many results it comes from
+  rawScore: number;        // the forecast before the correction (what saveExamScore keeps as score_expected)
 };
 
 // A milestone on the way to a midterm / final: a smaller exam before it whose units are all inside it.
@@ -171,6 +176,86 @@ function progressRows(examId: string, upTo: number): ProgressRow[] {
 
 const cache = new Map<string, { at: number; date: number | null; value: Projection | null }>();
 
+// After a real result changes (a score typed in, quiz misses saved): every number is worked out again
+export function forgetProjections() {
+  cache.clear();
+  biasCache.clear();
+}
+
+// ---------- Forecast correction from your real results ----------
+// FSRS's recall is an average over many learners; how a student actually does on a paper exam can sit well
+// above or below it, and fairly steadily (simulator run 22: Danny 0 points off, Tom 36 points too high).
+// So every exam that's over and has a real result teaches the app your own gap:
+// - a midterm / final / other with a score typed in: score vs score_expected (the exam-day expected score)
+// - a quiz with its missed words marked (or "I didn't miss any"): 1 − missed ÷ its words, vs its exam-day
+//   expected score (the past exam's frozen projection)
+// bias = Σ k·gap ÷ (Σ k + 0.5), k = 0.8 per newer result (recent ones count more; the first result moves
+// the numbers by ⅔ of its gap), capped at ±BIAS_CAP. One correction for you, across courses. An exam only
+// learns from results of exams before its day.
+export type ExamResult = { exam: Exam; day: number; real: number; expected: number; gap: number };
+const BIAS_DECAY = 0.8;
+const BIAS_PRIOR = 0.5;
+const BIAS_CAP = 0.35;
+const biasCache = new Map<number, { at: number; value: { bias: number; from: number } }>();
+
+const quizSkipped = (id: string) => localStorage.getItem(`home.quizNoMisses.${id}`) === '1'; // today.ts skipQuizMisses
+function quizMissCount(id: string): number | null {
+  try {
+    return db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM quiz_misses WHERE exam_id = ?', [id])?.n ?? 0;
+  } catch {
+    return 0; // the table isn't made yet: no marks
+  }
+}
+
+// Every exam that's over and has a real result, oldest first; only exams before `before` (local midnight)
+// when given. Their expected score is always the raw one (an exam's own projection never asks for exams on or
+// after its day, so this can't loop).
+export function examResults(before = Infinity): ExamResult[] {
+  const now = Date.now();
+  const out: ExamResult[] = [];
+  for (const g of listUserGroups()) {
+    for (const e of listExams(g.id)) {
+      const over = examHappenedAt(e);
+      if (e.date === null || over === null || over > now || dayStart(e.date) >= before) continue;
+      let real: number | null = null;
+      let expected: number | null = null;
+      if (e.kind === 'quiz') {
+        const missed = quizMissCount(e.id);
+        if (!missed && !quizSkipped(e.id)) continue; // nothing marked: no result
+        const n = examWords(e).length;
+        if (n <= 0) continue;
+        real = Math.max(0, 1 - (missed ?? 0) / n);
+      } else {
+        if (e.score === null) continue;
+        real = e.score / 100;
+        expected = e.scoreExpected;
+      }
+      if (expected === null) expected = projection(e)?.rawScore ?? null; // past: frozen at exam day
+      if (expected === null) continue;
+      out.push({ exam: e, day: dayStart(e.date), real, expected, gap: real - expected });
+    }
+  }
+  return out.sort((a, b) => a.day - b.day);
+}
+
+// The correction for an exam on `examDay` (from results of exams before that day)
+export function scoreBias(examDay: number): { bias: number; from: number } {
+  const hit = biasCache.get(examDay);
+  if (hit && Date.now() - hit.at < 3000) return hit.value;
+  const rs = examResults(examDay);
+  let sum = 0;
+  let weight = 0;
+  rs.forEach((r, i) => {
+    const k = BIAS_DECAY ** (rs.length - 1 - i);
+    sum += k * r.gap;
+    weight += k;
+  });
+  const bias = rs.length ? Math.max(-BIAS_CAP, Math.min(BIAS_CAP, sum / (weight + BIAS_PRIOR))) : 0;
+  const value = { bias, from: rs.length };
+  biasCache.set(examDay, { at: Date.now(), value });
+  return value;
+}
+
 // Development only (Settings → Developer tools): pretend every exam is a little short, so "Add 5 min tonight"
 // can be tried without a real shortfall. Every studied word counts as stuck, so the extra minutes can help.
 const PRETEND_KEY = 'dev.examShort';
@@ -178,7 +263,7 @@ export const getPretendShort = () => isDev() && localStorage.getItem(PRETEND_KEY
 export function setPretendShort(on: boolean) {
   if (on) localStorage.setItem(PRETEND_KEY, '1');
   else localStorage.removeItem(PRETEND_KEY);
-  cache.clear();
+  forgetProjections();
 }
 
 // The milestones of exam e (none for quizzes): see Milestone. `valueAt(day)` = the big exam's line that day
@@ -271,7 +356,7 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
       exam: e, days, words: last.total, total: last.total, notStudied: 0, ready: last.ready, scoreNow: final, earned: final, score: final,
       goal: GOAL_SHARE, short: final < GOAL_SHARE, planned: 0, pool: [], hasPrep, prepStart, boost: null, amber: final < GOAL_SHARE,
       history: h, forecastLine: [], goalLine, start: h[0].day,
-      milestones,
+      milestones, bias: 0, biasFrom: 0, rawScore: final,
     };
   }
 
@@ -304,11 +389,16 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
     return { id: w.id, unit: w.unitId ?? '', fsrs: card.fsrs, now: r, earned: examDay_ ? r : recallChance(card.fsrs, at), withPrep: left ? predict(card.fsrs, spread(left, firstPrep, lastPrep)) : r };
   });
   const n = Math.max(1, scored.length);
-  const scoreNow = scored.reduce((a, x) => a + x.now, 0) / n;
-  const earned = Math.min(scoreNow, scored.reduce((a, x) => a + x.earned, 0) / n);
+  const rawNow = scored.reduce((a, x) => a + x.now, 0) / n;
+  const rawEarned = Math.min(rawNow, scored.reduce((a, x) => a + x.earned, 0) / n);
+  const rawScore = scored.reduce((a, x) => a + x.withPrep, 0) / n;
+  // The correction from your real results (see scoreBias); what's saved below stays raw
+  const { bias, from: biasFrom } = scoreBias(examDay);
+  const adj = (v: number) => Math.max(0, Math.min(1, v + bias));
+  const scoreNow = adj(rawNow);
+  const earned = Math.min(scoreNow, adj(rawEarned));
   const pretend = getPretendShort();
-  const realScore = scored.reduce((a, x) => a + x.withPrep, 0) / n;
-  const score = pretend ? Math.min(realScore, GOAL_SHARE - 0.04) : realScore; // (can be under today's: test only)
+  const score = pretend ? Math.min(adj(rawScore), GOAL_SHARE - 0.04) : adj(rawScore); // (can be under today's: test only)
   const unitsNow: UnitSums = {};
   const unitsWith: UnitSums = {};
   for (const x of scored) {
@@ -319,12 +409,12 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
   }
   // Exam day's saved count is what the trophy uses: with a time, it stops at the exam (studying after it
   // doesn't count); without one the app can't know, so the day's last count stands
-  if (!(days === 0 && e.time !== null && now >= moment)) saveToday(e, ready, total, scoreNow, unitsNow, earned);
+  if (!(days === 0 && e.time !== null && now >= moment)) saveToday(e, ready, total, rawNow, unitsNow, rawEarned);
   noteDayStart(e.id, scoreNow);
   backfillHistory(e, p.words.map((w) => w.id), moment);
 
   const rows = progressRows(e.id, today);
-  const h = rows.filter((r) => r.score !== null && r.day >= examDay - CHART_DAYS * DAY).map((r) => ({ day: r.day, value: r.earned ?? r.score! }));
+  const h = rows.filter((r) => r.score !== null && r.day >= examDay - CHART_DAYS * DAY).map((r) => ({ day: r.day, value: adj(r.earned ?? r.score!) }));
   const start = Math.min(h[0]?.day ?? today, today);
 
   // Forecast: the planned prep lifts the score evenly over the prep days left (exam day has no prep)
@@ -392,7 +482,7 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
   return {
     exam: e, days, words: scored.length, total, notStudied: p.notStudied, ready, scoreNow, earned, score, goal: GOAL_SHARE, short,
     planned, pool, hasPrep, prepStart, history: historyPts,
-    forecastLine, goalLine, start, milestones,
+    forecastLine, goalLine, start, milestones, bias, biasFrom, rawScore,
     boost, amber: short && !(boost?.on && boost.reachable),
   };
 }
