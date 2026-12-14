@@ -11,7 +11,8 @@ import { GlowButton } from '../components/glass/glow-button';
 import { capsule, CloseButton } from '../components/glass/form';
 import { UndoToast } from '../components/undo-toast';
 import type { Word } from '../data/words';
-import { examWords, getExam } from '../lib/exams';
+import { getExam } from '../lib/exams';
+import { quizWordsAt } from '../lib/exam-projection';
 import { nav } from '../lib/nav';
 import { markedMisses, saveMisses } from '../lib/quiz-misses';
 import { pushQueue } from '../lib/sync';
@@ -32,7 +33,7 @@ export default function QuizMissesScreen() {
     if (!exam) return [];
     const units = new Map(listUnits(exam.groupId).map((u) => [u.id, u] as const));
     const out: { key: string; title: string; data: Word[] }[] = [];
-    for (const w of examWords(exam)) {
+    for (const w of quizWordsAt(exam)) { // the words that were on it (not ones added to its units later)
       const key = w.unitId && units.has(w.unitId) ? w.unitId : 'none';
       let s = out.find((x) => x.key === key);
       if (!s) {

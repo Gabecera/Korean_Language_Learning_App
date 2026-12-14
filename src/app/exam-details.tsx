@@ -12,7 +12,7 @@ import { AuroraBackground } from '../components/glass/aurora-background';
 import { Glass } from '../components/glass/glass';
 import { GlowButton } from '../components/glass/glow-button';
 import { UndoToast } from '../components/undo-toast';
-import { CHECKPOINTS, boostAt, examHeading, examSubtitle, gearShare, needsLine, nextMilestone, pct, pctNum, projection, startBoost, stopBoost, type Point, type Projection } from '../lib/exam-projection';
+import { CHECKPOINTS, boostAt, examHeading, examSubtitle, gearShare, needsLine, nextMilestone, pct, pctNum, projection, realPct, realScore, GOAL_SHARE, examHeadingShort, startBoost, stopBoost, type Point, type Projection } from '../lib/exam-projection';
 import { MAX_BOOST_MIN } from '../lib/exam-boost';
 import { cramOffered } from '../lib/cram';
 import { forgetExamStatus } from '../lib/exam-status';
@@ -170,9 +170,14 @@ export default function ExamDetails() {
               return (
                 <Glass radius={24} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 12 }}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                    <Text style={{ ...typography.label, color: c.muted }}>{t('Milestones', '중간 목표')}</Text>
+                    <Pressable onPress={() => explainMilestones(p)} accessibilityRole="button" hitSlop={10}
+                      accessibilityHint={t('Explains the numbers', '숫자 설명')}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <Text style={{ ...typography.label, color: c.muted }}>{t('Milestones', '중간 목표')}</Text>
+                      <SymbolView name="info.circle" size={13} tintColor={c.muted} />
+                    </Pressable>
                     {done.length > 0 && (
-                      <Text style={{ fontSize: 13, fontWeight: '700', color: reached === done.length ? c.goodText : c.textSecondary }}>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: reached === done.length ? c.milestoneText : c.textSecondary }}>
                         {t(`${reached} of ${done.length} reached`, `${done.length}개 중 ${reached}개 달성`)}{reached === done.length ? ' ✓' : ''}
                       </Text>
                     )}
@@ -180,38 +185,40 @@ export default function ExamDetails() {
                   {p.milestones.map((m) => {
                     const v = m.value ?? 0;
                     const short = Math.max(1, Math.round((m.goal - v) * 100));
-                    const goal = t(`Goal ${pct(m.goal)}`, `목표 ${pct(m.goal)}`);
-                    const line = m.value === null
+                    // A past quiz with a real score: just that score. Otherwise the big exam's numbers, named as such
+                    const big = examHeadingShort(p.exam);
+                    const goal = t(`${big} goal ${pct(m.goal)}`, `${big} 목표 ${pct(m.goal)}`);
+                    const line = m.real !== null
+                      ? t(`Scored ${realPct(m.real)}`, `퀴즈 점수 ${realPct(m.real)}`) + (m.ok ? ' ✓' : t(` · goal ${pct(GOAL_SHARE)}`, ` · 목표 ${pct(GOAL_SHARE)}`))
+                      : m.value === null
                       ? goal
                       : m.past
                       ? goal + t(` · you had ${pct(v)}`, ` · 당시 ${pct(v)}`) + (m.ok ? ' ✓' : '')
                       : goal + t(` · forecast ${pct(v)}`, ` · 예상 ${pct(v)}`) + (m.ok ? ' ✓' : t(` · ${short} ${short === 1 ? 'point' : 'points'} short`, ` · ${short}점 부족`));
                     const isNext = next?.exam.id === m.exam.id;
-                    const color = m.ok ? c.good : c.amberLine;
+                    const color = m.ok ? c.milestone : c.amberLine;
                     return (
                       <Pressable key={m.exam.id} onPress={() => nav.push({ pathname: '/exam-details', params: { id: m.exam.id } })}
                         accessibilityRole="button" accessibilityLabel={`${isNext ? t('Next milestone: ', '다음 중간 목표: ') : ''}${m.exam.name}. ${line}`}
                         style={({ pressed }) => ({
                           flexDirection: 'row', alignItems: 'center', gap: 12, opacity: pressed ? 0.7 : m.past ? 0.85 : 1,
-                          ...(isNext ? { marginHorizontal: -10, paddingHorizontal: 10, paddingVertical: 10, borderRadius: 16, backgroundColor: m.ok ? c.goodBg : c.amberBg, borderWidth: 1, borderColor: m.ok ? c.goodEdge : c.amberEdge } : {}),
+                          ...(isNext ? { marginHorizontal: -10, paddingHorizontal: 10, paddingVertical: 10, borderRadius: 16, backgroundColor: m.ok ? c.milestoneBg : c.amberBg, borderWidth: 1, borderColor: m.ok ? c.milestoneEdge : c.amberEdge } : {}),
                         })}>
                         <View style={{ width: 26, height: 26, alignItems: 'center', justifyContent: 'center' }}>
                           <View style={{ position: 'absolute', width: 26, height: 26, borderRadius: 13, backgroundColor: color, opacity: 0.22 }} />
                           <View style={{ width: 12, height: 12, backgroundColor: color, transform: [{ rotate: '45deg' }] }} />
                         </View>
                         <View style={{ flex: 1, gap: 2 }}>
-                          {isNext && <Text style={{ fontSize: 11, fontWeight: '800', letterSpacing: 0.6, color: m.ok ? c.goodText : c.amberText }}>{t('NEXT', '다음')}</Text>}
+                          {isNext && <Text style={{ fontSize: 11, fontWeight: '800', letterSpacing: 0.6, color: m.ok ? c.milestoneText : c.amberText }}>{t('NEXT', '다음')}</Text>}
                           <Text style={{ fontSize: isNext ? 16 : 15, fontWeight: isNext ? '700' : '600', color: c.ink }} numberOfLines={1}>
                             {m.exam.name} · <Text style={{ fontWeight: '400', color: c.textSecondary }}>{m.past ? shortDate(m.day) : relativeDay(m.day)} · {m.scope}</Text>
                           </Text>
-                          <Text style={{ fontSize: 13, fontWeight: '600', color: m.ok ? c.goodText : c.amberText }}>{line}</Text>
+                          <Text style={{ fontSize: 13, fontWeight: '600', color: m.ok ? c.milestoneText : c.amberText }}>{line}</Text>
                         </View>
                         <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
                       </Pressable>
                     );
                   })}
-                  <Text style={{ fontSize: 12, color: c.muted }}>{t(`Each goal is the ${p.exam.name} average you need by that quiz: ${pct(p.goal)} of the words covered so far, so the goals climb to ${pct(p.goal)} on exam day.`,
-                    `각 목표는 그 퀴즈까지 필요한 ${p.exam.name} 평균이에요. 지금까지 배운 단어의 ${pct(p.goal)}라서, 목표가 시험 날 ${pct(p.goal)}까지 올라가요.`)}</Text>
                 </Glass>
               );
             })()}
@@ -316,6 +323,23 @@ export default function ExamDetails() {
         if (e) redraw(e);
       }} />
     </AuroraBackground>
+  );
+}
+
+// The ⓘ by MILESTONES: what the numbers in each row mean, in plain words
+function explainMilestones(p: Projection) {
+  const big = examHeadingShort(p.exam);
+  const goal = pct(p.goal);
+  Alert.alert(
+    t('Quizzes on the way', '가는 길의 퀴즈'),
+    t(`Each quiz is a checkpoint on the way to your ${big}.\n\n`
+      + `Goal: how much of the ${big} you should know by that day. Only some of its words have been taught by then, so early goals are low and climb to ${goal}.\n\n`
+      + `You had / forecast: how much of the ${big} the app thinks you know that day.\n\n`
+      + `Scored: your real quiz score, from the words you marked as missed. Once it's in, it counts instead (${goal} or more = reached).`,
+      `퀴즈 하나하나가 ${big}까지 가는 중간 목표예요.\n\n`
+      + `목표: 그날까지 ${big} 단어를 얼마나 알아야 하는지예요. 그때까지 배운 단어가 일부라서, 처음엔 낮고 점점 ${goal}까지 올라가요.\n\n`
+      + `당시 / 예상: 그날 ${big} 단어를 얼마나 알고 있다고 앱이 보는지예요.\n\n`
+      + `퀴즈 점수: 틀린 단어를 표시하면 나오는 실제 퀴즈 점수예요. 점수가 있으면 그걸로 판단해요 (${goal} 이상 = 달성).`),
   );
 }
 

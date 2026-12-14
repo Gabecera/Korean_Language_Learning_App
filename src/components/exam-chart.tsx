@@ -151,7 +151,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
           {p.days >= 0 && <Legend color={lineColor} kind="dotted" text={`${p.short ? tr('Current pace', '지금 속도') : tr('Forecast', '예상')} ${pct(p.score)}`} />}
           {boostLine && <Legend color={c.good} kind="dashed" text={tr(`With +${boostMin} min ${pct(boostForecast)}`, `+${boostMin}분이면 ${pct(boostForecast)}`)} />}
           <Legend color={c.muted} kind="dashed" text={tr('Goal path', '목표 경로')} />
-          {marks.length > 0 && <Legend color={c.good} kind="diamond" text={tr('Quiz goals', '퀴즈 목표')} />}
+          {marks.length > 0 && <Legend color={c.milestone} kind="diamond" text={tr('Quiz goals', '퀴즈 목표')} />}
         </View>
       )}
       <View style={{ height }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
@@ -174,7 +174,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
             ))}
             {area ? <Path d={area} fill="url(#fillYou)" /> : null}
             {marks.map((m) => (
-              <Line key={`t${m.exam.id}`} x1={x(m.day)} x2={x(m.day)} y1={height} y2={0} stroke={m.ok ? c.good : c.amberLine}
+              <Line key={`t${m.exam.id}`} x1={x(m.day)} x2={x(m.day)} y1={height} y2={0} stroke={m.ok ? c.milestone : c.amberLine}
                 strokeWidth={1.5} strokeDasharray="3 4" strokeOpacity={0.55} />
             ))}
             <Path d={path(p.goalLine)} fill="none" stroke={c.muted} strokeWidth={1.5} strokeDasharray="6 4" />
@@ -198,7 +198,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
             )}
             {/* Milestone diamonds: green when you (or the forecast) reach that goal, amber when short */}
             {marks.map((m) => {
-              const cx = x(m.day), cy = y(m.goal), r = dr, color = m.ok ? c.good : c.amberLine;
+              const cx = x(m.day), cy = y(m.goal), r = dr, color = m.ok ? c.milestone : c.amberLine;
               return (
                 <G key={`d${m.exam.id}`}>
                   <Circle cx={cx} cy={cy} r={r + 6} fill={color} fillOpacity={0.22} />
@@ -249,8 +249,8 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
                 <View key={`p${m.exam.id}`} style={{ position: 'absolute', left: Math.min(width - 44, Math.max(GUTTER - 4, at - 22)), width: 44, alignItems: 'center', top: height - 20 }}>
                   <Text maxFontSizeMultiplier={1.2} numberOfLines={1}
                     style={{
-                      fontSize: 11, fontWeight: '800', color: m.ok ? c.goodText : c.amberText, overflow: 'hidden', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1,
-                      ...(isNext ? { backgroundColor: m.ok ? c.goodBg : c.amberBg, borderWidth: 1, borderColor: m.ok ? c.goodEdge : c.amberEdge } : {}),
+                      fontSize: 11, fontWeight: '800', color: m.ok ? c.milestoneText : c.amberText, overflow: 'hidden', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1,
+                      ...(isNext ? { backgroundColor: m.ok ? c.milestoneBg : c.amberBg, borderWidth: 1, borderColor: m.ok ? c.milestoneEdge : c.amberEdge } : {}),
                     }}>
                     {m.short}{m.past && m.ok ? ' ✓' : ''}
                   </Text>
@@ -277,7 +277,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
           const at = x(m.day);
           if (at < 46 || at > width - 96) return null;
           return (
-            <Text key={`l${m.exam.id}`} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ position: 'absolute', left: at - 16, width: 32, textAlign: 'center', fontSize: 11, fontWeight: '800', color: m.ok ? c.goodText : c.amberText }}>{m.short}</Text>
+            <Text key={`l${m.exam.id}`} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ position: 'absolute', left: at - 16, width: 32, textAlign: 'center', fontSize: 11, fontWeight: '800', color: m.ok ? c.milestoneText : c.amberText }}>{m.short}</Text>
           );
         })}
         {/* "Today" under the dot, when there's room between the two end labels */}

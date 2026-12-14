@@ -26,7 +26,7 @@ import {
 } from '../../lib/user-words';
 import { courseHomework, finishedHomework, openSession, pileName, startSession } from '../../lib/homework';
 import { EXAM_KINDS, coversAll, dayStart, examUnits, examWhen, listExams, relativeDay, setUnitQuiz, unitQuiz, type Exam } from '../../lib/exams';
-import { examHeading, pct, projection, type Projection } from '../../lib/exam-projection';
+import { GOAL_SHARE, examHeading, pct, projection, realPct, realScore, type Projection } from '../../lib/exam-projection';
 import { allTricky } from '../../lib/tricky';
 import { offerUndo } from '../../lib/undo';
 import { writingCount } from '../../lib/writing';
@@ -207,14 +207,21 @@ export default function GroupScreen() {
   const examTone = (e: Exam): Tone => {
     const p = proj.get(e.id);
     if (!p) return 'plain';
-    if (p.days < 0) return p.short ? 'plain' : 'good';
+    if (p.days < 0) {
+      const real = realScore(e); // your real result decides it once there is one
+      return (real !== null ? real >= GOAL_SHARE : !p.short) ? 'good' : 'plain';
+    }
     return p.amber ? 'amber' : 'good';
   };
   const examLine = (e: Exam): string => {
     if (e.date === null) return 'No date yet · tap to set one';
     const p = proj.get(e.id);
     if (!p) return e.date < today ? `${shortDate(e.date)} · done` : `${relativeDay(e.date)} · ${shortDate(e.date)}`;
-    if (p.days < 0) return `${shortDate(e.date)} · ${e.score !== null ? `your score ${e.score}%` : `expected ${pct(p.score)}`}${p.short ? '' : ' ✓'}`;
+    if (p.days < 0) {
+      const real = realScore(e); // a typed score, or a quiz's marked misses
+      const ok = real !== null ? real >= GOAL_SHARE : !p.short;
+      return `${shortDate(e.date)} · ${real !== null ? `your score ${realPct(real)}` : `expected ${pct(p.score)}`}${ok ? ' ✓' : ''}`;
+    }
     if (p.days === 0) return 'Today · 화이팅!';
     return `${relativeDay(e.date)} · ${p.amber ? `a little short (${pct(p.score)} of ${pct(p.goal)})` : `${pct(p.score)} ✓`}`;
   };

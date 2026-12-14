@@ -62,6 +62,11 @@ export const palette = {
     onGood: '#FFFFFF',       // icon on a filled `good` circle (earned gear)
     amberLine: '#B5600F',
     amberEdge: 'rgba(154,91,0,0.30)',
+    // Exam milestones (quiz diamonds) reached: blue, so they stand apart from the green You line (Dec 14)
+    milestone: '#2A6CAB',
+    milestoneText: '#1C4F80',
+    milestoneBg: 'rgba(42,108,171,0.12)',
+    milestoneEdge: 'rgba(42,108,171,0.35)',
     chartGrid: 'rgba(31,40,34,0.10)',
     waveIdle: 'rgba(31,40,34,0.18)',   // sound wave bars not played yet
     // Progress's THIS WEEK card (Batch 6): light green = your last session, yellow = daily goal, blue = catch-up pace
@@ -126,6 +131,10 @@ export const palette = {
     onGood: '#04201A',
     amberLine: '#FFB86B',
     amberEdge: 'rgba(255,184,107,0.40)',
+    milestone: '#8EC5FF',
+    milestoneText: '#D6EAFF',
+    milestoneBg: 'rgba(142,197,255,0.14)',
+    milestoneEdge: 'rgba(142,197,255,0.40)',
     chartGrid: 'rgba(255,255,255,0.08)',
     waveIdle: 'rgba(255,255,255,0.22)',
     goodLight: 'rgba(124,227,166,0.45)',

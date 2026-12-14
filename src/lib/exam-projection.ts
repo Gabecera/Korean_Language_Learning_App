@@ -92,7 +92,8 @@ export type Milestone = {
   goal: number;            // the big exam's average needed by this day (GOAL_SHARE × covered words ÷ all words)
   value: number | null;    // the big exam's line that day: past = what you had, later = the forecast
   past: boolean;
-  ok: boolean;             // value reaches the goal
+  ok: boolean;             // value reaches the goal; once the quiz has a real score: that score reaches GOAL_SHARE
+  real: number | null;     // your real result on that quiz (realScore), past only
   units: string[];         // the units covered by milestones so far
   words: number;           // Keep words in those units
   total: number;           // the big exam's Keep words (the goal's and value's denominator)
@@ -211,6 +212,25 @@ function quizMissCount(id: string): number | null {
 // Every exam that's over and has a real result, oldest first; only exams before `before` (local midnight)
 // when given. Their expected score is always the raw one (an exam's own projection never asks for exams on or
 // after its day, so this can't loop).
+// Your real result on an exam that's over, 0–1: the score you typed (midterm / final / other), or for a quiz
+// 1 − missed ÷ its words once you marked missed words (or "I didn't miss any"). null = no result yet.
+export function realScore(e: Exam): number | null {
+  if (e.kind !== 'quiz') return e.score !== null ? e.score / 100 : null;
+  const missed = quizMissCount(e.id);
+  if (!missed && !quizSkipped(e.id)) return null; // nothing marked
+  const n = quizWordsAt(e).length;
+  return n > 0 ? Math.max(0, 1 - (missed ?? 0) / n) : null;
+}
+// The quiz's words as they were when it was taken: words added to its units afterwards weren't on it
+// (a unit's later sets used to lower a quiz's real score from 80% to 90%... or raise it). Built-in words count.
+export function quizWordsAt(e: Exam) {
+  const over = examHappenedAt(e) ?? Infinity;
+  const added = new Map(db.getAllSync<{ id: string; created_at: number }>('SELECT id, created_at FROM user_words').map((r) => [r.id, r.created_at] as const));
+  return examWords(e).filter((w) => (added.get(w.id) ?? 0) <= over);
+}
+// 0.85 → "85%": a real result, shown as it is (not capped at 99% like predictions)
+export const realPct = (x: number) => `${Math.round(x * 100)}%`;
+
 export function examResults(before = Infinity): ExamResult[] {
   const now = Date.now();
   const out: ExamResult[] = [];
@@ -218,19 +238,9 @@ export function examResults(before = Infinity): ExamResult[] {
     for (const e of listExams(g.id)) {
       const over = examHappenedAt(e);
       if (e.date === null || over === null || over > now || dayStart(e.date) >= before) continue;
-      let real: number | null = null;
-      let expected: number | null = null;
-      if (e.kind === 'quiz') {
-        const missed = quizMissCount(e.id);
-        if (!missed && !quizSkipped(e.id)) continue; // nothing marked: no result
-        const n = examWords(e).length;
-        if (n <= 0) continue;
-        real = Math.max(0, 1 - (missed ?? 0) / n);
-      } else {
-        if (e.score === null) continue;
-        real = e.score / 100;
-        expected = e.scoreExpected;
-      }
+      const real = realScore(e);
+      if (real === null) continue;
+      let expected: number | null = e.kind === 'quiz' ? null : e.scoreExpected;
       if (expected === null) expected = projection(e)?.rawScore ?? null; // past: frozen at exam day
       if (expected === null) continue;
       out.push({ exam: e, day: dayStart(e.date), real, expected, gap: real - expected });
@@ -292,7 +302,10 @@ function milestonesFor(e: Exam, unitsWith: UnitSums, total: number, valueAt: (da
     const short = m.kind === 'quiz' ? `Q${num ?? quizNo}` : m.name.slice(0, 3);
     const words = [...covered].reduce((a, id) => a + (unitsWith[id]?.[1] ?? 0), 0);
     const goal = GOAL_SHARE * Math.min(1, words / total);
-    return { exam: m, day, short, scope: scopeLabel(m, units), goal, value, past: day < today, ok: value !== null && value >= goal - 1e-9, units: [...covered], words, total };
+    const past = day < today;
+    const real = past ? realScore(m) : null; // a quiz you marked: judged on its own score, not the app's guess
+    const ok = real !== null ? real >= GOAL_SHARE - 1e-9 : value !== null && value >= goal - 1e-9;
+    return { exam: m, day, short, scope: scopeLabel(m, units), goal, value, past, ok, real, units: [...covered], words, total };
   });
 }
 
@@ -355,7 +368,8 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
     goalLine.push({ day: examDay, value: GOAL_SHARE });
     return {
       exam: e, days, words: last.total, total: last.total, notStudied: 0, ready: last.ready, scoreNow: final, earned: final, score: final,
-      goal: GOAL_SHARE, short: final < GOAL_SHARE, planned: 0, pool: [], hasPrep, prepStart, boost: null, amber: final < GOAL_SHARE,
+      goal: GOAL_SHARE, short: final < GOAL_SHARE, planned: 0, pool: [], hasPrep, prepStart, boost: null,
+      amber: (realScore(e) ?? final) < GOAL_SHARE, // your real score decides the color once it's in
       history: h, forecastLine: [], goalLine, start: h[0].day,
       milestones, bias: 0, biasFrom: 0, rawScore: final,
     };
@@ -567,7 +581,8 @@ export function needsLine(p: Projection): string | null {
   return short(p.goal, p.exam.date!, forecastWith(kitOf(p)!, MAX_BOOST_MIN));
 }
 
-const examHeadingShort = (e: Exam) => (isKo() ? KO[e.kind] : EN[e.kind]) ?? e.name;
+// "Midterm" / "중간고사", or the exam's own name
+export const examHeadingShort = (e: Exam) => (isKo() ? KO[e.kind] : EN[e.kind]) ?? e.name;
 
 // ---------- Gear checkpoints and tonight's gain (Part 3c-4, docs/plans/exam-gear-buds.md) ----------
 
@@ -705,7 +720,22 @@ export function statusText(p: Projection): { title: string; detail: string } {
   const goal = pct(GOAL_SHARE);
   const solid = t(`${p.ready} of ${p.words} words solid`, `단어 ${p.words}개 중 ${p.ready}개 확실`);
   if (p.days < 0) {
-    const real = p.exam.score !== null ? t(`Your score ${p.exam.score}% · `, `내 점수 ${p.exam.score}% · `) : '';
+    const r = realScore(p.exam);
+    // Your real score, once it's in, is the headline: reached = 90% or more; under it, no congratulations,
+    // just what happens next (the forecast aims lower, missed words come first)
+    if (r !== null && r >= GOAL_SHARE - 1e-9) {
+      return { title: t(`Your score ${realPct(r)} · goal reached ✓`, `내 점수 ${realPct(r)} · 목표 달성 ✓`), detail: t(`Expected ${pct(p.score)} on exam day · ${solid}. 수고했어요!`, `시험 날 예상 ${pct(p.score)} · ${solid}. 수고했어요!`) };
+    }
+    if (r !== null) {
+      const marked = (quizMissCount(p.exam.id) ?? 0) > 0;
+      return {
+        title: t(`Your score ${realPct(r)} (goal ${goal})`, `내 점수 ${realPct(r)} (목표 ${goal})`),
+        detail: t(`The app expected ${pct(p.score)}, so it now aims lower for your next exams.`, `앱은 ${pct(p.score)}를 예상했어요. 그래서 다음 시험부터는 예상을 낮춰 잡아요.`)
+          + (marked ? t(' Your missed words are tricky now and come first in your reviews.', ' 틀린 단어는 어려운 단어가 되어 복습에 먼저 나와요.')
+            : t(' Mark the words you missed so they come first in your reviews.', ' 틀린 단어를 표시하면 복습에 먼저 나와요.')),
+      };
+    }
+    const real = '';
     return p.short
       ? { title: real + t(`Expected ${pct(p.score)} on exam day`, `시험 날 예상 ${pct(p.score)}`), detail: t(`${solid}. Exam done. 수고했어요!`, `${solid}. 시험 끝! 수고했어요!`) }
       : { title: real + t(`Reached ${goal} expected ✓`, `예상 ${goal} 달성 ✓`), detail: t(`Expected ${pct(p.score)} on exam day · ${solid}. 수고했어요!`, `시험 날 예상 ${pct(p.score)} · ${solid}. 수고했어요!`) };
