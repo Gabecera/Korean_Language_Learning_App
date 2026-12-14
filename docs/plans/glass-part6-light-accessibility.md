@@ -52,7 +52,7 @@ that looks off (washed out, invisible, too dark a glow); I fix each.
 4. **VoiceOver**: a pass over icon-only buttons (✕, back, ⋯, ✎, 💡, 🎧, + menu circles, play button)
    so each says what it does; the chart and the scene already read as one sentence.
 
-## 6d. Airplane-mode test
+## 6d. Airplane-mode test ✅ (Gabe, Dec 14)
 The offline rules' check after a big change: review with audio, add a word offline, homework, Home.
 
 ## Order
