@@ -21,11 +21,11 @@ const median = (xs) => {
 
 // ---------- days.csv ----------
 export function daysCsv(reports) {
-  const head = 'bot,date,minutes,new,reviews,due_left,streak,next_exam,forecast_pct,growth_stage,away';
+  const head = 'bot,date,minutes,new,reviews,due_left,streak,next_exam,forecast_pct,growth_stage,remembered,away';
   const q = (v) => (v == null ? '' : /[",]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
   const rows = reports.flatMap((r) => r.days.map((d) => [
     r.bot, d.date, d.minutes, d.new, d.reviews, d.dueLeft, d.streak, d.nextExam,
-    d.forecast == null ? null : Math.round(d.forecast * 100), d.stage, d.away,
+    d.forecast == null ? null : Math.round(d.forecast * 100), d.stage, d.remembered, d.away,
   ].map(q).join(',')));
   return `${[head, ...rows].join('\n')}\n`;
 }

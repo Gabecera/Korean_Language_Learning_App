@@ -14,13 +14,16 @@ import { isDev } from './dev';
 
 export const REMEMBERED_STABILITY_DAYS = 21;
 
-// Words remembered to reach each stage. Tune here.
+// Words remembered to reach each stage. Tune here. Dec 13: lowered from 0/50/150/450/900, which a one-term
+// class (100–300 words) never got past: in the simulator Rosa and Marcus stayed seeds all term. A word only
+// counts after ~3 weeks, so nobody moves in the first 2–3 weeks; with these, most bots sprout in weeks 2–4
+// and reach Sapling during the term, and the top stays a long-term goal (Danny: day ~50 of 85).
 export const STAGES: { min: number; plant: [string, string]; warrior: [string, string] }[] = [
   { min: 0, plant: ['씨앗', 'Seed'], warrior: ['수련생', 'Trainee'] },
-  { min: 50, plant: ['새싹', 'Sprout'], warrior: ['검객', 'Swordsman'] },
-  { min: 150, plant: ['묘목', 'Sapling'], warrior: ['무사', 'Warrior'] },
-  { min: 450, plant: ['나무', 'Tree'], warrior: ['장수', 'Commander'] },
-  { min: 900, plant: ['꽃나무', 'Blossom tree'], warrior: ['장군', 'General'] },
+  { min: 10, plant: ['새싹', 'Sprout'], warrior: ['검객', 'Swordsman'] },
+  { min: 30, plant: ['묘목', 'Sapling'], warrior: ['무사', 'Warrior'] },
+  { min: 100, plant: ['나무', 'Tree'], warrior: ['장수', 'Commander'] },
+  { min: 400, plant: ['꽃나무', 'Blossom tree'], warrior: ['장군', 'General'] },
 ];
 
 // Placeholder art until the Figma PNGs are exported to assets/growth/

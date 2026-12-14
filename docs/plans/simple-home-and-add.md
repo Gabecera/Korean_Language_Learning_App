@@ -121,10 +121,10 @@ Exam readiness: show only in the 14-day prep window, as a thin bar inside the Ne
 | Stage | Plant | Warrior | Words remembered |
 |---|---|---|---|
 | 1 | 씨앗 Seed | 수련생 Trainee | 0 |
-| 2 | 새싹 Sprout | 검객 Swordsman | 50 |
-| 3 | 묘목 Sapling | 무사 Warrior | 150 |
-| 4 | 나무 Tree | 장수 Commander | 450 |
-| 5 | 꽃나무 Blossom tree | 장군 General | 900 |
+| 2 | 새싹 Sprout | 검객 Swordsman | 10 (was 50) |
+| 3 | 묘목 Sapling | 무사 Warrior | 30 (was 150) |
+| 4 | 나무 Tree | 장수 Commander | 100 (was 450) |
+| 5 | 꽃나무 Blossom tree | 장군 General | 400 (was 900; lowered Dec 13 so a one-term class gets past Seed) |
 
 - When a stage goes up: a short celebration on home (scale-up spring + success haptic), once.
 - **Art:** in the Figma file ("Plant stages", "Warrior stages"). Export each stage as PNG @3x to

@@ -25,6 +25,7 @@ import { recallChance, replayEarned } from '../../../src/lib/scheduler';
 import { getCourseSettings } from '../../../src/lib/course-settings';
 import { getMaxStage, getNewPerDay, getReviewsPerDay } from '../../../src/lib/settings';
 import { studyDay } from '../../../src/lib/day';
+import { rememberedCount } from '../../../src/lib/growth';
 import { restoreCheck } from './restore-check.mjs';
 
 const BOT = process.env.SIM_BOT;
@@ -653,7 +654,7 @@ function recordDay(date, life) {
     dueLeft: keepDueBefore(Math.max(Date.now(), localAt(cal.addDays(date, 1), '00:00'))),
     streak: st.days, streakTodayDone: st.todayDone, appToday: todayIso(),
     nextExam: e?.name ?? null, forecast: p ? p.score : null,
-    stage: getMaxStage(),
+    stage: getMaxStage(), remembered: rememberedCount(),
   });
 }
 
