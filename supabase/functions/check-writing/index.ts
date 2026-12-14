@@ -27,6 +27,7 @@ type Body = {
   format?: 'paragraph' | 'sentences';
   level?: string; // course level: 초급 / 중급 / 고급
   words?: string[];
+  lang?: 'en' | 'ko'; // the app's language: the explanations come back in it (older apps send none = English)
 };
 
 // The shape Claude must answer in (structured outputs)
@@ -35,7 +36,7 @@ const FEEDBACK_SCHEMA = {
   additionalProperties: false,
   required: ['summary', 'words', 'corrections', 'natural', 'level', 'next_steps', 'new_words'],
   properties: {
-    summary: { type: 'string', description: 'One or two encouraging sentences in English about the piece overall.' },
+    summary: { type: 'string', description: 'One or two encouraging sentences in the feedback language about the piece overall.' },
     words: {
       type: 'array',
       description: 'One entry per target word, in the order given.',
@@ -47,7 +48,7 @@ const FEEDBACK_SCHEMA = {
           word: { type: 'string' },
           used: { type: 'boolean', description: 'The word appears in any conjugated or particle-attached form.' },
           correct: { type: 'boolean', description: 'Used with a natural meaning and correct grammar. false if not used.' },
-          note: { type: 'string', description: 'Short English note; empty string if used correctly.' },
+          note: { type: 'string', description: 'Short note in the feedback language; empty string if used correctly.' },
         },
       },
     },
@@ -61,7 +62,7 @@ const FEEDBACK_SCHEMA = {
           original: { type: 'string', description: 'Copied exactly from the learner text (a short span, not a whole paragraph).' },
           fixed: { type: 'string' },
           type: { type: 'string', enum: ['grammar', 'word choice', 'spacing', 'style', 'spelling'] },
-          reason: { type: 'string', description: 'One short sentence in English.' },
+          reason: { type: 'string', description: 'One short sentence in the feedback language.' },
         },
       },
     },
@@ -73,12 +74,12 @@ const FEEDBACK_SCHEMA = {
       properties: {
         topik: { type: 'string', description: 'e.g. "TOPIK 4"' },
         sogang: { type: 'string', description: 'e.g. "Sogang 4B"' },
-        comment: { type: 'string', description: 'One sentence in English on why.' },
+        comment: { type: 'string', description: 'One sentence in the feedback language on why.' },
       },
     },
     next_steps: {
       type: 'array',
-      description: '1 or 2 concrete upgrades one level up: a grammar pattern or connector, with a short Korean example.',
+      description: '1 or 2 concrete upgrades one level up, in the feedback language: a grammar pattern or connector, with a short Korean example.',
       items: { type: 'string' },
     },
     new_words: {
@@ -90,8 +91,8 @@ const FEEDBACK_SCHEMA = {
         required: ['word', 'meaning', 'why', 'example'],
         properties: {
           word: { type: 'string', description: 'Korean, dictionary form (e.g. 결정하다, -는 반면에).' },
-          meaning: { type: 'string', description: 'Short English meaning.' },
-          why: { type: 'string', description: 'One short English sentence: where it fits in this piece.' },
+          meaning: { type: 'string', description: 'Short English meaning (always English, whatever the feedback language).' },
+          why: { type: 'string', description: 'One short sentence in the feedback language: where it fits in this piece.' },
           example: { type: 'string', description: 'One natural Korean example sentence in 해요체 that uses it, ideally on the learner\'s topic. No romanization.' },
         },
       },
@@ -108,7 +109,7 @@ Give honest, specific feedback:
 - In "corrections", "original" must be copied character-for-character from the learner's text so it can be highlighted.
 - For each target word, judge whether it's used, and used correctly and naturally.
 - The natural version keeps the learner's meaning, the required style and the target words.
-- Explanations are short and in English; Korean examples are fine.
+- Explanations (summary, word notes, reasons, level comment, next steps, why) are short and in the feedback language given with the text. In English, Korean examples are fine. In Korean, write plain, clear 해요체 an intermediate learner can read easily, using common grammar terms (조사, 어미, 띄어쓰기). New words' "meaning" is always English.
 - "new_words": suggest at most 2, only if they'd clearly help; an empty list is fine.
 - Be encouraging but don't inflate the level estimate.
 Never use romanization.`;
@@ -156,6 +157,7 @@ Deno.serve(async (req) => {
     `Format: ${body.format === 'sentences' ? 'one sentence per target word' : 'a short paragraph (3–5 sentences)'}`,
     `Course level: ${body.level ?? '중급'}`,
     `Target words: ${words.join(', ') || '(none)'}`,
+    `Feedback language: ${body.lang === 'ko' ? 'Korean (한국어)' : 'English'}`,
     '',
     'Learner text:',
     '<text>',

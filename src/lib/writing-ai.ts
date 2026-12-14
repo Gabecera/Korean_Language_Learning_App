@@ -9,7 +9,7 @@ import { findWord } from './groups';
 import { addUserWord, deleteWord, saveWordEdit } from './user-words';
 import { noteAnswer } from './tricky';
 import { splitSentences } from './writing-check';
-import { locale, t } from './i18n';
+import { language, locale, t } from './i18n';
 
 // Writing practice Part 2: the AI check (docs/plans/writing-practice.md).
 // "Check my writing" marks a piece `waiting`; sync sends waiting pieces to the check-writing
@@ -66,7 +66,7 @@ export async function checkWaiting(client: SupabaseClient) {
         try { return (JSON.parse(e.words) as { word: string }[]).map((w) => w.word); } catch { return []; }
       })();
       const { data, error } = await client.functions.invoke('check-writing', {
-        body: { entry_id: e.id, text: e.text, style: e.style, format: e.format, level: getCourseSettings(e.group_id).courseLevel, words },
+        body: { entry_id: e.id, text: e.text, style: e.style, format: e.format, level: getCourseSettings(e.group_id).courseLevel, words, lang: language() },
       });
       if (!error && data?.feedback) {
         db.runSync(`UPDATE writing_entries SET status = 'checked', ai_feedback = ?, check_error = NULL, updated_at = ? WHERE id = ?`,
