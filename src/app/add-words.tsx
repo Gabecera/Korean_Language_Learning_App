@@ -20,6 +20,7 @@ import { examplesFor, searchWord, type Sense } from '../lib/krdict';
 import { explainWord } from '../lib/explain-word';
 import { PasteList } from '../components/paste-list';
 import { groupSummaries, newWordBacklog } from '../lib/stats';
+import { t } from '../lib/i18n';
 import { COURSE_DEFAULTS, getCourseSettings, suggestTrack } from '../lib/course-settings';
 import { TrackPicker } from '../components/track-picker';
 
@@ -126,18 +127,18 @@ export default function AddWordsScreen() {
         // Phrases and grammar patterns (경력을 쌓다, -(으)ㄹ 일이 없다): ask the AI instead
         const ai = await explainWord(q, course.courseLevel);
         if ('error' in ai) {
-          setProblem(`Not in 한국어기초사전. ${ai.error} You can still fill it in yourself below.`);
+          setProblem(t(`Not in 한국어기초사전. ${ai.error} You can still fill it in yourself below.`, `한국어기초사전에 없어요. ${ai.error} 아래에 직접 입력할 수도 있어요.`));
           if (word && params.meaning) setMeaning(params.meaning); // from a writing check's suggestion
         } else {
           setMeaning(ai.meaning);
           setSentenceKo(ai.example);
-          setAiNote(`Not in 한국어기초사전, so the AI filled this in. Check it before adding.${ai.note ? `\n${ai.note}` : ''}`);
+          setAiNote(t(`Not in 한국어기초사전, so the AI filled this in. Check it before adding.${ai.note ? `\n${ai.note}` : ''}`, `한국어기초사전에 없어서 AI가 채웠어요. 추가하기 전에 확인하세요.${ai.note ? `\n${ai.note}` : ''}`));
         }
       }
       setSenses(found);
       if (found[0]) await choose(found[0]);
     } catch (e) {
-      setProblem(`${(e as Error).message} You can still fill it in yourself below.`);
+      setProblem(t(`${(e as Error).message} You can still fill it in yourself below.`, `${(e as Error).message} 아래에 직접 입력할 수도 있어요.`));
     } finally {
       setBusy(false);
     }
@@ -145,12 +146,12 @@ export default function AddWordsScreen() {
 
   function add() {
     if (!word.trim() || !meaning.trim() || !sentenceKo.trim()) {
-      setProblem('A word, a meaning and an example sentence are needed.');
+      setProblem(t('A word, a meaning and an example sentence are needed.', '단어, 뜻, 예문이 필요해요.'));
       return;
     }
     let targetId = groupId;
     if (groupId === NEW) {
-      if (!newGroupName.trim()) { setProblem('Give the new group a name first.'); return; }
+      if (!newGroupName.trim()) { setProblem(t('Give the new group a name first.', '먼저 새 그룹의 이름을 정하세요.')); return; }
       targetId = createGroup();
     }
     const inUnit = targetId === groupId ? unitId : null;
@@ -175,7 +176,7 @@ export default function AddWordsScreen() {
     setGroups(getGroups());
     setGroupId(target.groupId);
     setAdded((a) => [{ id: r.id, word: dupe.word.word, groupId: target.groupId, moved: true, undo: r.undo }, ...a]);
-    offerUndo(`Moved ${dupe.word.word} here from ${from}`, () => {
+    offerUndo(t(`Moved ${dupe.word.word} here from ${from}`, `${from}에서 ${dupe.word.word} 옮김`), () => {
       r.undo();
       setAdded((a) => a.filter((x) => x.id !== r.id));
       setGroups(getGroups());
@@ -189,7 +190,7 @@ export default function AddWordsScreen() {
     const { word: w, groupName } = dupe;
     deleteWordSoon(w.id);
     setGroups(getGroups());
-    offerUndo(`Deleted ${w.word} from ${groupName}`, () => { undoDeleteWord(w.id); setGroups(getGroups()); });
+    offerUndo(t(`Deleted ${w.word} from ${groupName}`, `${groupName}에서 ${w.word} 삭제됨`), () => { undoDeleteWord(w.id); setGroups(getGroups()); });
     setDupe(null);
     void lookUp(w.word);
   }
@@ -197,7 +198,7 @@ export default function AddWordsScreen() {
   // For list mode: the group and unit to add to (creates the new group if needed)
   function resolveTarget(): { groupId: string; unitId: string | null; setId?: string } | null {
     if (groupId !== NEW) return { groupId, unitId, setId: unitId ? setIdForAdd : undefined };
-    if (!newGroupName.trim()) { setProblem('Give the new group a name first.'); return null; }
+    if (!newGroupName.trim()) { setProblem(t('Give the new group a name first.', '먼저 새 그룹의 이름을 정하세요.')); return null; }
     setProblem(null);
     return { groupId: createGroup(), unitId: null };
   }
@@ -205,10 +206,10 @@ export default function AddWordsScreen() {
   // Units of the chosen group (only groups made in the app have units)
   const unitsHere = groupId !== NEW && isUserGroup(groupId) ? listUnits(groupId) : null;
   function newUnitHere() {
-    Alert.prompt('New unit', 'For example “Unit 3” or “3과”.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Add', onPress: (name?: string) => { if (name?.trim()) chooseUnit(addUnit(groupId, name).id); } },
-    ], 'plain-text', `Unit ${(unitsHere?.length ?? 0) + 1}`);
+    Alert.prompt(t('New unit', '새 단원'), t('For example “Unit 3” or “3과”.', '예: “3과” 또는 “Unit 3”.'), [
+      { text: t('Cancel', '취소'), style: 'cancel' },
+      { text: t('Add', '추가'), onPress: (name?: string) => { if (name?.trim()) chooseUnit(addUnit(groupId, name).id); } },
+    ], 'plain-text', t(`Unit ${(unitsHere?.length ?? 0) + 1}`, `${(unitsHere?.length ?? 0) + 1}과`));
   }
 
   // Homework sets of the chosen unit: today's set first, then the others (newest first)
@@ -216,13 +217,13 @@ export default function AddWordsScreen() {
   const todayStart = new Date().setHours(0, 0, 0, 0);
   const todays = setsHere?.find((x) => x.day === todayStart) ?? null;
   const otherSets = (setsHere ?? []).filter((x) => x.id !== todays?.id).reverse();
-  const todayLabel = todays ? `${todays.name} · today` : `Set ${(setsHere?.length ?? 0) + 1} · today`;
+  const todayLabel = todays ? t(`${todays.name} · today`, `${todays.name} · 오늘`) : t(`Set ${(setsHere?.length ?? 0) + 1} · today`, `세트 ${(setsHere?.length ?? 0) + 1} · 오늘`);
   function newSetHere() {
     if (!unitId) return;
-    Alert.prompt('New set', 'For example “Day 3” or “p. 42–45”. Words you add next go into it.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Add', onPress: (name?: string) => { setSetChoice(addSet(unitId, name).id); } },
-    ], 'plain-text', `Set ${(setsHere?.length ?? 0) + 1}`);
+    Alert.prompt(t('New set', '새 세트'), t('For example “Day 3” or “p. 42–45”. Words you add next go into it.', '예: “3일차” 또는 “42–45쪽”. 다음에 추가하는 단어가 여기에 들어가요.'), [
+      { text: t('Cancel', '취소'), style: 'cancel' },
+      { text: t('Add', '추가'), onPress: (name?: string) => { setSetChoice(addSet(unitId, name).id); } },
+    ], 'plain-text', t(`Set ${(setsHere?.length ?? 0) + 1}`, `세트 ${(setsHere?.length ?? 0) + 1}`));
   }
 
   function createGroup(): string {
@@ -299,19 +300,19 @@ export default function AddWordsScreen() {
       contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Add words</Text>
+        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{t('Add words', '단어 추가')}</Text>
         <CloseButton c={c} onPress={() => nav.back()} />
       </View>
 
       {/* Group */}
       {/* "ADD TO GROUP" on the left, the "+ New group" chip on the right (selected when chosen) */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Text style={label}>ADD TO GROUP</Text>
-        <Pressable onPress={() => chooseGroup(NEW)} hitSlop={10} accessibilityLabel="Add to a new group"
+        <Text style={label}>{t('ADD TO GROUP', '추가할 그룹')}</Text>
+        <Pressable onPress={() => chooseGroup(NEW)} hitSlop={10} accessibilityLabel={t('Add to a new group', '새 그룹에 추가')}
           accessibilityState={{ selected: newOn }}
           style={({ pressed }) => [chipStyle(c, newOn), { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 6, opacity: pressed ? 0.6 : 1 }]}>
           <SymbolView name="plus" size={13} tintColor={newOn ? c.ink : c.textSecondary} />
-          <Text style={chipText(c, newOn)}>New group</Text>
+          <Text style={chipText(c, newOn)}>{t('New group', '새 그룹')}</Text>
         </Pressable>
       </View>
       <ScrollView ref={chipRow} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -319,17 +320,17 @@ export default function AddWordsScreen() {
           <Chip key={g.id} text={g.name} on={g.id === groupId} onPress={() => chooseGroup(g.id)} />
         ))}
         {tooMany && (
-          <Pressable onPress={() => { setSearching((v) => !v); setGroupQuery(''); }} accessibilityLabel="Search all groups"
+          <Pressable onPress={() => { setSearching((v) => !v); setGroupQuery(''); }} accessibilityLabel={t('Search all groups', '모든 그룹 검색')}
             style={({ pressed }) => [chipStyle(c, false), { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 14, paddingVertical: 8, borderStyle: 'dashed', opacity: pressed ? 0.6 : 1 }]}>
             <SymbolView name="magnifyingglass" size={12} tintColor={c.textSecondary} />
-            <Text style={chipText(c, false)}>{searching ? 'Close' : `More groups (${chips.length})`}</Text>
+            <Text style={chipText(c, false)}>{searching ? t('Close', '닫기') : t(`More groups (${chips.length})`, `그룹 더 보기 (${chips.length})`)}</Text>
           </Pressable>
         )}
       </ScrollView>
       {/* Search all groups: type part of a name, tap the group */}
       {tooMany && searching && (
         <View style={[glassCard(c), { gap: 4, padding: 10 }]}>
-          <TextInput value={groupQuery} onChangeText={setGroupQuery} placeholder="Search groups" placeholderTextColor={c.muted}
+          <TextInput value={groupQuery} onChangeText={setGroupQuery} placeholder={t('Search groups', '그룹 검색')} placeholderTextColor={c.muted}
             autoFocus autoCorrect={false} clearButtonMode="while-editing" style={[input, { fontSize: 15, paddingVertical: 10 }]} />
           {found.map((g) => (
             <Pressable key={g.id} onPress={() => { chooseGroup(g.id); setSearching(false); setGroupQuery(''); }}
@@ -338,14 +339,14 @@ export default function AddWordsScreen() {
               {g.id === groupId && <SymbolView name="checkmark" size={14} tintColor={c.good} />}
             </Pressable>
           ))}
-          {found.length === 0 && <Text style={{ fontSize: 14, color: c.muted, padding: 6 }}>No group matches.</Text>}
+          {found.length === 0 && <Text style={{ fontSize: 14, color: c.muted, padding: 6 }}>{t('No group matches.', '맞는 그룹이 없어요.')}</Text>}
           {!gq && chips.length > found.length && (
-            <Text style={{ fontSize: 13, color: c.muted, paddingHorizontal: 6 }}>Type to find the other {chips.length - found.length}.</Text>
+            <Text style={{ fontSize: 13, color: c.muted, paddingHorizontal: 6 }}>{t(`Type to find the other ${chips.length - found.length}.`, `입력해서 나머지 ${chips.length - found.length}개를 찾으세요.`)}</Text>
           )}
         </View>
       )}
       {groupId === NEW && (
-        <TextInput value={newGroupName} onChangeText={setNewGroupName} placeholder="New group name, e.g. 여행 표현"
+        <TextInput value={newGroupName} onChangeText={setNewGroupName} placeholder={t('New group name, e.g. 여행 표현', '새 그룹 이름, 예: 여행 표현')}
           placeholderTextColor={c.muted} style={input} />
       )}
 
@@ -353,11 +354,11 @@ export default function AddWordsScreen() {
       {unitsHere && (
         <>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={label}>UNIT</Text>
-            <SmallAdd text="New unit" onPress={newUnitHere} />
+            <Text style={label}>{t('UNIT', '단원')}</Text>
+            <SmallAdd text={t('New unit', '새 단원')} onPress={newUnitHere} />
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            {[...unitsHere.map((u) => ({ id: u.id as string | null, name: u.name })), { id: null, name: 'No unit' }].map((u) => (
+            {[...unitsHere.map((u) => ({ id: u.id as string | null, name: u.name })), { id: null, name: t('No unit', '단원 없음') }].map((u) => (
               <Chip key={u.id ?? 'none'} text={u.name} on={u.id === unitId} onPress={() => chooseUnit(u.id)} />
             ))}
           </ScrollView>
@@ -368,8 +369,8 @@ export default function AddWordsScreen() {
       {setsHere && (
         <>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={label}>HOMEWORK SET</Text>
-            <SmallAdd text="New set" onPress={newSetHere} />
+            <Text style={label}>{t('HOMEWORK SET', '숙제 세트')}</Text>
+            <SmallAdd text={t('New set', '새 세트')} onPress={newSetHere} />
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {[{ id: 'today', name: todayLabel }, ...otherSets.map((x) => ({ id: x.id, name: x.name }))].map((x) => (
@@ -381,7 +382,7 @@ export default function AddWordsScreen() {
 
       {/* One word at a time, or paste a whole list: a glass segmented pill */}
       <View style={{ flexDirection: 'row', padding: 4, borderRadius: 999, backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.glassEdge }}>
-        {([['one', 'One word'], ['list', 'Paste a list']] as const).map(([m, name]) => {
+        {([['one', t('One word', '한 단어')], ['list', t('Paste a list', '목록 붙여넣기')]] as const).map(([m, name]) => {
           const on = mode === m;
           return (
             <Pressable key={m} onPress={() => { setMode(m); setProblem(null); }} accessibilityRole="button" accessibilityState={{ selected: on }}
@@ -407,7 +408,7 @@ export default function AddWordsScreen() {
           placeholder="한국어 단어" placeholderTextColor={c.muted} autoCorrect={false} autoCapitalize="none"
           style={[input, { flex: 1, fontSize: 18 }]} />
         <Pressable onPress={() => lookUp()} disabled={busy} accessibilityRole="button" style={capsule(c)}>
-          {busy ? <ActivityIndicator color={c.ink} /> : <Text style={{ color: c.ink, fontWeight: '600', fontSize: 15 }}>Look up</Text>}
+          {busy ? <ActivityIndicator color={c.ink} /> : <Text style={{ color: c.ink, fontWeight: '600', fontSize: 15 }}>{t('Look up', '찾기')}</Text>}
         </Pressable>
       </View>
 
@@ -423,7 +424,7 @@ export default function AddWordsScreen() {
       {/* Meanings */}
       {senses.length > 0 && (
         <View style={{ gap: 8 }}>
-          <Text style={label}>CHOOSE A MEANING · 한국어기초사전</Text>
+          <Text style={label}>{t('CHOOSE A MEANING · 한국어기초사전', '뜻 선택 · 한국어기초사전')}</Text>
           {visibleSenses.map((s) => {
             const on = s === picked;
             return (
@@ -440,7 +441,7 @@ export default function AddWordsScreen() {
           {senses.length > 3 && (
             <Pressable onPress={() => setShowAll((v) => !v)} style={{ paddingVertical: 4 }}>
               <Text style={{ fontSize: 14, fontWeight: '600', color: c.textSecondary }}>
-                {showAll ? 'Show fewer meanings' : `Show ${senses.length - 3} more meanings`}
+                {showAll ? t('Show fewer meanings', '뜻 접기') : t(`Show ${senses.length - 3} more meanings`, `뜻 ${senses.length - 3}개 더 보기`)}
               </Text>
             </Pressable>
           )}
@@ -450,10 +451,10 @@ export default function AddWordsScreen() {
       {/* Card details (all editable) */}
       {(word || problem) && (
         <View style={{ gap: 10 }}>
-          <Text style={label}>CARD · TAP TO EDIT</Text>
-          <TextInput value={meaning} onChangeText={setMeaning} placeholder="Meaning in English"
+          <Text style={label}>{t('CARD · TAP TO EDIT', '카드 · 눌러서 편집')}</Text>
+          <TextInput value={meaning} onChangeText={setMeaning} placeholder={t('Meaning in English', '영어 뜻')}
             placeholderTextColor={c.muted} style={input} />
-          <TextInput value={sentenceKo} onChangeText={setSentenceKo} placeholder="Example sentence (해요체)" multiline
+          <TextInput value={sentenceKo} onChangeText={setSentenceKo} placeholder={t('Example sentence (해요체)', '예문 (해요체)')} multiline
             placeholderTextColor={c.muted} style={[input, { minHeight: 60 }]} />
           {examples.length > 1 && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -465,20 +466,20 @@ export default function AddWordsScreen() {
               ))}
             </ScrollView>
           )}
-          <TextInput value={sentenceEn} onChangeText={setSentenceEn} placeholder="English translation (optional)"
+          <TextInput value={sentenceEn} onChangeText={setSentenceEn} placeholder={t('English translation (optional)', '영어 번역 (선택)')}
             placeholderTextColor={c.muted} style={input} />
           <TrackPicker value={track} onChange={setTrackChoice} />
           {hint && hint !== track && (
             <Pressable onPress={() => setTrackChoice(hint)} hitSlop={6}>
               <Text style={{ fontSize: 13, color: c.textSecondary }}>
-                {level} word · <Text style={{ fontWeight: '600', color: c.ink }}>{hint === 'known' ? 'Already know?' : 'Quiz only?'}</Text>
+                {t(`${level} word`, `${level} 단어`)} · <Text style={{ fontWeight: '600', color: c.ink }}>{hint === 'known' ? t('Already know?', '이미 알아요?') : t('Quiz only?', '퀴즈만?')}</Text>
               </Text>
             </Pressable>
           )}
           <Text style={{ fontSize: 12, color: c.muted }}>
-            New words use the iPhone voice until their recorded voices arrive (a few minutes).
+            {t('New words use the iPhone voice until their recorded voices arrive (a few minutes).', '새 단어는 녹음된 목소리가 올 때까지 (몇 분) iPhone 목소리를 써요.')}
           </Text>
-          <GlowButton label="Add word" onPress={add} />
+          <GlowButton label={t('Add word', '단어 추가')} onPress={add} />
         </View>
       )}
 
@@ -491,7 +492,7 @@ export default function AddWordsScreen() {
           <SymbolView name="tray.full" size={18} tintColor={c.amberText} />
           <View style={{ flex: 1, gap: 4 }}>
             <Text style={{ fontSize: 14, color: c.ink }}>{backlog.message}</Text>
-            <Text style={{ fontSize: 13, fontWeight: '600', color: c.textSecondary }}>Change new words a day</Text>
+            <Text style={{ fontSize: 13, fontWeight: '600', color: c.textSecondary }}>{t('Change new words a day', '하루 새 단어 수 바꾸기')}</Text>
           </View>
           <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
         </Pressable>
@@ -499,15 +500,15 @@ export default function AddWordsScreen() {
 
       {added.length > 0 && (
         <View style={[glassCard(c), { gap: 6 }]}>
-          <Text style={label}>ADDED</Text>
+          <Text style={label}>{t('ADDED', '추가됨')}</Text>
           {added.map((a) => (
             <View key={a.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Text style={{ flex: 1, fontSize: 14, color: c.goodText }}>
-                ✓ {a.word} {a.moved ? 'moved to' : '→'} {groups.find((g) => g.id === a.groupId)?.name}
+                ✓ {a.word} {a.moved ? t('moved to', '→ 옮김:') : '→'} {groups.find((g) => g.id === a.groupId)?.name}
               </Text>
-              <Pressable onPress={() => undo(a)} hitSlop={8} accessibilityLabel={`Undo adding ${a.word}`}
+              <Pressable onPress={() => undo(a)} hitSlop={8} accessibilityLabel={t(`Undo adding ${a.word}`, `${a.word} 추가 취소`)}
                 style={({ pressed }) => [chipStyle(c, false), { paddingHorizontal: 12, paddingVertical: 5, opacity: pressed ? 0.6 : 1 }]}>
-                <Text style={chipText(c, false)}>Undo</Text>
+                <Text style={chipText(c, false)}>{t('Undo', '실행 취소')}</Text>
               </Pressable>
             </View>
           ))}

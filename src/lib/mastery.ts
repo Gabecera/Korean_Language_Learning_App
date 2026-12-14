@@ -105,7 +105,7 @@ export async function findClipText(w: Word): Promise<Candidate | null> {
 
   // 1. The word's own meaning in the dictionary
   const sense = bestSense(await searchWord(target).catch((e) => {
-    if (e instanceof Error && e.message.startsWith('Dictionary error')) return []; // not a headword (a phrase)
+    if (e instanceof Error && (e.message.startsWith('Dictionary error') || e.message.startsWith('사전 오류'))) return []; // not a headword (a phrase)
     throw e;
   }), w);
   if (sense) {

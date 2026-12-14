@@ -19,15 +19,17 @@ import { nav } from '../../lib/nav';
 import { groupSummaries } from '../../lib/stats';
 import { addSet, addUnit, addUserGroup, listSets, listUnits, listUserGroups, todaysSet } from '../../lib/user-words';
 
+import { t } from '../../lib/i18n';
+
 // The Add sheets from the + menu (glass Part 5a): New set, Add homework, Add quiz, New group.
 // They share one layout: Cancel + centered title, glass chips and fields over the aurora, a short
 // muted note and one GlowButton at the bottom. The course you used last is picked for you.
 
-const TITLES: Record<string, string> = { set: 'New set', homework: 'Add homework', quiz: 'Add quiz', group: 'New group' };
+const TITLES: Record<string, string> = { set: t('New set', '새 세트'), homework: t('Add homework', '숙제 추가'), quiz: t('Add quiz', '퀴즈 추가'), group: t('New group', '새 그룹') };
 
 export default function AddSheet() {
   const { kind } = useLocalSearchParams<{ kind: string }>();
-  const title = TITLES[kind] ?? 'Add';
+  const title = TITLES[kind] ?? t('Add', '추가');
   return (
     <AuroraBackground variant="session" style={{ flex: 1 }}>
       {kind === 'group' ? <GroupSheet title={title} />
@@ -51,7 +53,7 @@ function Shell({ title, children, note, button }: { title: string; children: Rea
         contentInsetAdjustmentBehavior="never" contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 24, paddingBottom: 20, gap: 18 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 32, marginBottom: 6 }}>
           <Pressable onPress={() => nav.back()} hitSlop={10} accessibilityRole="button" style={{ width: 70 }}>
-            <Text style={{ fontSize: 17, color: c.textSecondary }}>Cancel</Text>
+            <Text style={{ fontSize: 17, color: c.textSecondary }}>{t('Cancel', '취소')}</Text>
           </Pressable>
           <Text accessibilityRole="header" numberOfLines={1} style={{ flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600', color: c.ink }}>{title}</Text>
           <View style={{ width: 70 }} />
@@ -121,22 +123,22 @@ function CoursePicker({ groups, groupId, onPick }: { groups: { id: string; name:
   const found = groups.filter((g) => !chips.includes(g) && (!q || g.name.toLowerCase().includes(q))).slice(0, 8);
   const choose = (id: string) => { onPick(id); setSearching(false); setQuery(''); };
   return (
-    <Field title="Course">
+    <Field title={t('Course', '과정')}>
       <Chips>
         {chips.map((g) => <Chip key={g.id} text={g.name} on={g.id === groupId} onPress={() => choose(g.id)} />)}
-        {hidden > 0 && <Chip text={searching ? 'Close' : `More (${hidden})`} on={false} onPress={() => setSearching(!searching)} />}
+        {hidden > 0 && <Chip text={searching ? t('Close', '닫기') : t(`More (${hidden})`, `더 보기 (${hidden})`)} on={false} onPress={() => setSearching(!searching)} />}
       </Chips>
       {searching && (
         <View style={[glassCard(c), { padding: 10, gap: 4 }]}>
-          <TextInput value={query} onChangeText={setQuery} placeholder="Search courses" placeholderTextColor={c.muted} autoFocus
-            style={[glassInput(c), { fontSize: 15, paddingVertical: 10 }]} returnKeyType="search" accessibilityLabel="Search courses" />
+          <TextInput value={query} onChangeText={setQuery} placeholder={t('Search courses', '과정 검색')} placeholderTextColor={c.muted} autoFocus
+            style={[glassInput(c), { fontSize: 15, paddingVertical: 10 }]} returnKeyType="search" accessibilityLabel={t('Search courses', '과정 검색')} />
           {found.map((g) => (
             <Pressable key={g.id} onPress={() => choose(g.id)} accessibilityRole="button"
               style={({ pressed }) => ({ paddingVertical: 11, paddingHorizontal: 8, opacity: pressed ? 0.6 : 1 })}>
               <Text style={{ fontSize: 16, color: c.ink }} numberOfLines={1}>{g.name}</Text>
             </Pressable>
           ))}
-          {found.length === 0 && <Text style={{ fontSize: 14, color: c.muted, padding: 8 }}>No course matches.</Text>}
+          {found.length === 0 && <Text style={{ fontSize: 14, color: c.muted, padding: 8 }}>{t('No course matches.', '맞는 과정이 없어요.')}</Text>}
         </View>
       )}
     </Field>
@@ -149,9 +151,9 @@ function NoCourse({ title }: { title: string }) {
   return (
     <Shell title={title}>
       <View style={[glassCard(c), { alignItems: 'center', paddingVertical: 24 }]}>
-        <Text style={{ fontSize: 15, color: c.textSecondary, textAlign: 'center' }}>Make a group for your class first.</Text>
+        <Text style={{ fontSize: 15, color: c.textSecondary, textAlign: 'center' }}>{t('Make a group for your class first.', '먼저 수업용 그룹을 만드세요.')}</Text>
         <Pressable onPress={() => nav.replace('/add/group')} accessibilityRole="button" style={capsule(c)}>
-          <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>New group</Text>
+          <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{t('New group', '새 그룹')}</Text>
         </Pressable>
       </View>
     </Shell>
@@ -162,14 +164,14 @@ function NoCourse({ title }: { title: string }) {
 function UnitPicker({ groupId, unitId, onPick }: { groupId: string; unitId: string | null; onPick: (id: string) => void }) {
   const units = listUnits(groupId);
   const newUnit = () =>
-    Alert.prompt('New unit', 'What is it called?', (name) => {
+    Alert.prompt(t('New unit', '새 단원'), t('What is it called?', '이름이 뭐예요?'), (name) => {
       if (name?.trim()) onPick(addUnit(groupId, name.trim()).id);
-    }, 'plain-text', `Unit ${units.length + 1}`);
+    }, 'plain-text', t(`Unit ${units.length + 1}`, `${units.length + 1}과`));
   return (
-    <Field title="Unit">
+    <Field title={t('Unit', '단원')}>
       <Chips>
         {units.map((u) => <Chip key={u.id} text={u.book ? `${u.book} · ${u.name}` : u.name} on={u.id === unitId} onPress={() => onPick(u.id)} />)}
-        <Chip text="+ New unit" on={false} onPress={newUnit} />
+        <Chip text={t('+ New unit', '+ 새 단원')} on={false} onPress={newUnit} />
       </Chips>
     </Field>
   );
@@ -190,21 +192,21 @@ function SetSheet({ title }: { title: string }) {
   const [name, setName] = useState('');
   if (!groupId) return <NoCourse title={title} />;
 
-  const suggested = unitId ? `Set ${listSets(unitId).length + 1}` : '';
+  const suggested = unitId ? t(`Set ${listSets(unitId).length + 1}`, `세트 ${listSets(unitId).length + 1}`) : '';
   const create = () => {
     if (!unitId) return;
     addSet(unitId, name.trim() || undefined);
     nav.replace(`/group/${groupId}`);
   };
   return (
-    <Shell title={title} note="The name is filled in for you."
-      button={<GlowButton label="Create set" onPress={create} disabled={!unitId} />}>
+    <Shell title={title} note={t('The name is filled in for you.', '이름은 자동으로 채워져요.')}
+      button={<GlowButton label={t('Create set', '세트 만들기')} onPress={create} disabled={!unitId} />}>
       <CoursePicker groups={groups} groupId={groupId} onPick={(id) => { setGroupId(id); setUnitId(newestUnit(id)); }} />
       <UnitPicker groupId={groupId} unitId={unitId} onPick={setUnitId} />
       {unitId && (
-        <Field title="Name">
+        <Field title={t('Name', '이름')}>
           <TextInput value={name} onChangeText={setName} placeholder={suggested} placeholderTextColor={c.muted}
-            style={glassInput(c)} returnKeyType="done" accessibilityLabel="Set name" />
+            style={glassInput(c)} returnKeyType="done" accessibilityLabel={t('Set name', '세트 이름')} />
         </Field>
       )}
     </Shell>
@@ -225,19 +227,19 @@ function QuizSheet({ title }: { title: string }) {
   const add = () => {
     const name = draft.name.trim() || suggestQuiz(groupId).name;
     const id = addExam(groupId, { ...draft, name });
-    offerUndo(`Added ${name}`, () => deleteExam(id)); // shown on the course page
+    offerUndo(t(`Added ${name}`, `${name} 추가됨`), () => deleteExam(id)); // shown on the course page
     nav.replace(`/group/${groupId}`);
   };
   const units = listUnits(groupId);
   return (
-    <Shell title={title} note="After the quiz, you'll mark the words you missed. With a time, Home asks right after it; without one, the next morning."
-      button={<GlowButton label="Add quiz" onPress={add} />}>
+    <Shell title={title} note={t("After the quiz, you'll mark the words you missed. With a time, Home asks right after it; without one, the next morning.", '퀴즈가 끝나면 틀린 단어를 표시해요. 시간을 정하면 끝난 직후에, 정하지 않으면 다음 날 아침에 홈에서 물어봐요.')}
+      button={<GlowButton label={t('Add quiz', '퀴즈 추가')} onPress={add} />}>
       <CoursePicker groups={groups} groupId={groupId} onPick={pick} />
-      <Field title="Name">
+      <Field title={t('Name', '이름')}>
         <TextInput value={draft.name} onChangeText={(name) => setDraft({ ...draft, name })} placeholderTextColor={c.muted}
-          style={glassInput(c)} returnKeyType="done" accessibilityLabel="Quiz name" />
+          style={glassInput(c)} returnKeyType="done" accessibilityLabel={t('Quiz name', '퀴즈 이름')} />
       </Field>
-      <Field title="Date">
+      <Field title={t('Date', '날짜')}>
         <View style={[glassCard(c), { paddingVertical: 10, alignItems: 'flex-start' }]}>
           <Host matchContents>
             <DatePicker selection={new Date(draft.date ?? 0)} displayedComponents={['date']}
@@ -249,11 +251,11 @@ function QuizSheet({ title }: { title: string }) {
         </View>
       </Field>
       {units.length > 0 && (
-        <Field title="Covers">
+        <Field title={t('Covers', '범위')}>
           <Chips>
             {units.map((u) => <Chip key={u.id} text={u.book ? `${u.book} · ${u.name}` : u.name} on={draft.unitIds.includes(u.id)} onPress={() => toggle(u.id)} />)}
           </Chips>
-          {draft.unitIds.length === 0 && <Text style={{ fontSize: 13, color: c.muted }}>No unit picked = the whole course.</Text>}
+          {draft.unitIds.length === 0 && <Text style={{ fontSize: 13, color: c.muted }}>{t('No unit picked = the whole course.', '단원을 고르지 않으면 과정 전체예요.')}</Text>}
         </Field>
       )}
     </Shell>
@@ -272,13 +274,13 @@ function GroupSheet({ title }: { title: string }) {
     nav.replace(`/group/${g.id}`);
   };
   return (
-    <Shell title={title} note="You can change course settings later."
-      button={<GlowButton label="Create group" onPress={create} disabled={!name.trim()} />}>
-      <Field title="Name">
-        <TextInput value={name} onChangeText={setName} placeholder="Sogang 4A" placeholderTextColor={c.muted} autoFocus
-          style={glassInput(c)} returnKeyType="done" accessibilityLabel="Group name" />
+    <Shell title={title} note={t('You can change course settings later.', '과정 설정은 나중에 바꿀 수 있어요.')}
+      button={<GlowButton label={t('Create group', '그룹 만들기')} onPress={create} disabled={!name.trim()} />}>
+      <Field title={t('Name', '이름')}>
+        <TextInput value={name} onChangeText={setName} placeholder={t('Sogang 4A', '서강 4A')} placeholderTextColor={c.muted} autoFocus
+          style={glassInput(c)} returnKeyType="done" accessibilityLabel={t('Group name', '그룹 이름')} />
       </Field>
-      <Field title="Course level">
+      <Field title={t('Course level', '과정 수준')}>
         <Chips>{COURSE_LEVELS.map((l) => <Chip key={l} text={l} on={l === level} onPress={() => setLevel(l)} />)}</Chips>
       </Field>
     </Shell>
@@ -297,8 +299,8 @@ function HomeworkSheet({ title }: { title: string }) {
   if (!groupId) return <NoCourse title={title} />;
 
   const today = unitId ? listSets(unitId).find((s) => s.day === todayStart) : undefined;
-  const setLine = !unitId ? 'Words go to No unit.'
-    : today ? `Adding to ${today.name} · today` : `Adding to a new set: Set ${listSets(unitId).length + 1} · today`;
+  const setLine = !unitId ? t('Words go to No unit.', '단어는 단원 없음에 들어가요.')
+    : today ? t(`Adding to ${today.name} · today`, `${today.name}에 추가 · 오늘`) : t(`Adding to a new set: Set ${listSets(unitId).length + 1} · today`, `새 세트에 추가: 세트 ${listSets(unitId).length + 1} · 오늘`);
 
   if (added) {
     const start = () => {
@@ -308,16 +310,16 @@ function HomeworkSheet({ title }: { title: string }) {
     };
     return (
       <Shell title={title} button={<>
-        <GlowButton label="Start homework now" icon="play.fill" onPress={start} />
+        <GlowButton label={t('Start homework now', '지금 숙제 시작')} icon="play.fill" onPress={start} />
         <Pressable onPress={() => nav.back()} accessibilityRole="button" style={capsule(c)}>
-          <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Done</Text>
+          <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{t('Done', '완료')}</Text>
         </Pressable>
       </>}>
         <View style={[glassCard(c), { alignItems: 'center', paddingVertical: 28, borderColor: c.goodEdge }]}>
           <Text style={{ fontSize: 20, fontWeight: '700', color: c.ink, textAlign: 'center' }}>
-            Added {added.n} {added.n === 1 ? 'word' : 'words'} to {added.setName} ✓
+            {t(`Added ${added.n} ${added.n === 1 ? 'word' : 'words'} to ${added.setName} ✓`, `${added.setName}에 단어 ${added.n}개 추가 ✓`)}
           </Text>
-          <Text style={{ fontSize: 14, color: c.textSecondary, textAlign: 'center' }}>Meanings, examples and voices fill in by themselves.</Text>
+          <Text style={{ fontSize: 14, color: c.textSecondary, textAlign: 'center' }}>{t('Meanings, examples and voices fill in by themselves.', '뜻, 예문, 목소리는 자동으로 채워져요.')}</Text>
         </View>
       </Shell>
     );
@@ -330,7 +332,7 @@ function HomeworkSheet({ title }: { title: string }) {
   };
   const onAdded = (words: { id: string }[], gid: string) => {
     const set = unitId ? todaysSet(unitId) : null;
-    setAdded({ n: words.length, groupId: gid, key: set?.id ?? 'none', setName: set?.name ?? 'No unit' });
+    setAdded({ n: words.length, groupId: gid, key: set?.id ?? 'none', setName: set?.name ?? t('No unit', '단원 없음') });
   };
   return (
     <Shell title={title}>
@@ -339,7 +341,7 @@ function HomeworkSheet({ title }: { title: string }) {
       <Text style={{ fontSize: 13, color: c.muted }}>{setLine}</Text>
       <PasteList resolveTarget={resolveTarget} onAdded={onAdded}
         defaultTrack={course.defaultTrack} courseLevel={course.courseLevel} />
-      <Text style={{ fontSize: 13, color: c.muted, textAlign: 'center' }}>Meanings, examples and voices fill in by themselves.</Text>
+      <Text style={{ fontSize: 13, color: c.muted, textAlign: 'center' }}>{t('Meanings, examples and voices fill in by themselves.', '뜻, 예문, 목소리는 자동으로 채워져요.')}</Text>
     </Shell>
   );
 }

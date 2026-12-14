@@ -30,3 +30,13 @@ export const longDate = (ms: number) => new Date(ms).toLocaleDateString(locale()
 // generated audio manifest, so they're translated here, where they're shown).
 export const voiceName = (label: string): string =>
   lang === 'ko' ? label.replace(/^Female/, '여성').replace(/^Male/, '남성') : label;
+
+// The particle that fits the word's last letter: josa('식당', '은', '는') → '식당은', josa('사과', '을', '를') →
+// '사과를'. '으로'/'로' takes 로 after ㄹ too. A word not ending in Hangul gets both: "ABC은(는)".
+export const josa = (word: string, afterConsonant: string, afterVowel: string): string => {
+  const code = word.trim().charCodeAt(word.trim().length - 1);
+  if (!(code >= 0xac00 && code <= 0xd7a3)) return `${word}${afterConsonant}(${afterVowel})`;
+  const final = (code - 0xac00) % 28;
+  const consonant = final !== 0 && !(afterConsonant === '으로' && final === 8);
+  return word + (consonant ? afterConsonant : afterVowel);
+};

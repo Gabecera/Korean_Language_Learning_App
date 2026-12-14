@@ -18,8 +18,9 @@ import { addReport } from '../lib/db';
 import { SUPPORT_EMAIL } from '../lib/settings';
 import { examplesFor, searchWord, sentencesWith, type Sense } from '../lib/krdict';
 import { pastChecks, type MasteryCheck } from '../lib/mastery';
+import { josa, locale, t as tr } from '../lib/i18n';
 
-const RESULT = { got: 'Got it', partly: 'Partly', missed: 'Missed' } as const;
+const RESULT = { got: tr('Got it', '이해함'), partly: tr('Partly', '일부 이해'), missed: tr('Missed', '놓침') } as const;
 
 export default function EditWordScreen() {
   const c = useTheme();
@@ -72,8 +73,8 @@ export default function EditWordScreen() {
       setUsedIn(sentences);
       if (!found.length) {
         setLookupNote(sentences.length
-          ? 'Not a word in 한국어기초사전, but these dictionary sentences use it.'
-          : 'Not in 한국어기초사전, so no suggestions.');
+          ? tr('Not a word in 한국어기초사전, but these dictionary sentences use it.', '한국어기초사전에 없는 단어지만, 이 단어를 쓴 사전 예문이 있어요.')
+          : tr('Not in 한국어기초사전, so no suggestions.', '한국어기초사전에 없어서 추천이 없어요.'));
       }
       // Start with the meaning that matches what the card already says, else the first
       const current = meaning.toLowerCase();
@@ -102,7 +103,7 @@ export default function EditWordScreen() {
   if (!found) {
     return (
       <AuroraBackground variant="session" style={{ alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ color: c.ink }}>This word no longer exists.</Text>
+        <Text style={{ color: c.ink }}>{tr('This word no longer exists.', '이 단어는 더 이상 없어요.')}</Text>
       </AuroraBackground>
     );
   }
@@ -119,21 +120,21 @@ export default function EditWordScreen() {
       const email = () => Linking.openURL(
         `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Report: ${found!.w.word}`)}&body=${encodeURIComponent(
           `Word: ${found!.w.word}\nProblem: ${detail}\nSentence: ${found!.w.sentenceKo}\n\nMore details:\n`)}`);
-      Alert.alert('Thanks for reporting', 'Saved. You can see your reports in Settings.',
-        SUPPORT_EMAIL ? [{ text: 'OK' }, { text: 'Email it', onPress: email }] : undefined);
+      Alert.alert(tr('Thanks for reporting', '신고해 주셔서 감사해요'), tr('Saved. You can see your reports in Settings.', '저장했어요. 설정에서 신고 내역을 볼 수 있어요.'),
+        SUPPORT_EMAIL ? [{ text: tr('OK', '확인') }, { text: tr('Email it', '이메일 보내기'), onPress: email }] : undefined);
     };
-    Alert.alert('Report a problem', `What's wrong with ${found!.w.word}?`, [
-      { text: 'Example sentence is wrong or unnatural', onPress: () => send('sentence', 'Example sentence is wrong or unnatural') },
-      { text: 'Meaning is wrong', onPress: () => send('meaning', 'Meaning is wrong') },
-      { text: 'English translation is wrong', onPress: () => send('translation', 'English translation is wrong') },
-      { text: 'Something else', onPress: () => askDetails((text) => send('other', text)) },
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(tr('Report a problem', '문제 신고'), tr(`What's wrong with ${found!.w.word}?`, `${found!.w.word}에 어떤 문제가 있나요?`), [
+      { text: tr('Example sentence is wrong or unnatural', '예문이 틀렸거나 어색해요'), onPress: () => send('sentence', 'Example sentence is wrong or unnatural') },
+      { text: tr('Meaning is wrong', '뜻이 틀렸어요'), onPress: () => send('meaning', 'Meaning is wrong') },
+      { text: tr('English translation is wrong', '영어 번역이 틀렸어요'), onPress: () => send('translation', 'English translation is wrong') },
+      { text: tr('Something else', '기타'), onPress: () => askDetails((text) => send('other', text)) },
+      { text: tr('Cancel', '취소'), style: 'cancel' },
     ]);
   }
 
   function save() {
     if (!word.trim() || !meaning.trim() || !sentenceKo.trim()) {
-      setProblem('The word, meaning and example sentence can’t be empty.');
+      setProblem(tr('The word, meaning and example sentence can’t be empty.', '단어, 뜻, 예문은 비워 둘 수 없어요.'));
       return;
     }
     saveWordEdit(found!.w.id, { word, meaning, sentenceKo, sentenceEn });
@@ -142,12 +143,12 @@ export default function EditWordScreen() {
   }
 
   function remove() {
-    Alert.alert('Delete word?', `Delete ${found!.w.word} and its progress from ${found!.groupName}? You can undo it for a few seconds.`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => {
+    Alert.alert(tr('Delete word?', '단어를 삭제할까요?'), tr(`Delete ${found!.w.word} and its progress from ${found!.groupName}? You can undo it for a few seconds.`, `${found!.groupName}에서 ${josa(found!.w.word, '과', '와')} 진도를 삭제할까요? 몇 초 동안은 실행 취소할 수 있어요.`), [
+      { text: tr('Cancel', '취소'), style: 'cancel' },
+      { text: tr('Delete', '삭제'), style: 'destructive', onPress: () => {
         const id = found!.w.id;
         deleteWordSoon(id);
-        offerUndo(`Deleted ${found!.w.word}`, () => undoDeleteWord(id));
+        offerUndo(tr(`Deleted ${found!.w.word}`, `${found!.w.word} 삭제됨`), () => undoDeleteWord(id));
         nav.back();
       } },
     ]);
@@ -156,9 +157,9 @@ export default function EditWordScreen() {
   // A suggested sentence: tap to use it, long-press to report it
   const sentenceChip = (ex: string, drop: (update: (list: string[]) => string[]) => void) => (
     <Pressable key={ex} onPress={() => setSentenceKo(ex)}
-      onLongPress={() => Alert.alert('Report this suggestion?', ex, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Report', style: 'destructive', onPress: () => {
+      onLongPress={() => Alert.alert(tr('Report this suggestion?', '이 추천을 신고할까요?'), ex, [
+        { text: tr('Cancel', '취소'), style: 'cancel' },
+        { text: tr('Report', '신고'), style: 'destructive', onPress: () => {
           addReport({ wordId: found!.w.id, word: word.trim(), kind: 'suggestion', detail: ex });
           drop((list) => list.filter((x) => x !== ex));
         } },
@@ -181,34 +182,34 @@ export default function EditWordScreen() {
       contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: 48 }}
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Edit word</Text>
+        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{tr('Edit word', '단어 편집')}</Text>
         <CloseButton c={c} onPress={() => nav.back()} />
       </View>
       <Text style={{ fontSize: 14, color: c.textSecondary }}>
-        In {found.groupName}
-        {checks[0]?.result === 'got' && <Text style={{ color: c.goodText, fontWeight: '700' }}>  ·  MASTERED ✓</Text>}
+        {tr(`In ${found.groupName}`, found.groupName)}
+        {checks[0]?.result === 'got' && <Text style={{ color: c.goodText, fontWeight: '700' }}>  ·  {tr('MASTERED ✓', '마스터 ✓')}</Text>}
       </Text>
 
-      <Text style={label}>WORD</Text>
+      <Text style={label}>{tr('WORD', '단어')}</Text>
       <TextInput value={word} onChangeText={setWord} onSubmitEditing={() => lookUp()} returnKeyType="search"
         autoCorrect={false} autoCapitalize="none" style={[input, { fontSize: 20, fontWeight: '600' }]} />
-      <Text style={label}>MEANING</Text>
+      <Text style={label}>{tr('MEANING', '뜻')}</Text>
       <TextInput value={meaning} onChangeText={setMeaning} style={input} />
-      <Text style={label}>EXAMPLE SENTENCE (해요체)</Text>
+      <Text style={label}>{tr('EXAMPLE SENTENCE (해요체)', '예문 (해요체)')}</Text>
       <TextInput value={sentenceKo} onChangeText={setSentenceKo} multiline style={[input, { minHeight: 60 }]} />
 
       {/* Dictionary suggestions */}
       <View style={[glassCard(c), { gap: 8, padding: 12 }]}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text style={label}>SUGGESTIONS · 한국어기초사전</Text>
+          <Text style={label}>{tr('SUGGESTIONS · 한국어기초사전', '추천 · 한국어기초사전')}</Text>
           <Pressable onPress={() => lookUp()} hitSlop={8} disabled={busy}>
-            {busy ? <ActivityIndicator /> : <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>Look up again</Text>}
+            {busy ? <ActivityIndicator /> : <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{tr('Look up again', '다시 찾기')}</Text>}
           </Pressable>
         </View>
         {lookupNote && <Text style={{ fontSize: 13, color: c.textSecondary }}>{lookupNote}</Text>}
         {senses.length > 0 && (
           <>
-            <Text style={{ fontSize: 12, color: c.textSecondary }}>Meanings (tap one to use it and see its examples):</Text>
+            <Text style={{ fontSize: 12, color: c.textSecondary }}>{tr('Meanings (tap one to use it and see its examples):', '뜻 (누르면 그 뜻을 쓰고 예문을 볼 수 있어요):')}</Text>
             {(showAll ? senses : senses.slice(0, 3)).map((s) => (
               <Pressable key={`${s.code}-${s.order}`} onPress={() => applyMeaning(s)}
                 style={{ paddingVertical: 6, flexDirection: 'row', gap: 8, alignItems: 'center' }}>
@@ -218,30 +219,30 @@ export default function EditWordScreen() {
             ))}
             {senses.length > 3 && (
               <Pressable onPress={() => setShowAll((v) => !v)}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{showAll ? 'Show fewer' : `Show ${senses.length - 3} more meanings`}</Text>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{showAll ? tr('Show fewer', '접기') : tr(`Show ${senses.length - 3} more meanings`, `뜻 ${senses.length - 3}개 더 보기`)}</Text>
               </Pressable>
             )}
           </>
         )}
         {examples.length > 0 && (
           <>
-            <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 4 }}>Examples{picked?.en ? ` for “${picked.en}”` : ''} (tap to use, long-press to report):</Text>
+            <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 4 }}>{tr(`Examples${picked?.en ? ` for “${picked.en}”` : ''} (tap to use, long-press to report):`, `예문${picked?.en ? ` (“${picked.en}”)` : ''} (누르면 사용, 길게 누르면 신고):`)}</Text>
             {examples.slice(0, 6).map((ex) => sentenceChip(ex, setExamples))}
           </>
         )}
         {otherSentences.length > 0 && (
           <>
-            <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 4 }}>Dictionary sentences that use “{word.trim()}” (any meaning):</Text>
+            <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 4 }}>{tr(`Dictionary sentences that use “${word.trim()}” (any meaning):`, `${josa(word.trim(), '이', '가')} 들어간 사전 예문 (모든 뜻):`)}</Text>
             {otherSentences.slice(0, 6).map((ex) => sentenceChip(ex, setUsedIn))}
           </>
         )}
       </View>
-      <Text style={label}>ENGLISH TRANSLATION</Text>
-      <TextInput value={sentenceEn} onChangeText={setSentenceEn} multiline placeholder="Optional" placeholderTextColor={c.textSecondary} style={[input, { minHeight: 50 }]} />
+      <Text style={label}>{tr('ENGLISH TRANSLATION', '영어 번역')}</Text>
+      <TextInput value={sentenceEn} onChangeText={setSentenceEn} multiline placeholder={tr('Optional', '선택')} placeholderTextColor={c.textSecondary} style={[input, { minHeight: 50 }]} />
 
       {userWord && (
         <>
-          <Text style={label}>TRACK</Text>
+          <Text style={label}>{tr('TRACK', '분류')}</Text>
           <TrackPicker value={track} onChange={setTrackChoice} />
           <Text style={{ fontSize: 13, color: c.textSecondary }}>{TRACKS.find((t) => t.value === track)!.help}</Text>
         </>
@@ -249,34 +250,34 @@ export default function EditWordScreen() {
 
       {changesAudio && (
         <Text style={{ fontSize: 13, color: c.textSecondary }}>
-          The recorded voices say the original word and sentence, so the parts you change will use the iPhone voice.
+          {tr('The recorded voices say the original word and sentence, so the parts you change will use the iPhone voice.', '녹음된 목소리는 원래 단어와 문장을 읽어요. 바꾼 부분은 iPhone 목소리로 나와요.')}
         </Text>
       )}
       {problem && <Text style={{ fontSize: 14, color: c.amberText }}>{problem}</Text>}
 
-      <GlowButton label="Save changes" onPress={save} style={{ marginTop: 4 }} />
+      <GlowButton label={tr('Save changes', '변경 사항 저장')} onPress={save} style={{ marginTop: 4 }} />
       {checks.length > 0 && (
         <>
-          <Text style={label}>PAST MASTERY CHECKS</Text>
+          <Text style={label}>{tr('PAST MASTERY CHECKS', '지난 실제 말하기 확인')}</Text>
           {checks.map((k) => (
             <View key={k.id} style={[glassCard(c), { gap: 2, padding: 12 }]}>
               <Text style={{ fontSize: 13, fontWeight: '600', color: k.result === 'got' ? c.goodText : k.result === 'missed' ? c.amberText : c.ink }}>
-                {RESULT[k.result]} · {new Date(k.at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
+                {RESULT[k.result]} · {new Date(k.at).toLocaleDateString(locale(), { year: 'numeric', month: 'short', day: 'numeric' })}
               </Text>
-              <Text selectable style={{ fontSize: 15, color: k.gist ? c.ink : c.textSecondary }}>{k.gist || 'Didn’t catch it'}</Text>
+              <Text selectable style={{ fontSize: 15, color: k.gist ? c.ink : c.textSecondary }}>{k.gist || tr('Didn’t catch it', '못 알아들음')}</Text>
             </View>
           ))}
         </>
       )}
       <Pressable onPress={() => nav.push({ pathname: '/mastery', params: { id: found!.w.id } })}
         accessibilityRole="button" style={capsule(c)}>
-        <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }}>🎧 Test me in real speech</Text>
+        <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }}>🎧 {tr('Test me in real speech', '실제 말하기로 확인하기')}</Text>
       </Pressable>
       <Pressable onPress={report} style={{ alignItems: 'center', paddingVertical: 10 }}>
-        <Text style={{ color: c.textSecondary, fontSize: 15, fontWeight: '600' }}>⚑ Report a problem</Text>
+        <Text style={{ color: c.textSecondary, fontSize: 15, fontWeight: '600' }}>⚑ {tr('Report a problem', '문제 신고')}</Text>
       </Pressable>
       <Pressable onPress={remove} style={{ alignItems: 'center', paddingVertical: 14 }}>
-        <Text style={{ color: c.amberText, fontSize: 16, fontWeight: '600' }}>Delete word</Text>
+        <Text style={{ color: c.amberText, fontSize: 16, fontWeight: '600' }}>{tr('Delete word', '단어 삭제')}</Text>
       </Pressable>
     </ScrollView>
     </AuroraBackground>

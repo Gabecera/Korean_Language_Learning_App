@@ -14,6 +14,7 @@ import { TRACKS, TrackPicker } from './track-picker';
 import { keepCost } from '../lib/stats';
 import { examplesFor, searchWord, type Sense } from '../lib/krdict';
 
+import { josa, t as tr } from '../lib/i18n';
 type Status = 'loading' | 'ready' | 'exists' | 'moved' | 'missing' | 'error';
 type Row = {
   key: string;
@@ -153,8 +154,8 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
     if (!target) return;
     const ex = r.ex;
     const m = moveWordHere(ex.word, target.groupId, target.unitId, target.setId);
-    update(r.key, { status: 'moved', note: `Moved here from ${ex.groupName} ✓`, on: false });
-    offerUndo(`Moved ${ex.word.word} here from ${ex.groupName}`, () => {
+    update(r.key, { status: 'moved', note: tr(`Moved here from ${ex.groupName} ✓`, `${ex.groupName}에서 옮겨 왔어요 ✓`), on: false });
+    offerUndo(tr(`Moved ${ex.word.word} here from ${ex.groupName}`, `${ex.groupName}에서 ${ex.word.word} 옮김`), () => {
       m.undo();
       update(r.key, { status: 'exists', note: undefined, ex: existingWord(ex.word.word) ?? ex });
     });
@@ -163,7 +164,7 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
     if (!r.ex) return;
     const ex = r.ex;
     deleteWordSoon(ex.word.id);
-    offerUndo(`Deleted ${ex.word.word} from ${ex.groupName}`, () => {
+    offerUndo(tr(`Deleted ${ex.word.word} from ${ex.groupName}`, `${ex.groupName}에서 ${ex.word.word} 삭제됨`), () => {
       undoDeleteWord(ex.word.id);
       update(r.key, { status: 'exists', ex, note: undefined, on: false });
     });
@@ -193,11 +194,11 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
       const sense = bestSense(senses, r.hint, r.word);
       if (!sense) {
         const why = errors.length ? ` (${errors.join('; ')})` : '';
-        update(r.key, { status: 'missing', note: `Looked up ${tried.join(', ')} in 한국어기초사전: nothing found${why}. Tap Try again, or fill in the meaning and sentence yourself.`, meaning: r.hint, on: false });
+        update(r.key, { status: 'missing', note: tr(`Looked up ${tried.join(', ')} in 한국어기초사전: nothing found${why}. Tap Try again, or fill in the meaning and sentence yourself.`, `한국어기초사전에서 ${josa(tried.join(', '), '을', '를')} 찾았지만 결과가 없어요${why}. 다시 시도를 누르거나 뜻과 예문을 직접 입력하세요.`), meaning: r.hint, on: false });
         return;
       }
       const { examples, borrowed } = await examplesWithFallback(sense, senses, r.word);
-      const asNote = foundAs ? `Found under ${foundAs} (${r.word} is its polite form).` : undefined;
+      const asNote = foundAs ? tr(`Found under ${foundAs} (${r.word} is its polite form).`, `${josa(foundAs, '으로', '로')} 찾았어요 (${josa(r.word, '은', '는')} 높임말이에요).`) : undefined;
       update(r.key, {
         status: 'ready', senses, sense, examples,
         // Your English if you typed one; otherwise the dictionary's
@@ -205,8 +206,8 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
         sentenceKo: examples[0] ?? '',
         level: sense.level || undefined,
         note: [asNote, !examples.length
-          ? `The dictionary has no example using ${r.word}. Type a sentence.`
-          : borrowed ? 'This meaning has no example, so these are from another meaning. Check it fits.' : undefined]
+          ? tr(`The dictionary has no example using ${r.word}. Type a sentence.`, `사전에 ${josa(r.word, '을', '를')} 쓴 예문이 없어요. 문장을 입력하세요.`)
+          : borrowed ? tr('This meaning has no example, so these are from another meaning. Check it fits.', '이 뜻에는 예문이 없어서 다른 뜻의 예문을 가져왔어요. 맞는지 확인하세요.') : undefined]
           .filter(Boolean).join(' ') || undefined,
         on: examples.length > 0,
       });
@@ -237,8 +238,8 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
     const { examples, borrowed } = await examplesWithFallback(s, r.senses, r.word);
     update(r.key, {
       examples, sentenceKo: examples[0] ?? '',
-      note: !examples.length ? 'The dictionary has no example for this meaning. Type a sentence.'
-        : borrowed ? 'This meaning has no example, so these are from another meaning. Check it fits.' : undefined,
+      note: !examples.length ? tr('The dictionary has no example for this meaning. Type a sentence.', '사전에 이 뜻의 예문이 없어요. 문장을 입력하세요.')
+        : borrowed ? tr('This meaning has no example, so these are from another meaning. Check it fits.', '이 뜻에는 예문이 없어서 다른 뜻의 예문을 가져왔어요. 맞는지 확인하세요.') : undefined,
     });
   }
 
@@ -247,7 +248,7 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
   function addAll() {
     const incomplete = chosen.filter((r) => !r.meaning.trim() || !r.sentenceKo.trim());
     if (incomplete.length) {
-      setProblem(`Add a meaning and a sentence for ${incomplete.map((r) => r.word).join(', ')}, or untick them.`);
+      setProblem(tr(`Add a meaning and a sentence for ${incomplete.map((r) => r.word).join(', ')}, or untick them.`, `${incomplete.map((r) => r.word).join(', ')}의 뜻과 예문을 입력하거나 체크를 해제하세요.`));
       return;
     }
     if (!chosen.length) return;
@@ -269,14 +270,14 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
 
   return (
     <View style={{ gap: 12 }}>
-      <Text style={label}>PASTE YOUR LIST</Text>
+      <Text style={label}>{tr('PASTE YOUR LIST', '목록 붙여넣기')}</Text>
       <TextInput
         value={text}
         onChangeText={setText}
         multiline
         autoCorrect={false}
         autoCapitalize="none"
-        placeholder={'One word per line, with your English after it (it\u2019s kept as the meaning):\n드시다, to eat\n진지 - meal\n성함'}
+        placeholder={tr('One word per line, with your English after it (it\u2019s kept as the meaning):\n드시다, to eat\n진지 - meal\n성함', '한 줄에 한 단어, 뒤에 영어 뜻을 쓰면 그대로 뜻이 돼요:\n드시다, to eat\n진지 - meal\n성함')}
         placeholderTextColor={c.muted}
         style={[input, { minHeight: 140, textAlignVertical: 'top', fontSize: 16, borderRadius: 18 }]}
       />
@@ -284,18 +285,18 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
       {busy ? (
         <View style={{ height: 54, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={c.ink} /></View>
       ) : rows.length === 0 ? (
-        <GlowButton label={lines.length ? `Look up ${lines.length} word${lines.length === 1 ? '' : 's'}` : 'Look up'}
+        <GlowButton label={lines.length ? tr(`Look up ${lines.length} word${lines.length === 1 ? '' : 's'}`, `단어 ${lines.length}개 찾기`) : tr('Look up', '찾기')}
           icon="magnifyingglass" disabled={!lines.length} onPress={lookUpAll} />
       ) : lines.length > 0 ? (
         <Pressable onPress={lookUpAll} accessibilityRole="button" style={capsule(c)}>
-          <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Look up {lines.length} more</Text>
+          <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{tr(`Look up ${lines.length} more`, `${lines.length}개 더 찾기`)}</Text>
         </Pressable>
       ) : null}
 
       {/* Mark all as: Keep / Quiz only / Already know */}
       {rows.length > 1 && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <Text style={label}>MARK ALL AS</Text>
+          <Text style={label}>{tr('MARK ALL AS', '모두 표시')}</Text>
           {TRACKS.map((t) => {
             const on = rows.every((r) => r.track === t.value);
             return (
@@ -324,19 +325,19 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
           )}
           {(r.status === 'missing' || r.status === 'error') && !busy && (
             <Pressable onPress={() => lookUpOne(r)} hitSlop={6}>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>Try again</Text>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{tr('Try again', '다시 시도')}</Text>
             </Pressable>
           )}
           {r.status !== 'loading' && r.status !== 'exists' && r.status !== 'moved' && (
             <>
-              <TextInput value={r.meaning} onChangeText={(v) => update(r.key, { meaning: v })} placeholder="Meaning in English"
+              <TextInput value={r.meaning} onChangeText={(v) => update(r.key, { meaning: v })} placeholder={tr('Meaning in English', '영어 뜻')}
                 placeholderTextColor={c.muted} style={input} />
               <TextInput value={r.sentenceKo} onChangeText={(v) => update(r.key, { sentenceKo: v, on: r.on || !!v.trim() })} multiline
-                placeholder="Example sentence (해요체)" placeholderTextColor={c.muted} style={input} />
+                placeholder={tr('Example sentence (해요체)', '예문 (해요체)')} placeholderTextColor={c.muted} style={input} />
               <View style={{ flexDirection: 'row', gap: 16 }}>
                 {r.senses.length > 1 && (
                   <Pressable onPress={() => update(r.key, { open: !r.open })} hitSlop={6}>
-                    <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{r.open ? 'Hide meanings' : `Other meanings (${r.senses.length - 1})`}</Text>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{r.open ? tr('Hide meanings', '뜻 숨기기') : tr(`Other meanings (${r.senses.length - 1})`, `다른 뜻 (${r.senses.length - 1})`)}</Text>
                   </Pressable>
                 )}
                 {r.examples.length > 1 && (
@@ -344,7 +345,7 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
                     const i = r.examples.indexOf(r.sentenceKo);
                     update(r.key, { sentenceKo: r.examples[(i + 1) % r.examples.length] });
                   }}>
-                    <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>Next example</Text>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{tr('Next example', '다음 예문')}</Text>
                   </Pressable>
                 )}
               </View>
@@ -362,8 +363,8 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
                 return (
                   <Pressable onPress={() => update(r.key, { track: hint })} hitSlop={6}>
                     <Text style={{ fontSize: 13, color: c.textSecondary }}>
-                      {r.level} word ·{' '}
-                      <Text style={{ fontWeight: '600', color: c.ink }}>{hint === 'known' ? 'Already know?' : 'Quiz only?'}</Text>
+                      {tr(`${r.level} word`, `${r.level} 단어`)} ·{' '}
+                      <Text style={{ fontWeight: '600', color: c.ink }}>{hint === 'known' ? tr('Already know?', '이미 알아요?') : tr('Quiz only?', '퀴즈만?')}</Text>
                     </Text>
                   </Pressable>
                 );
@@ -382,10 +383,10 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
             return cost ? <Text style={{ fontSize: 13, color: c.ink }}>{cost}</Text> : null;
           })()}
           <Text style={{ fontSize: 12, color: c.textSecondary }}>
-            New words use the iPhone voice for now. Tap ✎ Edit on a card later to add an English translation.
+            {tr('New words use the iPhone voice for now. Tap ✎ Edit on a card later to add an English translation.', '새 단어는 당분간 iPhone 목소리를 써요. 나중에 카드에서 ✎ 편집을 누르면 영어 번역을 추가할 수 있어요.')}
           </Text>
           <GlowButton onPress={addAll} disabled={!chosen.length} size="lg"
-            label={chosen.length ? `Add ${chosen.length} word${chosen.length === 1 ? '' : 's'}` : 'Tick the words to add'} />
+            label={chosen.length ? tr(`Add ${chosen.length} word${chosen.length === 1 ? '' : 's'}`, `단어 ${chosen.length}개 추가`) : tr('Tick the words to add', '추가할 단어를 체크하세요')} />
         </>
       )}
     </View>

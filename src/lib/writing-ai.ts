@@ -9,6 +9,7 @@ import { findWord } from './groups';
 import { addUserWord, deleteWord, saveWordEdit } from './user-words';
 import { noteAnswer } from './tricky';
 import { splitSentences } from './writing-check';
+import { locale, t } from './i18n';
 
 // Writing practice Part 2: the AI check (docs/plans/writing-practice.md).
 // "Check my writing" marks a piece `waiting`; sync sends waiting pieces to the check-writing
@@ -96,15 +97,15 @@ async function reason(error: unknown): Promise<{ message: string; stop: boolean;
     try { body = await error.context.json(); } catch {}
     const status = (error.context as Response).status;
     if (status === 429 || body.error === 'limit') {
-      const when = body.resetAt ? new Date(body.resetAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : 'tomorrow';
-      return { message: `Daily limit of ${body.limit ?? 10} checks reached. It’ll be checked after ${when}.`, stop: true };
+      const when = body.resetAt ? new Date(body.resetAt).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' }) : t('tomorrow', '내일');
+      return { message: t(`Daily limit of ${body.limit ?? 10} checks reached. It’ll be checked after ${when}.`, `하루 확인 횟수 ${body.limit ?? 10}회를 다 썼어요. ${when} 이후에 확인돼요.`), stop: true };
     }
-    if (body.error === 'declined') return { message: 'The AI couldn’t check this piece. Write again and try a different wording.', stop: false, giveUp: true };
-    if (status === 413) return { message: 'Too long to check (2,000 characters at most).', stop: false, giveUp: true };
-    if (status === 503) return { message: 'The checker is busy. It’ll try again later.', stop: true };
-    return { message: body.error ? `Check failed: ${body.error}. It’ll try again later.` : 'Check failed. It’ll try again later.', stop: true };
+    if (body.error === 'declined') return { message: t('The AI couldn’t check this piece. Write again and try a different wording.', 'AI가 이 글을 확인하지 못했어요. 다른 표현으로 다시 써 보세요.'), stop: false, giveUp: true };
+    if (status === 413) return { message: t('Too long to check (2,000 characters at most).', '너무 길어서 확인할 수 없어요 (최대 2,000자).'), stop: false, giveUp: true };
+    if (status === 503) return { message: t('The checker is busy. It’ll try again later.', '확인 서버가 바빠요. 나중에 다시 시도해요.'), stop: true };
+    return { message: body.error ? t(`Check failed: ${body.error}. It’ll try again later.`, `확인 실패: ${body.error}. 나중에 다시 시도해요.`) : t('Check failed. It’ll try again later.', '확인에 실패했어요. 나중에 다시 시도해요.'), stop: true };
   }
-  return { message: 'Waiting for internet. It’ll be checked when you’re online.', stop: true };
+  return { message: t('Waiting for internet. It’ll be checked when you’re online.', '인터넷을 기다리는 중이에요. 온라인이 되면 확인돼요.'), stop: true };
 }
 
 // For highlighting: the text split into plain parts and corrected parts (first match of each, in order)

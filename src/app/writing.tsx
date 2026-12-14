@@ -17,6 +17,7 @@ import { pushQueue } from '../lib/sync';
 import { offerUndo } from '../lib/undo';
 import { listUnits } from '../lib/user-words';
 import { feedbackFor } from '../lib/writing-ai';
+import { locale, t as tr } from '../lib/i18n';
 import { courseWriteHref, deleteEntry, listEntries, writeAgain, writeHref, type WritingEntry } from '../lib/writing';
 
 // Your writing pieces for a course (/writing?group=) or one unit (&unit=): drafts first, then
@@ -26,17 +27,17 @@ function day(t: number) {
   const d = new Date(t);
   const today = new Date();
   const yesterday = new Date(Date.now() - 86400000);
-  if (d.toDateString() === today.toDateString()) return 'Today';
-  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
+  if (d.toDateString() === today.toDateString()) return tr('Today', '오늘');
+  if (d.toDateString() === yesterday.toDateString()) return tr('Yesterday', '어제');
+  return d.toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
 }
 
 export default function WritingListScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const { group: groupId, unit } = useLocalSearchParams<{ group: string; unit?: string }>();
-  const [groupName] = useState(() => getGroups().find((g) => g.id === groupId)?.name ?? 'Course');
-  const [unitName] = useState(() => (unit ? (unit === 'none' ? 'No unit' : listUnits(groupId).find((u) => u.id === unit)?.name ?? null) : null));
+  const [groupName] = useState(() => getGroups().find((g) => g.id === groupId)?.name ?? tr('Course', '과정'));
+  const [unitName] = useState(() => (unit ? (unit === 'none' ? tr('No unit', '단원 없음') : listUnits(groupId).find((u) => u.id === unit)?.name ?? null) : null));
   const [entries, setEntries] = useState<WritingEntry[]>(() => listEntries(groupId, unit));
   const [newHref, setNewHref] = useState(() => (unit ? writeHref(groupId, unit) : courseWriteHref(groupId)));
 
@@ -48,7 +49,7 @@ export default function WritingListScreen() {
 
   function menu(e: WritingEntry) {
     const finished = e.status !== 'draft';
-    const options = finished ? ['Write again with these words', 'Delete', 'Cancel'] : ['Delete draft', 'Cancel'];
+    const options = finished ? [tr('Write again with these words', '이 단어로 다시 쓰기'), tr('Delete', '삭제'), tr('Cancel', '취소')] : [tr('Delete draft', '임시 저장 삭제'), tr('Cancel', '취소')];
     ActionSheetIOS.showActionSheetWithOptions(
       { options, destructiveButtonIndex: finished ? 1 : 0, cancelButtonIndex: options.length - 1 },
       (i) => {
@@ -58,7 +59,7 @@ export default function WritingListScreen() {
         } else if ((finished && i === 1) || (!finished && i === 0)) {
           const restore = deleteEntry(e.id);
           void pushQueue();
-          offerUndo(finished ? 'Deleted piece' : 'Deleted draft', () => { restore(); void pushQueue(); refresh(); });
+          offerUndo(finished ? tr('Deleted piece', '글 삭제됨') : tr('Deleted draft', '임시 저장 삭제됨'), () => { restore(); void pushQueue(); refresh(); });
           refresh();
         }
       },
@@ -71,13 +72,13 @@ export default function WritingListScreen() {
   const row = (e: WritingEntry) => {
     const used = e.words.filter((w) => usesWord(e.text, w.word)).length;
     const notes = e.checks?.notes.filter((n) => n.level === 'error').length ?? 0;
-    const firstLine = e.text.trim().split('\n')[0] || '(empty)';
+    const firstLine = e.text.trim().split('\n')[0] || tr('(empty)', '(비어 있음)');
     const level = e.status === 'checked' ? feedbackFor(e.id)?.level.topik : null;
     const details = [
-      e.status === 'waiting' ? 'Waiting for AI check' : e.status === 'checked' ? `Checked${level ? ` · ${level}` : ''}` : null,
-      `${used}/${e.words.length} words`,
-      notes ? `${notes} style note${notes === 1 ? '' : 's'}` : null,
-      `${Math.max(1, Math.round(e.secondsSpent / 60))} min`,
+      e.status === 'waiting' ? tr('Waiting for AI check', 'AI 확인 대기 중') : e.status === 'checked' ? tr(`Checked${level ? ` · ${level}` : ''}`, `확인됨${level ? ` · ${level}` : ''}`) : null,
+      tr(`${used}/${e.words.length} words`, `단어 ${used}/${e.words.length}개`),
+      notes ? tr(`${notes} style note${notes === 1 ? '' : 's'}`, `문체 메모 ${notes}개`) : null,
+      tr(`${Math.max(1, Math.round(e.secondsSpent / 60))} min`, `${Math.max(1, Math.round(e.secondsSpent / 60))}분`),
       e.style === 'haeyo' ? '해요체' : '한다체',
     ].filter(Boolean).join(' · ');
     return (
@@ -85,12 +86,12 @@ export default function WritingListScreen() {
         style={({ pressed }) => ({ flexDirection: 'row', gap: 10, padding: 14, borderRadius: 14, borderCurve: 'continuous', backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.glassEdge, opacity: pressed ? 0.7 : 1 })}>
         <View style={{ flex: 1, gap: 4 }}>
           <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={1}>
-            {day(e.updatedAt)} · {pileName(e.groupId, e.scope) ?? 'Deleted set'}
+            {day(e.updatedAt)} · {pileName(e.groupId, e.scope) ?? tr('Deleted set', '삭제된 세트')}
           </Text>
           <Text style={{ fontSize: 16, color: c.ink, lineHeight: 22 }} numberOfLines={2}>{firstLine}</Text>
           <Text style={{ fontSize: 13, color: c.textSecondary }}>{details}</Text>
         </View>
-        <Pressable onPress={() => menu(e)} hitSlop={10} accessibilityLabel="Options: write again, delete" style={{ paddingTop: 2 }}>
+        <Pressable onPress={() => menu(e)} hitSlop={10} accessibilityLabel={tr('Options: write again, delete', '옵션: 다시 쓰기, 삭제')} style={{ paddingTop: 2 }}>
           <SymbolView name="ellipsis" size={18} tintColor={c.textSecondary} />
         </Pressable>
       </Pressable>
@@ -103,24 +104,24 @@ export default function WritingListScreen() {
     <AuroraBackground variant="session">
       <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 }}>
         <View style={{ flex: 1 }}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Writing</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{tr('Writing', '글쓰기')}</Text>
           <Text style={{ fontSize: 14, color: c.textSecondary }} numberOfLines={1}>{[unitName, groupName].filter(Boolean).join(' · ')}</Text>
         </View>
         <CloseButton c={c} onPress={() => nav.back()} />
       </View>
       <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 0, gap: 10, paddingBottom: insets.bottom + 80 }}>
         {newHref ? (
-          <GlowButton label="Write with your latest words" icon="pencil" onPress={() => nav.push(newHref as Href)} />
+          <GlowButton label={tr('Write with your latest words', '최근 단어로 글쓰기')} icon="pencil" onPress={() => nav.push(newHref as Href)} />
         ) : (
-          <Text style={{ fontSize: 15, color: c.textSecondary }}>Add some words to this course to start writing.</Text>
+          <Text style={{ fontSize: 15, color: c.textSecondary }}>{tr('Add some words to this course to start writing.', '이 과정에 단어를 추가하면 글쓰기를 시작할 수 있어요.')}</Text>
         )}
-        {drafts.length > 0 && label('DRAFTS')}
+        {drafts.length > 0 && label(tr('DRAFTS', '임시 저장'))}
         {drafts.map(row)}
-        {done.length > 0 && label('FINISHED')}
+        {done.length > 0 && label(tr('FINISHED', '완료'))}
         {done.map(row)}
         {!entries.length && (
           <Text style={{ fontSize: 15, color: c.textSecondary, marginTop: 12 }}>
-            Nothing written yet. Each piece uses a few of your words; chips turn green when you’ve used them.
+            {tr('Nothing written yet. Each piece uses a few of your words; chips turn green when you’ve used them.', '아직 쓴 글이 없어요. 글마다 내 단어 몇 개를 써요. 단어를 쓰면 칩이 초록색으로 바뀌어요.')}
           </Text>
         )}
       </ScrollView>

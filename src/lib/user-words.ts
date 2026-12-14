@@ -4,6 +4,7 @@ import { forgetAudio } from './server-audio';
 import { queueChange } from './sync';
 import type { Group, Track, Word } from '../data/words';
 import { newId } from './new-id';
+import { t } from './i18n';
 
 // Words and groups you add in the app live in the phone's database.
 db.execSync(`
@@ -389,7 +390,7 @@ export function addSet(unitId: string, name?: string, at = Date.now()): Homework
     'SELECT MAX(position) AS p, COUNT(*) AS n FROM homework_sets WHERE unit_id = ?', [unitId],
   );
   const position = (last?.p ?? -1) + 1;
-  const setName = name?.trim() || `Set ${(last?.n ?? 0) + 1}`;
+  const setName = name?.trim() || t(`Set ${(last?.n ?? 0) + 1}`, `세트 ${(last?.n ?? 0) + 1}`);
   db.runSync(
     'INSERT INTO homework_sets (id, group_id, unit_id, name, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     [id, unit?.group_id ?? '', unitId, setName, position, at, Date.now()],

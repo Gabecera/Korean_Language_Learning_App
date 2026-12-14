@@ -5,6 +5,7 @@
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js';
 
 import { supabase } from './supabase';
+import { t } from './i18n';
 
 // origin = 원어: hanja for Sino-Korean words (e.g. 學校), the source word for loanwords, '' for native words
 export type Sense = { code: string; word: string; order: string; en: string; enDef: string; ko: string; pron: string; level: string; origin: string };
@@ -20,9 +21,9 @@ const blocks = (xml: string, tag: string) => [...xml.matchAll(new RegExp(`<${tag
 const field = (xml: string, tag: string) => { const b = blocks(xml, tag)[0]; return b === undefined ? '' : decode(b); };
 
 async function call(kind: 'search' | 'view', params: Record<string, string>) {
-  if (!supabase) throw new Error('The dictionary needs the backup service (Supabase keys missing in .env.local).');
+  if (!supabase) throw new Error(t('The dictionary needs the backup service (Supabase keys missing in .env.local).', '사전을 쓰려면 백업 서비스가 필요해요 (.env.local에 Supabase 키가 없어요).'));
   const { data: session } = await supabase.auth.getSession();
-  if (!session.session) throw new Error('Not signed in yet. Try again in a moment.');
+  if (!session.session) throw new Error(t('Not signed in yet. Try again in a moment.', '아직 로그인되지 않았어요. 잠시 후 다시 시도하세요.'));
   // Give up after 8 s, so a weak connection can't leave a screen waiting for a minute
   const { data, error } = await supabase.functions.invoke('krdict', { body: { kind, params }, timeout: 8000 });
   if (error) {
@@ -37,17 +38,17 @@ async function call(kind: 'search' | 'view', params: Record<string, string>) {
       } catch {
         try { reason = field(await res.text(), 'message'); } catch {}
       }
-      throw new Error(reason.startsWith('You’ve') || reason.startsWith('The dictionary') ? reason : `Dictionary error: ${reason || res.status}`);
+      throw new Error(reason.startsWith('You’ve') || reason.startsWith('The dictionary') ? reason : t(`Dictionary error: ${reason || res.status}`, `사전 오류: ${reason || res.status}`));
     }
     if (error instanceof FunctionsFetchError || error.name === 'AbortError' || /abort|timeout/i.test(error.message)) {
-      throw new Error(/abort|timeout/i.test(error.message) ? 'The dictionary took too long to answer.' : 'No internet connection.');
+      throw new Error(/abort|timeout/i.test(error.message) ? t('The dictionary took too long to answer.', '사전 응답이 너무 오래 걸렸어요.') : t('No internet connection.', '인터넷에 연결되어 있지 않아요.'));
     }
     throw error;
   }
   const xml = typeof data === 'string' ? data : '';
   if (!xml.includes('<item>')) {
     const msg = field(xml, 'message');
-    if (msg) throw new Error(`Dictionary error: ${msg}`);
+    if (msg) throw new Error(t(`Dictionary error: ${msg}`, `사전 오류: ${msg}`));
   }
   return xml;
 }
