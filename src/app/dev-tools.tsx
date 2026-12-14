@@ -16,7 +16,7 @@ import { clearTestWords, clipState, masteryDue, masteryReady, masteryToday, prep
 import { nav } from '../lib/nav';
 import { getCompanion } from '../lib/settings';
 import { addTestGroups, removeTestGroups, testGroupCount } from '../lib/test-data';
-import { getPreviewDone, getPreviewWarmup, setPreviewDone, setPreviewWarmup } from '../lib/today';
+import { getPreviewAlso, getPreviewDone, getPreviewWarmup, setPreviewAlso, setPreviewDone, setPreviewWarmup } from '../lib/today';
 import { atRiskLine, waveSummary } from '../lib/waves';
 
 // Developer tools (from Settings, only for the developer's account: lib/dev.ts). Test switches and
@@ -28,6 +28,7 @@ export default function DevTools() {
   const [previewGain, setPreviewGainState] = useState(() => getPreviewGain());
   const [previewStage, setPreviewStageState] = useState(() => getPreviewStage());
   const [previewWarmup, setPreviewWarmupState] = useState(() => getPreviewWarmup());
+  const [previewAlso, setPreviewAlsoState] = useState(() => getPreviewAlso());
   const [testGroups, setTestGroups] = useState(() => testGroupCount());
   const [captchaResult, setCaptchaResult] = useState<string | null>(null);
   const [companion, setCompanionState] = useState(() => getCompanion());
@@ -72,6 +73,15 @@ export default function DevTools() {
           </View>
           <Switch value={previewWarmup} accessibilityLabel="Preview the exam-day warm-up on Home"
             onValueChange={(on) => { setPreviewWarmup(on); setPreviewWarmupState(on); }} />
+        </View>
+        <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Preview Home: wave under homework</Text>
+            <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>“Or: Tricky · 1 card” under the homework button, even with no wave left. Opens Test today’s waves (nothing saved). Needs homework waiting.</Text>
+          </View>
+          <Switch value={previewAlso} accessibilityLabel="Preview the wave line under homework on Home"
+            onValueChange={(on) => { setPreviewAlso(on); setPreviewAlsoState(on); }} />
         </View>
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>

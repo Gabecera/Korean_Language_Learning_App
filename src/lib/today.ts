@@ -70,7 +70,7 @@ export function startHomeworkHref(): Href | null {
 // Both have a quiet skip link (`skip`).
 export type NextStep =
   | { kind: 'quiz' | 'warmup'; title: string; detail: string; button: string; href: Href; examId: string; skip: string }
-  | { kind: 'homework' | 'wave' | 'new'; title: string; detail: string; button: string; href: Href }
+  | { kind: 'homework' | 'wave' | 'new'; title: string; detail: string; button: string; href: Href; also?: { label: string; href: Href } }
   | { kind: 'done' };
 
 // question: shown after the minutes ("12 exam words left · 3 min · do them tonight?")
@@ -136,6 +136,21 @@ export function skipWarmup(examId: string) {
     return;
   }
   localStorage.setItem(warmupKey(examId), '1');
+}
+// "Or: Tricky · 1 card · 1 min" under the homework button
+function alsoWave(w: 1 | 2 | 3, left: number, minutes: number, href: Href) {
+  return {
+    label: t(`Or: ${WAVE_LABELS[w].name} · ${left} ${left === 1 ? 'card' : 'cards'} · ${minutes} min`,
+      `또는: ${WAVE_LABELS[w].name} · 카드 ${left}장 · ${minutes}분`),
+    href,
+  };
+}
+// Dev only (Settings → Developer tools): show "Or: Tricky · 1 card" under the homework button with no wave waiting
+const PREVIEW_ALSO_KEY = 'dev.homePreviewAlso';
+export const getPreviewAlso = () => isDev() && localStorage.getItem(PREVIEW_ALSO_KEY) === '1';
+export function setPreviewAlso(on: boolean) {
+  if (on) localStorage.setItem(PREVIEW_ALSO_KEY, '1');
+  else localStorage.removeItem(PREVIEW_ALSO_KEY);
 }
 // Dev only (Settings → Developer tools): show the warm-up for the nearest upcoming exam as if it were today,
 // even if it was skipped. Starting or skipping it turns the preview off.
@@ -251,6 +266,12 @@ export function today(): Today {
       detail: t(`${hw.title} · ${hw.words} ${hw.sessionId ? 'left' : 'words'} · about ${hw.minutes} min`,
         `${hw.title} · ${hw.sessionId ? '남은 단어' : '단어'} ${hw.words}개 · 약 ${hw.minutes}분`),
       button: t('Continue', '계속하기'), href: '/homework', // replaced on tap by startHomeworkHref()
+      // Homework stays first, but a waiting wave gets a quiet second choice, so the meter never counts a
+      // wave Home gives no way into ("Or: Tricky · 1 card · 1 min")
+      also: wave ? alsoWave(wave.wave, wave.left, mins(wave.left * sec), { pathname: '/review', params: { group: 'all' } })
+        // Dev preview: a pretend 1-card wave that opens Test today's waves (nothing saved)
+        : getPreviewAlso() ? alsoWave(1, 1, 1, { pathname: '/review', params: { group: 'all', mode: 'test-waves' } })
+        : undefined,
     };
   } else if (wave) {
     // "· 4 are midterm words" during the exam window

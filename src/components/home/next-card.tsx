@@ -1,5 +1,6 @@
 import { Pressable, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
+import type { Href } from 'expo-router';
 
 import { typography, useTheme } from '../../constants/colors';
 import type { Optional, NextStep } from '../../lib/today';
@@ -19,6 +20,8 @@ export function NextCard({ step, onGo, onSkip, note, late = 0, comeback = null }
       <Text style={{ fontSize: 22, fontWeight: '700', color: c.ink }}>{upNextTitle(step.title)}</Text>
       <Text style={{ fontSize: 15, color: c.textSecondary, marginBottom: 12 }} numberOfLines={2}>{step.detail}</Text>
       <GlowButton label={step.button} icon={step.kind === 'quiz' ? undefined : 'play.fill'} onPress={onGo} />
+      {/* Homework first, with tonight's waiting wave as a quiet second choice */}
+      {'also' in step && step.also && <AlsoLine {...step.also} />}
       {(step.kind === 'quiz' || step.kind === 'warmup') && (
         <Pressable onPress={onSkip} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', marginTop: 10 }}>
           <Text style={{ fontSize: 14, color: c.textSecondary }}>{step.skip}</Text>
@@ -28,6 +31,18 @@ export function NextCard({ step, onGo, onSkip, note, late = 0, comeback = null }
       {note && <NoteLine text={note} />}
       <LateLine count={late} />
     </Glass>
+  );
+}
+
+// "Or: Tricky · 1 card · 1 min": a quiet second choice under the button
+function AlsoLine({ label, href }: { label: string; href: Href }) {
+  const c = useTheme();
+  return (
+    <Pressable onPress={() => nav.push(href)} accessibilityRole="button" hitSlop={8}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', marginTop: 12, opacity: pressed ? 0.6 : 1 })}>
+      <Text maxFontSizeMultiplier={1.5} style={{ fontSize: 15, fontWeight: '600', color: c.textSecondary }}>{label}</Text>
+      <SymbolView name="chevron.right" size={11} tintColor={c.muted} />
+    </Pressable>
   );
 }
 
