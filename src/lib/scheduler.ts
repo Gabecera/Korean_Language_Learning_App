@@ -4,6 +4,7 @@ import { countToday, db, loadSavedCard, loadSavedCards, logReview, newToday, sav
 import { studyDay, studyDayEnd } from './day';
 import { getNewPerDay, getReviewsPerDay, getTargetRecall } from './settings';
 import { comebackCap } from './comeback';
+import { t } from './i18n';
 
 // FSRS: the same scheduling method Anki uses
 // Made again when Target recall changes (Settings)
@@ -40,15 +41,15 @@ export function cardFor(wordId: string): { card: Card; isNew: boolean } {
 
 export function formatInterval(ms: number): string {
   const m = Math.round(Math.max(0, ms) / 60000);
-  if (m < 1) return '<1m';
-  if (m < 60) return `${m}m`;
+  if (m < 1) return t('<1m', '1분 미만');
+  if (m < 60) return t(`${m}m`, `${m}분`);
   const h = Math.round(m / 60);
-  if (h < 24) return `${h}h`;
+  if (h < 24) return t(`${h}h`, `${h}시간`);
   const d = Math.round(h / 24);
-  if (d < 30) return `${d}d`;
+  if (d < 30) return t(`${d}d`, `${d}일`);
   const mo = Math.round(d / 30);
-  if (mo < 12) return `${mo}mo`;
-  return `${(d / 365).toFixed(1)}y`;
+  if (mo < 12) return t(`${mo}mo`, `${mo}개월`);
+  return t(`${(d / 365).toFixed(1)}y`, `${(d / 365).toFixed(1)}년`);
 }
 
 // What each button would do right now, e.g. { repeat: '1m', hard: '6m', okay: '10m', easy: '4d' }

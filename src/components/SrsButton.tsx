@@ -6,12 +6,12 @@ type Props = {
   interval: string;
   onPress: () => void;
   theme: Theme;
+  amber?: boolean;   // Repeat and Hard
 };
 
 // Repeat / Hard / Okay / Easy as glass capsules (glass redesign Part 3): the name, the interval under it.
 // No filled colors; Repeat and Hard in amber text, Okay and Easy in ink. Solid glass (no blur): four in a row.
-export function SrsButton({ label, interval, onPress, theme: c }: Props) {
-  const amber = label === 'Repeat' || label === 'Hard';
+export function SrsButton({ label, interval, onPress, theme: c, amber = false }: Props) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={interval ? `${label}, ${interval}` : label}
       style={({ pressed }) => ({

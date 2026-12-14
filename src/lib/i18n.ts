@@ -25,3 +25,8 @@ export const shortDate = (ms: number) => new Date(ms).toLocaleDateString(locale(
 export const weekday = (ms: number) => new Date(ms).toLocaleDateString(locale(), { weekday: 'short' });
 // "Thursday, Dec 13" / "12월 13일 목요일"
 export const longDate = (ms: number) => new Date(ms).toLocaleDateString(locale(), { weekday: 'long', month: 'short', day: 'numeric' });
+
+// A voice's name as shown: "Female 2" → "여성 2", "Male 1" → "남성 1" (labels come from voices.ts and the
+// generated audio manifest, so they're translated here, where they're shown).
+export const voiceName = (label: string): string =>
+  lang === 'ko' ? label.replace(/^Female/, '여성').replace(/^Male/, '남성') : label;

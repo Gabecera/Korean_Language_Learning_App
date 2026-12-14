@@ -17,6 +17,7 @@ import { streak } from '../lib/streak';
 import { startHomeworkHref, startWarmupHref, today } from '../lib/today';
 import { getSet, listUnits } from '../lib/user-words';
 import { writeHref } from '../lib/writing';
+import { t as tr } from '../lib/i18n';
 import { AuroraBackground } from './glass/aurora-background';
 import { Glass } from './glass/glass';
 import { GlowButton } from './glass/glow-button';
@@ -58,7 +59,7 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
       const words = examWords(exam);
       const done = finishedHomework();
       const n = words.filter((w) => done.has(w.id)).length;
-      if (words.length) examLine = `${examWhen(exam)}: ${n} of ${words.length} words practised`;
+      if (words.length) examLine = tr(`${examWhen(exam)}: ${n} of ${words.length} words practised`, `${examWhen(exam)}: 단어 ${words.length}개 중 ${n}개 연습`);
     }
     return { t, g, buds, examLine, streakDays: t.finished ? streak().days : 0 };
   });
@@ -101,7 +102,7 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
     }
     nav.replace(next.href);
   }
-  const nextLabel = next.kind === 'done' ? (allDone ? 'All done tonight ✓' : 'Done')
+  const nextLabel = next.kind === 'done' ? (allDone ? tr('All done tonight ✓', '오늘 밤 할 일 끝 ✓') : tr('Done', '완료'))
     : next.kind === 'wave' ? `${next.title} · ${next.detail.split(' · ').pop()}`
     : next.title;
 
@@ -120,9 +121,11 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
         <ScrollView contentContainerStyle={{ alignItems: 'center', gap: 8, paddingBottom: 16 }}>
           <Animated.Text accessibilityRole="header" style={{
             fontSize: 32, fontWeight: '700', letterSpacing: -0.5, color: c.ink, textAlign: 'center', transform: [{ scale: titleIn }],
-          }}>Homework done ✓</Animated.Text>
+          }}>{tr('Homework done ✓', '숙제 끝 ✓')}</Animated.Text>
           <Text style={{ fontSize: 16, color: c.textSecondary, textAlign: 'center' }}>
-            {title} · {allDone ? (warrior ? 'that was the last hit tonight.' : 'the sun is out and everything’s watered.') : (warrior ? 'a big hit landed.' : 'the sun came out for your plant.')}
+            {title} · {allDone
+              ? (warrior ? tr('that was the last hit tonight.', '오늘 밤 마지막 한 방이었어요.') : tr('the sun is out and everything’s watered.', '해가 뜨고 물도 다 줬어요.'))
+              : (warrior ? tr('a big hit landed.', '큰 한 방이 들어갔어요.') : tr('the sun came out for your plant.', '식물에 해가 떴어요.'))}
           </Text>
 
           {/* 1. The homework hit / drop */}
@@ -138,9 +141,9 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
 
           {/* 2. What it earned */}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 8 }}>
-            {chip(`${wordsDone} ${wordsDone === 1 ? 'word' : 'words'} done`, true)}
-            {chip(`${minutes} min`)}
-            {tricky.length > 0 && chip(`${tricky.length} tricky ${tricky.length === 1 ? 'word' : 'words'} caught`)}
+            {chip(tr(`${wordsDone} ${wordsDone === 1 ? 'word' : 'words'} done`, `단어 ${wordsDone}개 끝`), true)}
+            {chip(tr(`${minutes} min`, `${minutes}분`))}
+            {tricky.length > 0 && chip(tr(`${tricky.length} tricky ${tricky.length === 1 ? 'word' : 'words'} caught`, `어려운 단어 ${tricky.length}개 찾음`))}
             {data.examLine && chip(data.examLine)}
           </View>
           {data.streakDays > 0 && (
@@ -150,14 +153,14 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
               opacity: flame, transform: [{ scale: flame.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }],
             }}>
               <Flame size={18} />
-              <Text style={{ fontSize: 14, fontWeight: '700', color: c.ink }}>{data.streakDays}-day streak</Text>
+              <Text style={{ fontSize: 14, fontWeight: '700', color: c.ink }}>{tr(`${data.streakDays}-day streak`, `${data.streakDays}일 연속`)}</Text>
             </Animated.View>
           )}
 
           {/* Tricky words, with hanja hints */}
           {tricky.length > 0 && (
             <Glass radius={22} blur={false} style={{ alignSelf: 'stretch', padding: 14, gap: 10, marginTop: 12 }}>
-              <Text style={{ ...typography.label, color: c.muted }}>Tricky words ({tricky.length})</Text>
+              <Text style={{ ...typography.label, color: c.muted }}>{tr('Tricky words', '어려운 단어')} ({tricky.length})</Text>
               {tricky.map((w) => (
                 <Pressable key={w.id} onPress={() => nav.push({ pathname: '/hints', params: { ids: w.id } })}
                   style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
@@ -166,7 +169,7 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
                   <SymbolView name="lightbulb" size={15} tintColor={c.textSecondary} />
                 </Pressable>
               ))}
-              <Text style={{ color: c.textSecondary, fontSize: 13 }}>You pressed Repeat or Hard on these at least twice.</Text>
+              <Text style={{ color: c.textSecondary, fontSize: 13 }}>{tr('You pressed Repeat or Hard on these at least twice.', '이 단어들에서 다시나 어려움을 두 번 이상 눌렀어요.')}</Text>
             </Glass>
           )}
         </ScrollView>
@@ -177,7 +180,7 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
           {tricky.length > 0 && (
             <Pressable onPress={onAgain} accessibilityRole="button"
               style={({ pressed }) => ({ alignItems: 'center', justifyContent: 'center', minHeight: 48, borderRadius: 24, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
-              <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Go through tricky words again</Text>
+              <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{tr('Go through tricky words again', '어려운 단어 다시 하기')}</Text>
             </Pressable>
           )}
           {/* Write a few sentences with tonight's words (course setting Write words from) */}
@@ -185,12 +188,12 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
             <Pressable onPress={() => nav.replace(writeLink as Href)} accessibilityRole="button" hitSlop={8}
               style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 4 }}>
               <SymbolView name="pencil" size={13} tintColor={c.textSecondary} />
-              <Text style={{ fontSize: 15, color: c.textSecondary }}>Write with these words</Text>
+              <Text style={{ fontSize: 15, color: c.textSecondary }}>{tr('Write with these words', '이 단어로 글쓰기')}</Text>
             </Pressable>
           )}
           {next.kind !== 'done' && (
             <Pressable onPress={() => nav.back()} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 4 }}>
-              <Text style={{ fontSize: 15, color: c.textSecondary }}>Done for now</Text>
+              <Text style={{ fontSize: 15, color: c.textSecondary }}>{tr('Done for now', '여기까지 할게요')}</Text>
             </Pressable>
           )}
         </View>

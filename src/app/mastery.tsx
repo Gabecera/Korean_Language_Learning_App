@@ -19,6 +19,7 @@ import { checkLater, currentClip, recordCheck, requestClip, skipClip, splitOnWor
 import { getMasteryReplays } from '../lib/settings';
 import { nav } from '../lib/nav';
 import { pushQueue } from '../lib/sync';
+import { t as tr } from '../lib/i18n';
 
 // Real-speech check, audio-only layout: /mastery?id=<word id> (one word, from 🎧) or
 // /mastery?ids=a,b,c&from=queue (today's checks, one after another; these count toward Checks a day).
@@ -46,7 +47,7 @@ export default function MasteryScreen() {
       id={list[i]}
       fromCard={from === 'review'}
       queued={queue}
-      step={queue && list.length > 1 ? `${i + 1} of ${list.length}` : null}
+      step={queue && list.length > 1 ? tr(`${i + 1} of ${list.length}`, `${i + 1}/${list.length}`) : null}
       onDone={(r) => (queue ? setResults((rs) => [...rs, r]) : nav.back())}
     />
   );
@@ -56,14 +57,14 @@ export default function MasteryScreen() {
 function Finished({ results }: { results: Done[] }) {
   const c = useTheme();
   const n = (r: Done) => results.filter((x) => x === r).length;
-  const parts = [[n('got'), 'got it'], [n('partly'), 'partly'], [n('missed'), 'missed'], [n('later'), 'for later']] as const;
+  const parts = [[n('got'), tr('got it', '이해함')], [n('partly'), tr('partly', '일부 이해')], [n('missed'), tr('missed', '놓침')], [n('later'), tr('for later', '나중에')]] as const;
   return (
     <AuroraBackground variant="session" style={{ padding: 24, justifyContent: 'center', gap: 16 }}>
-      <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Real-speech checks done ✓</Text>
+      <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{tr('Real-speech checks done ✓', '실제 말하기 듣기 끝 ✓')}</Text>
       <Text style={{ fontSize: 17, color: c.textSecondary }}>
-        {parts.filter(([k]) => k > 0).map(([k, t]) => `${k} ${t}`).join(' · ') || 'Nothing checked'}
+        {parts.filter(([k]) => k > 0).map(([k, t]) => tr(`${k} ${t}`, `${t} ${k}개`)).join(' · ') || tr('Nothing checked', '확인한 단어가 없어요')}
       </Text>
-      <GlowButton label="Close" onPress={() => nav.back()} />
+      <GlowButton label={tr('Close', '닫기')} onPress={() => nav.back()} />
     </AuroraBackground>
   );
 }
@@ -225,10 +226,10 @@ function WordCheck({ id, fromCard, queued, step, onDone }: {
 
   function report() {
     if (!word || !clip) return;
-    Alert.alert('Report this clip?', 'It will be skipped, and the report is saved in Settings.', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(tr('Report this clip?', '이 클립을 신고할까요?'), tr('It will be skipped, and the report is saved in Settings.', '이 클립은 건너뛰고, 신고는 설정에 저장돼요.'), [
+      { text: tr('Cancel', '취소'), style: 'cancel' },
       {
-        text: 'Report', style: 'destructive', onPress: () => {
+        text: tr('Report', '신고'), style: 'destructive', onPress: () => {
           addReport({ wordId: word.id, word: word.word, kind: 'clip', detail: `${clip.lines.join(' / ')} (${clip.ref})` });
           skip();
         },
@@ -262,39 +263,39 @@ function WordCheck({ id, fromCard, queued, step, onDone }: {
       contentContainerStyle={{ padding: 20, paddingTop: 20, gap: 16, paddingBottom: insets.bottom + 32 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }}>Real-speech check{step ? ` · ${step}` : ''}</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }}>{tr('Real-speech check', '실제 말하기 듣기')}{step ? ` · ${step}` : ''}</Text>
           <Text style={{ fontSize: 15, color: c.textSecondary }}>
-            {phase === 'reveal' ? 'How did you do?' : 'Listen, then write what it was about'}
+            {phase === 'reveal' ? tr('How did you do?', '어땠어요?') : tr('Listen, then write what it was about', '듣고 무슨 내용이었는지 써 보세요')}
           </Text>
         </View>
         <CloseButton c={c} onPress={() => { stop(); nav.back(); }} />
       </View>
 
-      {!word && <Text style={{ fontSize: 16, color: c.ink }}>This word isn’t in your groups anymore.</Text>}
+      {!word && <Text style={{ fontSize: 16, color: c.ink }}>{tr('This word isn’t in your groups anymore.', '이 단어는 이제 그룹에 없어요.')}</Text>}
 
       {word && phase === 'finding' && (
         <View style={[card, { alignItems: 'center', paddingVertical: 32 }]}>
           <ActivityIndicator />
-          <Text style={{ fontSize: 15, color: c.textSecondary }}>Finding a dialogue in the dictionary…</Text>
+          <Text style={{ fontSize: 15, color: c.textSecondary }}>{tr('Finding a dialogue in the dictionary…', '사전에서 대화를 찾고 있어요…')}</Text>
         </View>
       )}
 
       {word && phase === 'none' && (
         <View style={card}>
-          <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>No new clip for this word</Text>
+          <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{tr('No new clip for this word', '이 단어의 새 클립이 없어요')}</Text>
           <Text style={{ fontSize: 15, color: c.textSecondary }}>
-            The dictionary has no other dialogue or sentence with this word that you haven’t heard already.
+            {tr('The dictionary has no other dialogue or sentence with this word that you haven’t heard already.', '사전에 이 단어가 들어간, 아직 안 들은 대화나 문장이 없어요.')}
           </Text>
         </View>
       )}
 
       {word && phase === 'offline' && (
         <View style={card}>
-          <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>Needs internet once</Text>
+          <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{tr('Needs internet once', '한 번은 인터넷이 필요해요')}</Text>
           <Text style={{ fontSize: 15, color: c.textSecondary }}>
-            Making a clip needs the dictionary and Supabase. Once it’s on your phone, the test works offline.
+            {tr('Making a clip needs the dictionary and Supabase. Once it’s on your phone, the test works offline.', '클립을 만들려면 사전과 서버가 필요해요. 휴대폰에 받은 뒤에는 오프라인에서도 돼요.')}
           </Text>
-          <GlowButton label="Try again" onPress={() => setPhase('finding')} />
+          <GlowButton label={tr('Try again', '다시 시도')} onPress={() => setPhase('finding')} />
         </View>
       )}
 
@@ -302,23 +303,23 @@ function WordCheck({ id, fromCard, queued, step, onDone }: {
         <View style={card}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <ActivityIndicator />
-            <Text style={{ flex: 1, fontSize: 17, fontWeight: '600', color: c.ink }}>Making your clip…</Text>
+            <Text style={{ flex: 1, fontSize: 17, fontWeight: '600', color: c.ink }}>{tr('Making your clip…', '클립을 만들고 있어요…')}</Text>
           </View>
           <Text style={{ fontSize: 15, color: c.textSecondary }}>
-            Usually 1–2 minutes. You can close this: it keeps going, and the clip stays on your phone for next time.
+            {tr('Usually 1–2 minutes. You can close this: it keeps going, and the clip stays on your phone for next time.', '보통 1–2분 걸려요. 닫아도 계속 만들어지고, 클립은 다음을 위해 휴대폰에 남아요.')}
           </Text>
           <Pressable onPress={usePhone} style={{ alignItems: 'center', paddingVertical: 8 }}>
-            <Text style={link}>Use the iPhone voice now</Text>
+            <Text style={link}>{tr('Use the iPhone voice now', '지금 아이폰 음성으로 듣기')}</Text>
           </Pressable>
         </View>
       )}
 
       {word && phase === 'failed' && (
         <View style={card}>
-          <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>Couldn’t make this clip</Text>
-          <GlowButton label="Try another clip" onPress={skip} />
+          <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{tr('Couldn’t make this clip', '클립을 만들 수 없었어요')}</Text>
+          <GlowButton label={tr('Try another clip', '다른 클립 시도')} onPress={skip} />
           <Pressable onPress={usePhone} style={{ alignItems: 'center', paddingVertical: 8 }}>
-            <Text style={link}>Use the iPhone voice</Text>
+            <Text style={link}>{tr('Use the iPhone voice', '아이폰 음성으로 듣기')}</Text>
           </Pressable>
         </View>
       )}
@@ -328,26 +329,26 @@ function WordCheck({ id, fromCard, queued, step, onDone }: {
           <View style={[card, { alignItems: 'center', gap: 16, paddingVertical: 24 }]}>
             {/* Play button: rings ripple while the clip plays, dims when no replays are left */}
             <PlayButton size={96} icon={playing ? 'speaker.wave.2.fill' : 'play.fill'} playing={playing}
-              onPress={play} disabled={playsLeft <= 0} accessibilityLabel="Play the clip" />
+              onPress={play} disabled={playsLeft <= 0} accessibilityLabel={tr('Play the clip', '클립 듣기')} />
             <Text style={{ fontSize: 15, color: c.textSecondary }}>
-              {playsLeft > 0 ? `Replay · ${playsLeft} left` : 'No replays left'}
-              {clip.lines.length > 1 ? ` · ${clip.lines.length} lines, 2 speakers` : ''}
-              {phoneVoice ? ' · iPhone voice' : ''}
+              {playsLeft > 0 ? tr(`Replay · ${playsLeft} left`, `다시 듣기 · ${playsLeft}번 남음`) : tr('No replays left', '다시 듣기를 다 썼어요')}
+              {clip.lines.length > 1 ? tr(` · ${clip.lines.length} lines, 2 speakers`, ` · ${clip.lines.length}줄, 화자 2명`) : ''}
+              {phoneVoice ? tr(' · iPhone voice', ' · 아이폰 음성') : ''}
             </Text>
             <Pressable onPress={() => setSlow((s) => !s)} accessibilityRole="switch" accessibilityState={{ checked: slow }}
               style={[chipStyle(c, slow), { paddingHorizontal: 14, paddingVertical: 7 }]}>
-              <Text style={chipText(c, slow)}>🐢 Slower</Text>
+              <Text style={chipText(c, slow)}>{tr('🐢 Slower', '🐢 느리게')}</Text>
             </Pressable>
           </View>
 
-          <Text style={label}>THE GIST</Text>
-          <TextInput value={gist} onChangeText={setGist} multiline placeholder="What was it about? English or Korean, as short as you like"
+          <Text style={label}>{tr('THE GIST', '요지')}</Text>
+          <TextInput value={gist} onChangeText={setGist} multiline placeholder={tr('What was it about? English or Korean, as short as you like', '무슨 내용이었어요? 영어나 한국어로, 짧게 써도 돼요')}
             placeholderTextColor={c.muted}
             style={[glassInput(c), { minHeight: 90, fontSize: 16, textAlignVertical: 'top' }]} />
 
-          <GlowButton label="Check" onPress={reveal} disabled={!gist.trim()} />
+          <GlowButton label={tr('Check', '확인')} onPress={reveal} disabled={!gist.trim()} />
           <Pressable onPress={() => { setGist(''); reveal(); }} style={{ alignItems: 'center', paddingVertical: 6 }}>
-            <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }}>Didn’t catch it</Text>
+            <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }}>{tr('Didn’t catch it', '못 알아들었어요')}</Text>
           </Pressable>
         </>
       )}
@@ -355,7 +356,7 @@ function WordCheck({ id, fromCard, queued, step, onDone }: {
       {word && clip && phase === 'reveal' && (
         <>
           <View style={card}>
-            <Text style={label}>WHAT THEY SAID</Text>
+            <Text style={label}>{tr('WHAT THEY SAID', '실제 내용')}</Text>
             {clip.lines.map((line, i) => (
               <View key={i} style={{ gap: 4 }}>
                 <Text selectable style={{ fontSize: 19, lineHeight: 28, color: c.ink }}>
@@ -368,19 +369,19 @@ function WordCheck({ id, fromCard, queued, step, onDone }: {
               </View>
             ))}
             {!perLine && translation.length > 0 && <Text selectable style={{ fontSize: 15, color: c.textSecondary }}>{translation.join(' ')}</Text>}
-            {!translation.length && <Text style={{ fontSize: 14, color: c.textSecondary }}>The English translation comes with the recorded clip.</Text>}
+            {!translation.length && <Text style={{ fontSize: 14, color: c.textSecondary }}>{tr('The English translation comes with the recorded clip.', '영어 번역은 녹음된 클립과 함께 와요.')}</Text>}
             <Text style={{ fontSize: 15, color: c.ink }}>
               <Text style={{ fontWeight: '700' }}>{word.word}</Text> · {word.meaning}
             </Text>
           </View>
 
           <View style={card}>
-            <Text style={label}>YOU WROTE</Text>
-            <Text selectable style={{ fontSize: 16, color: gist.trim() ? c.ink : c.textSecondary }}>{gist.trim() || 'Didn’t catch it'}</Text>
+            <Text style={label}>{tr('YOU WROTE', '내가 쓴 내용')}</Text>
+            <Text selectable style={{ fontSize: 16, color: gist.trim() ? c.ink : c.textSecondary }}>{gist.trim() || tr('Didn’t catch it', '못 알아들었어요')}</Text>
           </View>
 
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            {([['missed', 'Missed'], ['partly', 'Partly'], ['got', 'Got it']] as const).map(([r, text]) => (
+            {([['missed', tr('Missed', '놓침')], ['partly', tr('Partly', '일부 이해')], ['got', tr('Got it', '이해함')]] as const).map(([r, text]) => (
               <Pressable key={r} onPress={() => grade(r)} accessibilityRole="button"
                 style={(st) => [capsule(c)(st), { flex: 1, minHeight: 54, borderRadius: 27 },
                   r === 'got' && { borderColor: c.goodEdge, backgroundColor: c.goodBg },
@@ -394,16 +395,16 @@ function WordCheck({ id, fromCard, queued, step, onDone }: {
 
       {word && clip && (phase === 'listen' || phase === 'reveal') && (
         <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 24, flexWrap: 'wrap' }}>
-          <Pressable onPress={skip} hitSlop={6}><Text style={link}>Skip this clip</Text></Pressable>
-          <Pressable onPress={report} hitSlop={6}><Text style={link}>⚑ Report clip</Text></Pressable>
-          <Pressable onPress={notNow} hitSlop={6}><Text style={link}>Not now</Text></Pressable>
+          <Pressable onPress={skip} hitSlop={6}><Text style={link}>{tr('Skip this clip', '이 클립 건너뛰기')}</Text></Pressable>
+          <Pressable onPress={report} hitSlop={6}><Text style={link}>{tr('⚑ Report clip', '⚑ 클립 신고')}</Text></Pressable>
+          <Pressable onPress={notNow} hitSlop={6}><Text style={link}>{tr('Not now', '나중에')}</Text></Pressable>
         </View>
       )}
 
       {/* In today's checks: a word that can't be checked right now doesn't hold up the rest */}
       {queued && (!word || ['none', 'offline', 'waiting', 'failed'].includes(phase)) && (
         <Pressable onPress={notNow} style={{ alignItems: 'center', paddingVertical: 8 }}>
-          <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }}>Next word</Text>
+          <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }}>{tr('Next word', '다음 단어')}</Text>
         </Pressable>
       )}
     </ScrollView>

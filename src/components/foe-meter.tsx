@@ -4,6 +4,7 @@ import { Animated, Text, View } from 'react-native';
 import { useTheme } from '../constants/colors';
 import type { MeterPart } from '../lib/today';
 import { trainingLine } from './home/training';
+import { t } from '../lib/i18n';
 
 // The foe's health bar, shared by the dummy's small bar (home/training.tsx) and the big one under the
 // end-of-wave panel (FoeMeter, "Close-up" camera). Health like a game's: what's left stays packed from
@@ -73,9 +74,9 @@ export function FoeMeter({ parts, done, hit, landed, boss, animate }: {
   }, [landed, animate, hit, parts, dmg]);
   const line = trainingLine(parts, done, boss);
   return (
-    <View accessible accessibilityLabel={`Today’s foe: ${line}`} style={{ width: BIG.w, gap: 6 }}>
+    <View accessible accessibilityLabel={`${t('Today’s foe', '오늘의 상대')}: ${line}`} style={{ width: BIG.w, gap: 6 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 13, color: c.textSecondary }}>Today’s foe</Text>
+        <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 13, color: c.textSecondary }}>{t('Today’s foe', '오늘의 상대')}</Text>
         <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{line}</Text>
       </View>
       <View style={{ width: BIG.w, height: BIG.h }}>

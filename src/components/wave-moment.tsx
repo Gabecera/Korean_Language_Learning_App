@@ -15,6 +15,8 @@ import { ReadyGain } from './ready-gain';
 import { AuroraBackground } from './glass/aurora-background';
 import { Glass } from './glass/glass';
 import { GlowButton } from './glass/glow-button';
+import { isKo, t } from '../lib/i18n';
+import { WAVE_NAMES } from '../lib/waves';
 
 // The end-of-wave moment (screen 16, docs/plans/simple-home-and-add.md "End-of-wave moment").
 // After each required wave of Today's review: title, the can pouring this wave's drop into the
@@ -41,7 +43,9 @@ export type WaveMomentInfo = {
   test?: boolean;             // dev test screen: real copy, but Home's pours / hits are never marked as seen
 };
 
-const TITLES: Record<1 | 2 | 3, string> = { 1: 'Hardest part done ✓', 2: 'Quick check done ✓', 3: 'Words kept fresh ✓' };
+const TITLES: Record<1 | 2 | 3, string> = {
+  1: t('Hardest part done ✓', '가장 어려운 부분 끝 ✓'), 2: t('Quick check done ✓', '빠른 확인 끝 ✓'), 3: t('Words kept fresh ✓', '기억 유지 끝 ✓'),
+};
 const DROP = { min: 22, max: 40 };
 const STAGE_SCALE = 1.25;      // the scene's size in the panel
 const ZOOM = 1.6;
@@ -148,12 +152,12 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
   const hwLeft = info.parts.some((p) => p.homework && !p.done);
   const allDone = info.last && !hwLeft;
   const practice = !!info.practice;
-  const title = practice ? (info.last ? 'Practice done ✓' : `Wave ${info.wave} again ✓`)
-    : isBonus ? 'Bonus done ✓'
-    : allDone ? (warrior ? (boss ? 'Boss down for tonight ✓' : 'Foe defeated ✓') : 'Watered today ✓')
+  const title = practice ? (info.last ? t('Practice done ✓', '연습 끝 ✓') : t(`Wave ${info.wave} again ✓`, `웨이브 ${info.wave} 다시 끝 ✓`))
+    : isBonus ? t('Bonus done ✓', '보너스 끝 ✓')
+    : allDone ? (warrior ? (boss ? t('Boss down for tonight ✓', '오늘 밤 보스 쓰러뜨림 ✓') : t('Foe defeated ✓', '상대 쓰러뜨림 ✓')) : t('Watered today ✓', '오늘 물 주기 끝 ✓'))
     : TITLES[info.wave as 1 | 2 | 3];
   const n = info.parts.filter((p) => !p.homework).length; // waves
-  const sub = practice ? `Practice round · ${info.last ? 'every wave gone over again' : 'nothing is saved'}`
+  const sub = isKo() ? koSub() : practice ? `Practice round · ${info.last ? 'every wave gone over again' : 'nothing is saved'}`
     : warrior ? (isBonus
     ? 'Bonus loot. Nothing more needed tonight.'
     : info.last && hwLeft
@@ -172,9 +176,25 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
       : info.wave === 1
         ? `Wave 1 · Tricky. Your ${plant} got its first water.`
         : `Wave ${info.wave} · ${info.wave === 2 ? 'Quick check' : 'Words to keep fresh'}. More water for your ${plant}.`;
+  // The same lines in Korean (the plant's Korean stage name, e.g. 새싹)
+  function koSub() {
+    const wave = info.wave < 4 ? `웨이브 ${info.wave} · ${WAVE_NAMES[info.wave as 1 | 2 | 3]}` : '';
+    const plantKo = info.growth.name[0];
+    if (practice) return `연습 · ${info.last ? '모든 웨이브를 다시 했어요' : '저장된 건 없어요'}`;
+    if (warrior) {
+      if (isBonus) return '보너스 전리품. 오늘 밤은 더 안 해도 돼요.';
+      if (info.last && hwLeft) return `웨이브 ${n}개 끝. 마지막 한 방은 숙제예요.`;
+      if (info.last) return boss ? `웨이브 ${n}개 끝. ${boss.name} 보스가 큰 타격을 입었어요.` : `웨이브 ${n}개 끝. 오늘의 상대가 쓰러졌어요.`;
+      return info.wave === 1 ? `${wave}. 가장 큰 한 방이 들어갔어요.` : `${wave}. 한 방 더.`;
+    }
+    if (isBonus) return `${plantKo}에 햇살이 더 비쳤어요. 오늘 밤은 더 안 해도 돼요.`;
+    if (info.last && hwLeft) return `웨이브 ${n}개 물 주기 끝. 숙제를 하면 해가 떠요.`;
+    if (info.last) return `${wave}. 오늘 ${plantKo}에 물을 다 줬어요.`;
+    return info.wave === 1 ? `${wave}. ${plantKo}에 첫 물을 줬어요.` : `${wave}. ${plantKo}에 물을 더 줬어요.`;
+  }
   const under = isBonus || info.last || practice ? null
-    : info.wave === 1 ? `The rest gets easier · about ${info.minutesLeft} min left`
-    : `About ${info.minutesLeft} min left`;
+    : info.wave === 1 ? t(`The rest gets easier · about ${info.minutesLeft} min left`, `나머지는 더 쉬워요 · 약 ${info.minutesLeft}분 남음`)
+    : t(`About ${info.minutesLeft} min left`, `약 ${info.minutesLeft}분 남음`);
   const most = Math.max(1, ...info.parts.map((p) => p.minutes));
 
   return (
@@ -182,7 +202,7 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
     <Animated.View style={{ flex: 1, opacity: fade, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 12, paddingHorizontal: 20 }}>
       {/* Tap anywhere above the buttons skips to the end */}
       <Pressable style={{ flex: 1, alignItems: 'center', gap: 6 }} onPress={() => setSkip(true)}
-        accessibilityHint="Skips the animation">
+        accessibilityHint={t('Skips the animation', '애니메이션 건너뛰기')}>
         <Text accessibilityRole="header" style={{ fontSize: 32, fontWeight: '700', letterSpacing: -0.5, color: c.ink, textAlign: 'center' }}>{title}</Text>
         <Text style={{ fontSize: 16, color: c.textSecondary, textAlign: 'center' }}>{sub}</Text>
 
@@ -196,8 +216,8 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 40, borderCurve: 'continuous', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
         <Animated.View style={{ transformOrigin: [spot.x * STAGE_SCALE, spot.y * STAGE_SCALE, 0], transform: [{ scale: cam }] }}>
         <View accessible accessibilityLabel={warrior
-          ? (isBonus ? 'Bonus loot' : `${done} of ${info.parts.length} hits landed`)
-          : (isBonus ? 'The plant in the sun' : `${done} of ${info.parts.length} watered`)}>
+          ? (isBonus ? t('Bonus loot', '보너스 전리품') : t(`${done} of ${info.parts.length} hits landed`, `${info.parts.length}번 중 ${done}번 명중`))
+          : (isBonus ? t('The plant in the sun', '햇살 받는 식물') : t(`${done} of ${info.parts.length} watered`, `${info.parts.length}개 중 ${done}개 물 주기 끝`))}>
           {warrior ? (
             <Training parts={info.parts} done={done} stage={info.growth.stage} pop={pop} scale={STAGE_SCALE}
               boss={!!boss} gear={boss?.gear ?? []} closeUp
@@ -256,17 +276,17 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
             {/* A gear checkpoint crossed tonight (announced once) */}
             {info.exam?.earned.map((k) => (
               <View key={k} style={{ backgroundColor: c.goodBg, borderWidth: 1, borderColor: c.goodEdge, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 }}>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: c.goodText }}>{gearLabel(k, !warrior)} earned ✓</Text>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: c.goodText }}>{t(`${gearLabel(k, !warrior)} earned ✓`, `${gearLabel(k, !warrior)} 획득 ✓`)}</Text>
               </View>
             ))}
             {info.rescued > 0 && (
               <View style={{ backgroundColor: c.goodBg, borderWidth: 1, borderColor: c.goodEdge, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: c.goodText }}>{info.rescued} {info.rescued === 1 ? 'word' : 'words'} rescued</Text>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: c.goodText }}>{t(`${info.rescued} ${info.rescued === 1 ? 'word' : 'words'} rescued`, `단어 ${info.rescued}개 구출`)}</Text>
               </View>
             )}
             {info.gained > 0 && (
               <Glass radius={10} blur={false} style={{ paddingHorizontal: 10, paddingVertical: 5 }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: c.textSecondary }}>+{info.gained} remembered</Text>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: c.textSecondary }}>{t(`+${info.gained} remembered`, `+${info.gained} 기억함`)}</Text>
               </Glass>
             )}
           </View>
@@ -275,14 +295,14 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
 
       {/* One button; everything else is quiet */}
       <View style={{ gap: 8 }}>
-        <GlowButton label={info.next ? `Next: ${info.next}` : 'Done'} size="lg" onPress={info.next ? onNext : onDone} />
+        <GlowButton label={info.next ? t(`Next: ${info.next}`, `다음: ${info.next}`) : t('Done', '완료')} size="lg" onPress={info.next ? onNext : onDone} />
         {info.next ? (
           <Pressable onPress={onDone} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 4 }}>
-            <Text style={{ fontSize: 15, color: c.textSecondary }}>Done for now</Text>
+            <Text style={{ fontSize: 15, color: c.textSecondary }}>{t('Done for now', '여기까지 할게요')}</Text>
           </Pressable>
         ) : bonus ? (
           <Pressable onPress={bonus.start} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 4 }}>
-            <Text style={{ fontSize: 15, color: c.textSecondary }}>Optional: {bonus.label ?? 'easy words'} · {bonus.minutes} min</Text>
+            <Text style={{ fontSize: 15, color: c.textSecondary }}>{t(`Optional: ${bonus.label ?? 'easy words'} · ${bonus.minutes} min`, `선택: ${bonus.label ?? '쉬운 단어'} · ${bonus.minutes}분`)}</Text>
           </Pressable>
         ) : null}
       </View>

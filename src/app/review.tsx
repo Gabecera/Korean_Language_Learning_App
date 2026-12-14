@@ -46,6 +46,7 @@ import { isDev } from '../lib/dev';
 import { CRAM_COMES_BACK, cramWords } from '../lib/cram';
 import { makeupLeft } from '../lib/makeup';
 import { ExamChart } from '../components/exam-chart';
+import { isKo, t as tr, voiceName } from '../lib/i18n';
 
 type Side = 'audio' | 'written';
 type Kind = 'word' | 'sentence';
@@ -110,25 +111,25 @@ export default function ReviewScreen() {
   const pile = homework || examMode; // a saved pile of words, each done after N right in a row
   const [hw, setHw] = useState(() => (pile && sessionId ? getSession(sessionId) : null));
   const [hwSettings] = useState(() => (examMode ? examSessionSettings(groupId ?? '') : getCourseSettings(groupId ?? '')));
-  const [examName] = useState(() => (examMode && examId ? (getExam(examId)?.name ?? 'Exam') : null));
+  const [examName] = useState(() => (examMode && examId ? (getExam(examId)?.name ?? tr('Exam', '시험')) : null));
   const lastAnswerAt = useRef(0); // for the homework timer (time away isn't counted); set when the screen opens
   useEffect(() => { lastAnswerAt.current = Date.now(); }, []);
   const [groups] = useState(() => getGroups());
   const wholeGroup: Group =
     groupId && groupId !== 'all'
       ? groups.find((g) => g.id === groupId) ?? groups[0]
-      : { id: 'all', name: 'All groups', words: groups.flatMap((g) => g.words) };
+      : { id: 'all', name: tr('All groups', '모든 그룹'), words: groups.flatMap((g) => g.words) };
   const [unitName] = useState(() =>
     !unitId ? null
-      : unitId === 'none' ? 'No unit'
-      : (pileName(wholeGroup.id, unitId) ?? 'Unit'), // a set, a unit, or a Tricky words pile
+      : unitId === 'none' ? tr('No unit', '단원 없음')
+      : (pileName(wholeGroup.id, unitId) ?? tr('Unit', '단원')), // a set, a unit, or a Tricky words pile
   );
   const group: Group = prepMode
-    ? { id: 'all', name: 'Exam prep', words: wholeGroup.words.filter((w) => prepFor.has(w.id)) }
+    ? { id: 'all', name: tr('Exam prep', '시험 준비'), words: wholeGroup.words.filter((w) => prepFor.has(w.id)) }
     : makeupMode
-    ? { id: 'all', name: `Make-up · ${dayParam ? new Date(Number(dayParam)).toLocaleDateString('en-US', { weekday: 'long' }) : ''}`, words: wholeGroup.words.filter((w) => makeupIds.has(w.id)) }
+    ? { id: 'all', name: `${tr('Make-up', '보충')} · ${dayParam ? new Date(Number(dayParam)).toLocaleDateString(isKo() ? 'ko-KR' : 'en-US', { weekday: 'long' }) : ''}`, words: wholeGroup.words.filter((w) => makeupIds.has(w.id)) }
     : cramMode
-    ? { id: cramExam?.groupId ?? 'all', name: `Cram · ${cramExam?.name ?? 'Exam'}`, words: cramExam ? cramWords(cramExam) : [] }
+    ? { id: cramExam?.groupId ?? 'all', name: `${tr('Cram', '벼락치기')} · ${cramExam?.name ?? tr('Exam', '시험')}`, words: cramExam ? cramWords(cramExam) : [] }
     : examName
     ? { id: wholeGroup.id, name: `${examName} · ${wholeGroup.name}`, words: wholeGroup.words }
     : unitId
@@ -433,7 +434,7 @@ export default function ReviewScreen() {
   const result = useMemo(() => {
     if (!card || !guess.trim()) return null;
     const off = lettersOff(guess, card.word);
-    return off === 0 ? 'Correct' : `${off} letter${off > 1 ? 's' : ''} off`;
+    return off === 0 ? 'Correct' : tr(`${off} letter${off > 1 ? 's' : ''} off`, `${off}글자 차이`);
   }, [guess, card]);
 
   function flip() {
@@ -587,21 +588,21 @@ export default function ReviewScreen() {
       addReport({ wordId: card.id, word: card.word, kind, detail, voiceId: variant?.id ?? null });
       if (kind === 'audio' && variant) hideVoice(card.id, variant.id);
       const msg = kind === 'audio' && variant
-        ? `${variant.label} won't be used for ${card.word} anymore. You can bring it back in Settings.`
-        : 'Saved. You can see it in Settings → Problem reports.';
+        ? tr(`${variant.label} won't be used for ${card.word} anymore. You can bring it back in Settings.`, `${card.word}에는 이제 ${voiceName(variant.label)} 목소리를 쓰지 않아요. 설정에서 되돌릴 수 있어요.`)
+        : tr('Saved. You can see it in Settings → Problem reports.', '저장했어요. 설정 → 문제 신고에서 볼 수 있어요.');
       const email = () => Linking.openURL(
         `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Report: ${card.word}`)}&body=${encodeURIComponent(
           `Problem: ${detail}\nWord: ${card.word}\nMeaning: ${card.meaning}\nSentence: ${card.sentenceKo}\nVoice: ${variant?.label ?? 'phone voice'}`,
         )}`,
       );
-      Alert.alert('Thanks for reporting', msg, SUPPORT_EMAIL ? [{ text: 'OK' }, { text: 'Email it', onPress: email }] : undefined);
+      Alert.alert(tr('Thanks for reporting', '신고해 주셔서 감사해요'), msg, SUPPORT_EMAIL ? [{ text: tr('OK', '확인') }, { text: tr('Email it', '이메일 보내기'), onPress: email }] : undefined);
     };
-    Alert.alert('Report a problem', `What's wrong with ${card.word}?`, [
-      { text: variant ? `Audio sounds wrong (${variant.label})` : 'Audio sounds wrong', onPress: () => save('audio', 'Audio sounds wrong') },
-      { text: 'Example sentence is wrong', onPress: () => save('sentence', card.sentenceKo) },
-      { text: 'Meaning is wrong', onPress: () => save('meaning', card.meaning) },
-      { text: 'Something else', onPress: () => askDetails((text) => save('other', text)) },
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(tr('Report a problem', '문제 신고'), tr(`What's wrong with ${card.word}?`, `${card.word}에 어떤 문제가 있나요?`), [
+      { text: variant ? tr(`Audio sounds wrong (${variant.label})`, `소리가 이상해요 (${voiceName(variant.label)})`) : tr('Audio sounds wrong', '소리가 이상해요'), onPress: () => save('audio', 'Audio sounds wrong') },
+      { text: tr('Example sentence is wrong', '예문이 틀렸어요'), onPress: () => save('sentence', card.sentenceKo) },
+      { text: tr('Meaning is wrong', '뜻이 틀렸어요'), onPress: () => save('meaning', card.meaning) },
+      { text: tr('Something else', '기타'), onPress: () => askDetails((text) => save('other', text)) },
+      { text: tr('Cancel', '취소'), style: 'cancel' },
     ]);
   }
 
@@ -633,13 +634,13 @@ export default function ReviewScreen() {
         </>
       );
     }
-    const word = examMode ? 'Shaky' : 'Tricky';
+    const word = examMode ? tr('Shaky', '불안한 단어') : tr('Tricky', '어려운 단어');
     const title = !hw
-      ? `This ${examMode ? 'review' : 'homework'} no longer exists.`
-      : hw.kind === 'tricky' ? 'Tricky words done ✓'
-      : hw.kind === 'exam-shaky' ? 'Shaky words done ✓'
-      : examMode ? `${examName} review done ✓`
-      : `${unitName ?? group.name} homework done ✓`;
+      ? tr(`This ${examMode ? 'review' : 'homework'} no longer exists.`, `이 ${examMode ? '복습' : '숙제'}은 더 이상 없어요.`)
+      : hw.kind === 'tricky' ? tr('Tricky words done ✓', '어려운 단어 끝 ✓')
+      : hw.kind === 'exam-shaky' ? tr('Shaky words done ✓', '불안한 단어 끝 ✓')
+      : examMode ? tr(`${examName} review done ✓`, `${examName} 복습 끝 ✓`)
+      : tr(`${unitName ?? group.name} homework done ✓`, `${unitName ?? group.name} 숙제 끝 ✓`);
     return (
       <AuroraBackground variant="session">
       <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
@@ -652,8 +653,8 @@ export default function ReviewScreen() {
           {hw && (
             <View style={{ flexDirection: 'row', paddingVertical: 8 }}>
               {([
-                [hw.state.done.length, hw.state.done.length === 1 ? 'Word' : 'Words'],
-                [minutes, minutes === 1 ? 'Minute' : 'Minutes'],
+                [hw.state.done.length, tr(hw.state.done.length === 1 ? 'Word' : 'Words', '단어')],
+                [minutes, tr(minutes === 1 ? 'Minute' : 'Minutes', '분')],
                 [tricky.length, word],
               ] as const).map(([n, label]) => (
                 <View key={label} style={{ flex: 1, alignItems: 'center', gap: 2 }}>
@@ -665,7 +666,7 @@ export default function ReviewScreen() {
           )}
           {hw && (
             <Glass radius={24} blur={false} style={{ alignSelf: 'stretch', padding: 16, gap: 10 }}>
-              <Text style={{ ...typography.label, color: c.muted }}>{examMode ? 'Still shaky' : 'Tricky words'} ({tricky.length})</Text>
+              <Text style={{ ...typography.label, color: c.muted }}>{examMode ? tr('Still shaky', '아직 불안한 단어') : tr('Tricky words', '어려운 단어')} ({tricky.length})</Text>
               {tricky.map((w) => (
                 <Pressable key={w.id} onPress={() => nav.push({ pathname: '/hints', params: { ids: w.id } })}
                   style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
@@ -678,31 +679,31 @@ export default function ReviewScreen() {
                 <Pressable onPress={() => nav.push({ pathname: '/hints', params: { ids: tricky.map((w) => w.id).join(',') } })}
                   style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 4, height: 44, borderRadius: 22, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
                   <SymbolView name="lightbulb" size={14} tintColor={c.ink} />
-                  <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>Learn them: hanja hints</Text>
+                  <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>{tr('Learn them: hanja hints', '한자 힌트로 익히기')}</Text>
                 </Pressable>
               )}
               <Text style={{ color: c.textSecondary, fontSize: 13 }}>
                 {examMode
                   ? tricky.length > 0
-                    ? 'You pressed Repeat or Hard on these at least once.'
-                    : 'None: every word went smoothly.'
+                    ? tr('You pressed Repeat or Hard on these at least once.', '이 단어들에서 다시나 어려움을 한 번 이상 눌렀어요.')
+                    : tr('None: every word went smoothly.', '없어요. 모든 단어가 순조로웠어요.')
                   : tricky.length > 0
-                    ? 'You pressed Repeat or Hard on these at least twice.'
-                    : 'None this time: no word got Repeat or Hard twice.'}
+                    ? tr('You pressed Repeat or Hard on these at least twice.', '이 단어들에서 다시나 어려움을 두 번 이상 눌렀어요.')
+                    : tr('None this time: no word got Repeat or Hard twice.', '이번에는 없어요. 다시나 어려움을 두 번 받은 단어가 없어요.')}
               </Text>
             </Glass>
           )}
         </ScrollView>
         <View style={{ gap: 10 }}>
           {tricky.length > 0 && (
-            <GlowButton label={`${examMode ? 'Review shaky words again' : 'Go through tricky words again'}`} onPress={again} />
+            <GlowButton label={examMode ? tr('Review shaky words again', '불안한 단어 다시 복습') : tr('Go through tricky words again', '어려운 단어 다시 하기')} onPress={again} />
           )}
           {tricky.length > 0 ? (
             <Pressable accessibilityRole="button" onPress={() => nav.back()}
               style={({ pressed }) => [styles.capsule, { backgroundColor: c.glassFill, borderColor: c.glassEdge, opacity: pressed ? 0.7 : 1 }]}>
-              <Text style={[styles.capsuleText, { color: c.ink }]}>Close</Text>
+              <Text style={[styles.capsuleText, { color: c.ink }]}>{tr('Close', '닫기')}</Text>
             </Pressable>
-          ) : <GlowButton label="Close" onPress={() => nav.back()} />}
+          ) : <GlowButton label={tr('Close', '닫기')} onPress={() => nav.back()} />}
         </View>
       </View>
       </AuroraBackground>
@@ -721,7 +722,7 @@ export default function ReviewScreen() {
         <WaveMoment info={moment}
           onNext={() => { setMoment(null); setTurn((t) => t + 1); }}
           onDone={() => nav.back()}
-          bonus={bonusMin ? { minutes: bonusMin, start: startBonusWave, label: waves?.exam.size ? 'exam words' : 'easy words' } : null} />
+          bonus={bonusMin ? { minutes: bonusMin, start: startBonusWave, label: waves?.exam.size ? tr('exam words', '시험 단어') : tr('easy words', '쉬운 단어') } : null} />
       </>
     );
   }
@@ -737,15 +738,15 @@ export default function ReviewScreen() {
         <View style={styles.center}>
           <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>{total > 0 ? '수고했어요!' : '다 했어요!'}</Text>
           <Text style={[styles.hint, { color: c.ink, textAlign: 'center', fontWeight: '600' }]}>
-            {total > 0 ? `Today’s prep done ✓ (${total} word${total === 1 ? '' : 's'})` : 'No prep left for today.'}
+            {total > 0 ? tr(`Today’s prep done ✓ (${total} word${total === 1 ? '' : 's'})`, `오늘의 시험 준비 끝 ✓ (단어 ${total}개)`) : tr('No prep left for today.', '오늘 남은 시험 준비가 없어요.')}
           </Text>
           {p && (
             <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>{p.exam.name}: {forecastLine(p)}</Text>
           )}
-          <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>A little every day: come back tomorrow for the next few.</Text>
+          <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>{tr('A little every day: come back tomorrow for the next few.', '매일 조금씩 해요. 내일 다음 단어들을 하러 오세요.')}</Text>
           {r && <View style={{ alignSelf: 'stretch', marginTop: 8 }}><ReadinessBar r={r} /></View>}
         </View>
-        <GlowButton label="Back to home" onPress={() => nav.back()} />
+        <GlowButton label={tr('Back to home', '홈으로')} onPress={() => nav.back()} />
       </View>
       </AuroraBackground>
     );
@@ -761,23 +762,23 @@ export default function ReviewScreen() {
         <Stack.Screen options={{ headerShown: false }} />
         <View style={[styles.center, { gap: 12 }]}>
           <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink, fontSize: 40 }]}>수고했어요!</Text>
-          <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>Cram done ✓</Text>
+          <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>{tr('Cram done ✓', '벼락치기 끝 ✓')}</Text>
           <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
-            {doneCount} {doneCount === 1 ? 'word' : 'words'} right · {cramExam?.name ?? 'Exam'}
+            {tr(`${doneCount} ${doneCount === 1 ? 'word' : 'words'} right`, `${doneCount}개 맞힘`)} · {cramExam?.name ?? tr('Exam', '시험')}
           </Text>
           {cramBefore && after && (
             <Glass radius={24} blur={false} style={{ alignSelf: 'stretch', padding: 16, gap: 10 }}>
               <Text style={{ fontSize: 17, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>
-                Earned so far {pct(cramBefore.earned)} → {pct(after.earned)}{up > 0 ? ` · +${up}` : ''}
+                {tr('Earned so far', '지금까지 얻은 점수')} {pct(cramBefore.earned)} → {pct(after.earned)}{up > 0 ? ` · +${up}` : ''}
               </Text>
               <ExamChart p={after} compact height={90} flash={{ from: { day: after.history.at(-1)!.day, value: cramBefore.earned }, times: 1 }} />
               <Text style={{ fontSize: 13, color: c.textSecondary }}>
-                Crammed words fade faster, so they’ll come back in your waves soon. That’s expected.
+                {tr('Crammed words fade faster, so they’ll come back in your waves soon. That’s expected.', '벼락치기한 단어는 빨리 잊혀서 곧 웨이브에 다시 나와요. 정상이에요.')}
               </Text>
             </Glass>
           )}
         </View>
-        <GlowButton label="Done" onPress={() => nav.back()} />
+        <GlowButton label={tr('Done', '완료')} onPress={() => nav.back()} />
       </View>
       </AuroraBackground>
     );
@@ -785,19 +786,20 @@ export default function ReviewScreen() {
 
   // ---------- Make-up finished (Batch 6): the day counts again (Home settles it, same week only) ----------
   if (!card && makeupMode) {
-    const name = dayParam ? new Date(Number(dayParam)).toLocaleDateString('en-US', { weekday: 'long' }) : 'That day';
+    const name = dayParam ? new Date(Number(dayParam)).toLocaleDateString(isKo() ? 'ko-KR' : 'en-US', { weekday: 'long' }) : null;
     return (
       <AuroraBackground variant="session">
       <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.center}>
           <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink, fontSize: 40 }]}>수고했어요!</Text>
-          <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>{name} made up ✓</Text>
+          <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>{name ? tr(`${name} made up ✓`, `${name} 보충 끝 ✓`) : tr('That day made up ✓', '그날 보충 끝 ✓')}</Text>
           <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
-            {total} {total === 1 ? 'card' : 'cards'} that were due {name === 'That day' ? 'then' : `on ${name}`}. It counts for your streak this week.
+            {tr(`${total} ${total === 1 ? 'card' : 'cards'} that were due ${name ? `on ${name}` : 'then'}. It counts for your streak this week.`,
+              `${name ?? '그날'} 할 카드 ${total}장이었어요. 이번 주 연속 기록에 들어가요.`)}
           </Text>
         </View>
-        <GlowButton label="Back to home" onPress={() => nav.back()} />
+        <GlowButton label={tr('Back to home', '홈으로')} onPress={() => nav.back()} />
       </View>
       </AuroraBackground>
     );
@@ -838,35 +840,36 @@ export default function ReviewScreen() {
           <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink, fontSize: 40 }]}>{total > 0 ? '수고했어요!' : '다 했어요!'}</Text>
           {wavesMode && (
             <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>
-              {phase === 'bonus' ? (catchUp ? 'Catch-up done ✓' : 'Bonus done ✓') : 'Done for today ✓'}
+              {phase === 'bonus' ? (catchUp ? tr('Catch-up done ✓', '따라잡기 끝 ✓') : tr('Bonus done ✓', '보너스 끝 ✓')) : tr('Done for today ✓', '오늘 할 일 끝 ✓')}
             </Text>
           )}
           <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
             {practice
               ? idsParam
-                ? `Went over ${total} word${total === 1 ? '' : 's'} again. Nothing was saved.`
-                : `Practice done: all ${total} words in ${group.name}. Nothing was saved.`
+                ? tr(`Went over ${total} word${total === 1 ? '' : 's'} again. Nothing was saved.`, `단어 ${total}개를 다시 했어요. 저장된 건 없어요.`)
+                : tr(`Practice done: all ${total} words in ${group.name}. Nothing was saved.`, `연습 끝: ${group.name}의 단어 ${total}개를 모두 했어요. 저장된 건 없어요.`)
               : wavesMode
                 ? phase === 'bonus'
-                  ? `${total} extra word${total === 1 ? '' : 's'} reviewed.`
-                  : total > 0 ? `You finished today's ${total} important review${total === 1 ? '' : 's'}.` : 'No important reviews right now.'
+                  ? tr(`${total} extra word${total === 1 ? '' : 's'} reviewed.`, `추가 단어 ${total}개를 복습했어요.`)
+                  : total > 0 ? tr(`You finished today's ${total} important review${total === 1 ? '' : 's'}.`, `오늘의 중요한 복습 ${total}개를 끝냈어요.`) : tr('No important reviews right now.', '지금은 중요한 복습이 없어요.')
               : newMode
-                ? total > 0 ? `You learned today's ${total} new card${total === 1 ? '' : 's'}.` : `No new words waiting in ${group.name}.`
+                ? total > 0 ? tr(`You learned today's ${total} new card${total === 1 ? '' : 's'}.`, `오늘의 새 카드 ${total}장을 배웠어요.`) : tr(`No new words waiting in ${group.name}.`, `${group.name}에 기다리는 새 단어가 없어요.`)
               : total > 0
-                ? `You finished today's ${total} cards in ${group.name}.`
-                : `Nothing is due in ${group.name} right now.`}
+                ? tr(`You finished today's ${total} cards in ${group.name}.`, `${group.name}의 오늘 카드 ${total}장을 끝냈어요.`)
+                : tr(`Nothing is due in ${group.name} right now.`, `${group.name}에 지금 할 복습이 없어요.`)}
           </Text>
           {r && <View style={{ alignSelf: 'stretch', marginTop: 4 }}><ReadinessBar r={r} /></View>}
           {wavesMode && phase === 'required' && !!waves?.leftover && waves.budget && (
             <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
-              {waves.leftover} at-risk word{waves.leftover === 1 ? '' : 's'} didn’t fit tonight’s {waves.budget.budgetMin} min. They’re first in the bonus, or back tomorrow.
+              {tr(`${waves.leftover} at-risk word${waves.leftover === 1 ? '' : 's'} didn’t fit tonight’s ${waves.budget.budgetMin} min. They’re first in the bonus, or back tomorrow.`,
+                `잊을 위험이 있는 단어 ${waves.leftover}개가 오늘 밤 ${waves.budget.budgetMin}분 안에 들어가지 못했어요. 보너스에서 먼저 나오거나 내일 다시 나와요.`)}
             </Text>
           )}
           {/* The words of this session again, in the same order (practice: nothing is saved) */}
           {againIds.length > 0 && (
             <Pressable accessibilityRole="button" style={({ pressed }) => [styles.capsule, { backgroundColor: c.glassFill, borderColor: c.glassEdge, alignSelf: 'stretch', opacity: pressed ? 0.7 : 1 }]}
               onPress={() => nav.replace({ pathname: '/review', params: { mode: 'practice', group: group.id, ...unitParam, ids: againIds.join(',') } })}>
-              <Text style={[styles.capsuleText, { color: c.ink }]}>Go over {practice ? 'these' : 'today’s'} {againIds.length} again</Text>
+              <Text style={[styles.capsuleText, { color: c.ink }]}>{tr(`Go over ${practice ? 'these' : 'today’s'} ${againIds.length} again`, `${practice ? '이' : '오늘의'} 단어 ${againIds.length}개 다시 하기`)}</Text>
             </Pressable>
           )}
           {/* The optional bonus wave: easy words that are due. Skipping it is never shown anywhere. */}
@@ -875,74 +878,84 @@ export default function ReviewScreen() {
               <Text style={{ color: c.ink, fontSize: 17, fontWeight: '700' }}>
                 {(() => {
                   const exam = waves ? bonus.filter((w) => waves.exam.has(w.word.id)).length : 0;
-                  if (exam) return `${exam} exam word${exam === 1 ? '' : 's'} left · do them tonight?`;
+                  if (exam) return tr(`${exam} exam word${exam === 1 ? '' : 's'} left · do them tonight?`, `시험 단어 ${exam}개 남음 · 오늘 밤에 할까요?`);
                   const risk = bonus.filter((w) => w.wave < 4).length;
                   const easy = bonus.length - risk;
                   const sec = waves?.budget?.secPerCard ?? 18;
+                  const min = Math.max(1, Math.round((bonus.length * sec) / 60));
+                  if (isKo()) {
+                    const ko = [risk ? `위험한 단어 ${risk}개` : null, easy ? `쉬운 단어 ${easy}개` : null].filter(Boolean).join(' + ');
+                    return `시간 있어요? ${ko} · 약 ${min}분`;
+                  }
                   const parts = [risk ? `${risk} at-risk` : null, easy ? `${easy} easy` : null].filter(Boolean).join(' + ');
-                  return `Got time? ${parts} word${bonus.length === 1 ? '' : 's'} · about ${Math.max(1, Math.round((bonus.length * sec) / 60))} min`;
+                  return `Got time? ${parts} word${bonus.length === 1 ? '' : 's'} · about ${min} min`;
                 })()}
               </Text>
               <Text style={{ color: c.textSecondary, fontSize: 14 }}>
                 {waves && bonus.some((w) => waves.exam.has(w.word.id))
-                  ? `Optional. Tonight’s exam practice that didn’t fit your review limit · about ${Math.max(1, Math.round((bonus.length * (waves.budget?.secPerCard ?? 18)) / 60))} min. Going over the limit is fine when you choose it.`
-                  : 'Optional. Words you still remember well; if they start to slip, they move into tomorrow’s required reviews.'}
+                  ? (() => {
+                      const min = Math.max(1, Math.round((bonus.length * (waves.budget?.secPerCard ?? 18)) / 60));
+                      return tr(`Optional. Tonight’s exam practice that didn’t fit your review limit · about ${min} min. Going over the limit is fine when you choose it.`,
+                        `선택이에요. 복습 한도에 들어가지 못한 오늘 밤의 시험 연습 · 약 ${min}분. 직접 고르면 한도를 넘어도 괜찮아요.`);
+                    })()
+                  : tr('Optional. Words you still remember well; if they start to slip, they move into tomorrow’s required reviews.', '선택이에요. 아직 잘 기억하는 단어예요. 잊기 시작하면 내일 필수 복습으로 옮겨져요.')}
               </Text>
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <Pressable onPress={startBonus} accessibilityRole="button"
                   style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'center', height: 44, borderRadius: 22, backgroundColor: c.glassChip, borderWidth: 1, borderColor: c.glassEdge, opacity: pressed ? 0.7 : 1 })}>
-                  <Text style={{ color: c.ink, fontSize: 15, fontWeight: '700' }}>Keep going</Text>
+                  <Text style={{ color: c.ink, fontSize: 15, fontWeight: '700' }}>{tr('Keep going', '계속하기')}</Text>
                 </Pressable>
                 <Pressable onPress={() => setBonusOffered(false)} accessibilityRole="button"
                   style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'center', height: 44, borderRadius: 22, opacity: pressed ? 0.6 : 1 })}>
-                  <Text style={{ color: c.textSecondary, fontSize: 15, fontWeight: '600' }}>Not tonight</Text>
+                  <Text style={{ color: c.textSecondary, fontSize: 15, fontWeight: '600' }}>{tr('Not tonight', '오늘은 안 할게요')}</Text>
                 </Pressable>
               </View>
             </Glass>
           )}
           {blockedByLimit && (
             <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
-              You've learned {fresh.learnedToday} new words today (your limit is {fresh.limit}). {fresh.waiting} new word{fresh.waiting > 1 ? 's' : ''} in this group will unlock tomorrow.
+              {tr(`You've learned ${fresh.learnedToday} new words today (your limit is ${fresh.limit}). ${fresh.waiting} new word${fresh.waiting > 1 ? 's' : ''} in this group will unlock tomorrow.`,
+                `오늘 새 단어 ${fresh.learnedToday}개를 배웠어요 (한도 ${fresh.limit}개). 이 그룹의 새 단어 ${fresh.waiting}개는 내일 열려요.`)}
             </Text>
           )}
           {nextIn !== null && (
             <Text style={[styles.hint, { color: c.textSecondary }]}>
-              Next review {nextIn <= 0 ? 'is ready now' : `in ${formatInterval(nextIn)}`}
+              {nextIn <= 0 ? tr('Next review is ready now', '다음 복습을 지금 할 수 있어요') : tr(`Next review in ${formatInterval(nextIn)}`, `다음 복습: ${formatInterval(nextIn)} 후`)}
             </Text>
           )}
           {!practice && total > 0 && <MasteryStep replace />}
         </View>
         <View style={{ gap: 10 }}>
-          <GlowButton label="Back to home" onPress={() => nav.back()} />
+          <GlowButton label={tr('Back to home', '홈으로')} onPress={() => nav.back()} />
           {newLeft > 0 && (
             <Pressable accessibilityRole="button" style={({ pressed }) => [styles.capsule, { backgroundColor: c.glassFill, borderColor: c.glassEdge, alignSelf: 'stretch', opacity: pressed ? 0.7 : 1 }]}
               onPress={() => nav.replace({ pathname: '/review', params: { mode: 'new', group: group.id, ...unitParam } })}>
-              <Text style={[styles.capsuleText, { color: c.ink }]}>Learn {newLeft} new word{newLeft === 1 ? '' : 's'}</Text>
+              <Text style={[styles.capsuleText, { color: c.ink }]}>{tr(`Learn ${newLeft} new word${newLeft === 1 ? '' : 's'}`, `새 단어 ${newLeft}개 배우기`)}</Text>
             </Pressable>
           )}
           {blockedByLimit && (
             <Pressable accessibilityRole="button" style={({ pressed }) => [styles.capsule, { backgroundColor: c.glassFill, borderColor: c.glassEdge, alignSelf: 'stretch', opacity: pressed ? 0.7 : 1 }]}
               onPress={() => nav.replace({ pathname: '/review', params: { mode: 'new', group: group.id, ...unitParam, extraNew: String(Math.min(5, fresh.waiting) + Math.max(0, fresh.learnedToday - fresh.limit)) } })}>
-              <Text style={[styles.capsuleText, { color: c.ink }]}>Learn {Math.min(5, fresh.waiting)} more new words today</Text>
+              <Text style={[styles.capsuleText, { color: c.ink }]}>{tr(`Learn ${Math.min(5, fresh.waiting)} more new words today`, `오늘 새 단어 ${Math.min(5, fresh.waiting)}개 더 배우기`)}</Text>
             </Pressable>
           )}
           {/* Every word of a group or unit (not from Home: that would be all of them) */}
           {group.id !== 'all' && !(practice && idsParam) && (
             <Pressable accessibilityRole="button" style={({ pressed }) => [styles.capsule, { backgroundColor: c.glassFill, borderColor: c.glassEdge, alignSelf: 'stretch', opacity: pressed ? 0.7 : 1 }]}
               onPress={() => nav.replace({ pathname: '/review', params: { mode: 'practice', group: group.id, ...unitParam } })}>
-              <Text style={[styles.capsuleText, { color: c.ink }]}>Practice all {words.length} anyway</Text>
+              <Text style={[styles.capsuleText, { color: c.ink }]}>{tr(`Practice all ${words.length} anyway`, `그래도 ${words.length}개 모두 연습하기`)}</Text>
             </Pressable>
           )}
           <Pressable style={styles.textButton} onPress={() =>
-            Alert.alert('Reset progress?', `Forget all ratings for ${group.name}? Every word will be new again.`, [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Reset', style: 'destructive', onPress: () => {
+            Alert.alert(tr('Reset progress?', '진도를 초기화할까요?'), tr(`Forget all ratings for ${group.name}? Every word will be new again.`, `${group.name}의 모든 평가를 지울까요? 모든 단어가 다시 새 단어가 돼요.`), [
+              { text: tr('Cancel', '취소'), style: 'cancel' },
+              { text: tr('Reset', '초기화'), style: 'destructive', onPress: () => {
                 resetWords(words.map((w) => w.id));
                 forgetTricky(words.map((w) => w.id));
                 nav.replace({ pathname: '/review', params: { group: group.id, ...unitParam } });
               } },
             ])}>
-            <Text style={{ color: c.amberText, fontWeight: '600' }}>Reset this group's progress</Text>
+            <Text style={{ color: c.amberText, fontWeight: '600' }}>{tr('Reset this group\'s progress', '이 그룹 진도 초기화')}</Text>
           </Pressable>
         </View>
         </ScrollView>
@@ -958,13 +971,13 @@ export default function ReviewScreen() {
   let labels: Record<Choice, string> | null = intervals;
   if (hw) {
     const next = Math.min((hw.state.streak[card.id] ?? 0) + 1, hwSettings.correctInARow);
-    const okay = next >= hwSettings.correctInARow ? 'done' : `${next} of ${hwSettings.correctInARow}`;
+    const okay = next >= hwSettings.correctInARow ? tr('done', '완료') : tr(`${next} of ${hwSettings.correctInARow}`, `${next}/${hwSettings.correctInARow}`);
     const firstSight = !hw.state.seen.includes(card.id);
     labels = {
-      repeat: `in ${hwSettings.repeatAfter} cards`,
-      hard: `in ${hwSettings.hardAfter} cards`,
+      repeat: tr(`in ${hwSettings.repeatAfter} cards`, `${hwSettings.repeatAfter}장 뒤`),
+      hard: tr(`in ${hwSettings.hardAfter} cards`, `${hwSettings.hardAfter}장 뒤`),
       okay,
-      easy: firstSight && hwSettings.easyFirstFinishes ? 'done' : okay,
+      easy: firstSight && hwSettings.easyFirstFinishes ? tr('done', '완료') : okay,
     };
   }
 
@@ -975,7 +988,7 @@ export default function ReviewScreen() {
 
       {/* Top row: glass ✕, the group in a glass pill, glass ✎ (written side only, so the audio side never gives the word away) */}
       <View style={styles.nav}>
-        <Glass radius={20} onPress={() => nav.back()} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}
+        <Glass radius={20} onPress={() => nav.back()} accessibilityRole="button" accessibilityLabel={tr('Close', '닫기')} hitSlop={8}
           style={styles.roundButton}>
           <SymbolView name="xmark" size={16} weight="semibold" tintColor={c.ink} />
         </Glass>
@@ -984,7 +997,7 @@ export default function ReviewScreen() {
         </Glass>
         {side === 'written' ? (
           <Glass radius={20} onPress={() => nav.push({ pathname: '/edit-word', params: { id: card.id } })} accessibilityRole="button"
-            accessibilityLabel="Edit word" hitSlop={8} style={styles.roundButton}>
+            accessibilityLabel={tr('Edit word', '단어 수정')} hitSlop={8} style={styles.roundButton}>
             <SymbolView name="pencil" size={16} weight="semibold" tintColor={c.ink} />
           </Glass>
         ) : <View style={{ width: 40 }} />}
@@ -1011,30 +1024,35 @@ export default function ReviewScreen() {
               <View style={[styles.fill, { backgroundColor: c.drop, width: `${(progressDone / Math.max(1, total)) * 100}%` }]} />
             </View>
           )}
-          <Text maxFontSizeMultiplier={1.2} style={{ color: c.textSecondary, fontSize: 13, fontVariant: ['tabular-nums'] }}>{progressDone} / {total}{hw ? ' done' : ''}</Text>
+          <Text maxFontSizeMultiplier={1.2} style={{ color: c.textSecondary, fontSize: 13, fontVariant: ['tabular-nums'] }}>{progressDone} / {total}{hw ? tr(' done', ' 완료') : ''}</Text>
         </View>
         {waves && (() => {
           const w = waveOf.get(card.id) ?? 4;
           const left = queue.filter((x) => (waveOf.get(x.id) ?? 4) === w).length;
           return (
             <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: phase === 'bonus' ? c.textSecondary : c.drop }]}>
-              {phase === 'bonus' ? catchUp ? `Catch-up · ${left} left` : waves.exam.has(card.id) ? `Exam words · optional · ${queue.filter((x) => waves.exam.has(x.id)).length} left` : (w < 4 ? `Bonus · at risk, didn’t fit tonight · ${left} left` : `Bonus · optional · ${left} left`) : `Wave ${w} · ${WAVE_NAMES[w]}${w === 2 ? ' · one answer each' : ''} · ${left} left`}
+              {phase === 'bonus'
+                ? catchUp ? tr(`Catch-up · ${left} left`, `따라잡기 · ${left}개 남음`)
+                : waves.exam.has(card.id) ? tr(`Exam words · optional · ${queue.filter((x) => waves.exam.has(x.id)).length} left`, `시험 단어 · 선택 · ${queue.filter((x) => waves.exam.has(x.id)).length}개 남음`)
+                : w < 4 ? tr(`Bonus · at risk, didn’t fit tonight · ${left} left`, `보너스 · 위험, 오늘 밤에 못 들어감 · ${left}개 남음`)
+                : tr(`Bonus · optional · ${left} left`, `보너스 · 선택 · ${left}개 남음`)
+                : tr(`Wave ${w} · ${WAVE_NAMES[w]}${w === 2 ? ' · one answer each' : ''} · ${left} left`, `웨이브 ${w} · ${WAVE_NAMES[w]}${w === 2 ? ' · 한 번씩만 답해요' : ''} · ${left}개 남음`)}
             </Text>
           );
         })()}
-        {newMode && <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: c.textSecondary }]}>New words</Text>}
-        {practice && <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: c.textSecondary }]}>Practice mode · ratings aren't saved</Text>}
+        {newMode && <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: c.textSecondary }]}>{tr('New words', '새 단어')}</Text>}
+        {practice && <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: c.textSecondary }]}>{tr('Practice mode · ratings aren\'t saved', '연습 모드 · 평가는 저장되지 않아요')}</Text>}
         {testWaves && <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: c.textSecondary }]}>Test waves · nothing is saved</Text>}
-        {prepMode && <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: c.textSecondary }]}>Exam prep · counts as a review</Text>}
-        {makeupMode && <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: c.textSecondary }]}>Make-up · doesn’t use your daily limit</Text>}
+        {prepMode && <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: c.textSecondary }]}>{tr('Exam prep · counts as a review', '시험 준비 · 복습으로 계산돼요')}</Text>}
+        {makeupMode && <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: c.textSecondary }]}>{tr('Make-up · doesn’t use your daily limit', '보충 · 하루 한도에 포함되지 않아요')}</Text>}
         {cramMode && (() => {
           const left = Math.max(0, cramEnd - clock);
           const mm = Math.floor(left / 60_000), ss = Math.floor((left % 60_000) / 1000);
           const up = cramBefore ? pctNum(cramScore) - pctNum(cramBefore.earned) : 0;
           return (
             <Text maxFontSizeMultiplier={1.3} style={[styles.modeLine, { color: c.drop, fontVariant: ['tabular-nums'] }]}
-              accessibilityLabel={`Cram, ${mm} minutes ${ss} seconds left, ${cramExam?.name ?? 'exam'} earned so far ${pct(cramScore)}`}>
-              {left > 0 ? `${mm}:${String(ss).padStart(2, '0')} left` : 'Time’s up · last card'} · {cramExam?.name ?? 'Exam'} {pct(cramScore)}{up > 0 ? ` ↑${up}` : ''}
+              accessibilityLabel={tr(`Cram, ${mm} minutes ${ss} seconds left, ${cramExam?.name ?? 'exam'} earned so far ${pct(cramScore)}`, `벼락치기, ${mm}분 ${ss}초 남음, ${cramExam?.name ?? '시험'} 지금까지 ${pct(cramScore)}`)}>
+              {left > 0 ? tr(`${mm}:${String(ss).padStart(2, '0')} left`, `${mm}:${String(ss).padStart(2, '0')} 남음`) : tr('Time’s up · last card', '시간 끝 · 마지막 카드')} · {cramExam?.name ?? tr('Exam', '시험')} {pct(cramScore)}{up > 0 ? ` ↑${up}` : ''}
             </Text>
           );
         })()}
@@ -1047,8 +1065,8 @@ export default function ReviewScreen() {
             <Glass radius={34} style={{ paddingVertical: keyboardUp ? 16 : 24, paddingHorizontal: 20, alignItems: 'center', gap: keyboardUp ? 8 : 16 }}>
               {!keyboardUp && <SoundWave seed={card.id} progress={sweep} />}
               <PlayButton size={keyboardUp ? 64 : 104} playing={playing}
-                onPress={() => play('word')} accessibilityLabel="Play the word again" />
-              {!keyboardUp && <Text style={{ fontSize: 14, color: c.textSecondary }}>Tap to play again</Text>}
+                onPress={() => play('word')} accessibilityLabel={tr('Play the word again', '단어 다시 듣기')} />
+              {!keyboardUp && <Text style={{ fontSize: 14, color: c.textSecondary }}>{tr('Tap to play again', '눌러서 다시 듣기')}</Text>}
               {!keyboardUp && (
                 <View style={styles.row}>
                   {[false, true].map((isSlow) => (
@@ -1065,7 +1083,7 @@ export default function ReviewScreen() {
           </View>
 
           <View style={{ gap: 10 }}>
-            <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>Guess the written form</Text>
+            <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>{tr('Guess the written form', '들은 단어 쓰기')}</Text>
             <TextInput
               value={guess}
               onChangeText={setGuess}
@@ -1075,10 +1093,10 @@ export default function ReviewScreen() {
               autoCapitalize="none"
               returnKeyType="done"
               onSubmitEditing={flip}
-              accessibilityLabel="Guess the written form"
+              accessibilityLabel={tr('Guess the written form', '들은 단어 쓰기')}
               style={[styles.input, { color: c.ink, backgroundColor: c.glassFill, borderColor: c.glassEdge, boxShadow: c.glassShadow }]}
             />
-            <GlowButton label="Flip" size="lg" onPress={flip} />
+            <GlowButton label={tr('Flip', '뒤집기')} size="lg" onPress={flip} />
           </View>
         </KeyboardAvoidingView>
       ) : (
@@ -1086,30 +1104,30 @@ export default function ReviewScreen() {
         <View style={styles.body}>
           <ScrollView contentContainerStyle={{ alignItems: 'center', gap: 12, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
             <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>{card.word}</Text>
-            <Glass radius={16} blur={false} onPress={() => play('word')} accessibilityRole="button" accessibilityLabel="Replay the word"
+            <Glass radius={16} blur={false} onPress={() => play('word')} accessibilityRole="button" accessibilityLabel={tr('Replay the word', '단어 다시 듣기')}
               style={styles.smallPill}>
               <SymbolView name="speaker.wave.2.fill" size={13} tintColor={c.ink} />
-              <Text style={{ color: c.ink, fontWeight: '600', fontSize: 13 }}>Replay</Text>
+              <Text style={{ color: c.ink, fontWeight: '600', fontSize: 13 }}>{tr('Replay', '다시 듣기')}</Text>
             </Glass>
             <Text style={{ color: c.textSecondary, fontSize: 13 }}>
-              {!variant ? 'Phone voice (recordings not made yet)'
-                : voiceNumber === 0 ? variant.label // the dictionary voice (not one of the numbered voices)
-                : `${variant.label} · voice ${voiceNumber} of ${variants.length}`}
+              {!variant ? tr('Phone voice (recordings not made yet)', '휴대폰 음성 (녹음이 아직 없어요)')
+                : voiceNumber === 0 ? tr(variant.label, `사전 · 예문 ${voiceName(variant.label.replace(/^Dictionary · sentence /, ''))}`) // the dictionary voice (not one of the numbered voices)
+                : tr(`${variant.label} · voice ${voiceNumber} of ${variants.length}`, `${voiceName(variant.label)} · 목소리 ${voiceNumber}/${variants.length}`)}
             </Text>
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
               <Glass radius={16} blur={false} onPress={() => nav.push({ pathname: '/hints', params: { ids: card.id } })}
-                accessibilityRole="button" accessibilityLabel="Hint: hanja for this word" style={styles.smallPill}>
+                accessibilityRole="button" accessibilityLabel={tr('Hint: hanja for this word', '힌트: 이 단어의 한자')} style={styles.smallPill}>
                 <SymbolView name="lightbulb" size={13} tintColor={c.ink} />
-                <Text style={{ color: c.ink, fontSize: 13, fontWeight: '600' }}>Hint</Text>
+                <Text style={{ color: c.ink, fontSize: 13, fontWeight: '600' }}>{tr('Hint', '힌트')}</Text>
               </Glass>
               <Glass radius={16} blur={false} onPress={() => { stopAll(); nav.push({ pathname: '/mastery', params: { id: card.id, from: 'review' } }); }}
-                accessibilityRole="button" accessibilityLabel="Test this word in real speech" style={styles.smallPill}>
+                accessibilityRole="button" accessibilityLabel={tr('Test this word in real speech', '실제 말하기에서 이 단어 확인')} style={styles.smallPill}>
                 <SymbolView name="headphones" size={13} tintColor={c.ink} />
-                <Text style={{ color: c.ink, fontSize: 13, fontWeight: '600' }}>Real speech</Text>
+                <Text style={{ color: c.ink, fontSize: 13, fontWeight: '600' }}>{tr('Real speech', '실제 말하기')}</Text>
               </Glass>
-              <Glass radius={16} blur={false} onPress={report} accessibilityRole="button" accessibilityLabel="Report a problem" style={styles.smallPill}>
+              <Glass radius={16} blur={false} onPress={report} accessibilityRole="button" accessibilityLabel={tr('Report a problem', '문제 신고')} style={styles.smallPill}>
                 <SymbolView name="flag" size={13} tintColor={c.textSecondary} />
-                <Text style={{ color: c.textSecondary, fontSize: 13, fontWeight: '600' }}>Report</Text>
+                <Text style={{ color: c.textSecondary, fontSize: 13, fontWeight: '600' }}>{tr('Report', '신고')}</Text>
               </Glass>
             </View>
             <Text style={{ color: c.ink, fontSize: 17, textAlign: 'center' }}>{card.meaning}</Text>
@@ -1120,30 +1138,30 @@ export default function ReviewScreen() {
                 ? { backgroundColor: c.goodBg, borderColor: c.goodEdge, boxShadow: `0 0 18px ${c.goodBg}` }
                 : { backgroundColor: c.amberBg, borderColor: c.amberEdge }]}>
                 <Text style={{ color: c.textSecondary, fontSize: 13 }}>
-                  Your answer  <Text style={{ color: c.ink, fontSize: 15 }}>{guess.trim()}</Text>
+                  {tr('Your answer', '내 답')}  <Text style={{ color: c.ink, fontSize: 15 }}>{guess.trim()}</Text>
                 </Text>
-                <Text style={{ color: result === 'Correct' ? c.goodText : c.amberText, fontWeight: '700', fontSize: 13 }}>{result}</Text>
+                <Text style={{ color: result === 'Correct' ? c.goodText : c.amberText, fontWeight: '700', fontSize: 13 }}>{result === 'Correct' ? tr('Correct', '정답') : result}</Text>
               </View>
             )}
 
             <Glass radius={24} blur={false} style={{ alignSelf: 'stretch', padding: 16, gap: 8 }}>
               <View style={styles.exampleHead}>
-                <Text style={{ ...typography.label, color: c.muted }}>Example</Text>
-                <Glass radius={14} blur={false} onPress={() => play('sentence')} accessibilityRole="button" accessibilityLabel="Play sentence"
+                <Text style={{ ...typography.label, color: c.muted }}>{tr('Example', '예문')}</Text>
+                <Glass radius={14} blur={false} onPress={() => play('sentence')} accessibilityRole="button" accessibilityLabel={tr('Play sentence', '예문 듣기')}
                   style={[styles.smallPill, { paddingVertical: 5 }]}>
                   <SymbolView name="play.fill" size={11} tintColor={c.ink} />
-                  <Text style={{ color: c.ink, fontWeight: '600', fontSize: 13 }}>Play sentence</Text>
+                  <Text style={{ color: c.ink, fontWeight: '600', fontSize: 13 }}>{tr('Play sentence', '예문 듣기')}</Text>
                 </Glass>
               </View>
               <Text style={{ color: c.ink, fontSize: 17 }}>{card.sentenceKo}</Text>
               {showTranslation && (
                 <Text selectable style={{ color: c.textSecondary, fontSize: 15 }}>
-                  {card.sentenceEn || 'No translation yet. Add one with ✎ Edit.'}
+                  {card.sentenceEn || tr('No translation yet. Add one with ✎ Edit.', '아직 번역이 없어요. ✎ 수정에서 추가하세요.')}
                 </Text>
               )}
               <Pressable onPress={() => setShowTranslation((v) => !v)} hitSlop={8} accessibilityRole="button">
                 <Text style={{ color: c.textSecondary, fontWeight: '600', fontSize: 13 }}>
-                  {showTranslation ? 'Hide translation' : 'Show translation (English)'}
+                  {showTranslation ? tr('Hide translation', '번역 숨기기') : tr('Show translation (English)', '번역 보기 (영어)')}
                 </Text>
               </Pressable>
             </Glass>
@@ -1158,16 +1176,16 @@ export default function ReviewScreen() {
                   rate('easy');
                 }}
                 accessibilityRole="button"
-                accessibilityLabel="I know this: rate Easy and leave it out of this exam's prep"
+                accessibilityLabel={tr('I know this: rate Easy and leave it out of this exam\'s prep', '알아요: 쉬움으로 평가하고 이 시험 준비에서 빼기')}
                 style={{ alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 16 }}>
-                <Text style={{ color: c.ink, fontSize: 14, fontWeight: '600' }}>I know this ✓</Text>
+                <Text style={{ color: c.ink, fontSize: 14, fontWeight: '600' }}>{tr('I know this ✓', '알아요 ✓')}</Text>
               </Glass>
             )}
             <View style={styles.row}>
-              <SrsButton label="Repeat" interval={labels?.repeat ?? ''} onPress={() => rate('repeat')} theme={c} />
-              <SrsButton label="Hard" interval={labels?.hard ?? ''} onPress={() => rate('hard')} theme={c} />
-              <SrsButton label="Okay" interval={labels?.okay ?? ''} onPress={() => rate('okay')} theme={c} />
-              <SrsButton label="Easy" interval={labels?.easy ?? ''} onPress={() => rate('easy')} theme={c} />
+              <SrsButton amber label={tr('Repeat', '다시')} interval={labels?.repeat ?? ''} onPress={() => rate('repeat')} theme={c} />
+              <SrsButton amber label={tr('Hard', '어려움')} interval={labels?.hard ?? ''} onPress={() => rate('hard')} theme={c} />
+              <SrsButton label={tr('Okay', '좋음')} interval={labels?.okay ?? ''} onPress={() => rate('okay')} theme={c} />
+              <SrsButton label={tr('Easy', '쉬움')} interval={labels?.easy ?? ''} onPress={() => rate('easy')} theme={c} />
             </View>
           </View>
         </View>

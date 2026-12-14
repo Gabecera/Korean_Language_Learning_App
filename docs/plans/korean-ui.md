@@ -26,7 +26,7 @@ Decisions:
    - Home: greeting, header pills, streak popover, growth section, watering and training lines, Next / Done cards, make-up card.
    - `today.ts` steps and options, `exam-status.ts` pill, `stats.ts` backlog line.
    - Review tab and `WAVE_NAMES`; Homework tab; Exams tab (`statusText`, `needsLine`, `examHeading`, `examSubtitle`, `relativeDay`, `examWhen`); Groups tab, group cards, offline line.
-2. **Studying**: `review.tsx` (the session, header, rating buttons `SrsButton`, report menu, done screens), `wave-moment`, `homework-moment`, `foe-meter`, `ready-gain`, `mastery.tsx` + `mastery-step`, `hints.tsx`, `cram.tsx`.
+2. ✅ **Studying**: `review.tsx` (the session, header, rating buttons `SrsButton` (amber now a prop), report menu, done screens), `wave-moment` (Korean subtitles in `koSub()`), `homework-moment`, `foe-meter`, `ready-gain`, `mastery.tsx` + `mastery-step`, `hints.tsx`, `cram.tsx`. Also `formatInterval` (10분 / 4일 / 2개월), `voiceName()` in i18n.ts (Female 2 → 여성 2, translated where shown), `CloseButton`'s default label.
 3. **Exams**: `exam-details.tsx` (milestones card, minutes slider texts, Earned bar, gear names `CHECKPOINTS` / `gearLabel`), `exam-chart` legend and labels, `exam.tsx`, `exam-start.tsx`, `quiz-misses.tsx`, `tricky.tsx`, `trophy.tsx` + `lib/trophy.ts`, `event.tsx`.
 4. **Courses**: `group/[id].tsx` and `components/course/*` (path, unit menu, set cards), `set/[id].tsx` + `words-screen`, `course-menus.ts` sheets, `course-settings.tsx`, `homework.ts` titles ("Unit 5 · …"), `scopeLabel`.
 5. **Adding and writing**: `add-words.tsx`, `paste-list`, `already-in`, `add/[kind].tsx`, `edit-word.tsx`, `track-picker`, `write.tsx`, `writing.tsx`, `writing-tips.tsx`, and the writing-check lines in `writing-ai.ts`.
@@ -45,7 +45,10 @@ After each part, open every screen of that part with Korean on (and once in Engl
 | Settings / Progress | 설정 / 진도 |
 | Wave 1 Tricky / 2 Quick check / 3 Words to keep fresh / Bonus | 어려운 단어 / 빠른 확인 / 기억 유지 / 보너스 |
 | wave | 웨이브 |
-| Repeat / Hard / Okay / Easy | 다시 / 어려움 / 좋음 / 쉬움 (Part 2) |
+| Repeat / Hard / Okay / Easy | 다시 / 어려움 / 좋음 / 쉬움 |
+| Got it / Partly / Missed (real-speech check) | 이해함 / 일부 이해 / 놓침 |
+| Flip / Replay / Hint / Report | 뒤집기 / 다시 듣기 / 힌트 / 신고 |
+| Female 1 / Male 1 | 여성 1 / 남성 1 |
 | Continue | 계속하기 |
 | Done for today ✓ | 오늘 할 일 끝 ✓ |
 | Easy words | 쉬운 단어 |

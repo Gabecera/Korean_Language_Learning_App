@@ -2,6 +2,7 @@ import { SymbolView } from 'expo-symbols';
 
 import type { Theme } from '../../constants/colors';
 import { Glass } from './glass';
+import { t } from '../../lib/i18n';
 
 // Shared glass pieces for form and list screens (glass Part 4c: course settings, exam, exam start,
 // tricky words, quiz misses, events). Cards and rows use the glass fill without blur (cheap, safe to
@@ -35,7 +36,7 @@ export const capsule = (c: Theme) => ({ pressed }: { pressed: boolean }) => ({
 });
 
 // The round glass ✕ at the top right of a modal
-export function CloseButton({ c, onPress, label = 'Close' }: { c: Theme; onPress: () => void; label?: string }) {
+export function CloseButton({ c, onPress, label = t('Close', '닫기') }: { c: Theme; onPress: () => void; label?: string }) {
   return (
     <Glass radius={20} onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={8}
       style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
