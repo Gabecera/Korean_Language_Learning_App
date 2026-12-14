@@ -30,11 +30,7 @@ Decisions:
 3. ✅ **Exams**: `exam-details.tsx` (milestones card, minutes slider texts, Earned bar, gear names `CHECKPOINTS` / `gearLabel`), `exam-chart` legend and labels, `exam.tsx`, `exam-start.tsx`, `quiz-misses.tsx`, `tricky.tsx`, `trophy.tsx` + `lib/trophy.ts`, `event.tsx`. Also `EXAM_KINDS`, `scopeLabel`, default exam names (퀴즈 N / 중간고사 / 기말고사; `examHeading` doesn't double 중간고사), event kinds and Sick / Trip (병가 / 여행), `exam-time`. Gear: 방패 / 투구 / 검, plant care 비료 / 가지치기 / 지지대.
 4. ✅ **Courses**: `group/[id].tsx` and `components/course/*` (path, unit menu, set cards), `set/[id].tsx` + `words-screen`, `course-menus.ts` sheets, `course-settings.tsx`, `homework.ts` titles ("Unit 5 · …"), `scopeLabel`. Also `track-picker` (`TRACKS`) and `keepCost` in stats.ts, since the course menus show them. Default unit name `N과`.
 5. ✅ **Adding and writing**: `add-words.tsx`, `paste-list`, `already-in`, `add/[kind].tsx`, `edit-word.tsx`, `write.tsx`, `writing.tsx`, `writing-tips.tsx` (the tips themselves in Korean), the offline style notes in `writing-check.ts`, the check messages in `writing-ai.ts`, AI lookup errors (`explain-word.ts`) and dictionary errors (`krdict.ts`; `mastery.ts` accepts both `Dictionary error` / `사전 오류`). New sets are named `세트 N` in Korean. `josa(word, '은', '는')` in i18n.ts picks the particle. Not done: the AI writing feedback itself (summary, reasons, level comment, next steps) is still English; that needs `check-writing` to take the language and a redeploy.
-6. **The rest**:
-   - `progress.tsx` + THIS WEEK (`daily-goal.ts` lines, week chart).
-   - `choose-companion`, undo toast labels (`offerUndo` callers), error messages from `account.ts` / `restore.ts` / `sync.ts`.
-   - The iPhone voice fallback note.
-   - Developer tools stay English.
+6. ✅ **The rest**: `progress.tsx` + THIS WEEK (`daily-goal.ts` lines and `ACTION_LABEL`, week chart), `choose-companion`, the Undo toast, error messages from `account.ts` / `restore.ts` and `krdict.ts`, `report-prompt.ts`. `voiceName()` also translates Dictionary and voices inside a label. Developer tools, sync log lines, CAPTCHA test messages and the bot phone card stay English. Still English: the AI writing feedback (needs `check-writing` to take the language and a redeploy), and saved report details (they're data).
 
 After each part, open every screen of that part with Korean on (and once in English) and check that nothing is cut off. Korean is usually shorter, but watch pills with `numberOfLines={1}`.
 

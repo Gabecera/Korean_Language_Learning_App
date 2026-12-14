@@ -12,13 +12,14 @@ import { WarriorFigure } from '../components/home/warrior-figure';
 import { PLACEHOLDER, STAGES } from '../lib/growth';
 import { nav } from '../lib/nav';
 import { getCompanion, setCompanion, setCompanionChosen, type Companion } from '../lib/settings';
+import { t } from '../lib/i18n';
 
 // "Choose what grows" (screen 13, docs/plans/warrior-companion.md §1). Shown once from Home until a
 // choice is saved, and from Settings → WHAT GROWS (`?from=settings`, with a close button).
 // Switching keeps the stage and words remembered: the stage is about words, not the companion.
 const OPTIONS: { key: Companion; title: string; range: string }[] = [
-  { key: 'plant', title: 'Plant', range: `${STAGES[0].plant[1]} → ${STAGES[4].plant[1].toLowerCase()}` },
-  { key: 'warrior', title: 'Warrior', range: `${STAGES[0].warrior[1]} → ${STAGES[4].warrior[1].toLowerCase()}` },
+  { key: 'plant', title: t('Plant', '식물'), range: t(`${STAGES[0].plant[1]} → ${STAGES[4].plant[1].toLowerCase()}`, `${STAGES[0].plant[0]} → ${STAGES[4].plant[0]}`) },
+  { key: 'warrior', title: t('Warrior', '전사'), range: t(`${STAGES[0].warrior[1]} → ${STAGES[4].warrior[1].toLowerCase()}`, `${STAGES[0].warrior[0]} → ${STAGES[4].warrior[0]}`) },
 ];
 
 export default function ChooseCompanion() {
@@ -37,15 +38,15 @@ export default function ChooseCompanion() {
     <AuroraBackground>
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: insets.bottom + 16, gap: 16 }}>
         {from === 'settings' ? (
-          <Glass radius={20} onPress={() => nav.back()} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}
+          <Glass radius={20} onPress={() => nav.back()} accessibilityRole="button" accessibilityLabel={t('Close', '닫기')} hitSlop={8}
             style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
             <SymbolView name="xmark" size={16} weight="semibold" tintColor={c.ink} />
           </Glass>
         ) : <View style={{ height: 24 }} />}
 
-        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Choose what grows</Text>
+        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{t('Choose what grows', '키울 것 고르기')}</Text>
         <Text style={{ fontSize: 16, color: c.textSecondary, lineHeight: 22 }}>
-          It grows as words stick in your memory. It never shrinks if you miss a day. You can change it any time in Settings.
+          {t('It grows as words stick in your memory. It never shrinks if you miss a day. You can change it any time in Settings.', '단어가 기억에 남을수록 자라요. 하루 빠져도 줄어들지 않아요. 설정에서 언제든 바꿀 수 있어요.')}
         </Text>
 
         <View style={{ flexDirection: 'row', gap: 12, marginTop: 8 }}>
@@ -71,11 +72,11 @@ export default function ChooseCompanion() {
         </View>
 
         <View style={{ borderRadius: 20, borderWidth: 1.5, borderStyle: 'dashed', borderColor: c.muted, paddingVertical: 14, alignItems: 'center' }}>
-          <Text style={{ fontSize: 14, color: c.muted }}>More to choose from later</Text>
+          <Text style={{ fontSize: 14, color: c.muted }}>{t('More to choose from later', '나중에 더 생겨요')}</Text>
         </View>
 
         <View style={{ flexGrow: 1 }} />
-        <GlowButton label="Continue" size="lg" onPress={save} />
+        <GlowButton label={t('Continue', '계속하기')} size="lg" onPress={save} />
       </ScrollView>
     </AuroraBackground>
   );

@@ -9,6 +9,7 @@ import { onAnswer, recallAt, type AnswerEvent } from './scheduler';
 import { weekDays, type DayKind } from './streak';
 import { listUserGroups } from './user-words';
 import { getDailyGoal } from './settings';
+import { locale, t } from './i18n';
 
 // THIS WEEK (Batch 6c, docs/plans/progress-minutes-cram.md §1): what each action did for the next exam.
 // A POINT = one point of an exam's "Earned so far" (projection().earned × 100): the recall each of its words
@@ -38,7 +39,7 @@ const DAY = 86_400_000;
 
 export const ACTIONS = ['homework', 'reviews', 'cram', 'extra'] as const;
 export type Action = (typeof ACTIONS)[number];
-export const ACTION_LABEL: Record<Action, string> = { homework: 'Homework', reviews: 'Reviews', cram: 'Cram', extra: 'Extra' };
+export const ACTION_LABEL: Record<Action, string> = { homework: t('Homework', '숙제'), reviews: t('Reviews', '복습'), cram: t('Cram', '벼락치기'), extra: t('Extra', '추가') };
 
 db.execSync(`
   CREATE TABLE IF NOT EXISTS day_actions (
@@ -250,7 +251,7 @@ export function goalChain(e: Exam): string {
   const units = new Set(examWords(e).map((w) => w.unitId ?? ''));
   const covers = (x: Exam) => x.id !== e.id && x.date! >= e.date! && examWords(x).some((w) => units.has(w.unitId ?? ''));
   const mid = all.filter((x) => x.kind !== 'quiz' && x.id !== last?.id && covers(x)).slice(0, 1);
-  const when = new Date(e.date!).toLocaleDateString('en-US', { weekday: 'short' });
+  const when = new Date(e.date!).toLocaleDateString(locale() ?? 'en-US', { weekday: 'short' });
   const chain = [...(last && last.id !== e.id ? [last] : []), ...mid].map((x) => x.name);
   return [...chain, `${e.name} ${when}`].join(' → ');
 }
@@ -285,25 +286,25 @@ export type Week = {
   missed: WeekColumn[];
 };
 
-export const weekdayName = (day: number) => new Date(day).toLocaleDateString('en-US', { weekday: 'long' });
+export const weekdayName = (day: number) => new Date(day).toLocaleDateString(locale() ?? 'en-US', { weekday: 'long' });
 // Words: one decimal under 10 (so a small day still shows), whole words from 10
 export const fmtWords = (x: number) => {
   if (Math.abs(x) >= 9.95) return String(Math.round(x));
   const r = Math.round(x * 10) / 10;
   return Number.isInteger(r) ? String(r) : r.toFixed(1);
 };
-const words = (x: number) => `${fmtWords(x)} ${Math.abs(Math.round(x * 10) / 10) === 1 ? 'word' : 'words'}`;
+const words = (x: number) => t(`${fmtWords(x)} ${Math.abs(Math.round(x * 10) / 10) === 1 ? 'word' : 'words'}`, `${fmtWords(x)}단어`);
 export const wordsLabel = words;
 
 export function columnDetail(col: WeekColumn, exam: Exam | null): string {
-  const name = new Date(col.day).toLocaleDateString('en-US', { weekday: 'short' });
-  if (col.kind === 'future') return `${name} · still to come`;
-  if (col.kind === 'away') return `${name} · away`;
+  const name = new Date(col.day).toLocaleDateString(locale() ?? 'en-US', { weekday: 'short' });
+  if (col.kind === 'future') return t(`${name} · still to come`, `${name} · 아직`);
+  if (col.kind === 'away') return t(`${name} · away`, `${name} · 자리 비움`);
   const parts = ACTIONS.filter((a) => Math.abs(col.actions[a]) >= 0.05).map((a) => `${ACTION_LABEL[a]} ${col.actions[a] > 0 ? '+' : ''}${fmtWords(col.actions[a])}`);
-  const goal = col.goal !== null ? ` (goal ${fmtWords(col.goal)})` : '';
+  const goal = col.goal !== null ? t(` (goal ${fmtWords(col.goal)})`, ` (목표 ${fmtWords(col.goal)})`) : '';
   return parts.length
-    ? `${name} · +${words(col.total)} ready for ${exam?.name ?? 'the exam'}${goal} · ${parts.join(', ')}`
-    : `${name} · nothing toward ${exam?.name ?? 'the exam'}${goal}`;
+    ? t(`${name} · +${words(col.total)} ready for ${exam?.name ?? 'the exam'}${goal} · ${parts.join(', ')}`, `${name} · ${exam?.name ?? '시험'} 대비 +${words(col.total)}${goal} · ${parts.join(', ')}`)
+    : t(`${name} · nothing toward ${exam?.name ?? 'the exam'}${goal}`, `${name} · ${exam?.name ?? '시험'} 대비 없음${goal}`);
 }
 
 export function thisWeek(): Week {
@@ -339,16 +340,16 @@ export function thisWeek(): Week {
   const goalToday = today.goal;
   const missed = columns.filter((c) => c.kind === 'missed' || (c.kind === 'rest' && c.day < todayDay));
   let todayLine: string;
-  if (!exam) todayLine = 'No exam coming up. Add one to a course to see what each night does for it.';
-  else if (goalToday === null) todayLine = `Today +${words(today.total)} ready for ${exam.name}`;
-  else if (goalToday <= 0) todayLine = `${exam.name}: goal reached · today +${words(today.total)} keeps it there`;
-  else todayLine = `Today +${words(today.total)} ready for ${exam.name} · goal ${fmtWords(goalToday)}`;
+  if (!exam) todayLine = t('No exam coming up. Add one to a course to see what each night does for it.', '다가오는 시험이 없어요. 과정에 시험을 추가하면 매일 밤의 공부가 시험에 얼마나 도움이 되는지 볼 수 있어요.');
+  else if (goalToday === null) todayLine = t(`Today +${words(today.total)} ready for ${exam.name}`, `오늘 ${exam.name} 대비 +${words(today.total)}`);
+  else if (goalToday <= 0) todayLine = t(`${exam.name}: goal reached · today +${words(today.total)} keeps it there`, `${exam.name}: 목표 달성 · 오늘 +${words(today.total)}로 유지`);
+  else todayLine = t(`Today +${words(today.total)} ready for ${exam.name} · goal ${fmtWords(goalToday)}`, `오늘 ${exam.name} 대비 +${words(today.total)} · 목표 ${fmtWords(goalToday)}`);
   // Behind: a past day this week that didn't reach its goal raised today's
   let behindLine: string | null = null;
   const short = columns.filter((c) => c.day < todayDay && c.goal !== null && c.goal > 0 && c.net < c.goal && c.kind !== 'away');
   if (exam && goalToday !== null && goalToday > 0 && short.length) {
     const prev = short.at(-1)!;
-    if (goalToday > (prev.goal ?? 0) + 0.05) behindLine = `Behind after ${weekdayName(prev.day)}: today’s goal went up to ${words(goalToday)}.`;
+    if (goalToday > (prev.goal ?? 0) + 0.05) behindLine = t(`Behind after ${weekdayName(prev.day)}: today’s goal went up to ${words(goalToday)}.`, `${weekdayName(prev.day)}에 부족했어요: 오늘 목표가 ${words(goalToday)}로 올라갔어요.`);
   }
   return {
     exam, exams, chain: exam ? goalChain(exam) : null, earned: p?.earned ?? null,

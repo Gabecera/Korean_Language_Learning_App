@@ -6,6 +6,7 @@ import Svg, { G, Line, Rect } from 'react-native-svg';
 import { useTheme } from '../../constants/colors';
 import { useReduceMotion } from '../glass/accessibility';
 import { ACTIONS, ACTION_LABEL, columnDetail, fmtWords, wordsLabel, type Action, type Week, type WeekColumn } from '../../lib/daily-goal';
+import { locale, t as tr } from '../../lib/i18n';
 
 // THIS WEEK (Batch 6c, docs/plans/progress-minutes-cram.md §1): Mon–Sun, the words each day made ready for
 // the chosen exam (words you'd remember on exam day = its Earned so far in words), stacked by action (Homework, Reviews, Cram, Extra; muted colors, today at full
@@ -57,8 +58,8 @@ export function WeekChart({ week, flash, onMissed }: { week: Week; flash: boolea
   }, [flash, reduce, t.total, width, glow]);
   const flashStyle = useAnimatedStyle(() => ({ opacity: glow.value }));
 
-  const name = (d: number) => new Date(d).toLocaleDateString(undefined, { weekday: 'short' });
-  const label = week.columns.map((x) => `${name(x.day)} ${x.kind === 'away' ? 'away' : x.kind === 'future' ? 'to come' : x.kind === 'missed' || x.kind === 'rest' ? 'missed' : `plus ${wordsLabel(x.total)}`}`).join(', ');
+  const name = (d: number) => new Date(d).toLocaleDateString(locale(), { weekday: 'short' });
+  const label = week.columns.map((x) => `${name(x.day)} ${x.kind === 'away' ? tr('away', '자리 비움') : x.kind === 'future' ? tr('to come', '아직') : x.kind === 'missed' || x.kind === 'rest' ? tr('missed', '놓침') : tr(`plus ${wordsLabel(x.total)}`, `+${wordsLabel(x.total)}`)}`).join(', ');
   const shown = picked !== null ? week.columns.find((x) => x.day === picked) ?? null : null;
   const isMissed = (col: WeekColumn) => (col.kind === 'missed' || col.kind === 'rest') && col.total === 0;
 
@@ -70,14 +71,14 @@ export function WeekChart({ week, flash, onMissed }: { week: Week; flash: boolea
         {ticks.map((v, i) => (
           <Text key={v} maxFontSizeMultiplier={1.2} numberOfLines={1}
             style={{ position: 'absolute', right: 6, top: y(v) - 7, fontSize: 10, color: c.muted, fontVariant: ['tabular-nums'] }}>
-            {i === ticks.length - 1 && v > 0 ? `${fmtWords(v)} words` : fmtWords(v)}
+            {i === ticks.length - 1 && v > 0 ? tr(`${fmtWords(v)} words`, `${fmtWords(v)}단어`) : fmtWords(v)}
           </Text>
         ))}
         {axisGoal !== null && axisGoal > 0 && (
           <>
             {/* Label above the line, the dashed mark right on it */}
             <View style={{ position: 'absolute', right: 2, top: y(axisGoal) - 26, height: 24, justifyContent: 'flex-end', alignItems: 'flex-end' }}>
-              <Text maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ fontSize: 9, lineHeight: 11, fontWeight: '600', color: c.textSecondary }}>goal</Text>
+              <Text maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ fontSize: 9, lineHeight: 11, fontWeight: '600', color: c.textSecondary }}>{tr('goal', '목표')}</Text>
               <Text maxFontSizeMultiplier={1.1} numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 11, lineHeight: 13, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'], maxWidth: AXIS - 2 }}>{wordsLabel(axisGoal)}</Text>
             </View>
             <View style={{ position: 'absolute', right: 0, top: y(axisGoal) - 1, width: 14, borderTopWidth: 2, borderStyle: 'dashed', borderColor: c.goalLine }} />
@@ -85,7 +86,7 @@ export function WeekChart({ week, flash, onMissed }: { week: Week; flash: boolea
         )}
       </View>
       <View style={{ flex: 1, height: H }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-        accessible accessibilityRole="image" accessibilityLabel={`Words made ready for ${week.exam?.name ?? 'your exam'} this week: ${label}`}>
+        accessible accessibilityRole="image" accessibilityLabel={tr(`Words made ready for ${week.exam?.name ?? 'your exam'} this week: ${label}`, `이번 주 ${week.exam?.name ?? '시험'} 대비 단어: ${label}`)}>
         {width > 0 && (
           <Svg width={width} height={H}>
             {ticks.filter((v) => v > 0).map((v) => (
@@ -146,12 +147,12 @@ export function WeekChart({ week, flash, onMissed }: { week: Week; flash: boolea
         )}
         {/* Away days: a gray label instead of a column */}
         {width > 0 && week.columns.map((col, i) => col.kind === 'away' ? (
-          <Text key={`a${col.day}`} maxFontSizeMultiplier={1.2} style={{ position: 'absolute', left: i * slot, width: slot, bottom: 8, textAlign: 'center', fontSize: 11, color: c.muted }}>Away</Text>
+          <Text key={`a${col.day}`} maxFontSizeMultiplier={1.2} style={{ position: 'absolute', left: i * slot, width: slot, bottom: 8, textAlign: 'center', fontSize: 11, color: c.muted }}>{tr('Away', '비움')}</Text>
         ) : null)}
         {/* Tap a day: its breakdown (a missed day: make it up) */}
         {width > 0 && week.columns.map((col, i) => (
           <Pressable key={`p${col.day}`} accessibilityRole="button"
-            accessibilityLabel={isMissed(col) ? `${new Date(col.day).toLocaleDateString(undefined, { weekday: 'long' })} was missed. Make it up` : columnDetail(col, week.exam)}
+            accessibilityLabel={isMissed(col) ? tr(`${new Date(col.day).toLocaleDateString(locale(), { weekday: 'long' })} was missed. Make it up`, `${new Date(col.day).toLocaleDateString(locale(), { weekday: 'long' })}을 놓쳤어요. 보충하기`) : columnDetail(col, week.exam)}
             onPress={() => {
               if (isMissed(col)) onMissed(col);
               else setPicked((p) => (p === col.day ? null : col.day));
@@ -164,14 +165,14 @@ export function WeekChart({ week, flash, onMissed }: { week: Week; flash: boolea
         {week.columns.map((col, i) => (
           <Text key={col.day} maxFontSizeMultiplier={1.2} numberOfLines={1}
             style={{ width: slot || undefined, flex: slot ? undefined : 1, textAlign: 'center', fontSize: 11, fontWeight: i === todayIdx || picked === col.day ? '700' : '400', color: i === todayIdx || picked === col.day ? c.ink : c.muted }}>
-            {new Date(col.day).toLocaleDateString(undefined, { weekday: 'narrow' })}
+            {new Date(col.day).toLocaleDateString(locale(), { weekday: 'narrow' })}
           </Text>
         ))}
       </View>
       {shown && <Text style={{ fontSize: 13, color: c.ink }}>{columnDetail(shown, week.exam)}</Text>}
       <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
         {ACTIONS.map((a) => <Key key={a} color={color[a]} text={ACTION_LABEL[a]} />)}
-        <Key color={c.goalLine} dashed text="Goal for the day" />
+        <Key color={c.goalLine} dashed text={tr('Goal for the day', '하루 목표')} />
       </View>
     </View>
   );

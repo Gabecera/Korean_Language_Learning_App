@@ -7,6 +7,7 @@ import { supabase } from './supabase';
 import { pauseSync, resumeSync } from './sync';
 import { getCaptchaToken } from './captcha';
 import { viewing } from './viewer/state';
+import { t as tr } from './i18n';
 
 // Sign-in + progress backup Part 3: restore everything from your account's backup.
 //
@@ -37,14 +38,14 @@ export type Result<T = true> = { ok: true; value: T } | { ok: false; message: st
 const fail = (message: string) => ({ ok: false as const, message });
 
 export async function sendRestoreCode(email: string): Promise<Result> {
-  if (!supabase) return fail('Backups are off (Supabase keys missing).');
+  if (!supabase) return fail(tr('Backups are off (Supabase keys missing).', '백업이 꺼져 있어요 (Supabase 키가 없어요).'));
   const address = email.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return fail('That doesn’t look like an email address.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return fail(tr('That doesn’t look like an email address.', '이메일 주소가 아닌 것 같아요.'));
   const captchaToken = await getCaptchaToken();
   const { error } = await supabase.auth.signInWithOtp({ email: address, options: { shouldCreateUser: false, captchaToken } });
   if (error) {
     if (error.code === 'otp_disabled' || error.code === 'user_not_found' || /signups not allowed/i.test(error.message)) {
-      return fail('No account with that email. Add your email on the phone that has your words first.');
+      return fail(tr('No account with that email. Add your email on the phone that has your words first.', '이 이메일로 된 계정이 없어요. 먼저 단어가 있는 휴대폰에서 이메일을 추가하세요.'));
     }
     return fail(explain(error));
   }
@@ -52,9 +53,9 @@ export async function sendRestoreCode(email: string): Promise<Result> {
 }
 
 export async function confirmRestoreCode(email: string, code: string): Promise<Result<Backup>> {
-  if (!supabase) return fail('Backups are off (Supabase keys missing).');
+  if (!supabase) return fail(tr('Backups are off (Supabase keys missing).', '백업이 꺼져 있어요 (Supabase 키가 없어요).'));
   const token = code.replace(/\s/g, '');
-  if (!/^\d{6}$/.test(token)) return fail('The code is the 6 numbers in the email.');
+  if (!/^\d{6}$/.test(token)) return fail(tr('The code is the 6 numbers in the email.', '코드는 이메일에 있는 숫자 6자리예요.'));
 
   const { data: before } = await supabase.auth.getSession();
   const oldSession = before.session;
@@ -67,7 +68,7 @@ export async function confirmRestoreCode(email: string, code: string): Promise<R
   if (error || !data.user) {
     localStorage.removeItem('restore.oldSession');
     resumeSync();
-    return fail(error ? explain(error) : 'Sign-in failed. Try again.');
+    return fail(error ? explain(error) : tr('Sign-in failed. Try again.', '로그인에 실패했어요. 다시 시도하세요.'));
   }
   try {
     const backup = await download(data.user.id, oldSession?.user.id === data.user.id);
@@ -77,7 +78,7 @@ export async function confirmRestoreCode(email: string, code: string): Promise<R
   } catch (e) {
     pending = { backup: emptyBackup(data.user.id), oldSession };
     await cancelRestore();
-    return fail(`Couldn’t download the backup: ${e instanceof Error ? e.message : String(e)}. Nothing was changed.`);
+    return fail(tr(`Couldn’t download the backup: ${e instanceof Error ? e.message : String(e)}. Nothing was changed.`, `백업을 내려받지 못했어요: ${e instanceof Error ? e.message : String(e)}. 바뀐 것은 없어요.`));
   }
 }
 
@@ -196,8 +197,8 @@ export function canUndoRestore(): boolean {
 }
 
 export async function applyRestore(): Promise<Result> {
-  if (viewing()) return fail('Not while viewing a bot’s phone.');
-  if (!pending) return fail('Nothing to restore. Start again.');
+  if (viewing()) return fail(tr('Not while viewing a bot’s phone.', '봇 휴대폰을 보는 중에는 안 돼요.'));
+  if (!pending) return fail(tr('Nothing to restore. Start again.', '복원할 것이 없어요. 처음부터 다시 하세요.'));
   const { backup } = pending;
   try {
     // A copy of the phone's data as it is now, for Undo restore
@@ -232,7 +233,7 @@ export async function applyRestore(): Promise<Result> {
   } catch (e) {
     // The transaction rolled back, so the phone's data is unchanged
     await cancelRestore();
-    return fail(`Restore failed: ${e instanceof Error ? e.message : String(e)}. Nothing was changed.`);
+    return fail(tr(`Restore failed: ${e instanceof Error ? e.message : String(e)}. Nothing was changed.`, `복원에 실패했어요: ${e instanceof Error ? e.message : String(e)}. 바뀐 것은 없어요.`));
   }
 }
 
@@ -323,9 +324,9 @@ async function removeOtherDevices(b: Backup) {
 
 // Puts the phone's data back as it was before the restore, then backs it all up to the account
 export function undoRestore(): Result {
-  if (viewing()) return fail('Not while viewing a bot’s phone.');
+  if (viewing()) return fail(tr('Not while viewing a bot’s phone.', '봇 휴대폰을 보는 중에는 안 돼요.'));
   const copy = copyFile();
-  if (!copy.exists) return fail('The copy from before the restore is gone.');
+  if (!copy.exists) return fail(tr('The copy from before the restore is gone.', '복원 전 사본이 없어졌어요.'));
   const path = fsPath(copy).replace(/'/g, "''");
   db.execSync(`ATTACH DATABASE '${path}' AS old`);
   try {
@@ -355,15 +356,15 @@ export function undoRestore(): Result {
 }
 
 function explain(error: { message: string; code?: string; name?: string; status?: number }): string {
-  if (error.name === 'AuthRetryableFetchError' || error.status === 0) return 'No internet connection. Try again when you’re online.';
+  if (error.name === 'AuthRetryableFetchError' || error.status === 0) return tr('No internet connection. Try again when you’re online.', '인터넷에 연결되어 있지 않아요. 온라인일 때 다시 시도하세요.');
   switch (error.code) {
     case 'over_email_send_rate_limit':
     case 'over_request_rate_limit':
-      return 'Too many emails for now. Try again in an hour.';
+      return tr('Too many emails for now. Try again in an hour.', '지금은 이메일을 너무 많이 보냈어요. 한 시간 뒤에 다시 시도하세요.');
     case 'otp_expired':
-      return 'That code is wrong or has expired. Check the newest email, or send a new code.';
+      return tr('That code is wrong or has expired. Check the newest email, or send a new code.', '코드가 틀렸거나 만료됐어요. 가장 최근 이메일을 확인하거나 새 코드를 보내세요.');
     case 'email_address_not_authorized':
-      return 'Supabase’s free email sender only sends to your Supabase team’s email. Use that address.';
+      return tr('Supabase’s free email sender only sends to your Supabase team’s email. Use that address.', 'Supabase 무료 이메일은 Supabase 팀 이메일로만 보낼 수 있어요. 그 주소를 쓰세요.');
   }
   return error.message;
 }

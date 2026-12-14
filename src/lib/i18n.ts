@@ -29,7 +29,9 @@ export const longDate = (ms: number) => new Date(ms).toLocaleDateString(locale()
 // A voice's name as shown: "Female 2" → "여성 2", "Male 1" → "남성 1" (labels come from voices.ts and the
 // generated audio manifest, so they're translated here, where they're shown).
 export const voiceName = (label: string): string =>
-  lang === 'ko' ? label.replace(/^Female/, '여성').replace(/^Male/, '남성') : label;
+  lang === 'ko'
+    ? label.replace(/\bFemale\b/g, '여성').replace(/\bMale\b/g, '남성').replace(/^Dictionary\b/, '사전').replace(/\bsentence\b/, '문장')
+    : label;
 
 // The particle that fits the word's last letter: josa('식당', '은', '는') → '식당은', josa('사과', '을', '를') →
 // '사과를'. '으로'/'로' takes 로 after ㄹ too. A word not ending in Hangul gets both: "ABC은(는)".
