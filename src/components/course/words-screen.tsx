@@ -21,6 +21,9 @@ import { dismissUndo } from '../../lib/undo';
 import { isUserGroup, listGroupSets, listUnits } from '../../lib/user-words';
 import { moveTo, setMenu, trackMenu, type CourseCtx } from '../../lib/course-menus';
 import { locale, t } from '../../lib/i18n';
+import { isKept } from '../../data/words';
+import { memoryStages, type MemoryStage } from '../../lib/growth';
+import { MemoryStrip, stageLabel, stageMeaning } from './memory-strip';
 
 // The words of one homework set, of "No unit", or of the whole group (docs/plans/course-path.md).
 // The editing that used to crowd the course page lives here: tap a word to edit it, hold to move it,
@@ -34,6 +37,10 @@ const rowStyle = (c: Theme) => ({
   borderRadius: 20, borderCurve: 'continuous' as const, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassFill,
 });
 
+// Memory stage of every Keep word in the group
+const keptStages = (groupId: string) =>
+  memoryStages(getGroups().find((g) => g.id === groupId)?.words.filter(isKept).map((w) => w.id) ?? []);
+
 export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsScope }) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
@@ -42,12 +49,16 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
   const [sets, setSets] = useState(() => listGroupSets(groupId));
   const [finished, setFinished] = useState(() => finishedHomework());
   const [mastered, setMastered] = useState(() => masteredWords());
+  // New · Learning · Remembered for the Keep words, and the bucket picked as a filter (null = all words)
+  const [memory, setMemory] = useState(() => keptStages(groupId));
+  const [filter, setFilter] = useState<MemoryStage | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pastTitle, setPastTitle] = useState(false);
   const offline = useOfflineSnapshot();
   const refresh = useCallback(() => {
     setGroups(getGroups()); setUnits(listUnits(groupId)); setSets(listGroupSets(groupId)); setFinished(finishedHomework()); setMastered(masteredWords());
+    setMemory(keptStages(groupId));
   }, [groupId]);
   useFocusEffect(refresh);
 
@@ -71,6 +82,12 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
     : scope === 'none' ? group.words.filter((w) => !w.unitId || !units.some((u) => u.id === w.unitId))
     : group.words;
   const homeworkWords = words.filter((w) => w.track !== 'known');
+  // The memory strip counts Keep words only (quiz-only and already-known words aren't scheduled)
+  const kept = words.filter((w) => memory.has(w.id));
+  const counts: Record<MemoryStage, number> = { new: 0, learning: 0, remembered: 0 };
+  for (const w of kept) counts[memory.get(w.id)!]++;
+  const shown = filter ? kept.filter((w) => memory.get(w.id) === filter) : words;
+  const notCounted = words.length - kept.length;
   const doneCount = homeworkWords.filter((w) => finished.has(w.id)).length;
   const hwDone = homeworkWords.length > 0 && doneCount === homeworkWords.length;
   const key = set ? set.id : 'none';
@@ -127,7 +144,7 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
   };
 
   const toggle = (id: string) => setSelected((s) => { const next = new Set(s); if (next.has(id)) next.delete(id); else next.add(id); return next; });
-  const allTicked = words.length > 0 && words.every((w) => selected.has(w.id));
+  const allTicked = shown.length > 0 && shown.every((w) => selected.has(w.id));
   const stopSelecting = () => { setSelecting(false); setSelected(new Set()); };
 
   const wordRow = (w: Word) => {
@@ -187,7 +204,7 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
       </View>
 
       <FlatList
-        data={words}
+        data={shown}
         keyExtractor={(w) => w.id}
         contentInsetAdjustmentBehavior="never"
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: (selecting ? 110 : 48) + insets.bottom }}
@@ -202,16 +219,28 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
               {!selecting && <OfflineLine status={wordsOffline(words.map((w) => w.id), offline)} c={c} />}
             </View>
             {!selecting && main}
+            {!selecting && kept.length > 0 && (
+              <View style={{ gap: 6 }}>
+                <MemoryStrip counts={counts} total={kept.length} picked={filter} onPick={setFilter} />
+                {filter && (
+                  <Text style={{ fontSize: 13, color: c.textSecondary }}>
+                    {stageMeaning(filter)}
+                    {notCounted > 0 ? t(` Quiz-only and already-known words aren’t counted (${notCounted}).`, ` 퀴즈만·이미 아는 단어는 세지 않아요 (${notCounted}개).`) : ''}{' '}
+                    <Text onPress={() => setFilter(null)} accessibilityRole="button" style={{ fontWeight: '600', color: c.ink }}>{t('Show all', '모두 보기')}</Text>
+                  </Text>
+                )}
+              </View>
+            )}
             {userGroup && words.length > 0 && (
               <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
                 <Pressable onPress={() => {
-                  if (selecting) setSelected(allTicked ? new Set() : new Set(words.map((w) => w.id)));
+                  if (selecting) setSelected(allTicked ? new Set() : new Set(shown.map((w) => w.id)));
                   else { setSelecting(true); dismissUndo(); }
                 }} hitSlop={8} accessibilityRole="button"
                   style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, minHeight: 34, borderRadius: 17, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
                   <SymbolView name="checkmark.circle" size={13} tintColor={c.ink} />
                   <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>
-                    {!selecting ? t('Select', '선택') : allTicked ? t('Deselect all', '모두 해제') : t(`Select all ${words.length}`, `${words.length}개 모두 선택`)}
+                    {!selecting ? t('Select', '선택') : allTicked ? t('Deselect all', '모두 해제') : t(`Select all ${shown.length}`, `${shown.length}개 모두 선택`)}
                   </Text>
                 </Pressable>
               </View>
@@ -219,7 +248,7 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
           </View>
         }
         renderItem={({ item }) => wordRow(item)}
-        ListEmptyComponent={<Text style={{ color: c.textSecondary, fontSize: 15 }}>{t('No words here yet. Tap + to add some.', '아직 단어가 없어요. +를 눌러 추가하세요.')}</Text>}
+        ListEmptyComponent={<Text style={{ color: c.textSecondary, fontSize: 15 }}>{filter ? t(`No ${stageLabel(filter).toLowerCase()} words in this list.`, `이 목록에 ${stageLabel(filter)}에 해당하는 단어가 없어요.`) : t('No words here yet. Tap + to add some.', '아직 단어가 없어요. +를 눌러 추가하세요.')}</Text>}
       />
 
       <UndoToast onUndo={refresh} hidden={selecting} />

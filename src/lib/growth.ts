@@ -14,6 +14,30 @@ import { isDev } from './dev';
 
 export const REMEMBERED_STABILITY_DAYS = 21;
 
+// Where each word stands in memory (the set pages' New · Learning · Remembered strip, like Quizlet's
+// buckets but by the same rule as growth): new = never studied, remembered = state Review with
+// stability ≥ 21 days, learning = everything in between (including words that slipped back).
+export type MemoryStage = 'new' | 'learning' | 'remembered';
+export function memoryStages(ids: string[]): Map<string, MemoryStage> {
+  const saved = loadSavedCards();
+  const out = new Map<string, MemoryStage>();
+  for (const id of ids) {
+    const s = saved.get(id);
+    let stage: MemoryStage = 'new';
+    if (s) {
+      try {
+        const card = JSON.parse(s.fsrs) as { state?: number; stability?: number };
+        stage = card.state === State.New ? 'new'
+          : card.state === State.Review && (card.stability ?? 0) >= REMEMBERED_STABILITY_DAYS ? 'remembered' : 'learning';
+      } catch {
+        stage = 'learning';
+      }
+    }
+    out.set(id, stage);
+  }
+  return out;
+}
+
 // Words remembered to reach each stage. Tune here. Dec 13: lowered from 0/50/150/450/900, which a one-term
 // class (100–300 words) never got past: in the simulator Rosa and Marcus stayed seeds all term. A word only
 // counts after ~3 weeks, so nobody moves in the first 2–3 weeks; with these, most bots sprout in weeks 2–4
