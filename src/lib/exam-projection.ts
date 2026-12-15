@@ -461,7 +461,10 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
   const saved_ = getBoost(e.id);
   // Dec 15: quizzes without prep get the slider too (same window: prep days before the quiz). With no prep
   // reviews planned, every shaky pool word is "stuck": the extra minutes are its only extra reviews
-  const offerable = s.prepDays > 0 && days >= 1 && prepStart <= today;
+  // Dec 15 (later): any exam with a day or more left gets the slider, however far away. Before the prep
+  // window no word has had its prep reviews, so every shaky pool word counts as stuck then too
+  const offerable = days >= 1;
+  const prepping = hasPrep && prepStart <= today;
   if (saved_) {
     if (saved_.offDay !== undefined) {
       if (saved_.offDay !== today) removeBoost(e.id); // yesterday's "back on track" note is done
@@ -472,7 +475,7 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
   if (offerable) {
     // What two more reviews do for each stuck word, shakiest first
     const stuck = scored
-      .filter((x) => x.fsrs !== null && (pretend || poolBy.has(x.id) && (!hasPrep || (poolBy.get(x.id)?.reps ?? 0) >= PREP.reviewsPerWord)))
+      .filter((x) => x.fsrs !== null && (pretend || poolBy.has(x.id) && (!prepping || (poolBy.get(x.id)?.reps ?? 0) >= PREP.reviewsPerWord)))
       .sort((a, b2) => a.withPrep - b2.withPrep);
     const twice = spread(2, today, lastPrep);
     const gains = stuck.map((x) => ({ unit: x.unit, gain: Math.max(0, predict(x.fsrs!, twice) - x.withPrep) }));

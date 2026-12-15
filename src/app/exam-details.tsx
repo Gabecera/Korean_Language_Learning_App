@@ -230,7 +230,7 @@ export default function ExamDetails() {
                       <View key={g.key} style={{ position: 'absolute', left: `${g.at * 100}%`, top: -2, width: 2, height: 14, marginLeft: -1, borderRadius: 1, backgroundColor: c.textSecondary }} />
                     ))}
                   </View>
-                  <GearRow share={s} expected={e} plant={plant} />
+                  <GearRow share={s} plant={plant} />
                   <Text style={{ fontSize: 12, color: c.textSecondary }}>
                     {parts.join(' · ')}
                     {t('. Solid = earned so far (today’s memory carried to exam day); light = expected with your reviews.', '. 진한 색 = 지금까지 얻은 점수(지금 기억 그대로 시험 날), 연한 색 = 복습을 하면 예상되는 점수.')}

@@ -23,7 +23,7 @@ import { trophyToShow } from '../../lib/trophy';
 import { MakeupCard } from '../../components/home/makeup-card';
 import { homeMakeup, settleMakeups } from '../../lib/makeup';
 import { noteGain } from '../../lib/daily-goal';
-import { cramChip, cramToday, settleCrams } from '../../lib/cram';
+import { cramBelow, cramChip, cramToday, cramWords, settleCrams } from '../../lib/cram';
 import { SymbolView } from 'expo-symbols';
 import { daysUntil } from '../../lib/exams';
 import { Glass } from '../../components/glass/glass';
@@ -64,7 +64,10 @@ export default function HomeScreen() {
   const next = t.next;
   const cram = cramToday();
   const cramName = cram ? (cram.kind === 'quiz' ? cram.name : examHeadingShort(cram)) : '';
+  // How many words to study: the shaky ones (under 80% on exam day), else all its studied words
+  const cramN = cram ? cramBelow(cram) || cramWords(cram).length : 0;
   const cramLabel = cram ? (daysUntil(cram.date!) === 0 ? tr(`Cram for ${cramName} · today`, `${cramName} 벼락치기 · 오늘`) : tr(`Cram for ${cramName} · tomorrow`, `${cramName} 벼락치기 · 내일`)) : '';
+  const cramSub = cram ? (cramBelow(cram) ? tr(`${cramN} shaky ${cramN === 1 ? 'word' : 'words'} to study`, `공부할 불안한 단어 ${cramN}개`) : tr(`${cramN} ${cramN === 1 ? 'word' : 'words'} to go over`, `복습할 단어 ${cramN}개`)) : '';
   const hello = greeting(name.en, name.ko, next.kind === 'done', g.companion, back);
 
   function go() {
@@ -122,9 +125,12 @@ export default function HomeScreen() {
           {/* The day before an exam and exam day: a Cram button (Dec 15) */}
           {cram && (
             <Glass radius={26} onPress={() => nav.push({ pathname: '/cram', params: { exam: cram.id } })} accessibilityRole="button"
-              accessibilityLabel={cramLabel} style={{ minHeight: 52, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              accessibilityLabel={`${cramLabel}. ${cramSub}`} style={{ minHeight: 56, paddingHorizontal: 18, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <SymbolView name="bolt.fill" size={18} tintColor={c.goalLine} />
-              <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={{ flex: 1, fontSize: 16, fontWeight: '700', color: c.ink }}>{cramLabel}</Text>
+              <View style={{ flex: 1 }}>
+                <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={{ fontSize: 16, fontWeight: '700', color: c.ink }}>{cramLabel}</Text>
+                <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={{ fontSize: 13, color: c.textSecondary }}>{cramSub}</Text>
+              </View>
               <SymbolView name="chevron.right" size={14} tintColor={c.muted} />
             </Glass>
           )}
