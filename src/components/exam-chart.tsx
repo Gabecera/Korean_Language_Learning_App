@@ -47,8 +47,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
   // Milestones (unit quizzes) inside the chart's range: a tick, a diamond at their goal, a label
   const marks = (view ? view.milestones : p.milestones).filter((m) => m.day >= p.start && m.day <= end);
   // A past quiz with your score: two diamonds on its guide, the app's guess (hollow) and your score (filled)
-  const twin = (m: Milestone) => m.past && m.real !== null && m.expected !== null;
-  const all = [...p.history, ...p.forecastLine, ...p.goalLine, ...(boostLine ?? []), ...marks.flatMap((m) => twin(m) ? [{ day: m.day, value: m.real! }, { day: m.day, value: m.expected! }] : [{ day: m.day, value: m.goal }])];
+  const all = [...p.history, ...p.forecastLine, ...p.goalLine, ...(boostLine ?? []), ...marks.flatMap((m) => [{ day: m.day, value: xOf(m) }, ...(m.adjusted !== null ? [{ day: m.day, value: m.adjusted }] : [])])];
   const lo = Math.min(...all.map((x) => x.value));
   const hi = Math.max(...all.map((x) => x.value), p.goal);
   const pad = Math.max(0.02, (hi - lo) * 0.12);
@@ -134,7 +133,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
   }, [nextMark2?.exam.id, reduce, width]); // eslint-disable-line react-hooks/exhaustive-deps
   const dr = compact ? 6 : 8.5; // diamond size
   // "+3%" by today's dot: above it, or below when a milestone diamond sits right above
-  const changeBelow = marks.some((m) => Math.abs(x(m.day) - x(last.day)) < 34 && y(m.goal) < y(last.value));
+  const changeBelow = marks.some((m) => Math.abs(x(m.day) - x(last.day)) < 34 && y(xOf(m)) < y(last.value));
   // Milestone tags ("Q2") at the foot of each dashed guide, where the chart is empty: the next one first,
   // the others when there's room (not on top of another tag or of the You line). The card below lists them all
   const tags: { m: (typeof marks)[number]; at: number }[] = [];
@@ -219,31 +218,27 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
               <AnimatedPath d={`M${x(prev.day).toFixed(1)} ${y(prev.value).toFixed(1)} L${x(last.day).toFixed(1)} ${y(last.value).toFixed(1)}`}
                 stroke={c.goodNew} strokeWidth={3.2} strokeLinecap="round" fill="none" animatedProps={freshProps} />
             )}
-            {/* Milestone diamonds: green when you (or the forecast) reach that goal, amber when short */}
+            {/* Milestone diamonds (Dec 15, all on the big exam's readiness scale): gray = X, the readiness that day
+                (expected); a marked quiz adds R = X × your score ÷ the quiz's expected score, blue when it reaches the
+                goal path, amber when short, joined to X by a short line */}
             {marks.map((m) => {
-              const cx = x(m.day), r = dr, color = m.ok ? c.milestone : c.amberLine;
-              if (twin(m)) {
-                const ry = y(m.real!), ey = y(m.expected!), re = r - 1.5;
-                return (
-                  <G key={`d${m.exam.id}`}>
-                    <Line x1={cx} x2={cx} y1={ey} y2={ry} stroke={color} strokeWidth={2} strokeOpacity={0.6} />
-                    <Path d={`M${cx} ${ey - re} L${cx + re} ${ey} L${cx} ${ey + re} L${cx - re} ${ey} Z`}
-                      fill={c.auroraBase} stroke={c.textSecondary} strokeWidth={2} />
-                    <Circle cx={cx} cy={ry} r={r + 6} fill={color} fillOpacity={0.22} />
-                    <Path d={`M${cx} ${ry - r} L${cx + r} ${ry} L${cx} ${ry + r} L${cx - r} ${ry} Z`}
-                      fill={color} stroke={c.auroraBase} strokeWidth={2} />
-                  </G>
-                );
-              }
-              const cy = y(m.goal);
+              const cx = x(m.day), r = dr, xy = y(xOf(m));
+              const color = m.ok ? c.milestone : c.amberLine;
               return (
                 <G key={`d${m.exam.id}`}>
-                  <Circle cx={cx} cy={cy} r={r + 6} fill={color} fillOpacity={0.22} />
+                  {m.adjusted !== null && <Line x1={cx} x2={cx} y1={xy} y2={y(m.adjusted)} stroke={color} strokeWidth={2} strokeOpacity={0.6} />}
                   {nextMark2?.exam.id === m.exam.id && !reduce && (
-                    <AnimatedCircle cx={cx} cy={cy} fill="none" stroke={color} strokeWidth={2} animatedProps={ringProps} />
+                    <AnimatedCircle cx={cx} cy={xy} fill="none" stroke={c.textSecondary} strokeWidth={2} animatedProps={ringProps} />
                   )}
-                  <Path d={`M${cx} ${cy - r} L${cx + r} ${cy} L${cx} ${cy + r} L${cx - r} ${cy} Z`}
-                    fill={color} stroke={c.auroraBase} strokeWidth={2} />
+                  <Path d={`M${cx} ${xy - r} L${cx + r} ${xy} L${cx} ${xy + r} L${cx - r} ${xy} Z`}
+                    fill={c.muted} stroke={c.auroraBase} strokeWidth={2} />
+                  {m.adjusted !== null && (
+                    <>
+                      <Circle cx={cx} cy={y(m.adjusted)} r={r + 6} fill={color} fillOpacity={0.22} />
+                      <Path d={`M${cx} ${y(m.adjusted) - r} L${cx + r} ${y(m.adjusted)} L${cx} ${y(m.adjusted) + r} L${cx - r} ${y(m.adjusted)} Z`}
+                        fill={color} stroke={c.auroraBase} strokeWidth={2} />
+                    </>
+                  )}
                 </G>
               );
             })}
@@ -282,7 +277,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height }}>
             {boostStops.map((s) => {
               const cx = x(s.day), cy = y(s.value);
-              const crowded = marks.some((m) => Math.abs(x(m.day) - cx) < 14 && cy - y(m.goal) > 0 && cy - y(m.goal) < 26) || cy < 18;
+              const crowded = marks.some((m) => Math.abs(x(m.day) - cx) < 14 && cy - y(xOf(m)) > 0 && cy - y(xOf(m)) < 26) || cy < 18;
               return (
                 <Text key={`bl${s.day}`} maxFontSizeMultiplier={1.2} numberOfLines={1}
                   style={{ position: 'absolute', left: Math.min(width - 40, Math.max(GUTTER - 4, cx - 20)), width: 40, textAlign: 'center', top: crowded ? Math.min(height - 16, cy + 7) : cy - 19, fontSize: 11, fontWeight: '800', color: c.boostText, fontVariant: ['tabular-nums'] }}>
@@ -315,35 +310,36 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
             past = the hollow diamond (or the only one) is what the app expected, the filled one your score */}
         {width > 0 && !compact && marks.length > 0 && (
           <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height }}>
-            {marks.flatMap((m) => diamondsOf(m, twin(m)).map((d) => {
+            {marks.flatMap((m) => diamondsOf(m).map((d) => {
               const key = `${m.exam.id}:${d.kind}`;
-              const cy = y(d.kind === 'real' ? m.real! : twin(m) ? m.expected! : m.goal);
+              const cy = y(d.value);
               return (
                 <Pressable key={`hit${key}`} onPressIn={() => setPicked(key)} onPressOut={() => setPicked(null)}
                   onHoverIn={() => setPicked(key)} onHoverOut={() => setPicked(null)} delayLongPress={60_000}
-                  accessibilityRole="text" accessibilityLabel={`${m.exam.name}. ${d.text}`}
+                  accessibilityRole="text" accessibilityLabel={`${m.exam.name}. ${d.text}${d.sub ? `. ${d.sub}` : ''}`}
                   style={{ position: 'absolute', left: x(m.day) - 17, top: cy - 17, width: 34, height: 34 }} />
               );
             }))}
             {(() => {
               const m = marks.find((mm) => picked?.startsWith(`${mm.exam.id}:`));
-              const d = m && diamondsOf(m, twin(m)).find((dd) => picked === `${m.exam.id}:${dd.kind}`);
+              const d = m && diamondsOf(m).find((dd) => picked === `${m.exam.id}:${dd.kind}`);
               if (!m || !d) return null;
-              const W = 150;
-              const cy = y(d.kind === 'real' ? m.real! : twin(m) ? m.expected! : m.goal);
+              const W = d.sub ? 176 : 150, H = d.sub ? 62 : 46;
+              const cy = y(d.value);
               const left = Math.min(width - W, Math.max(0, x(m.day) - W / 2));
-              const top = cy > 58 ? cy - 56 : Math.min(height - 46, cy + 14);
-              const fg = d.kind === 'real' ? (m.ok ? c.milestoneText : c.amberText) : c.ink;
+              const top = cy > H + 12 ? cy - H - 10 : Math.min(height - H, cy + 14);
+              const fg = d.kind === 'r' ? (m.ok ? c.milestoneText : c.amberText) : c.ink;
               return (
                 <View pointerEvents="none"
                   style={{ position: 'absolute', left, top, width: W, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12,
-                    backgroundColor: c.glassSolid, borderWidth: 1, borderColor: d.kind === 'real' ? (m.ok ? c.milestoneEdge : c.amberEdge) : c.glassEdge }}>
+                    backgroundColor: c.glassSolid, borderWidth: 1, borderColor: d.kind === 'r' ? (m.ok ? c.milestoneEdge : c.amberEdge) : c.glassEdge }}>
                   <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontSize: 11, color: c.textSecondary }}>
                     {m.exam.name} · {m.past ? shortDate(m.day) : weekday(m.day)}
                   </Text>
                   <Text maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 13, fontWeight: '700', color: fg, fontVariant: ['tabular-nums'] }}>
                     {d.text}
                   </Text>
+                  {d.sub && <Text maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 11, color: c.textSecondary, fontVariant: ['tabular-nums'] }}>{d.sub}</Text>}
                 </View>
               );
             })()}
@@ -391,20 +387,25 @@ function Tag({ left, top, text, reached }: { left: number; top: number; text: st
   );
 }
 
-// A milestone's diamonds and what each says when tapped: the expected score (hollow on a marked quiz), your score
-function diamondsOf(m: Milestone, twin: boolean): { kind: 'exp' | 'real'; text: string }[] {
-  const exp = m.expected === null
-    ? (m.past ? tr('No forecast saved', '저장된 예상 없음') : tr('Not studied yet', '아직 안 배웠어요'))
-    : tr(`Expected score ${pct(m.expected)}`, `예상 점수 ${pct(m.expected)}`);
-  if (twin) return [{ kind: 'exp', text: exp }, { kind: 'real', text: tr(`You scored ${realPct(m.real!)}`, `내 점수 ${realPct(m.real!)}`) }];
-  return [{ kind: 'exp', text: exp }];
+// Where a milestone's gray diamond sits: X, the big exam's readiness that day (its goal when nothing was saved)
+const xOf = (m: Milestone) => m.value ?? m.goal;
+
+// A milestone's diamonds and what each says while held: X (gray) and, on a marked quiz, R
+function diamondsOf(m: Milestone): { kind: 'x' | 'r'; value: number; text: string; sub?: string }[] {
+  const xs = { kind: 'x' as const, value: xOf(m), text: m.value === null ? tr('No readiness saved', '저장된 준비도 없음') : tr(`Expected readiness ${pct(m.value)}`, `예상 준비도 ${pct(m.value)}`) };
+  if (m.adjusted === null) return [xs];
+  return [xs, {
+    kind: 'r', value: m.adjusted,
+    text: tr(`With your score ${pct(m.adjusted)}`, `내 점수 반영 ${pct(m.adjusted)}`),
+    sub: tr(`Scored ${realPct(m.real!)} of ${pct(m.expected!)} expected`, `예상 ${pct(m.expected!)} 중 ${realPct(m.real!)} 받음`),
+  }];
 }
 
 // What the chart's lines and numbers mean (the legend's ⓘ)
 function explainChart() {
   Alert.alert(tr('Reading the chart', '그래프 보는 법'), tr(
-    'Exam readiness (green line): the score you’d expect on exam day, from how well you know the exam’s words that day. The small % on the line are earlier days.\n\nForecast (dotted): where readiness is heading if you keep up your reviews.\n\nWith +N min (violet): the same with extra minutes a night from the slider, with the % you’d reach by each quiz and on exam day.\n\nGoal path (gray): where you need to be to reach 90% on exam day. Diamonds are the quiz goals on the way; touch and hold one to see its expected score. On a quiz you’ve marked, the filled diamond is your score and the hollow one what the app expected.',
-    '시험 준비도(초록 선): 그날 시험 단어를 얼마나 잘 아는지로 본 시험 날 예상 점수예요. 선 위의 작은 %는 지난 날들의 준비도예요.\n\n예상(점선): 복습을 계속하면 준비도가 갈 곳이에요.\n\n+N분(보라색): 슬라이더의 매일 밤 추가 시간을 더했을 때예요. 각 퀴즈와 시험 날에 도달할 %가 표시돼요.\n\n목표 경로(회색): 시험 날 90%에 가려면 있어야 할 위치예요. 다이아몬드는 중간 퀴즈 목표예요. 길게 누르면 예상 점수가 보여요. 결과를 표시한 퀴즈는 채워진 다이아몬드가 내 점수, 빈 다이아몬드가 앱의 예상이에요.',
+    'Exam readiness (green line): the score you’d expect on exam day, from how well you know the exam’s words that day. The small % on the line are earlier days.\n\nForecast (dotted): where readiness is heading if you keep up your reviews.\n\nWith +N min (violet): the same with extra minutes a night from the slider, with the % you’d reach by each quiz and on exam day.\n\nGoal path (gray): where you need to be to reach 90% on exam day. Gray diamonds: your expected readiness on each quiz day. On a quiz you’ve marked, a second diamond shows that readiness with your score: expected readiness × your score ÷ the quiz’s expected score (blue = on the goal path, amber = under it). Touch and hold a diamond for its number.',
+    '시험 준비도(초록 선): 그날 시험 단어를 얼마나 잘 아는지로 본 시험 날 예상 점수예요. 선 위의 작은 %는 지난 날들의 준비도예요.\n\n예상(점선): 복습을 계속하면 준비도가 갈 곳이에요.\n\n+N분(보라색): 슬라이더의 매일 밤 추가 시간을 더했을 때예요. 각 퀴즈와 시험 날에 도달할 %가 표시돼요.\n\n목표 경로(회색): 시험 날 90%에 가려면 있어야 할 위치예요. 회색 다이아몬드: 각 퀴즈 날의 예상 준비도예요. 결과를 표시한 퀴즈는 두 번째 다이아몬드가 내 점수를 반영한 준비도를 보여줘요: 예상 준비도 × 내 점수 ÷ 퀴즈 예상 점수 (파란색 = 목표 경로 위, 주황색 = 아래). 다이아몬드를 길게 누르면 숫자가 보여요.',
   ));
 }
 

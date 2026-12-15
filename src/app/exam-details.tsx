@@ -12,7 +12,7 @@ import { AuroraBackground } from '../components/glass/aurora-background';
 import { Glass } from '../components/glass/glass';
 import { GlowButton } from '../components/glass/glow-button';
 import { UndoToast } from '../components/undo-toast';
-import { CHECKPOINTS, boostAt, examHeading, examSubtitle, gearShare, needsLine, nextMilestone, pct, pctNum, projection, realPct, GOAL_SHARE, examHeadingShort, startBoost, stopBoost, type Point, type Projection } from '../lib/exam-projection';
+import { CHECKPOINTS, boostAt, examHeading, examSubtitle, gearShare, needsLine, nextMilestone, pct, pctNum, projection, examHeadingShort, startBoost, stopBoost, type Point, type Projection } from '../lib/exam-projection';
 import { MAX_BOOST_MIN } from '../lib/exam-boost';
 import { cramOffered } from '../lib/cram';
 import { forgetExamStatus } from '../lib/exam-status';
@@ -221,8 +221,9 @@ export default function ExamDetails() {
                     // A past quiz with a real score: just that score. Otherwise the big exam's numbers, named as such
                     const big = examHeadingShort(p.exam);
                     const goal = t(`${big} goal ${pct(m.goal)}`, `${big} 목표 ${pct(m.goal)}`);
-                    const line = m.real !== null
-                      ? t(`Scored ${realPct(m.real)}`, `퀴즈 점수 ${realPct(m.real)}`) + (m.ok ? ' ✓' : t(` · goal ${pct(GOAL_SHARE)}`, ` · 목표 ${pct(GOAL_SHARE)}`))
+                    // A marked quiz (Dec 15): the big exam's readiness that day, and R = readiness × score ÷ expected
+                    const line = m.adjusted !== null && m.value !== null
+                      ? goal + t(` · ${pct(m.value)} → ${pct(m.adjusted)} with your score`, ` · ${pct(m.value)} → 점수 반영 ${pct(m.adjusted)}`) + (m.ok ? ' ✓' : '')
                       : m.value === null
                       ? goal
                       : m.past
@@ -335,11 +336,11 @@ function explainMilestones(p: Projection) {
     t(`Each quiz is a checkpoint on the way to your ${big}.\n\n`
       + `Goal: how much of the ${big} you should know by that day. Only some of its words have been taught by then, so early goals are low and climb to ${goal}.\n\n`
       + `You had / forecast: how much of the ${big} the app thinks you know that day.\n\n`
-      + `Scored: your real quiz score, from the words you marked as missed. Once it's in, it counts instead (${goal} or more = reached).`,
+      + `With your score: once you mark a quiz's missed words, the app adjusts that day's readiness by how you did: readiness × your quiz score ÷ the quiz score it expected. Scored 60% where it expected 92%: 15% readiness becomes 10%. That number decides reached or not.`,
       `퀴즈 하나하나가 ${big}까지 가는 중간 목표예요.\n\n`
       + `목표: 그날까지 ${big} 단어를 얼마나 알아야 하는지예요. 그때까지 배운 단어가 일부라서, 처음엔 낮고 점점 ${goal}까지 올라가요.\n\n`
       + `당시 / 예상: 그날 ${big} 단어를 얼마나 알고 있다고 앱이 보는지예요.\n\n`
-      + `퀴즈 점수: 틀린 단어를 표시하면 나오는 실제 퀴즈 점수예요. 점수가 있으면 그걸로 판단해요 (${goal} 이상 = 달성).`),
+      + `점수 반영: 퀴즈에서 틀린 단어를 표시하면, 결과에 맞춰 그날 준비도를 고쳐요: 준비도 × 내 퀴즈 점수 ÷ 앱이 예상한 퀴즈 점수. 92%를 예상했는데 60%였다면 준비도 15%가 10%가 돼요. 달성 여부는 이 숫자로 정해요.`),
   );
 }
 

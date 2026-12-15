@@ -92,9 +92,11 @@ export type Milestone = {
   goal: number;            // the big exam's average needed by this day (GOAL_SHARE × covered words ÷ all words)
   value: number | null;    // the big exam's line that day: past = what you had, later = the forecast
   past: boolean;
-  ok: boolean;             // value reaches the goal; once the quiz has a real score: that score reaches GOAL_SHARE
+  ok: boolean;             // value reaches the goal; once the quiz has a real score: `adjusted` reaches it
   real: number | null;     // your real result on that quiz (realScore), past only
-  expected: number | null; // the quiz's own expected score: to come = its forecast now; past = what the app expected on the day (raw)
+  expected: number | null; // N: the quiz's own expected score on its day (raw), past quizzes with a real score only
+  adjusted: number | null; // R = X × S ÷ N (Dec 15, Gabe's formula): the big exam's readiness that day (X = value),
+                           // scaled by how your real quiz score (S = real) compared with what the app expected (N)
   units: string[];         // the units covered by milestones so far
   words: number;           // Keep words in those units
   total: number;           // the big exam's Keep words (the goal's and value's denominator)
@@ -305,10 +307,10 @@ function milestonesFor(e: Exam, unitsWith: UnitSums, total: number, valueAt: (da
     const goal = GOAL_SHARE * Math.min(1, words / total);
     const past = day < today;
     const real = past ? realScore(m) : null; // a quiz you marked: judged on its own score, not the app's guess
-    const ok = real !== null ? real >= GOAL_SHARE - 1e-9 : value !== null && value >= goal - 1e-9;
-    const own = projection(m);
-    const expected = past ? (m.kind === 'quiz' ? null : m.scoreExpected) ?? own?.rawScore ?? null : own?.score ?? null;
-    return { exam: m, day, short, scope: scopeLabel(m, units), goal, value, past, ok, real, expected, units: [...covered], words, total };
+    const expected = real === null ? null : (m.kind === 'quiz' ? null : m.scoreExpected) ?? projection(m)?.rawScore ?? null;
+    const adjusted = real !== null && expected && value !== null ? Math.min(1, (value * real) / expected) : null;
+    const ok = adjusted !== null ? adjusted >= goal - 1e-9 : value !== null && value >= goal - 1e-9;
+    return { exam: m, day, short, scope: scopeLabel(m, units), goal, value, past, ok, real, expected, adjusted, units: [...covered], words, total };
   });
 }
 
