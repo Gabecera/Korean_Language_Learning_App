@@ -5,9 +5,9 @@ import Animated, { useAnimatedProps, useSharedValue, withSequence, withTiming } 
 import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 
 import { useTheme } from '../constants/colors';
-import { shortDate, t as tr } from '../lib/i18n';
+import { shortDate, t as tr, weekday } from '../lib/i18n';
 import { useReduceMotion } from './glass/accessibility';
-import { minutesNeeded, nextMilestone, pct, pctNum, statusText, type BoostView, type Point, type Projection } from '../lib/exam-projection';
+import { minutesNeeded, nextMilestone, pct, pctNum, realPct, statusText, type BoostView, type Milestone, type Point, type Projection } from '../lib/exam-projection';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -36,6 +36,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
   const c = useTheme();
   const reduce = useReduceMotion();
   const [width, setWidth] = useState(0);
+  const [picked, setPicked] = useState<string | null>(null); // the milestone whose numbers are showing (tap a diamond)
   const end = p.exam.date!;
   const lineColor = p.short ? c.amberLine : c.good;
 
@@ -45,7 +46,9 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
   const boostForecast = view ? view.forecast : p.boost?.forecast ?? 0;
   // Milestones (unit quizzes) inside the chart's range: a tick, a diamond at their goal, a label
   const marks = (view ? view.milestones : p.milestones).filter((m) => m.day >= p.start && m.day <= end);
-  const all = [...p.history, ...p.forecastLine, ...p.goalLine, ...(boostLine ?? []), ...marks.map((m) => ({ day: m.day, value: m.goal }))];
+  // A past quiz with your score: two diamonds on its guide, the app's guess (hollow) and your score (filled)
+  const twin = (m: Milestone) => m.past && m.real !== null && m.expected !== null;
+  const all = [...p.history, ...p.forecastLine, ...p.goalLine, ...(boostLine ?? []), ...marks.flatMap((m) => twin(m) ? [{ day: m.day, value: m.real! }, { day: m.day, value: m.expected! }] : [{ day: m.day, value: m.goal }])];
   const lo = Math.min(...all.map((x) => x.value));
   const hi = Math.max(...all.map((x) => x.value), p.goal);
   const pad = Math.max(0.02, (hi - lo) * 0.12);
@@ -218,7 +221,21 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
             )}
             {/* Milestone diamonds: green when you (or the forecast) reach that goal, amber when short */}
             {marks.map((m) => {
-              const cx = x(m.day), cy = y(m.goal), r = dr, color = m.ok ? c.milestone : c.amberLine;
+              const cx = x(m.day), r = dr, color = m.ok ? c.milestone : c.amberLine;
+              if (twin(m)) {
+                const ry = y(m.real!), ey = y(m.expected!), re = r - 1.5;
+                return (
+                  <G key={`d${m.exam.id}`}>
+                    <Line x1={cx} x2={cx} y1={ey} y2={ry} stroke={color} strokeWidth={2} strokeOpacity={0.6} />
+                    <Path d={`M${cx} ${ey - re} L${cx + re} ${ey} L${cx} ${ey + re} L${cx - re} ${ey} Z`}
+                      fill={c.auroraBase} stroke={c.textSecondary} strokeWidth={2} />
+                    <Circle cx={cx} cy={ry} r={r + 6} fill={color} fillOpacity={0.22} />
+                    <Path d={`M${cx} ${ry - r} L${cx + r} ${ry} L${cx} ${ry + r} L${cx - r} ${ry} Z`}
+                      fill={color} stroke={c.auroraBase} strokeWidth={2} />
+                  </G>
+                );
+              }
+              const cy = y(m.goal);
               return (
                 <G key={`d${m.exam.id}`}>
                   <Circle cx={cx} cy={cy} r={r + 6} fill={color} fillOpacity={0.22} />
@@ -294,6 +311,44 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
             })}
           </View>
         )}
+        {/* Touch and hold a diamond (or hover with a pointer): its own number in a small bubble by it, gone when you let go (Dec 15). To come = the quiz's expected score;
+            past = the hollow diamond (or the only one) is what the app expected, the filled one your score */}
+        {width > 0 && !compact && marks.length > 0 && (
+          <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height }}>
+            {marks.flatMap((m) => diamondsOf(m, twin(m)).map((d) => {
+              const key = `${m.exam.id}:${d.kind}`;
+              const cy = y(d.kind === 'real' ? m.real! : twin(m) ? m.expected! : m.goal);
+              return (
+                <Pressable key={`hit${key}`} onPressIn={() => setPicked(key)} onPressOut={() => setPicked(null)}
+                  onHoverIn={() => setPicked(key)} onHoverOut={() => setPicked(null)} delayLongPress={60_000}
+                  accessibilityRole="text" accessibilityLabel={`${m.exam.name}. ${d.text}`}
+                  style={{ position: 'absolute', left: x(m.day) - 17, top: cy - 17, width: 34, height: 34 }} />
+              );
+            }))}
+            {(() => {
+              const m = marks.find((mm) => picked?.startsWith(`${mm.exam.id}:`));
+              const d = m && diamondsOf(m, twin(m)).find((dd) => picked === `${m.exam.id}:${dd.kind}`);
+              if (!m || !d) return null;
+              const W = 150;
+              const cy = y(d.kind === 'real' ? m.real! : twin(m) ? m.expected! : m.goal);
+              const left = Math.min(width - W, Math.max(0, x(m.day) - W / 2));
+              const top = cy > 58 ? cy - 56 : Math.min(height - 46, cy + 14);
+              const fg = d.kind === 'real' ? (m.ok ? c.milestoneText : c.amberText) : c.ink;
+              return (
+                <View pointerEvents="none"
+                  style={{ position: 'absolute', left, top, width: W, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12,
+                    backgroundColor: c.glassSolid, borderWidth: 1, borderColor: d.kind === 'real' ? (m.ok ? c.milestoneEdge : c.amberEdge) : c.glassEdge }}>
+                  <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontSize: 11, color: c.textSecondary }}>
+                    {m.exam.name} · {m.past ? shortDate(m.day) : weekday(m.day)}
+                  </Text>
+                  <Text maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 13, fontWeight: '700', color: fg, fontVariant: ['tabular-nums'] }}>
+                    {d.text}
+                  </Text>
+                </View>
+              );
+            })()}
+          </View>
+        )}
         {/* "+7 min" tags over the chart */}
         {width > 0 && (nextMark && nextNeed !== null || examNeed !== null) && (
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height }}>
@@ -336,11 +391,20 @@ function Tag({ left, top, text, reached }: { left: number; top: number; text: st
   );
 }
 
+// A milestone's diamonds and what each says when tapped: the expected score (hollow on a marked quiz), your score
+function diamondsOf(m: Milestone, twin: boolean): { kind: 'exp' | 'real'; text: string }[] {
+  const exp = m.expected === null
+    ? (m.past ? tr('No forecast saved', '저장된 예상 없음') : tr('Not studied yet', '아직 안 배웠어요'))
+    : tr(`Expected score ${pct(m.expected)}`, `예상 점수 ${pct(m.expected)}`);
+  if (twin) return [{ kind: 'exp', text: exp }, { kind: 'real', text: tr(`You scored ${realPct(m.real!)}`, `내 점수 ${realPct(m.real!)}`) }];
+  return [{ kind: 'exp', text: exp }];
+}
+
 // What the chart's lines and numbers mean (the legend's ⓘ)
 function explainChart() {
   Alert.alert(tr('Reading the chart', '그래프 보는 법'), tr(
-    'Exam readiness (green line): the score you’d expect on exam day, from how well you know the exam’s words that day. The small % on the line are earlier days.\n\nForecast (dotted): where readiness is heading if you keep up your reviews.\n\nWith +N min (violet): the same with extra minutes a night from the slider, with the % you’d reach by each quiz and on exam day.\n\nGoal path (gray): where you need to be to reach 90% on exam day. Diamonds are the quiz goals on the way.',
-    '시험 준비도(초록 선): 그날 시험 단어를 얼마나 잘 아는지로 본 시험 날 예상 점수예요. 선 위의 작은 %는 지난 날들의 준비도예요.\n\n예상(점선): 복습을 계속하면 준비도가 갈 곳이에요.\n\n+N분(보라색): 슬라이더의 매일 밤 추가 시간을 더했을 때예요. 각 퀴즈와 시험 날에 도달할 %가 표시돼요.\n\n목표 경로(회색): 시험 날 90%에 가려면 있어야 할 위치예요. 다이아몬드는 중간 퀴즈 목표예요.',
+    'Exam readiness (green line): the score you’d expect on exam day, from how well you know the exam’s words that day. The small % on the line are earlier days.\n\nForecast (dotted): where readiness is heading if you keep up your reviews.\n\nWith +N min (violet): the same with extra minutes a night from the slider, with the % you’d reach by each quiz and on exam day.\n\nGoal path (gray): where you need to be to reach 90% on exam day. Diamonds are the quiz goals on the way; touch and hold one to see its expected score. On a quiz you’ve marked, the filled diamond is your score and the hollow one what the app expected.',
+    '시험 준비도(초록 선): 그날 시험 단어를 얼마나 잘 아는지로 본 시험 날 예상 점수예요. 선 위의 작은 %는 지난 날들의 준비도예요.\n\n예상(점선): 복습을 계속하면 준비도가 갈 곳이에요.\n\n+N분(보라색): 슬라이더의 매일 밤 추가 시간을 더했을 때예요. 각 퀴즈와 시험 날에 도달할 %가 표시돼요.\n\n목표 경로(회색): 시험 날 90%에 가려면 있어야 할 위치예요. 다이아몬드는 중간 퀴즈 목표예요. 길게 누르면 예상 점수가 보여요. 결과를 표시한 퀴즈는 채워진 다이아몬드가 내 점수, 빈 다이아몬드가 앱의 예상이에요.',
   ));
 }
 

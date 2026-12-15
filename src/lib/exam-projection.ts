@@ -94,6 +94,7 @@ export type Milestone = {
   past: boolean;
   ok: boolean;             // value reaches the goal; once the quiz has a real score: that score reaches GOAL_SHARE
   real: number | null;     // your real result on that quiz (realScore), past only
+  expected: number | null; // the quiz's own expected score: to come = its forecast now; past = what the app expected on the day (raw)
   units: string[];         // the units covered by milestones so far
   words: number;           // Keep words in those units
   total: number;           // the big exam's Keep words (the goal's and value's denominator)
@@ -305,7 +306,9 @@ function milestonesFor(e: Exam, unitsWith: UnitSums, total: number, valueAt: (da
     const past = day < today;
     const real = past ? realScore(m) : null; // a quiz you marked: judged on its own score, not the app's guess
     const ok = real !== null ? real >= GOAL_SHARE - 1e-9 : value !== null && value >= goal - 1e-9;
-    return { exam: m, day, short, scope: scopeLabel(m, units), goal, value, past, ok, real, units: [...covered], words, total };
+    const own = projection(m);
+    const expected = past ? (m.kind === 'quiz' ? null : m.scoreExpected) ?? own?.rawScore ?? null : own?.score ?? null;
+    return { exam: m, day, short, scope: scopeLabel(m, units), goal, value, past, ok, real, expected, units: [...covered], words, total };
   });
 }
 
@@ -453,7 +456,9 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
   // doesn't plan more for them). Like prep, each gets 2 more reviews on different days.
   let boost: BoostState | null = null;
   const saved_ = getBoost(e.id);
-  const offerable = hasPrep && days >= 1 && prepStart <= today;
+  // Dec 15: quizzes without prep get the slider too (same window: prep days before the quiz). With no prep
+  // reviews planned, every shaky pool word is "stuck": the extra minutes are its only extra reviews
+  const offerable = s.prepDays > 0 && days >= 1 && prepStart <= today;
   if (saved_) {
     if (saved_.offDay !== undefined) {
       if (saved_.offDay !== today) removeBoost(e.id); // yesterday's "back on track" note is done
@@ -464,7 +469,7 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
   if (offerable) {
     // What two more reviews do for each stuck word, shakiest first
     const stuck = scored
-      .filter((x) => x.fsrs !== null && (pretend || (poolBy.get(x.id)?.reps ?? 0) >= PREP.reviewsPerWord && poolBy.has(x.id)))
+      .filter((x) => x.fsrs !== null && (pretend || poolBy.has(x.id) && (!hasPrep || (poolBy.get(x.id)?.reps ?? 0) >= PREP.reviewsPerWord)))
       .sort((a, b2) => a.withPrep - b2.withPrep);
     const twice = spread(2, today, lastPrep);
     const gains = stuck.map((x) => ({ unit: x.unit, gain: Math.max(0, predict(x.fsrs!, twice) - x.withPrep) }));

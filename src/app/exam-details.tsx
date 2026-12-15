@@ -161,6 +161,39 @@ export default function ExamDetails() {
               </Text>
             </Glass>
 
+            {/* Extra minutes a night: 0–30 on a slider; the chart, number and diamonds follow it live */}
+            {p.boost && (() => {
+              const b = p.boost;
+              const m = minutes ?? (b.on ? b.minutes : 0);
+              const line = needsLine(p);
+              const changed = b.on ? m !== b.minutes : m > 0;
+              return (
+                <Glass radius={24} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 10 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{t('Extra minutes a night', '매일 밤 추가 시간')}</Text>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{m === 0 ? t('None', '없음') : t(`+${m} min`, `+${m}분`)}</Text>
+                  </View>
+                  <Host matchContents={{ vertical: true }} style={{ alignSelf: 'stretch' }}>
+                    <Slider value={m} min={0} max={MAX_BOOST_MIN} step={1} onValueChange={(x) => setMinutes(Math.round(x))} />
+                  </Host>
+                  {line && <Text style={{ fontSize: 13, fontWeight: '600', color: p.short ? c.amberText : c.goodText }}>{line}</Text>}
+                  <Text style={{ fontSize: 12, color: c.textSecondary }}>
+                    {t(`${Math.round((m * 60) / 20)} of your shakiest ${exam.kind === 'quiz' ? 'quiz' : 'exam'} words a night join your words to keep fresh, until you’re back on track. This raises the forecast; Earned so far climbs as you do them.`,
+                      `다시 순조로워질 때까지 매일 밤 가장 불안한 ${exam.kind === 'quiz' ? '퀴즈' : '시험'} 단어 ${Math.round((m * 60) / 20)}개가 기억 유지에 추가돼요. 예상 점수가 올라가고, 단어를 할수록 지금까지 얻은 점수도 올라가요.`)}
+                  </Text>
+                  {changed && m > 0 && (
+                    <GlowButton label={b.on ? t(`Change to ${m} min a night`, `매일 밤 ${m}분으로 변경`) : t(`Add ${m} min a night`, `매일 밤 ${m}분 추가`)} icon="plus"
+                      onPress={() => addMinutes(exam, m, b.on ? b.minutes : null)} />
+                  )}
+                  {b.on && (
+                    <View style={{ flexDirection: 'row' }}>
+                      <Pill icon="xmark" label={t('Turn off extra minutes', '추가 시간 끄기')} onPress={() => turnOff(exam, b.minutes)} />
+                    </View>
+                  )}
+                </Glass>
+              );
+            })()}
+
             {/* Milestones: the unit quizzes on the way, each with its goal (docs/plans/exam-milestones.md). Dec 13: right
                 under the chart, with a "2 of 4 reached" count and the next one highlighted */}
             {p.milestones.length > 0 && (() => {
@@ -223,39 +256,6 @@ export default function ExamDetails() {
               );
             })()}
 
-
-            {/* Extra minutes a night: 0–30 on a slider; the chart, number and diamonds follow it live */}
-            {p.boost && (() => {
-              const b = p.boost;
-              const m = minutes ?? (b.on ? b.minutes : 0);
-              const line = needsLine(p);
-              const changed = b.on ? m !== b.minutes : m > 0;
-              return (
-                <Glass radius={24} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 10 }}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                    <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{t('Extra minutes a night', '매일 밤 추가 시간')}</Text>
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{m === 0 ? t('None', '없음') : t(`+${m} min`, `+${m}분`)}</Text>
-                  </View>
-                  <Host matchContents={{ vertical: true }} style={{ alignSelf: 'stretch' }}>
-                    <Slider value={m} min={0} max={MAX_BOOST_MIN} step={1} onValueChange={(x) => setMinutes(Math.round(x))} />
-                  </Host>
-                  {line && <Text style={{ fontSize: 13, fontWeight: '600', color: p.short ? c.amberText : c.goodText }}>{line}</Text>}
-                  <Text style={{ fontSize: 12, color: c.textSecondary }}>
-                    {t(`${Math.round((m * 60) / 20)} of your shakiest ${exam.kind === 'quiz' ? 'quiz' : 'exam'} words a night join your words to keep fresh, until you’re back on track. This raises the forecast; Earned so far climbs as you do them.`,
-                      `다시 순조로워질 때까지 매일 밤 가장 불안한 ${exam.kind === 'quiz' ? '퀴즈' : '시험'} 단어 ${Math.round((m * 60) / 20)}개가 기억 유지에 추가돼요. 예상 점수가 올라가고, 단어를 할수록 지금까지 얻은 점수도 올라가요.`)}
-                  </Text>
-                  {changed && m > 0 && (
-                    <GlowButton label={b.on ? t(`Change to ${m} min a night`, `매일 밤 ${m}분으로 변경`) : t(`Add ${m} min a night`, `매일 밤 ${m}분 추가`)} icon="plus"
-                      onPress={() => addMinutes(exam, m, b.on ? b.minutes : null)} />
-                  )}
-                  {b.on && (
-                    <View style={{ flexDirection: 'row' }}>
-                      <Pill icon="xmark" label={t('Turn off extra minutes', '추가 시간 끄기')} onPress={() => turnOff(exam, b.minutes)} />
-                    </View>
-                  )}
-                </Glass>
-              );
-            })()}
 
             <Glass radius={24} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 12 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
