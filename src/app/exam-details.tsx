@@ -220,10 +220,10 @@ export default function ExamDetails() {
                     const short = Math.max(1, Math.round((m.goal - v) * 100));
                     // A past quiz with a real score: just that score. Otherwise the big exam's numbers, named as such
                     const big = examHeadingShort(p.exam);
-                    const goal = t(`${big} goal ${pct(m.goal)}`, `${big} 목표 ${pct(m.goal)}`);
+                    const goal = t(`${big} grade ${pct(m.goal)}`, `${big} 성적 ${pct(m.goal)}`);
                     // A marked quiz (Dec 15): the big exam's readiness that day, and R = readiness × score ÷ expected
                     const line = m.adjusted !== null && m.value !== null
-                      ? goal + t(` · ${pct(m.value)} → ${pct(m.adjusted)} with your score`, ` · ${pct(m.value)} → 점수 반영 ${pct(m.adjusted)}`) + (m.ok ? ' ✓' : '')
+                      ? t(`From ${pct(m.value)} ${big.toLowerCase()} readiness to ${pct(m.adjusted)}`, `${big} 준비도 ${pct(m.value)}에서 ${pct(m.adjusted)}로`) + (m.ok ? ' ✓' : '')
                       : m.value === null
                       ? goal
                       : m.past
@@ -334,11 +334,11 @@ function explainMilestones(p: Projection) {
   Alert.alert(
     t('Quizzes on the way', '가는 길의 퀴즈'),
     t(`Each quiz is a checkpoint on the way to your ${big}.\n\n`
-      + `Goal: how much of the ${big} you should know by that day. Only some of its words have been taught by then, so early goals are low and climb to ${goal}.\n\n`
+      + `${big} grade: how much of the ${big} you should know by that day. Only some of its words have been taught by then, so early goals are low and climb to ${goal}.\n\n`
       + `You had / forecast: how much of the ${big} the app thinks you know that day.\n\n`
       + `With your score: once you mark a quiz's missed words, the app adjusts that day's readiness by how you did: readiness × your quiz score ÷ the quiz score it expected. Scored 60% where it expected 92%: 15% readiness becomes 10%. That number decides reached or not.`,
       `퀴즈 하나하나가 ${big}까지 가는 중간 목표예요.\n\n`
-      + `목표: 그날까지 ${big} 단어를 얼마나 알아야 하는지예요. 그때까지 배운 단어가 일부라서, 처음엔 낮고 점점 ${goal}까지 올라가요.\n\n`
+      + `${big} 성적: 그날까지 ${big} 단어를 얼마나 알아야 하는지예요. 그때까지 배운 단어가 일부라서, 처음엔 낮고 점점 ${goal}까지 올라가요.\n\n`
       + `당시 / 예상: 그날 ${big} 단어를 얼마나 알고 있다고 앱이 보는지예요.\n\n`
       + `점수 반영: 퀴즈에서 틀린 단어를 표시하면, 결과에 맞춰 그날 준비도를 고쳐요: 준비도 × 내 퀴즈 점수 ÷ 앱이 예상한 퀴즈 점수. 92%를 예상했는데 60%였다면 준비도 15%가 10%가 돼요. 달성 여부는 이 숫자로 정해요.`),
   );

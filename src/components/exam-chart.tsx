@@ -132,6 +132,18 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
     );
   }, [nextMark2?.exam.id, reduce, width]); // eslint-disable-line react-hooks/exhaustive-deps
   const dr = compact ? 6 : 8.5; // diamond size
+  // Every diamond's spot, for the touch layer (the nearest one to the finger wins)
+  const spots = !compact && width > 0 ? marks.flatMap((m) => diamondsOf(m).map((d) => ({
+    key: `${m.exam.id}:${d.kind}`, cx: x(m.day), cy: y(d.value), label: `${m.exam.name}. ${d.text}${d.sub ? `. ${d.sub}` : ''}`,
+  }))) : [];
+  const nearest = (px: number, py: number, within: number): string | null => {
+    let best: string | null = null, bd = within * within;
+    for (const sp of spots) {
+      const d2 = (sp.cx - px) ** 2 + (sp.cy - py) ** 2;
+      if (d2 <= bd) { bd = d2; best = sp.key; }
+    }
+    return best;
+  };
   // "+3%" by today's dot: above it, or below when a milestone diamond sits right above
   const changeBelow = marks.some((m) => Math.abs(x(m.day) - x(last.day)) < 34 && y(xOf(m)) < y(last.value));
   // Milestone tags ("Q2") at the foot of each dashed guide, where the chart is empty: the next one first,
@@ -242,6 +254,11 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
                 </G>
               );
             })}
+            {/* The diamond being held: a ring round it */}
+            {(() => {
+              const sp = spots.find((q) => q.key === picked);
+              return sp ? <Circle cx={sp.cx} cy={sp.cy} r={dr + 5} fill="none" stroke={c.ink} strokeWidth={2} /> : null;
+            })()}
             {flash && !reduce && (
               <AnimatedPath d={`M${x(flash.from.day).toFixed(1)} ${y(flash.from.value).toFixed(1)} L${x(last.day).toFixed(1)} ${y(last.value).toFixed(1)}`}
                 stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" fill="none" animatedProps={flashProps} />
@@ -306,20 +323,23 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
             })}
           </View>
         )}
-        {/* Touch and hold a diamond (or hover with a pointer): its own number in a small bubble by it, gone when you let go (Dec 15). To come = the quiz's expected score;
-            past = the hollow diamond (or the only one) is what the app expected, the filled one your score */}
+        {/* Touch and slide over the diamonds (or hover with a pointer): the nearest one's number in a small bubble, gone when you let go (Dec 15) */}
         {width > 0 && !compact && marks.length > 0 && (
           <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height }}>
-            {marks.flatMap((m) => diamondsOf(m).map((d) => {
-              const key = `${m.exam.id}:${d.kind}`;
-              const cy = y(d.value);
-              return (
-                <Pressable key={`hit${key}`} onPressIn={() => setPicked(key)} onPressOut={() => setPicked(null)}
-                  onHoverIn={() => setPicked(key)} onHoverOut={() => setPicked(null)} delayLongPress={60_000}
-                  accessibilityRole="text" accessibilityLabel={`${m.exam.name}. ${d.text}${d.sub ? `. ${d.sub}` : ''}`}
-                  style={{ position: 'absolute', left: x(m.day) - 17, top: cy - 17, width: 34, height: 34 }} />
-              );
-            }))}
+            {/* One touch layer: put a finger on or near a diamond and slide; the nearest diamond shows its bubble
+                (so two close diamonds are easy to tell apart), lift to hide. A mouse pointer works the same */}
+            <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}
+              onStartShouldSetResponder={(e) => nearest(e.nativeEvent.locationX, e.nativeEvent.locationY, 30) !== null}
+              onResponderTerminationRequest={() => false}
+              onResponderGrant={(e) => setPicked(nearest(e.nativeEvent.locationX, e.nativeEvent.locationY, 30))}
+              onResponderMove={(e) => { const k = nearest(e.nativeEvent.locationX, e.nativeEvent.locationY, 80); if (k) setPicked(k); }}
+              onResponderRelease={() => setPicked(null)} onResponderTerminate={() => setPicked(null)}
+              onPointerMove={(e) => { if (e.nativeEvent.pointerType === 'mouse') setPicked(nearest(e.nativeEvent.offsetX, e.nativeEvent.offsetY, 30)); }}
+              onPointerLeave={() => setPicked(null)} />
+            {spots.map((sp) => (
+              <View key={`a11y${sp.key}`} accessible accessibilityRole="text" accessibilityLabel={sp.label} pointerEvents="none"
+                style={{ position: 'absolute', left: sp.cx - 14, top: sp.cy - 14, width: 28, height: 28 }} />
+            ))}
             {(() => {
               const m = marks.find((mm) => picked?.startsWith(`${mm.exam.id}:`));
               const d = m && diamondsOf(m).find((dd) => picked === `${m.exam.id}:${dd.kind}`);
@@ -404,8 +424,8 @@ function diamondsOf(m: Milestone): { kind: 'x' | 'r'; value: number; text: strin
 // What the chart's lines and numbers mean (the legend's ⓘ)
 function explainChart() {
   Alert.alert(tr('Reading the chart', '그래프 보는 법'), tr(
-    'Exam readiness (green line): the score you’d expect on exam day, from how well you know the exam’s words that day. The small % on the line are earlier days.\n\nForecast (dotted): where readiness is heading if you keep up your reviews.\n\nWith +N min (violet): the same with extra minutes a night from the slider, with the % you’d reach by each quiz and on exam day.\n\nGoal path (gray): where you need to be to reach 90% on exam day. Gray diamonds: your expected readiness on each quiz day. On a quiz you’ve marked, a second diamond shows that readiness with your score: expected readiness × your score ÷ the quiz’s expected score (blue = on the goal path, amber = under it). Touch and hold a diamond for its number.',
-    '시험 준비도(초록 선): 그날 시험 단어를 얼마나 잘 아는지로 본 시험 날 예상 점수예요. 선 위의 작은 %는 지난 날들의 준비도예요.\n\n예상(점선): 복습을 계속하면 준비도가 갈 곳이에요.\n\n+N분(보라색): 슬라이더의 매일 밤 추가 시간을 더했을 때예요. 각 퀴즈와 시험 날에 도달할 %가 표시돼요.\n\n목표 경로(회색): 시험 날 90%에 가려면 있어야 할 위치예요. 회색 다이아몬드: 각 퀴즈 날의 예상 준비도예요. 결과를 표시한 퀴즈는 두 번째 다이아몬드가 내 점수를 반영한 준비도를 보여줘요: 예상 준비도 × 내 점수 ÷ 퀴즈 예상 점수 (파란색 = 목표 경로 위, 주황색 = 아래). 다이아몬드를 길게 누르면 숫자가 보여요.',
+    'Exam readiness (green line): the score you’d expect on exam day, from how well you know the exam’s words that day. The small % on the line are earlier days.\n\nForecast (dotted): where readiness is heading if you keep up your reviews.\n\nWith +N min (violet): the same with extra minutes a night from the slider, with the % you’d reach by each quiz and on exam day.\n\nGoal path (gray): where you need to be to reach 90% on exam day. Gray diamonds: your expected readiness on each quiz day. On a quiz you’ve marked, a second diamond shows that readiness with your score: expected readiness × your score ÷ the quiz’s expected score (blue = on the goal path, amber = under it). Touch a diamond and slide between them to see each number.',
+    '시험 준비도(초록 선): 그날 시험 단어를 얼마나 잘 아는지로 본 시험 날 예상 점수예요. 선 위의 작은 %는 지난 날들의 준비도예요.\n\n예상(점선): 복습을 계속하면 준비도가 갈 곳이에요.\n\n+N분(보라색): 슬라이더의 매일 밤 추가 시간을 더했을 때예요. 각 퀴즈와 시험 날에 도달할 %가 표시돼요.\n\n목표 경로(회색): 시험 날 90%에 가려면 있어야 할 위치예요. 회색 다이아몬드: 각 퀴즈 날의 예상 준비도예요. 결과를 표시한 퀴즈는 두 번째 다이아몬드가 내 점수를 반영한 준비도를 보여줘요: 예상 준비도 × 내 점수 ÷ 퀴즈 예상 점수 (파란색 = 목표 경로 위, 주황색 = 아래). 다이아몬드를 누른 채 움직이면 각 숫자가 보여요.',
   ));
 }
 
