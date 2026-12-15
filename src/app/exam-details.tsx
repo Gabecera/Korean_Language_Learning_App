@@ -7,19 +7,21 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { typography, useTheme } from '../constants/colors';
 import { ExamChart, ExamStatusCard } from '../components/exam-chart';
-import { GearRow, nextGearLine } from '../components/exam-gear';
+import { GRADES, gradeColor, gradeOf, letterOf, nextGrade } from '../lib/grades';
+import { GearRow, gearLabel } from '../components/exam-gear';
+import { getCompanion } from '../lib/settings';
 import { AuroraBackground } from '../components/glass/aurora-background';
 import { Glass } from '../components/glass/glass';
 import { GlowButton } from '../components/glass/glow-button';
 import { UndoToast } from '../components/undo-toast';
-import { CHECKPOINTS, boostAt, examHeading, examSubtitle, gearShare, needsLine, nextMilestone, pct, pctNum, projection, examHeadingShort, startBoost, stopBoost, type Point, type Projection } from '../lib/exam-projection';
+import { CHECKPOINTS, boostAt, examHeading, examSubtitle, gearShare, needsLine, nextMilestone, pct, pctNum, realPct, realScore, projection, examHeadingShort, startBoost, stopBoost, type Point, type Projection } from '../lib/exam-projection';
 import { MAX_BOOST_MIN } from '../lib/exam-boost';
 import { cramOffered } from '../lib/cram';
+import { examSuggestions } from '../lib/exam-suggestions';
 import { forgetExamStatus } from '../lib/exam-status';
 import { getExam, relativeDay, type Exam } from '../lib/exams';
 import { nav } from '../lib/nav';
 import { markedMisses, missedLinkOpen } from '../lib/quiz-misses';
-import { getCompanion } from '../lib/settings';
 import { offerUndo } from '../lib/undo';
 import { shortDate, t } from '../lib/i18n';
 
@@ -53,7 +55,7 @@ export default function ExamDetails() {
   const [exam, setExam] = useState(() => getExam(id));
   const [p, setP] = useState<Projection | null | undefined>(undefined); // undefined = working it out
   const [allShaky, setAllShaky] = useState(false);
-  const [plant] = useState(() => getCompanion() === 'plant'); // plant: flowers instead of gear
+  const [plant] = useState(() => getCompanion() === 'plant'); // plant: plant care instead of gear
   const [minutes, setMinutes] = useState<number | null>(null); // the slider (null = not moved: the saved / offered minutes)
   const [flash, setFlash] = useState<{ from: Point; times: number } | null>(null);
   const [canCram, setCanCram] = useState(false);
@@ -126,16 +128,24 @@ export default function ExamDetails() {
           <Glass style={{ padding: 18 }}>
             <Text style={{ fontSize: 15, color: c.textSecondary }}>
               {exam.date === null
-                ? t('Give this exam a date to see a forecast.', '날짜를 정하면 예상 점수를 볼 수 있어요.')
+                ? t('Give this exam a date to see a forecast.', '날짜를 정하면 예상 성적을 볼 수 있어요.')
                 : t('The forecast starts when you study its words (homework).', '시험 단어를 공부하면(숙제) 예상이 시작돼요.')}
             </Text>
           </Glass>
         ) : (
           <>
             <ExamStatusCard p={p} />
+            {/* A past exam with no real Grade yet: one tap to add it (Dec 15) */}
+            {p.days < 0 && realScore(exam) === null && (
+              <View style={{ flexDirection: 'row' }}>
+                <Pill icon="plus" label={t('Add your Grade', '성적 넣기')}
+                  onPress={() => nav.push(exam.kind === 'quiz' ? { pathname: '/quiz-misses', params: { exam: exam.id } } : { pathname: '/exam', params: { group: exam.groupId, id: exam.id } })} />
+              </View>
+            )}
             <BiasLine p={p} />
 
             <Glass radius={26} style={{ padding: 16, gap: 10 }}>
+              <Text style={{ ...typography.label, color: c.muted }}>{t('Exam readiness', '시험 준비도')}</Text>
               {(() => {
                 // The big number: the forecast, with the slider's minutes when moved
                 const m = minutes ?? (p.boost?.on ? p.boost.minutes : 0);
@@ -145,7 +155,8 @@ export default function ExamDetails() {
                 return (
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
                     <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>
-                      {t('Expected score ', '예상 점수 ')}<Text style={{ fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{pct(shown)}</Text>
+                      {t('Expected Grade ', '예상 성적 ')}<Text style={{ fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{pct(shown)}</Text>
+                      <Text style={{ fontWeight: '800', color: gradeColor(gradeOf(shown), c) }}> · {letterOf(shown)}</Text>
                       {gain > 0 ? <Text style={{ color: c.goodText }}>{t(` (+${gain} from your minutes)`, ` (추가 시간으로 +${gain})`)}</Text> : null}
                     </Text>
                     <Text style={{ fontSize: 13, color: c.muted }}>{t(`Goal ${pct(p.goal)}`, `목표 ${pct(p.goal)}`)}</Text>
@@ -179,7 +190,7 @@ export default function ExamDetails() {
                   {line && <Text style={{ fontSize: 13, fontWeight: '600', color: p.short ? c.amberText : c.goodText }}>{line}</Text>}
                   <Text style={{ fontSize: 12, color: c.textSecondary }}>
                     {t(`${Math.round((m * 60) / 20)} of your shakiest ${exam.kind === 'quiz' ? 'quiz' : 'exam'} words a night join your words to keep fresh, until you’re back on track. This raises the forecast; Earned so far climbs as you do them.`,
-                      `다시 순조로워질 때까지 매일 밤 가장 불안한 ${exam.kind === 'quiz' ? '퀴즈' : '시험'} 단어 ${Math.round((m * 60) / 20)}개가 기억 유지에 추가돼요. 예상 점수가 올라가고, 단어를 할수록 지금까지 얻은 점수도 올라가요.`)}
+                      `다시 순조로워질 때까지 매일 밤 가장 불안한 ${exam.kind === 'quiz' ? '퀴즈' : '시험'} 단어 ${Math.round((m * 60) / 20)}개가 기억 유지에 추가돼요. 예상 성적이 올라가고, 단어를 할수록 지금까지 얻은 점수도 올라가요.`)}
                   </Text>
                   {changed && m > 0 && (
                     <GlowButton label={b.on ? t(`Change to ${m} min a night`, `매일 밤 ${m}분으로 변경`) : t(`Add ${m} min a night`, `매일 밤 ${m}분 추가`)} icon="plus"
@@ -190,6 +201,29 @@ export default function ExamDetails() {
                       <Pill icon="xmark" label={t('Turn off extra minutes', '추가 시간 끄기')} onPress={() => turnOff(exam, b.minutes)} />
                     </View>
                   )}
+                </Glass>
+              );
+            })()}
+
+            {/* Ways to raise your grade (Dec 15): up to 3 changes to your studying, most useful first */}
+            {(() => {
+              const ideas = examSuggestions(p);
+              if (!ideas.length) return null;
+              return (
+                <Glass radius={24} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 10 }}>
+                  <Text style={{ ...typography.label, color: c.muted }}>{p.short ? t('Ways to catch up', '따라잡는 방법') : t('Ways to go higher', '더 올리는 방법')}</Text>
+                  {ideas.map((s) => (
+                    <Glass key={s.key} blur={false} radius={18} accessibilityRole="button" accessibilityLabel={`${s.title}. ${s.detail}`}
+                      onPress={() => (s.minutes !== undefined ? setMinutes(s.minutes) : s.href ? nav.push(s.href) : undefined)}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 11 }}>
+                      <SymbolView name={s.icon} size={18} tintColor={c.ink} />
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{s.title}</Text>
+                        <Text style={{ fontSize: 12, color: c.textSecondary }}>{s.detail}</Text>
+                      </View>
+                      <SymbolView name={s.minutes !== undefined ? 'slider.horizontal.3' : 'chevron.right'} size={13} tintColor={c.muted} />
+                    </Glass>
+                  ))}
                 </Glass>
               );
             })()}
@@ -220,34 +254,34 @@ export default function ExamDetails() {
                     const short = Math.max(1, Math.round((m.goal - v) * 100));
                     // A past quiz with a real score: just that score. Otherwise the big exam's numbers, named as such
                     const big = examHeadingShort(p.exam);
-                    const goal = t(`${big} grade ${pct(m.goal)}`, `${big} 성적 ${pct(m.goal)}`);
+                    const goal = t(`${big} Grade ${pct(m.goal)}`, `${big} 성적 ${pct(m.goal)}`);
                     // A marked quiz (Dec 15): the big exam's readiness that day, and R = readiness × score ÷ expected
                     const line = m.adjusted !== null && m.value !== null
-                      ? t(`From ${pct(m.value)} ${big.toLowerCase()} readiness to ${pct(m.adjusted)}`, `${big} 준비도 ${pct(m.value)}에서 ${pct(m.adjusted)}로`) + (m.ok ? ' ✓' : '')
+                      ? t(`Grade ${realPct(m.real!)} (${letterOf(m.real!)}) · from ${pct(m.value)} ${big.toLowerCase()} readiness to ${pct(m.adjusted)}`, `퀴즈 ${realPct(m.real!)} (${letterOf(m.real!)}) · ${big} 준비도 ${pct(m.value)}에서 ${pct(m.adjusted)}로`) + (m.ok ? ' ✓' : '')
                       : m.value === null
                       ? goal
                       : m.past
                       ? goal + t(` · you had ${pct(v)}`, ` · 당시 ${pct(v)}`) + (m.ok ? ' ✓' : '')
                       : goal + t(` · forecast ${pct(v)}`, ` · 예상 ${pct(v)}`) + (m.ok ? ' ✓' : t(` · ${short} ${short === 1 ? 'point' : 'points'} short`, ` · ${short}점 부족`));
                     const isNext = next?.exam.id === m.exam.id;
-                    const color = m.ok ? c.milestone : c.amberLine;
+                    const color = m.ok ? c.milestone : c.missLine;
                     return (
                       <Pressable key={m.exam.id} onPress={() => nav.push({ pathname: '/exam-details', params: { id: m.exam.id } })}
                         accessibilityRole="button" accessibilityLabel={`${isNext ? t('Next milestone: ', '다음 중간 목표: ') : ''}${m.exam.name}. ${line}`}
                         style={({ pressed }) => ({
                           flexDirection: 'row', alignItems: 'center', gap: 12, opacity: pressed ? 0.7 : m.past ? 0.85 : 1,
-                          ...(isNext ? { marginHorizontal: -10, paddingHorizontal: 10, paddingVertical: 10, borderRadius: 16, backgroundColor: m.ok ? c.milestoneBg : c.amberBg, borderWidth: 1, borderColor: m.ok ? c.milestoneEdge : c.amberEdge } : {}),
+                          ...(isNext ? { marginHorizontal: -10, paddingHorizontal: 10, paddingVertical: 10, borderRadius: 16, backgroundColor: m.ok ? c.milestoneBg : c.missBg, borderWidth: 1, borderColor: m.ok ? c.milestoneEdge : c.missEdge } : {}),
                         })}>
                         <View style={{ width: 26, height: 26, alignItems: 'center', justifyContent: 'center' }}>
                           <View style={{ position: 'absolute', width: 26, height: 26, borderRadius: 13, backgroundColor: color, opacity: 0.22 }} />
                           <View style={{ width: 12, height: 12, backgroundColor: color, transform: [{ rotate: '45deg' }] }} />
                         </View>
                         <View style={{ flex: 1, gap: 2 }}>
-                          {isNext && <Text style={{ fontSize: 11, fontWeight: '800', letterSpacing: 0.6, color: m.ok ? c.milestoneText : c.amberText }}>{t('NEXT', '다음')}</Text>}
+                          {isNext && <Text style={{ fontSize: 11, fontWeight: '800', letterSpacing: 0.6, color: m.ok ? c.milestoneText : c.missText }}>{t('NEXT', '다음')}</Text>}
                           <Text style={{ fontSize: isNext ? 16 : 15, fontWeight: isNext ? '700' : '600', color: c.ink }} numberOfLines={1}>
                             {m.exam.name} · <Text style={{ fontWeight: '400', color: c.textSecondary }}>{m.past ? shortDate(m.day) : relativeDay(m.day)} · {m.scope}</Text>
                           </Text>
-                          <Text style={{ fontSize: 13, fontWeight: '600', color: m.ok ? c.milestoneText : c.amberText }}>{line}</Text>
+                          <Text style={{ fontSize: 13, fontWeight: '600', color: m.ok ? c.milestoneText : c.missText }}>{line}</Text>
                         </View>
                         <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
                       </Pressable>
@@ -258,25 +292,41 @@ export default function ExamDetails() {
             })()}
 
 
-            <Glass radius={24} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 12 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{p.days < 0 ? t('On exam day', '시험 날') : t('Earned so far', '지금까지 얻은 점수')}</Text>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{pct(gearShare(p))}</Text>
-              </View>
-              {/* The bar, with a small mark at each gear checkpoint */}
-              <View style={{ height: 8, borderRadius: 4, backgroundColor: c.chartGrid }}>
-                <View style={{ width: `${Math.min(1, gearShare(p)) * 100}%`, height: 8, borderRadius: 4, backgroundColor: c.good }} />
-                {CHECKPOINTS.map((cp) => (
-                  <View key={cp.key} style={{ position: 'absolute', left: `${cp.at * 100}%`, top: -2, width: 2, height: 12, marginLeft: -1, borderRadius: 1, backgroundColor: c.textSecondary }} />
-                ))}
-              </View>
-              <GearRow share={gearShare(p)} plant={plant} />
-              <Text style={{ fontSize: 12, color: c.textSecondary }}>
-                {nextGearLine(gearShare(p), plant)}{t(' · what you’d score if the exam were today’s memory carried to exam day, with no more reviews. Every answer raises it; a skipped day adds nothing (it doesn’t go down, but the forecast above does, because reviews pile up).',
-                  ' · 더 복습하지 않고 지금 기억 그대로 시험 날을 맞으면 받을 점수예요. 답할 때마다 올라가고, 건너뛴 날엔 그대로예요(내려가지는 않지만, 복습이 쌓이니 위의 예상은 내려가요).')}
-                {p.notStudied > 0 ? t(` ${p.notStudied} not studied yet (homework).`, ` 아직 안 배운 단어 ${p.notStudied}개 (숙제).`) : ''}
-              </Text>
-            </Glass>
+            {/* Earned so far as letter grades (Dec 15): C 70 · B 80 · A 90 · A+ 95. Solid bar = earned so far in its
+                grade's color; lighter = expected by exam day (the forecast) in that Grade's color */}
+            {(() => {
+              const s = Math.min(1, gearShare(p));
+              const e = p.days < 0 ? s : Math.min(1, Math.max(p.score, s));
+              const sg = gradeOf(s), eg = gradeOf(e), ng = nextGrade(s);
+              const item = (g: string) => gearLabel(CHECKPOINTS.find((cp) => cp.grade === g)!.key, plant);
+              const parts = [sg ? t(`${sg} earned (${item(sg)})`, `${sg} 획득 (${item(sg)})`) : t('No Grade yet', '아직 등급 없음')];
+              if (eg && eg !== sg) parts.push(t(`${eg} expected by exam day`, `시험 날까지 ${eg} 예상`));
+              if (ng) parts.push(t(`next: ${ng.key} (${item(ng.key)}) at ${Math.round(ng.at * 100)}%`, `다음: ${Math.round(ng.at * 100)}%에 ${ng.key} (${item(ng.key)})`));
+              return (
+                <Glass radius={24} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 12 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{p.days < 0 ? t('On exam day', '시험 날') : t('Earned so far', '지금까지 얻은 점수')}</Text>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>
+                      {pct(s)}{sg ? <Text style={{ color: gradeColor(sg, c), fontWeight: '800' }}> · {sg}</Text> : null}
+                    </Text>
+                  </View>
+                  <View style={{ height: 10, borderRadius: 5, backgroundColor: c.chartGrid }}
+                    accessible accessibilityLabel={t(`Earned ${pct(s)}${sg ? `, grade ${sg}` : ''}. Expected ${pct(e)}${eg ? `, grade ${eg}` : ''}`, `얻은 점수 ${pct(s)}${sg ? `, ${sg}` : ''}. 예상 ${pct(e)}${eg ? `, ${eg}` : ''}`)}>
+                    <View style={{ position: 'absolute', width: `${e * 100}%`, height: 10, borderRadius: 5, backgroundColor: gradeColor(eg, c), opacity: 0.35 }} />
+                    <View style={{ position: 'absolute', width: `${s * 100}%`, height: 10, borderRadius: 5, backgroundColor: gradeColor(sg, c) }} />
+                    {GRADES.map((g) => (
+                      <View key={g.key} style={{ position: 'absolute', left: `${g.at * 100}%`, top: -2, width: 2, height: 14, marginLeft: -1, borderRadius: 1, backgroundColor: c.textSecondary }} />
+                    ))}
+                  </View>
+                  <GearRow share={s} expected={e} plant={plant} />
+                  <Text style={{ fontSize: 12, color: c.textSecondary }}>
+                    {parts.join(' · ')}
+                    {t('. Solid = earned so far (today’s memory carried to exam day); light = expected with your reviews.', '. 진한 색 = 지금까지 얻은 점수(지금 기억 그대로 시험 날), 연한 색 = 복습을 하면 예상되는 점수.')}
+                    {p.notStudied > 0 ? t(` ${p.notStudied} not studied yet (homework).`, ` 아직 안 배운 단어 ${p.notStudied}개 (숙제).`) : ''}
+                  </Text>
+                </Glass>
+              );
+            })()}
 
             {shaky.length > 0 && (
               <Glass radius={24} style={{ overflow: 'hidden' }}>
@@ -334,13 +384,13 @@ function explainMilestones(p: Projection) {
   Alert.alert(
     t('Quizzes on the way', '가는 길의 퀴즈'),
     t(`Each quiz is a checkpoint on the way to your ${big}.\n\n`
-      + `${big} grade: how much of the ${big} you should know by that day. Only some of its words have been taught by then, so early goals are low and climb to ${goal}.\n\n`
+      + `${big} Grade: how much of the ${big} you should know by that day. Only some of its words have been taught by then, so early goals are low and climb to ${goal}.\n\n`
       + `You had / forecast: how much of the ${big} the app thinks you know that day.\n\n`
-      + `With your score: once you mark a quiz's missed words, the app adjusts that day's readiness by how you did: readiness × your quiz score ÷ the quiz score it expected. Scored 60% where it expected 92%: 15% readiness becomes 10%. That number decides reached or not.`,
+      + `With your Grade: once you mark a quiz's missed words, the app adjusts that day's readiness by how you did: readiness × your quiz score ÷ the quiz score it expected. Scored 60% where it expected 92%: 15% readiness becomes 10%. That number decides reached or not.`,
       `퀴즈 하나하나가 ${big}까지 가는 중간 목표예요.\n\n`
       + `${big} 성적: 그날까지 ${big} 단어를 얼마나 알아야 하는지예요. 그때까지 배운 단어가 일부라서, 처음엔 낮고 점점 ${goal}까지 올라가요.\n\n`
       + `당시 / 예상: 그날 ${big} 단어를 얼마나 알고 있다고 앱이 보는지예요.\n\n`
-      + `점수 반영: 퀴즈에서 틀린 단어를 표시하면, 결과에 맞춰 그날 준비도를 고쳐요: 준비도 × 내 퀴즈 점수 ÷ 앱이 예상한 퀴즈 점수. 92%를 예상했는데 60%였다면 준비도 15%가 10%가 돼요. 달성 여부는 이 숫자로 정해요.`),
+      + `성적 반영: 퀴즈에서 틀린 단어를 표시하면, 결과에 맞춰 그날 준비도를 고쳐요: 준비도 × 내 퀴즈 점수 ÷ 앱이 예상한 퀴즈 점수. 92%를 예상했는데 60%였다면 준비도 15%가 10%가 돼요. 달성 여부는 이 숫자로 정해요.`),
   );
 }
 
@@ -365,7 +415,7 @@ function BiasLine({ p }: { p: Projection }) {
   const from = p.biasFrom === 1 ? 'your last result' : `your last ${p.biasFrom} results`;
   const explain = () => Alert.alert(
     t('Adjusted from your real results', '실제 결과로 조정했어요'),
-    t(`Your real scores have come in ${points < 0 ? 'lower' : 'higher'} than the app expected, so its numbers are now ${Math.abs(points)} points ${points < 0 ? 'lower' : 'higher'}. Enter your score after each exam (and mark missed quiz words) to keep it accurate.`,
+    t(`Your real Grades have come in ${points < 0 ? 'lower' : 'higher'} than the app expected, so its numbers are now ${Math.abs(points)} points ${points < 0 ? 'lower' : 'higher'}. Enter your Grade after each exam (and mark missed quiz words) to keep it accurate.`,
       `실제 점수가 앱의 예상보다 ${points < 0 ? '낮게' : '높게'} 나와서, 앱의 숫자를 ${Math.abs(points)}점 ${points < 0 ? '낮췄어요' : '높였어요'}. 시험이 끝날 때마다 점수를 입력하면(퀴즈는 틀린 단어 표시) 더 정확해져요.`),
   );
   return (

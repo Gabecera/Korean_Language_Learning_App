@@ -47,7 +47,7 @@ export default function ExamsTab() {
           <Glass style={{ padding: 20, gap: 6 }}>
             <Text style={{ fontSize: 17, fontWeight: '700', color: c.ink }}>{t('No exams yet', '아직 시험이 없어요')}</Text>
             <Text style={{ fontSize: 15, color: c.textSecondary }}>
-              {t('Add a quiz, midterm or final from a course page (Library → a course → + Add exam). Each one gets a forecast here.', '과정 페이지에서 퀴즈, 중간고사, 기말고사를 추가하세요 (보관함 → 과정 → + 시험 추가). 시험마다 여기에 예상 점수가 나와요.')}
+              {t('Add a quiz, midterm or final from a course page (Library → a course → + Add exam). Each one gets a forecast here.', '과정 페이지에서 퀴즈, 중간고사, 기말고사를 추가하세요 (보관함 → 과정 → + 시험 추가). 시험마다 여기에 예상 성적이 나와요.')}
             </Text>
           </Glass>
         )}
@@ -107,7 +107,7 @@ function ExamCard({ e, group, p, loading }: { e: Exam; group?: string; p: Projec
           <NextMilestoneLine p={p} />
         </>
       ) : (
-        <Text style={{ fontSize: 14, color: c.textSecondary }}>{t('The forecast starts when you study its words (homework).', '시험 단어를 공부하면(숙제) 예상 점수가 시작돼요.')}</Text>
+        <Text style={{ fontSize: 14, color: c.textSecondary }}>{t('The forecast starts when you study its words (homework).', '시험 단어를 공부하면(숙제) 예상 성적이 시작돼요.')}</Text>
       )}
     </Glass>
   );

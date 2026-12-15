@@ -22,6 +22,10 @@ SplashScreen.preventAutoHideAsync();
 const navDark = { ...DarkTheme, colors: { ...DarkTheme.colors, background: palette.dark.background, card: palette.dark.surface, border: palette.dark.border } };
 const navLight = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: palette.light.background, card: palette.light.surface, border: palette.light.border } };
 
+// The tabs always sit under any screen: after a reload (opening or closing a bot's phone) Expo Go reopens
+// the last screen, e.g. Developer tools, and without this it had nothing under it, so ✕ couldn't close it
+export const unstable_settings = { anchor: '(tabs)' };
+
 export default function RootLayout() {
   const colorScheme = useColorScheme();
   // Signs in (anonymously the first time) and backs up your words in the background

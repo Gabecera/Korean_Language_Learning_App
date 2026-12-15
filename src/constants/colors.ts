@@ -67,9 +67,20 @@ export const palette = {
     milestoneText: '#1C4F80',
     milestoneBg: 'rgba(42,108,171,0.12)',
     milestoneEdge: 'rgba(42,108,171,0.35)',
-    // Exam chart: the minutes slider's line and its % labels (violet, so it stands apart from green / amber / blue)
-    boostLine: '#7A4BC4',
-    boostText: '#5A2FA0',
+    // Exam chart: the minutes slider's line and its % labels (slate since Dec 15: grade colors took violet)
+    boostLine: '#4A5468',
+    // Milestones not reached (Dec 15: was amber; Gabe didn't like orange for missed quizzes)
+    missLine: '#B23A7A',
+    missText: '#8C2A5E',
+    missBg: 'rgba(178,58,122,0.12)',
+    missEdge: 'rgba(178,58,122,0.35)',
+    // Letter grades (Dec 15), by what they mean: C purple (passing; Gabe didn't want mustard, and teal looked like A+), B lime (good), A green (the goal), A+ blue (top)
+    gradeC: '#7E4BB8',
+    gradeB: '#5C7A00',
+    gradeA: '#1E8A52',
+    gradeAPlus: '#2A6CAB',
+    onGrade: '#FFFFFF',
+    boostText: '#333B4D',
     chartGrid: 'rgba(31,40,34,0.10)',
     waveIdle: 'rgba(31,40,34,0.18)',   // sound wave bars not played yet
     // Progress's THIS WEEK card (Batch 6): light green = your last session, yellow = daily goal, blue = catch-up pace
@@ -138,8 +149,17 @@ export const palette = {
     milestoneText: '#D6EAFF',
     milestoneBg: 'rgba(142,197,255,0.14)',
     milestoneEdge: 'rgba(142,197,255,0.40)',
-    boostLine: '#C7A8FF',
-    boostText: '#E2D4FF',
+    boostLine: '#D5DAE6',
+    missLine: '#F29AC8',
+    missText: '#FFD3EA',
+    missBg: 'rgba(242,154,200,0.14)',
+    missEdge: 'rgba(242,154,200,0.40)',
+    gradeC: '#CDA8FF',
+    gradeB: '#C5E46A',
+    gradeA: '#7CE3A6',
+    gradeAPlus: '#8EC5FF',
+    onGrade: '#05060F',
+    boostText: '#EEF1F7',
     chartGrid: 'rgba(255,255,255,0.08)',
     waveIdle: 'rgba(255,255,255,0.22)',
     goodLight: 'rgba(124,227,166,0.45)',

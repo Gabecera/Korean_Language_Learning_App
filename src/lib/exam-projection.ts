@@ -1,4 +1,5 @@
 import { getCourseSettings } from './course-settings';
+import { letterOf } from './grades';
 import { db, loadSavedCards } from './db';
 import { MAX_BOOST_MIN, allBoosts, getBoost, putBoost, removeBoost, wordsPerNight } from './exam-boost';
 import { coversAll, dayStart, daysUntil, examHappenedAt, examMoment, examUnits, examWords, getExam, listExams, relativeDay, scopeLabel, studyDay, type Exam } from './exams';
@@ -54,7 +55,7 @@ type UnitSums = Record<string, [number, number]>; // unit id ('' = no unit) → 
 export type Projection = {
   exam: Exam;
   days: number;            // until exam day (0 = today, negative = past)
-  words: number;           // Keep words in the exam's scope (the expected score's words)
+  words: number;           // Keep words in the exam's scope (the expected Grade's words)
   total: number;           // of those, studied
   notStudied: number;
   ready: number;           // studied words at the prep target or more on exam day ("solid")
@@ -595,10 +596,12 @@ export const examHeadingShort = (e: Exam) => (isKo() ? KO[e.kind] : EN[e.kind]) 
 
 // Earned so far (the details page's bar; Batch 6b, was scoreNow). Each checkpoint reached = one
 // piece of gear (plant: a bud opens). It can drop back after misses or when words are added: then it's just not earned, no message.
+// Dec 15: one per letter grade (C 70 · B 80 · A 90 · A+ 95, lib/grades.ts); was Shield 70 · Helmet 85 · Sword 95
 export const CHECKPOINTS = [
-  { key: 'shield', label: t('Shield', '방패'), at: 0.7 },
-  { key: 'helmet', label: t('Helmet', '투구'), at: 0.85 },
-  { key: 'sword', label: t('Sword', '검'), at: 0.95 },
+  { key: 'shield', label: t('Shield', '방패'), at: 0.7, grade: 'C' },
+  { key: 'helmet', label: t('Helmet', '투구'), at: 0.8, grade: 'B' },
+  { key: 'sword', label: t('Sword', '검'), at: 0.9, grade: 'A' },
+  { key: 'banner', label: t('Banner', '깃발'), at: 0.95, grade: 'A+' },
 ] as const;
 export type GearKey = (typeof CHECKPOINTS)[number]['key'];
 
@@ -731,23 +734,28 @@ export function statusText(p: Projection): { title: string; detail: string } {
     // Your real score, once it's in, is the headline: reached = 90% or more; under it, no congratulations,
     // just what happens next (the forecast aims lower, missed words come first)
     if (r !== null && r >= GOAL_SHARE - 1e-9) {
-      return { title: t(`Your score ${realPct(r)} · goal reached ✓`, `내 점수 ${realPct(r)} · 목표 달성 ✓`), detail: t(`Expected ${pct(p.score)} on exam day · ${solid}. 수고했어요!`, `시험 날 예상 ${pct(p.score)} · ${solid}. 수고했어요!`) };
+      return { title: t(`Your Grade ${realPct(r)} · ${letterOf(r)} · goal reached ✓`, `내 성적 ${realPct(r)} · ${letterOf(r)} · 목표 달성 ✓`), detail: t(`Expected ${pct(p.score)} on exam day · ${solid}. 수고했어요!`, `시험 날 예상 ${pct(p.score)} · ${solid}. 수고했어요!`) };
     }
     if (r !== null) {
       const marked = (quizMissCount(p.exam.id) ?? 0) > 0;
       return {
-        title: t(`Your score ${realPct(r)} (goal ${goal})`, `내 점수 ${realPct(r)} (목표 ${goal})`),
+        title: t(`Your Grade ${realPct(r)} · ${letterOf(r)} (goal ${goal})`, `내 성적 ${realPct(r)} · ${letterOf(r)} (목표 ${goal})`),
         detail: t(`The app expected ${pct(p.score)}, so it now aims lower for your next exams.`, `앱은 ${pct(p.score)}를 예상했어요. 그래서 다음 시험부터는 예상을 낮춰 잡아요.`)
           + (marked ? t(' Your missed words are tricky now and come first in your reviews.', ' 틀린 단어는 어려운 단어가 되어 복습에 먼저 나와요.')
             : t(' Mark the words you missed so they come first in your reviews.', ' 틀린 단어를 표시하면 복습에 먼저 나와요.')),
       };
     }
-    const real = '';
-    return p.short
-      ? { title: real + t(`Expected ${pct(p.score)} on exam day`, `시험 날 예상 ${pct(p.score)}`), detail: t(`${solid}. Exam done. 수고했어요!`, `${solid}. 시험 끝! 수고했어요!`) }
-      : { title: real + t(`Reached ${goal} expected ✓`, `예상 ${goal} 달성 ✓`), detail: t(`Expected ${pct(p.score)} on exam day · ${solid}. 수고했어요!`, `시험 날 예상 ${pct(p.score)} · ${solid}. 수고했어요!`) };
+    // No real grade yet (Dec 15): say how to add it, so the real result can show here
+    const add = p.exam.kind === 'quiz'
+      ? t(' Mark the words you missed to see your real Grade here.', ' 틀린 단어를 표시하면 실제 성적이 여기 나와요.')
+      : t(' Add your real Grade in Edit exam to see it here.', ' 시험 편집에서 실제 성적을 넣으면 여기 나와요.');
+    // The title says plainly that the real Grade is missing; what the app expected goes in the detail
+    return {
+      title: t('Exam done · your Grade isn’t in yet', '시험 끝 · 아직 성적이 없어요'),
+      detail: t(`The app expected ${pct(p.score)} (${letterOf(p.score)}) on exam day · ${solid}.`, `앱의 시험 날 예상은 ${pct(p.score)} (${letterOf(p.score)})였어요 · ${solid}.`) + add,
+    };
   }
-  if (p.days === 0) return { title: t(`Expected score today: ${pct(p.score)}`, `오늘 예상 점수: ${pct(p.score)}`), detail: t('화이팅! A short warm-up of your shakiest words is on Home.', '화이팅! 홈에 불안한 단어로 짧은 워밍업이 있어요.') };
+  if (p.days === 0) return { title: t(`Expected Grade today: ${pct(p.score)}`, `오늘 예상 성적: ${pct(p.score)}`), detail: t('화이팅!', '화이팅!') };
   // Words never studied count 0: the extra minutes can't help them, homework does
   const unstudied = p.notStudied > 0 ? t(` ${p.notStudied} ${p.notStudied === 1 ? 'word isn’t' : 'words aren’t'} studied yet: homework brings ${p.notStudied === 1 ? 'it' : 'them'} in.`,
     ` 아직 공부하지 않은 단어 ${p.notStudied}개는 숙제로 배우게 돼요.`) : '';

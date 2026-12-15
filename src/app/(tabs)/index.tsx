@@ -13,7 +13,7 @@ import { prefetchHanja } from '../../lib/hanja';
 import { prepareMasteryClips } from '../../lib/mastery';
 import { nav } from '../../lib/nav';
 import { skipQuizMisses, skipWarmup, startHomeworkHref, startWarmupHref, today } from '../../lib/today';
-import { earnedGear } from '../../lib/exam-projection';
+import { earnedGear, examHeadingShort } from '../../lib/exam-projection';
 import { examStatus } from '../../lib/exam-status';
 import { welcomeBack } from '../../lib/events';
 import { getCompanionChosen, getUserName, getUserNameKo } from '../../lib/settings';
@@ -23,7 +23,9 @@ import { trophyToShow } from '../../lib/trophy';
 import { MakeupCard } from '../../components/home/makeup-card';
 import { homeMakeup, settleMakeups } from '../../lib/makeup';
 import { noteGain } from '../../lib/daily-goal';
-import { cramChip, settleCrams } from '../../lib/cram';
+import { cramChip, cramToday, settleCrams } from '../../lib/cram';
+import { SymbolView } from 'expo-symbols';
+import { daysUntil } from '../../lib/exams';
 import { Glass } from '../../components/glass/glass';
 import { isKo, t as tr } from '../../lib/i18n';
 
@@ -60,6 +62,9 @@ export default function HomeScreen() {
 
   const date = new Date().toLocaleDateString(isKo() ? 'ko-KR' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   const next = t.next;
+  const cram = cramToday();
+  const cramName = cram ? (cram.kind === 'quiz' ? cram.name : examHeadingShort(cram)) : '';
+  const cramLabel = cram ? (daysUntil(cram.date!) === 0 ? tr(`Cram for ${cramName} · today`, `${cramName} 벼락치기 · 오늘`) : tr(`Cram for ${cramName} · tomorrow`, `${cramName} 벼락치기 · 내일`)) : '';
   const hello = greeting(name.en, name.ko, next.kind === 'done', g.companion, back);
 
   function go() {
@@ -88,7 +93,7 @@ export default function HomeScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
               <ExamPill s={exam} onPress={() => nav.push({ pathname: '/exam-details', params: { id: exam.exam.id } })} />
               {/* The last 7 days before an exam: a small Cram chip (Batch 6) */}
-              {cramChip(exam.exam) && (
+              {cramChip(exam.exam) && !cram && (
                 <Glass radius={14} onPress={() => nav.push({ pathname: '/cram', params: { exam: exam.exam.id } })} accessibilityRole="button"
                   accessibilityLabel={tr(`Cram for ${exam.exam.name}`, `${exam.exam.name} 벼락치기`)} style={{ height: 28, paddingHorizontal: 10, justifyContent: 'center' }}>
                   <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontSize: 13, fontWeight: '700', color: c.ink }}>{tr('Cram', '벼락치기')}</Text>
@@ -114,6 +119,15 @@ export default function HomeScreen() {
         {/* The Next card sits at the bottom, just above the tab bar (scrolls on a short phone) */}
         <View style={{ flexGrow: 1, minHeight: 16 }} />
         <View style={{ gap: 16 }}>
+          {/* The day before an exam and exam day: a Cram button (Dec 15) */}
+          {cram && (
+            <Glass radius={26} onPress={() => nav.push({ pathname: '/cram', params: { exam: cram.id } })} accessibilityRole="button"
+              accessibilityLabel={cramLabel} style={{ minHeight: 52, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <SymbolView name="bolt.fill" size={18} tintColor={c.goalLine} />
+              <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={{ flex: 1, fontSize: 16, fontWeight: '700', color: c.ink }}>{cramLabel}</Text>
+              <SymbolView name="chevron.right" size={14} tintColor={c.muted} />
+            </Glass>
+          )}
           {next.kind === 'done' ? (
             <DoneCard optional={t.optional} onOpen={(o) => nav.push(o.href)} note={t.note} backlog={t.backlog} late={t.late} comeback={t.comeback}
               goOverAgain={t.goOverAgain ? () => nav.push(t.goOverAgain!) : null} />

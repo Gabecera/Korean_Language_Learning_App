@@ -7,7 +7,8 @@ import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Stop } from 'react-na
 import { useTheme } from '../constants/colors';
 import { shortDate, t as tr, weekday } from '../lib/i18n';
 import { useReduceMotion } from './glass/accessibility';
-import { minutesNeeded, nextMilestone, pct, pctNum, realPct, statusText, type BoostView, type Milestone, type Point, type Projection } from '../lib/exam-projection';
+import { gradeColor, gradeOf } from '../lib/grades';
+import { minutesNeeded, nextMilestone, pct, pctNum, realPct, realScore, statusText, type BoostView, type Milestone, type Point, type Projection } from '../lib/exam-projection';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -25,7 +26,7 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 // Milestones, made easier to see (Dec 13): a full-height dashed guide, a bigger diamond with a soft halo, a
 // "Q3 · 38%" pill above it (full chart), and the next one to come pulses a ring 3 times when the chart
 // appears (Reduce Motion: no pulse). Green = reached (or forecast to), amber = short.
-// Dec 15: the slider's line is violet and dotted, with a dot + its % at each quiz still to come and on exam
+// Dec 15: the slider's line is slate and dotted, with a dot + its % at each quiz still to come and on exam
 // day, so you see where the extra minutes would take you by then (full chart only).
 
 const DAY = 86_400_000;
@@ -38,7 +39,12 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
   const [width, setWidth] = useState(0);
   const [picked, setPicked] = useState<string | null>(null); // the milestone whose numbers are showing (tap a diamond)
   const end = p.exam.date!;
-  const lineColor = p.short ? c.amberLine : c.good;
+  // Dec 15: the chart takes the color of the Grade it ends on: your real Grade once it's in, else the expected
+  // one (the slider's while it's moved); under C = pink
+  const endShare = p.days < 0 ? (realScore(p.exam) ?? p.score) : view && view.minutes > 0 ? view.forecast : p.score;
+  const endGrade = gradeOf(endShare);
+  const gc = endGrade ? gradeColor(endGrade, c) : c.missLine;
+  const lineColor = gc;
 
   // "With +5 min": shown while short or while the extra minutes are on; the slider's value while it's moved
   const boostLine = view ? (view.minutes > 0 ? view.line : null) : p.boost && (p.short || p.boost.on) ? p.boost.line : null;
@@ -85,7 +91,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
   const nextNeed = nextMark ? minutesNeeded(p, nextMark) : null;
   const examReached = view ? view.reachable : !p.short;
   const examNeed = !compact && p.boost && !examReached ? minutesNeeded(p) : null;
-  // The violet line's stops: each quiz still to come and exam day, labels kept 36 pt apart (the exam's wins)
+  // The slider line's stops: each quiz still to come and exam day, labels kept 36 pt apart (the exam's wins)
   const boostStops: Point[] = [];
   if (!compact && width > 0 && boostLine && boostLine.length > 1) {
     const at = (day: number) => boostLine.find((pt) => pt.day >= day) ?? boostLine.at(-1)!;
@@ -166,7 +172,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
   const ringProps = useAnimatedProps(() => ({ r: dr + 2 + ring.value * 12, strokeOpacity: ring.value > 0 ? 0.9 * (1 - ring.value) : 0 }));
 
   const label = p.days < 0
-    ? tr(`Expected score on exam day ${pct(p.score)}, goal ${pct(p.goal)}`, `시험 날 예상 점수 ${pct(p.score)}, 목표 ${pct(p.goal)}`)
+    ? tr(`Expected Grade on exam day ${pct(p.score)}, goal ${pct(p.goal)}`, `시험 날 예상 성적 ${pct(p.score)}, 목표 ${pct(p.goal)}`)
     : tr(`Earned so far ${pct(p.earned)}, forecast ${pct(p.score)} by exam day, goal ${pct(p.goal)}`, `지금까지 얻은 점수 ${pct(p.earned)}, 시험 날 예상 ${pct(p.score)}, 목표 ${pct(p.goal)}`);
 
   return (
@@ -176,7 +182,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
           {/* Dec 15: the green line is "Exam readiness"; ⓘ explains every line and the small % on it, so the chart itself stays uncluttered */}
           <Pressable onPress={explainChart} hitSlop={8} accessibilityRole="button" accessibilityHint={tr('Explains the chart', '그래프 설명')}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <Legend color={c.good} kind="solid" text={tr(`Exam readiness ${pct(last.value)}`, `시험 준비도 ${pct(last.value)}`)} />
+            <Legend color={gc} kind="solid" text={tr(`Exam readiness ${pct(last.value)}`, `시험 준비도 ${pct(last.value)}`)} />
             <SymbolView name="info.circle" size={13} tintColor={c.textSecondary} />
           </Pressable>
           {p.days >= 0 && <Legend color={lineColor} kind="dotted" text={`${p.short ? tr('Current pace', '지금 속도') : tr('Forecast', '예상')} ${pct(p.score)}`} />}
@@ -190,9 +196,9 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
         {width > 0 && (
           <Svg width={width} height={height}>
             <Defs>
-              <LinearGradient id="fillYou" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={c.good} stopOpacity={0.35} />
-                <Stop offset="1" stopColor={c.good} stopOpacity={0} />
+              <LinearGradient id={`fillYou${p.exam.id}`} x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={gc} stopOpacity={0.35} />
+                <Stop offset="1" stopColor={gc} stopOpacity={0} />
               </LinearGradient>
             </Defs>
             {compact ? (
@@ -203,9 +209,9 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
             ) : ticks.map((v) => (
               <Line key={`g${v}`} x1={GUTTER} x2={width} y1={y(v)} y2={y(v)} stroke={c.chartGrid} />
             ))}
-            {area ? <Path d={area} fill="url(#fillYou)" /> : null}
+            {area ? <Path d={area} fill={`url(#fillYou${p.exam.id})`} /> : null}
             {marks.map((m) => (
-              <Line key={`t${m.exam.id}`} x1={x(m.day)} x2={x(m.day)} y1={height} y2={0} stroke={m.ok ? c.milestone : c.amberLine}
+              <Line key={`t${m.exam.id}`} x1={x(m.day)} x2={x(m.day)} y1={height} y2={0} stroke={m.ok ? c.milestone : c.missLine}
                 strokeWidth={1.5} strokeDasharray="3 4" strokeOpacity={0.55} />
             ))}
             <Path d={path(p.goalLine)} fill="none" stroke={c.muted} strokeWidth={1.5} strokeDasharray="6 4" />
@@ -219,23 +225,23 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
               <Circle key={`b${s.day}`} cx={x(s.day)} cy={y(s.value)} r={4} fill={c.boostLine} stroke={c.auroraBase} strokeWidth={1.5} />
             ))}
             {you.length > 2 && (
-              <Path d={path(you.slice(0, -1))} fill="none" stroke={c.good} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
+              <Path d={path(you.slice(0, -1))} fill="none" stroke={gc} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
             )}
             {/* Past days: a small dot each (full chart) */}
             {!compact && you.slice(0, -1).map((pt) => (
-              <Circle key={`h${pt.day}`} cx={x(pt.day)} cy={y(pt.value)} r={2.4} fill={c.good} />
+              <Circle key={`h${pt.day}`} cx={x(pt.day)} cy={y(pt.value)} r={2.4} fill={gc} />
             ))}
             {/* The newest change in lighter green, flashing */}
             {prev && (
               <AnimatedPath d={`M${x(prev.day).toFixed(1)} ${y(prev.value).toFixed(1)} L${x(last.day).toFixed(1)} ${y(last.value).toFixed(1)}`}
-                stroke={c.goodNew} strokeWidth={3.2} strokeLinecap="round" fill="none" animatedProps={freshProps} />
+                stroke={gc} strokeWidth={3.2} strokeLinecap="round" fill="none" animatedProps={freshProps} />
             )}
             {/* Milestone diamonds (Dec 15, all on the big exam's readiness scale): gray = X, the readiness that day
                 (expected); a marked quiz adds R = X × your score ÷ the quiz's expected score, blue when it reaches the
                 goal path, amber when short, joined to X by a short line */}
             {marks.map((m) => {
               const cx = x(m.day), r = dr, xy = y(xOf(m));
-              const color = m.ok ? c.milestone : c.amberLine;
+              const color = m.ok ? c.milestone : c.missLine;
               return (
                 <G key={`d${m.exam.id}`}>
                   {m.adjusted !== null && <Line x1={cx} x2={cx} y1={xy} y2={y(m.adjusted)} stroke={color} strokeWidth={2} strokeOpacity={0.6} />}
@@ -263,7 +269,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
               <AnimatedPath d={`M${x(flash.from.day).toFixed(1)} ${y(flash.from.value).toFixed(1)} L${x(last.day).toFixed(1)} ${y(last.value).toFixed(1)}`}
                 stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" fill="none" animatedProps={flashProps} />
             )}
-            <Circle cx={x(last.day)} cy={y(last.value)} r={5.5} fill={prev ? c.goodNew : c.good} stroke={c.auroraBase} strokeWidth={2} />
+            <Circle cx={x(last.day)} cy={y(last.value)} r={5.5} fill={gc} stroke={c.auroraBase} strokeWidth={2} />
           </Svg>
         )}
         {/* The % scale and the past days' percentages (full chart) */}
@@ -289,7 +295,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
             )}
           </View>
         )}
-        {/* The violet line's % at each stop: above the dot, below when a diamond or the forecast sits right above */}
+        {/* The slider line's % at each stop: above the dot, below when a diamond or the forecast sits right above */}
         {boostStops.length > 0 && (
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height }}>
             {boostStops.map((s) => {
@@ -313,8 +319,8 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
                 <View key={`p${m.exam.id}`} style={{ position: 'absolute', left: Math.min(width - 44, Math.max(GUTTER - 4, at - 22)), width: 44, alignItems: 'center', top: height - 20 }}>
                   <Text maxFontSizeMultiplier={1.2} numberOfLines={1}
                     style={{
-                      fontSize: 11, fontWeight: '800', color: m.ok ? c.milestoneText : c.amberText, overflow: 'hidden', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1,
-                      ...(isNext ? { backgroundColor: m.ok ? c.milestoneBg : c.amberBg, borderWidth: 1, borderColor: m.ok ? c.milestoneEdge : c.amberEdge } : {}),
+                      fontSize: 11, fontWeight: '800', color: m.ok ? c.milestoneText : c.missText, overflow: 'hidden', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1,
+                      ...(isNext ? { backgroundColor: m.ok ? c.milestoneBg : c.missBg, borderWidth: 1, borderColor: m.ok ? c.milestoneEdge : c.missEdge } : {}),
                     }}>
                     {m.short}{m.past && m.ok ? ' ✓' : ''}
                   </Text>
@@ -348,11 +354,11 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
               const cy = y(d.value);
               const left = Math.min(width - W, Math.max(0, x(m.day) - W / 2));
               const top = cy > H + 12 ? cy - H - 10 : Math.min(height - H, cy + 14);
-              const fg = d.kind === 'r' ? (m.ok ? c.milestoneText : c.amberText) : c.ink;
+              const fg = d.kind === 'r' ? (m.ok ? c.milestoneText : c.missText) : c.ink;
               return (
                 <View pointerEvents="none"
                   style={{ position: 'absolute', left, top, width: W, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12,
-                    backgroundColor: c.glassSolid, borderWidth: 1, borderColor: d.kind === 'r' ? (m.ok ? c.milestoneEdge : c.amberEdge) : c.glassEdge }}>
+                    backgroundColor: c.glassSolid, borderWidth: 1, borderColor: d.kind === 'r' ? (m.ok ? c.milestoneEdge : c.missEdge) : c.glassEdge }}>
                   <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontSize: 11, color: c.textSecondary }}>
                     {m.exam.name} · {m.past ? shortDate(m.day) : weekday(m.day)}
                   </Text>
@@ -383,7 +389,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
           const at = x(m.day);
           if (at < 46 || at > width - 96) return null;
           return (
-            <Text key={`l${m.exam.id}`} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ position: 'absolute', left: at - 16, width: 32, textAlign: 'center', fontSize: 11, fontWeight: '800', color: m.ok ? c.milestoneText : c.amberText }}>{m.short}</Text>
+            <Text key={`l${m.exam.id}`} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ position: 'absolute', left: at - 16, width: 32, textAlign: 'center', fontSize: 11, fontWeight: '800', color: m.ok ? c.milestoneText : c.missText }}>{m.short}</Text>
           );
         })}
         {/* "Today" under the dot, when there's room between the two end labels */}
@@ -416,16 +422,16 @@ function diamondsOf(m: Milestone): { kind: 'x' | 'r'; value: number; text: strin
   if (m.adjusted === null) return [xs];
   return [xs, {
     kind: 'r', value: m.adjusted,
-    text: tr(`With your score ${pct(m.adjusted)}`, `내 점수 반영 ${pct(m.adjusted)}`),
-    sub: tr(`Scored ${realPct(m.real!)} of ${pct(m.expected!)} expected`, `예상 ${pct(m.expected!)} 중 ${realPct(m.real!)} 받음`),
+    text: tr(`With your Grade ${pct(m.adjusted)}`, `내 성적 반영 ${pct(m.adjusted)}`),
+    sub: tr(`Grade ${realPct(m.real!)} of ${pct(m.expected!)} expected`, `예상 ${pct(m.expected!)} 중 ${realPct(m.real!)} 받음`),
   }];
 }
 
 // What the chart's lines and numbers mean (the legend's ⓘ)
 function explainChart() {
   Alert.alert(tr('Reading the chart', '그래프 보는 법'), tr(
-    'Exam readiness (green line): the score you’d expect on exam day, from how well you know the exam’s words that day. The small % on the line are earlier days.\n\nForecast (dotted): where readiness is heading if you keep up your reviews.\n\nWith +N min (violet): the same with extra minutes a night from the slider, with the % you’d reach by each quiz and on exam day.\n\nGoal path (gray): where you need to be to reach 90% on exam day. Gray diamonds: your expected readiness on each quiz day. On a quiz you’ve marked, a second diamond shows that readiness with your score: expected readiness × your score ÷ the quiz’s expected score (blue = on the goal path, amber = under it). Touch a diamond and slide between them to see each number.',
-    '시험 준비도(초록 선): 그날 시험 단어를 얼마나 잘 아는지로 본 시험 날 예상 점수예요. 선 위의 작은 %는 지난 날들의 준비도예요.\n\n예상(점선): 복습을 계속하면 준비도가 갈 곳이에요.\n\n+N분(보라색): 슬라이더의 매일 밤 추가 시간을 더했을 때예요. 각 퀴즈와 시험 날에 도달할 %가 표시돼요.\n\n목표 경로(회색): 시험 날 90%에 가려면 있어야 할 위치예요. 회색 다이아몬드: 각 퀴즈 날의 예상 준비도예요. 결과를 표시한 퀴즈는 두 번째 다이아몬드가 내 점수를 반영한 준비도를 보여줘요: 예상 준비도 × 내 점수 ÷ 퀴즈 예상 점수 (파란색 = 목표 경로 위, 주황색 = 아래). 다이아몬드를 누른 채 움직이면 각 숫자가 보여요.',
+    'Exam readiness (solid line): the score you’d expect on exam day, from how well you know the exam’s words that day. Its color is the Grade it ends on: C purple, B lime, A green, A+ blue, pink under C (your real Grade once the exam is done). The small % on the line are earlier days.\n\nForecast (dotted): where readiness is heading if you keep up your reviews.\n\nWith +N min (dark dotted): the same with extra minutes a night from the slider, with the % you’d reach by each quiz and on exam day.\n\nGoal path (gray): where you need to be to reach 90% on exam day. Gray diamonds: your expected readiness on each quiz day. On a quiz you’ve marked, a second diamond shows that readiness with your Grade: expected readiness × your Grade ÷ the quiz’s expected Grade (blue = on the goal path, pink = under it). Touch a diamond and slide between them to see each number.',
+    '시험 준비도(실선): 그날 시험 단어를 얼마나 잘 아는지로 본 시험 날 예상 성적이에요. 선 색은 끝나는 등급이에요: C 보라, B 라임, A 초록, A+ 파랑, C 아래는 분홍 (시험이 끝나면 실제 성적). 선 위의 작은 %는 지난 날들의 준비도예요.\n\n예상(점선): 복습을 계속하면 준비도가 갈 곳이에요.\n\n+N분(진한 점선): 슬라이더의 매일 밤 추가 시간을 더했을 때예요. 각 퀴즈와 시험 날에 도달할 %가 표시돼요.\n\n목표 경로(회색): 시험 날 90%에 가려면 있어야 할 위치예요. 회색 다이아몬드: 각 퀴즈 날의 예상 준비도예요. 결과를 표시한 퀴즈는 두 번째 다이아몬드가 내 성적을 반영한 준비도를 보여줘요: 예상 준비도 × 내 성적 ÷ 퀴즈 예상 성적 (파란색 = 목표 경로 위, 분홍색 = 아래). 다이아몬드를 누른 채 움직이면 각 숫자가 보여요.',
   ));
 }
 
@@ -443,10 +449,10 @@ function Legend({ color, kind, text }: { color: string; kind: 'solid' | 'dotted'
   );
 }
 
-// Status colors: green on track (or done), amber a little short. Never red.
+// Status colors: green on track (or done), pink a little short. Never red.
 function tone(p: Projection, c: ReturnType<typeof useTheme>) {
-  return p.amber
-    ? { fg: c.amberText, bg: c.amberBg, edge: c.amberEdge, icon: c.amberLine, glow: undefined }
+  return p.amber // a little short: pink, like a missed milestone (Dec 15; was amber)
+    ? { fg: c.missText, bg: c.missBg, edge: c.missEdge, icon: c.missLine, glow: undefined }
     : { fg: c.goodText, bg: c.goodBg, edge: c.goodEdge, icon: c.good, glow: `0 0 30px ${c.goodBg}` };
 }
 
@@ -467,16 +473,24 @@ export function ExamStatusCard({ p }: { p: Projection }) {
   const c = useTheme();
   const t = tone(p, c);
   const { title, detail } = statusText(p);
+  const [held, setHeld] = useState(false);
+  // A past exam (Dec 15): the title alone; the detail shows while you hold the ⓘ
+  const past = p.days < 0;
   return (
-    <View accessible style={{
+    <View accessible accessibilityLabel={`${title}. ${detail}`} style={{
       borderRadius: 22, borderCurve: 'continuous', paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 12,
       backgroundColor: t.bg, borderWidth: 1, borderColor: t.edge, boxShadow: t.glow,
     }}>
       <SymbolView name={p.amber ? 'arrow.up.right' : 'chart.line.uptrend.xyaxis'} size={24} weight="semibold" tintColor={t.icon} />
       <View style={{ flex: 1 }}>
         <Text style={{ fontSize: 16, fontWeight: '700', color: t.fg }}>{title}</Text>
-        <Text style={{ fontSize: 13, color: t.fg, opacity: 0.8, marginTop: 1 }}>{detail}</Text>
+        {(!past || held) && <Text style={{ fontSize: 13, color: t.fg, opacity: 0.8, marginTop: 1 }}>{detail}</Text>}
       </View>
+      {past && (
+        <Pressable onPressIn={() => setHeld(true)} onPressOut={() => setHeld(false)} hitSlop={12} accessibilityElementsHidden>
+          <SymbolView name={held ? 'info.circle.fill' : 'info.circle'} size={20} tintColor={t.fg} />
+        </Pressable>
+      )}
     </View>
   );
 }

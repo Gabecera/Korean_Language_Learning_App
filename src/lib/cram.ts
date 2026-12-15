@@ -1,6 +1,7 @@
 import { isKept, type Word } from '../data/words';
 import { db, loadSavedCards, saveCard } from './db';
-import { daysUntil, examHappenedAt, examMoment, examWords, getExam, type Exam } from './exams';
+import { daysUntil, examHappenedAt, examMoment, examWords, getExam, listExams, type Exam } from './exams';
+import { listUserGroups } from './user-words';
 import { examDayRecall } from './scheduler';
 
 // Cram (Batch 6, docs/plans/progress-minutes-cram.md §4): a timed session on one exam's words, lowest
@@ -48,6 +49,22 @@ export function cramOffered(e: Exam | null): boolean {
 // Home's chip: the last 7 days before the exam (exam day included)
 export function cramChip(e: Exam | null): boolean {
   return !!e && e.date !== null && daysUntil(e.date) >= 0 && daysUntil(e.date) <= CRAM_CHIP_DAYS && cramOffered(e);
+}
+
+// Home's Cram button (Dec 15): the day before an exam and exam day (until it's over), any kind, the nearest
+// first (a midterm / final before a quiz on the same day)
+export function cramToday(now = Date.now()): Exam | null {
+  const found: Exam[] = [];
+  for (const g of listUserGroups()) {
+    for (const e of listExams(g.id)) {
+      if (e.date === null) continue;
+      const d = daysUntil(e.date);
+      if (d < 0 || d > 1 || (examHappenedAt(e) ?? Infinity) <= now || !cramOffered(e)) continue;
+      found.push(e);
+    }
+  }
+  found.sort((a, b) => a.date! - b.date! || Number(a.kind === 'quiz') - Number(b.kind === 'quiz'));
+  return found[0] ?? null;
 }
 
 // ---------- After the exam (check 14) ----------

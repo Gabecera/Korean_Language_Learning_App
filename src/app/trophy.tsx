@@ -26,8 +26,8 @@ import { markTrophySeen, saveExamScore, tierFor, trophyBasisLine, trophyFor, typ
 
 // The exam trophy moment (docs/plans/warrior-trophy.md), opened once from Home after a midterm, final
 // or other exam: the trophy springs in with sparkles, the warrior stands over the fallen boss (plant:
-// watered in the sun), "Your score 82%" / "Expected 88%", the gear earned, one button.
-// Before it (bot findings Batch 4), once: "How did it go? Enter your score (optional)" with Skip; the
+// watered in the sun), "Your grade 82%" / "Expected 88%", the gear earned, one button.
+// Before it (bot findings Batch 4), once: "How did it go? Enter your grade (optional)" with Skip; the
 // score picks the tier, else the expected score on exam day.
 // /trophy?exam=<id>, or (dev test) /trophy?test=1&tier=gold&companion=warrior&ask=1: nothing saved.
 
@@ -112,19 +112,19 @@ export default function TrophyScreen() {
             <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word"
               style={{ fontSize: 30, fontWeight: '700', letterSpacing: -0.5, color: c.ink, textAlign: 'center' }}>{tr(`${t.name} done. How did it go?`, `${t.name} 끝! 어땠어요?`)}</Text>
             <Glass radius={26} style={{ padding: 18, gap: 12 }}>
-              <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{tr('Enter your score (optional)', '점수 입력 (선택)')}</Text>
+              <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{tr('Enter your Grade (optional)', '점수 입력 (선택)')}</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <TextInput value={score} onChangeText={(x) => setScore(x.replace(/[^0-9]/g, '').slice(0, 3))} placeholder="82"
-                  placeholderTextColor={c.muted} keyboardType="number-pad" autoFocus accessibilityLabel={tr('Your score in percent', '내 점수 (퍼센트)')}
+                  placeholderTextColor={c.muted} keyboardType="number-pad" autoFocus accessibilityLabel={tr('Your Grade in percent', '내 성적 (퍼센트)')}
                   returnKeyType="done" onSubmitEditing={() => finishAsking(true)} style={[glassInput(c), { flex: 1, fontSize: 22 }]} />
                 <Text style={{ fontSize: 20, color: c.textSecondary }}>%</Text>
               </View>
               <Text style={{ fontSize: 13, color: c.textSecondary }}>
-                {tr(`Your trophy uses it. Without it, the trophy uses your expected score: ${pct(t.expected)}.`, `트로피에 쓰여요. 없으면 예상 점수(${pct(t.expected)})로 정해져요.`)}
+                {tr(`Your trophy uses it. Without it, the trophy uses your expected Grade: ${pct(t.expected)}.`, `트로피에 쓰여요. 없으면 예상 성적(${pct(t.expected)})로 정해져요.`)}
               </Text>
             </Glass>
           </View>
-          <GlowButton label={tr('Save score', '점수 저장')} size="lg" disabled={scoreValue === null} onPress={() => finishAsking(true)} />
+          <GlowButton label={tr('Save Grade', '점수 저장')} size="lg" disabled={scoreValue === null} onPress={() => finishAsking(true)} />
           <Pressable onPress={() => finishAsking(false)} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', padding: 8 }}>
             <Text style={{ fontSize: 16, fontWeight: '600', color: c.textSecondary }}>{tr('Skip', '건너뛰기')}</Text>
           </Pressable>

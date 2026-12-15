@@ -59,6 +59,8 @@ export const nav = {
     if (now - lastBack < GAP_MS) return;
     lastBack = now;
     last = now;
-    router.back();
+    // Nothing to go back to (a screen reopened on its own after a reload): go Home instead of doing nothing
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
   },
 };

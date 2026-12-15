@@ -5,7 +5,7 @@ import { useTheme } from '../constants/colors';
 import { CHECKPOINTS, pctNum, type TonightGain } from '../lib/exam-projection';
 import { t } from '../lib/i18n';
 
-// Once a night on "Watered today ✓" during an exam window (Part 3c-4, screen 23): "Midterm expected score" (the expected score with what's scheduled, bot findings Batch 4),
+// Once a night on "Watered today ✓" during an exam window (Part 3c-4, screen 23): "Midterm expected grade" (the expected score with what's scheduled, bot findings Batch 4),
 // the bar with tonight's gain in light green, "+6% tonight" popping above it, "78% → 84%" counting up.
 // Bar + number move over 0.7 s, the pop fades after 2 s. Reduce Motion = the final state.
 const MOVE_MS = 700;
@@ -53,7 +53,7 @@ function ReadyBar({ g }: { g: TonightGain }) {
 
   return (
     <View style={{ alignSelf: 'stretch', gap: 6, marginTop: 14 }} accessible
-      accessibilityLabel={t(`${name} expected score: ${from}% to ${to}%, plus ${to - from}% tonight`, `${name} 예상 점수: ${from}%에서 ${to}%로, 오늘 밤 +${to - from}%`)}>
+      accessibilityLabel={t(`${name} expected Grade: ${from}% to ${to}%, plus ${to - from}% tonight`, `${name} 예상 성적: ${from}%에서 ${to}%로, 오늘 밤 +${to - from}%`)}>
       {/* "+6% tonight" pops above the gain */}
       <View style={{ height: 18 }}>
         <Animated.Text style={{
@@ -71,7 +71,7 @@ function ReadyBar({ g }: { g: TonightGain }) {
         ))}
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text style={{ fontSize: 13, color: c.textSecondary }}>{t(`${name} expected score`, `${name} 예상 점수`)}</Text>
+        <Text style={{ fontSize: 13, color: c.textSecondary }}>{t(`${name} expected Grade`, `${name} 예상 성적`)}</Text>
         <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'] }}>{from}% → {shown}%</Text>
       </View>
     </View>

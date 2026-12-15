@@ -154,15 +154,15 @@ export default function ExamScreen() {
 
       {scorable && (
         <>
-          <Text style={label}>{t('YOUR SCORE', '내 점수')}</Text>
+          <Text style={label}>{t('YOUR GRADE', '내 성적')}</Text>
           <View style={card}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <TextInput value={score} onChangeText={(v) => setScore(v.replace(/[^0-9]/g, '').slice(0, 3))} placeholder={t('Optional', '선택')}
-                placeholderTextColor={c.muted} keyboardType="number-pad" returnKeyType="done" accessibilityLabel={t('Your score in percent', '내 점수 (퍼센트)')}
+                placeholderTextColor={c.muted} keyboardType="number-pad" returnKeyType="done" accessibilityLabel={t('Your Grade in percent', '내 성적 (퍼센트)')}
                 style={[glassInput(c), { flex: 1 }]} />
               <Text style={{ fontSize: 17, color: c.textSecondary }}>%</Text>
             </View>
-            <Text style={note}>{t('Your real score picks the trophy. Without one, the trophy uses the expected score on exam day.', '실제 점수로 트로피가 정해져요. 점수가 없으면 시험 날 예상 점수를 써요.')}</Text>
+            <Text style={note}>{t('Your real Grade picks the trophy. Without one, the trophy uses the expected Grade on exam day.', '실제 점수로 트로피가 정해져요. 점수가 없으면 시험 날 예상 성적을 써요.')}</Text>
           </View>
         </>
       )}
