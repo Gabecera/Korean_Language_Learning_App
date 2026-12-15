@@ -4,6 +4,7 @@
 // (lib/viewer/boot.ts). Your own database, localStorage and files are never opened or changed;
 // Close deletes the copy and reloads with yours. Nothing done while viewing is saved or sent.
 import { reloadAppAsync } from 'expo';
+import { router } from 'expo-router';
 import { Directory, File } from 'expo-file-system';
 import { ownStorage, phoneServer, viewerDir } from './boot';
 import { MARKER, type BotPhone } from './state';
@@ -37,6 +38,7 @@ export async function openBotPhone(p: SavedPhone): Promise<void> {
   await File.downloadFileAsync(`${phoneServer()}/phones/${encodeURIComponent(p.run)}/${p.id}.db`, new File(dir, file));
   const { bot, name, date, tz, wallClock, run, id, store } = p;
   ownStorage().setItem(MARKER, JSON.stringify({ bot, name, date, tz, wallClock, run, id, file, store }));
+  await homeFirst();
   await reloadAppAsync('Open bot’s phone');
 }
 
@@ -48,7 +50,16 @@ export async function closeBotPhone(): Promise<void> {
   } catch {
     // the database is still open: the copy is replaced on the next open anyway
   }
+  await homeFirst();
   await reloadAppAsync('Close bot’s phone');
+}
+
+// Close every open screen before reloading, so the app comes back on Home (not on a screen with nothing under it)
+async function homeFirst() {
+  try {
+    if (router.canDismiss()) router.dismissAll();
+  } catch {}
+  await new Promise((r) => setTimeout(r, 400));
 }
 
 // "Rosa's phone was on Asia/Seoul time" when it differs from this phone's

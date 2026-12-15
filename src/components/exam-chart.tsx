@@ -422,7 +422,7 @@ function diamondsOf(m: Milestone): { kind: 'x' | 'r'; value: number; text: strin
   if (m.adjusted === null) return [xs];
   return [xs, {
     kind: 'r', value: m.adjusted,
-    text: tr(`With your Grade ${pct(m.adjusted)}`, `내 성적 반영 ${pct(m.adjusted)}`),
+    text: tr(`Actual readiness ${pct(m.adjusted)}`, `실제 준비도 ${pct(m.adjusted)}`),
     sub: tr(`Grade ${realPct(m.real!)} of ${pct(m.expected!)} expected`, `예상 ${pct(m.expected!)} 중 ${realPct(m.real!)} 받음`),
   }];
 }
@@ -430,8 +430,8 @@ function diamondsOf(m: Milestone): { kind: 'x' | 'r'; value: number; text: strin
 // What the chart's lines and numbers mean (the legend's ⓘ)
 function explainChart() {
   Alert.alert(tr('Reading the chart', '그래프 보는 법'), tr(
-    'Exam readiness (solid line): the score you’d expect on exam day, from how well you know the exam’s words that day. Its color is the Grade it ends on: C purple, B lime, A green, A+ blue, pink under C (your real Grade once the exam is done). The small % on the line are earlier days.\n\nForecast (dotted): where readiness is heading if you keep up your reviews.\n\nWith +N min (dark dotted): the same with extra minutes a night from the slider, with the % you’d reach by each quiz and on exam day.\n\nGoal path (gray): where you need to be to reach 90% on exam day. Gray diamonds: your expected readiness on each quiz day. On a quiz you’ve marked, a second diamond shows that readiness with your Grade: expected readiness × your Grade ÷ the quiz’s expected Grade (blue = on the goal path, pink = under it). Touch a diamond and slide between them to see each number.',
-    '시험 준비도(실선): 그날 시험 단어를 얼마나 잘 아는지로 본 시험 날 예상 성적이에요. 선 색은 끝나는 등급이에요: C 보라, B 라임, A 초록, A+ 파랑, C 아래는 분홍 (시험이 끝나면 실제 성적). 선 위의 작은 %는 지난 날들의 준비도예요.\n\n예상(점선): 복습을 계속하면 준비도가 갈 곳이에요.\n\n+N분(진한 점선): 슬라이더의 매일 밤 추가 시간을 더했을 때예요. 각 퀴즈와 시험 날에 도달할 %가 표시돼요.\n\n목표 경로(회색): 시험 날 90%에 가려면 있어야 할 위치예요. 회색 다이아몬드: 각 퀴즈 날의 예상 준비도예요. 결과를 표시한 퀴즈는 두 번째 다이아몬드가 내 성적을 반영한 준비도를 보여줘요: 예상 준비도 × 내 성적 ÷ 퀴즈 예상 성적 (파란색 = 목표 경로 위, 분홍색 = 아래). 다이아몬드를 누른 채 움직이면 각 숫자가 보여요.',
+    'Exam readiness (solid line): the score you’d expect on exam day, from how well you know the exam’s words that day. Its color is the Grade it ends on: C purple, B lime, A green, A+ blue, pink under C (your real Grade once the exam is done). The small % on the line are earlier days.\n\nForecast (dotted): where readiness is heading if you keep up your reviews.\n\nWith +N min (dark dotted): the same with extra minutes a night from the slider, with the % you’d reach by each quiz and on exam day.\n\nGoal path (gray): where you need to be to reach 90% on exam day. Gray diamonds: your expected readiness on each quiz day. On a quiz you’ve marked, a second diamond shows your actual readiness: expected readiness × your Grade ÷ the quiz’s expected Grade (blue = on the goal path, pink = under it). Touch a diamond and slide between them to see each number.',
+    '시험 준비도(실선): 그날 시험 단어를 얼마나 잘 아는지로 본 시험 날 예상 성적이에요. 선 색은 끝나는 등급이에요: C 보라, B 라임, A 초록, A+ 파랑, C 아래는 분홍 (시험이 끝나면 실제 성적). 선 위의 작은 %는 지난 날들의 준비도예요.\n\n예상(점선): 복습을 계속하면 준비도가 갈 곳이에요.\n\n+N분(진한 점선): 슬라이더의 매일 밤 추가 시간을 더했을 때예요. 각 퀴즈와 시험 날에 도달할 %가 표시돼요.\n\n목표 경로(회색): 시험 날 90%에 가려면 있어야 할 위치예요. 회색 다이아몬드: 각 퀴즈 날의 예상 준비도예요. 결과를 표시한 퀴즈는 두 번째 다이아몬드가 실제 준비도를 보여줘요: 예상 준비도 × 내 성적 ÷ 퀴즈 예상 성적 (파란색 = 목표 경로 위, 분홍색 = 아래). 다이아몬드를 누른 채 움직이면 각 숫자가 보여요.',
   ));
 }
 
@@ -474,8 +474,7 @@ export function ExamStatusCard({ p }: { p: Projection }) {
   const t = tone(p, c);
   const { title, detail } = statusText(p);
   const [held, setHeld] = useState(false);
-  // A past exam (Dec 15): the title alone; the detail shows while you hold the ⓘ
-  const past = p.days < 0;
+  // Every exam (Dec 15): the title alone; the detail shows while you hold the ⓘ
   return (
     <View accessible accessibilityLabel={`${title}. ${detail}`} style={{
       borderRadius: 22, borderCurve: 'continuous', paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 12,
@@ -484,9 +483,9 @@ export function ExamStatusCard({ p }: { p: Projection }) {
       <SymbolView name={p.amber ? 'arrow.up.right' : 'chart.line.uptrend.xyaxis'} size={24} weight="semibold" tintColor={t.icon} />
       <View style={{ flex: 1 }}>
         <Text style={{ fontSize: 16, fontWeight: '700', color: t.fg }}>{title}</Text>
-        {(!past || held) && <Text style={{ fontSize: 13, color: t.fg, opacity: 0.8, marginTop: 1 }}>{detail}</Text>}
+        {held && <Text style={{ fontSize: 13, color: t.fg, opacity: 0.8, marginTop: 1 }}>{detail}</Text>}
       </View>
-      {past && (
+      {(
         <Pressable onPressIn={() => setHeld(true)} onPressOut={() => setHeld(false)} hitSlop={12} accessibilityElementsHidden>
           <SymbolView name={held ? 'info.circle.fill' : 'info.circle'} size={20} tintColor={t.fg} />
         </Pressable>

@@ -59,8 +59,15 @@ export const nav = {
     if (now - lastBack < GAP_MS) return;
     lastBack = now;
     last = now;
-    // Nothing to go back to (a screen reopened on its own after a reload): go Home instead of doing nothing
+    // Nothing to go back to (a screen reopened on its own after a reload): go Home instead of doing nothing.
+    // And if a back didn't change the screen (seen after a bot's phone reload, Dec 15), close every modal
+    const before = current;
     if (router.canGoBack()) router.back();
     else router.replace('/');
+    setTimeout(() => {
+      if (current !== before) return;
+      if (router.canDismiss()) router.dismissAll();
+      else router.replace('/');
+    }, 450);
   },
 };

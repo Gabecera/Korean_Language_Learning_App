@@ -74,8 +74,8 @@ export const palette = {
     missText: '#8C2A5E',
     missBg: 'rgba(178,58,122,0.12)',
     missEdge: 'rgba(178,58,122,0.35)',
-    // Letter grades (Dec 15), by what they mean: C purple (passing; Gabe didn't want mustard, and teal looked like A+), B lime (good), A green (the goal), A+ blue (top)
-    gradeC: '#7E4BB8',
+    // Letter grades (Dec 15), by what they mean: C dusty lavender (passing; not mustard, teal looked like A+, bright purple was too bold), B lime (good), A green (the goal), A+ blue (top)
+    gradeC: '#76699A',
     gradeB: '#5C7A00',
     gradeA: '#1E8A52',
     gradeAPlus: '#2A6CAB',
@@ -154,7 +154,7 @@ export const palette = {
     missText: '#FFD3EA',
     missBg: 'rgba(242,154,200,0.14)',
     missEdge: 'rgba(242,154,200,0.40)',
-    gradeC: '#CDA8FF',
+    gradeC: '#B8AED6',
     gradeB: '#C5E46A',
     gradeA: '#7CE3A6',
     gradeAPlus: '#8EC5FF',

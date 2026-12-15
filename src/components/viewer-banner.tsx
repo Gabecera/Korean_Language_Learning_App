@@ -28,8 +28,8 @@ export function ViewerBanner() {
       <Pressable onPress={ask} disabled={closing} hitSlop={6} accessibilityRole="button"
         accessibilityLabel={`Viewing ${v.name}'s phone, ${day}, nothing is saved`} accessibilityHint="Shows the Close button"
         style={{
-          position: 'absolute', left: 32, bottom: Math.max(2, (strip - 22) / 2), maxWidth: width / 2 - 103, height: 22,
-          flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, borderRadius: 11,
+          position: 'absolute', left: 26, bottom: Math.max(2, (strip - 22) / 2), maxWidth: width / 2 - 92, height: 22,
+          flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7, borderRadius: 11,
           backgroundColor: c.amberBg, borderWidth: 1, borderColor: c.amberEdge,
         }}>
         <Text maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ fontSize: 11, fontWeight: '700', color: c.amberText }}>
