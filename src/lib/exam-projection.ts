@@ -734,13 +734,14 @@ export function statusText(p: Projection): { title: string; detail: string } {
     // Your real score, once it's in, is the headline: reached = 90% or more; under it, no congratulations,
     // just what happens next (the forecast aims lower, missed words come first)
     if (r !== null && r >= GOAL_SHARE - 1e-9) {
-      return { title: t(`Your Grade ${realPct(r)} · ${letterOf(r)} · goal reached ✓`, `내 성적 ${realPct(r)} · ${letterOf(r)} · 목표 달성 ✓`), detail: t(`Expected ${pct(p.score)} on exam day · ${solid}. 수고했어요!`, `시험 날 예상 ${pct(p.score)} · ${solid}. 수고했어요!`) };
+      return { title: t(`Your Grade ${letterOf(r)} · ${realPct(r)} · goal reached ✓`, `내 성적 ${letterOf(r)} · ${realPct(r)} · 목표 달성 ✓`), detail: t(`Expected ${pct(p.score)} on exam day · ${solid}. 수고했어요!`, `시험 날 예상 ${pct(p.score)} · ${solid}. 수고했어요!`) };
     }
     if (r !== null) {
       const marked = (quizMissCount(p.exam.id) ?? 0) > 0;
       return {
-        title: t(`Your Grade ${realPct(r)} · ${letterOf(r)} (goal ${goal})`, `내 성적 ${realPct(r)} · ${letterOf(r)} (목표 ${goal})`),
-        detail: t(`The app expected ${pct(p.score)}, so it now aims lower for your next exams.`, `앱은 ${pct(p.score)}를 예상했어요. 그래서 다음 시험부터는 예상을 낮춰 잡아요.`)
+        // The goal moved to the detail (Dec 15): a passing Grade shouldn't read like a warning
+        title: t(`Your Grade ${letterOf(r)} · ${realPct(r)}`, `내 성적 ${letterOf(r)} · ${realPct(r)}`),
+        detail: t(`Goal A · ${goal}. The app expected ${pct(p.score)}, so it now aims ${r < p.score ? 'lower' : 'higher'} for your next exams.`, `목표 A · ${goal}. 앱은 ${pct(p.score)}를 예상했어요. 그래서 다음 시험부터는 예상을 ${r < p.score ? '낮춰' : '높여'} 잡아요.`)
           + (marked ? t(' Your missed words are tricky now and come first in your reviews.', ' 틀린 단어는 어려운 단어가 되어 복습에 먼저 나와요.')
             : t(' Mark the words you missed so they come first in your reviews.', ' 틀린 단어를 표시하면 복습에 먼저 나와요.')),
       };
@@ -752,7 +753,7 @@ export function statusText(p: Projection): { title: string; detail: string } {
     // The title says plainly that the real Grade is missing; what the app expected goes in the detail
     return {
       title: t('Exam done · your Grade isn’t in yet', '시험 끝 · 아직 성적이 없어요'),
-      detail: t(`The app expected ${pct(p.score)} (${letterOf(p.score)}) on exam day · ${solid}.`, `앱의 시험 날 예상은 ${pct(p.score)} (${letterOf(p.score)})였어요 · ${solid}.`) + add,
+      detail: t(`The app expected ${letterOf(p.score)} · ${pct(p.score)} on exam day · ${solid}.`, `앱의 시험 날 예상은 ${letterOf(p.score)} · ${pct(p.score)}였어요 · ${solid}.`) + add,
     };
   }
   if (p.days === 0) return { title: t(`Expected Grade today: ${pct(p.score)}`, `오늘 예상 성적: ${pct(p.score)}`), detail: t('화이팅!', '화이팅!') };

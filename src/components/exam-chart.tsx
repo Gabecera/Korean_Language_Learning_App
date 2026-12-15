@@ -451,8 +451,20 @@ function Legend({ color, kind, text }: { color: string; kind: 'solid' | 'dotted'
 
 // Status colors: green on track (or done), pink a little short. Never red.
 function tone(p: Projection, c: ReturnType<typeof useTheme>) {
-  return p.amber // a little short: pink, like a missed milestone (Dec 15; was amber)
-    ? { fg: c.missText, bg: c.missBg, edge: c.missEdge, icon: c.missLine, glow: undefined }
+  // Dec 15: a finished exam with your Grade takes that Grade's color; pink only when it's under C (failed).
+  // No Grade yet, or a little short before the exam: calm slate (the amber tokens); else green
+  if (p.days < 0) {
+    const r = realScore(p.exam);
+    const g = r === null ? null : gradeOf(r);
+    if (g) {
+      const col = gradeColor(g, c);
+      return { fg: c.ink, bg: `${col}22`, edge: `${col}66`, icon: col, glow: undefined };
+    }
+    if (r !== null) return { fg: c.missText, bg: c.missBg, edge: c.missEdge, icon: c.missLine, glow: undefined };
+    return { fg: c.amberText, bg: c.amberBg, edge: c.amberEdge, icon: c.amberLine, glow: undefined };
+  }
+  return p.amber
+    ? { fg: c.amberText, bg: c.amberBg, edge: c.amberEdge, icon: c.amberLine, glow: undefined }
     : { fg: c.goodText, bg: c.goodBg, edge: c.goodEdge, icon: c.good, glow: `0 0 30px ${c.goodBg}` };
 }
 

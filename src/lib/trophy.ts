@@ -54,7 +54,7 @@ export function trophyFor(e: Exam, groupName = ''): Trophy | null {
 
 // "Your grade 82%" / "Expected 88%"
 export const trophyBasisLine = (t: Pick<Trophy, 'basis' | 'value'>) =>
-  t.basis === 'score' ? tr(`Your Grade ${Math.round(t.value * 100)}% · ${letterOf(t.value)}`, `내 성적 ${Math.round(t.value * 100)}% · ${letterOf(t.value)}`) : tr(`Expected ${pct(t.value)} · ${letterOf(t.value)}`, `예상 ${pct(t.value)} · ${letterOf(t.value)}`);
+  t.basis === 'score' ? tr(`Your Grade ${letterOf(t.value)} · ${Math.round(t.value * 100)}%`, `내 성적 ${letterOf(t.value)} · ${Math.round(t.value * 100)}%`) : tr(`Expected ${letterOf(t.value)} · ${pct(t.value)}`, `예상 ${letterOf(t.value)} · ${pct(t.value)}`);
 
 // Saves your real score (0–100, null clears it) next to the exam-day expected score (raw, before the
 // correction), so later forecasts learn from it (scoreBias in exam-projection.ts)

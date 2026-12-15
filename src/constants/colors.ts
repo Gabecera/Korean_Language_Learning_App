@@ -50,8 +50,9 @@ export const palette = {
     glow: '0 8px 24px rgba(31,78,121,0.35)', // under the GlowButton
     flame: '#F08A2C',
     flameInner: '#FFC46B',
-    amberText: '#7F4A00',
-    amberBg: '#FFF1D6',
+    // "amber" is a name only since Dec 15: Gabe doesn't like orange, so warnings are a calm slate blue
+    amberText: '#3A4763',
+    amberBg: '#E3E8F2',
     foe: '#C93A4C',
     drop: '#4AA8F0',
     // Exam projections (Exams tab): "on track" green, "a little short" amber (never red)
@@ -60,8 +61,8 @@ export const palette = {
     goodEdge: 'rgba(30,138,82,0.35)',
     goodText: '#155C37',
     onGood: '#FFFFFF',       // icon on a filled `good` circle (earned gear)
-    amberLine: '#B5600F',
-    amberEdge: 'rgba(154,91,0,0.30)',
+    amberLine: '#56647F',
+    amberEdge: 'rgba(58,71,99,0.30)',
     // Exam milestones (quiz diamonds) reached: blue, so they stand apart from the green You line (Dec 14)
     milestone: '#2A6CAB',
     milestoneText: '#1C4F80',
@@ -133,8 +134,8 @@ export const palette = {
     glow: '0 8px 28px rgba(64,140,220,0.45)',
     flame: '#FFB86B',
     flameInner: '#FFE2A8',
-    amberText: '#FFD08A',
-    amberBg: 'rgba(255,184,107,0.16)',
+    amberText: '#D7DEF0',
+    amberBg: 'rgba(180,195,225,0.14)',
     foe: '#FF7A8A',
     drop: '#7CC4F2',
     // Exam projections (YourExam.dc.html)
@@ -143,8 +144,8 @@ export const palette = {
     goodEdge: 'rgba(124,227,166,0.38)',
     goodText: '#C9FFE0',
     onGood: '#04201A',
-    amberLine: '#FFB86B',
-    amberEdge: 'rgba(255,184,107,0.40)',
+    amberLine: '#AEBBD8',
+    amberEdge: 'rgba(180,195,225,0.40)',
     milestone: '#8EC5FF',
     milestoneText: '#D6EAFF',
     milestoneBg: 'rgba(142,197,255,0.14)',

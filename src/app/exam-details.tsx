@@ -154,8 +154,8 @@ export default function ExamDetails() {
                 return (
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
                     <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>
-                      {t('Expected Grade ', '예상 성적 ')}<Text style={{ fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{pct(shown)}</Text>
-                      <Text style={{ fontWeight: '800', color: gradeColor(gradeOf(shown), c) }}> · {letterOf(shown)}</Text>
+                      {t('Expected Grade ', '예상 성적 ')}<Text style={{ fontSize: 22, fontWeight: '800', color: gradeColor(gradeOf(shown), c) }}>{letterOf(shown)}</Text>
+                      <Text style={{ fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] }}> · {pct(shown)}</Text>
                       {gain > 0 ? <Text style={{ color: c.goodText }}>{t(` (+${gain} from your minutes)`, ` (추가 시간으로 +${gain})`)}</Text> : null}
                     </Text>
                     <Text style={{ fontSize: 13, color: c.muted }}>{t(`Goal ${pct(p.goal)}`, `목표 ${pct(p.goal)}`)}</Text>
@@ -219,7 +219,7 @@ export default function ExamDetails() {
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
                     <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{p.days < 0 ? t('On exam day', '시험 날') : t('Earned so far', '지금까지 얻은 점수')}</Text>
                     <Text style={{ fontSize: 13, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>
-                      {pct(s)}{sg ? <Text style={{ color: gradeColor(sg, c), fontWeight: '800' }}> · {sg}</Text> : null}
+                      {sg ? <Text style={{ color: gradeColor(sg, c), fontWeight: '800' }}>{sg} · </Text> : null}{pct(s)}
                     </Text>
                   </View>
                   <View style={{ height: 10, borderRadius: 5, backgroundColor: c.chartGrid }}
@@ -269,7 +269,7 @@ export default function ExamDetails() {
                     const goal = t(`${big} Grade ${pct(m.goal)}`, `${big} 성적 ${pct(m.goal)}`);
                     // A marked quiz (Dec 15): the big exam's readiness that day, and R = readiness × score ÷ expected
                     const line = m.adjusted !== null && m.value !== null
-                      ? t(`Grade ${realPct(m.real!)} (${letterOf(m.real!)}) · expected readiness ${pct(m.value)} · actual readiness ${pct(m.adjusted)}`, `퀴즈 ${realPct(m.real!)} (${letterOf(m.real!)}) · 예상 준비도 ${pct(m.value)} · 실제 준비도 ${pct(m.adjusted)}`) + (m.ok ? ' ✓' : '')
+                      ? t(`Grade ${letterOf(m.real!)} · ${realPct(m.real!)} · expected readiness ${pct(m.value)} · actual readiness ${pct(m.adjusted)}`, `퀴즈 ${letterOf(m.real!)} · ${realPct(m.real!)} · 예상 준비도 ${pct(m.value)} · 실제 준비도 ${pct(m.adjusted)}`) + (m.ok ? ' ✓' : '')
                       : m.value === null
                       ? goal
                       : m.past
