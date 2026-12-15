@@ -14,6 +14,7 @@ import { AuroraBackground } from '../components/glass/aurora-background';
 import { Glass } from '../components/glass/glass';
 import { GlowButton } from '../components/glass/glow-button';
 import { UndoToast } from '../components/undo-toast';
+import { fitWith, prepFit, type PrepFit } from '../lib/prep';
 import { CHECKPOINTS, boostAt, examHeading, examSubtitle, gearShare, needsLine, nextMilestone, pct, pctNum, realPct, realScore, projection, examHeadingShort, startBoost, stopBoost, type Point, type Projection } from '../lib/exam-projection';
 import { MAX_BOOST_MIN } from '../lib/exam-boost';
 import { cramOffered } from '../lib/cram';
@@ -59,6 +60,7 @@ export default function ExamDetails() {
   const [minutes, setMinutes] = useState<number | null>(null); // the slider (null = not moved: the saved / offered minutes)
   const [flash, setFlash] = useState<{ from: Point; times: number } | null>(null);
   const [canCram, setCanCram] = useState(false);
+  const [fit, setFit] = useState<PrepFit | null>(null); // "380 of 600 words fit before the exam" (Batch 3)
 
   useFocusEffect(useCallback(() => {
     const e = getExam(id);
@@ -66,6 +68,7 @@ export default function ExamDetails() {
     const t = setTimeout(() => {
       const pr = e ? projection(e) : null;
       setP(pr);
+      setFit(e ? prepFit(e) : null);
       setMinutes(null);
       setFlash(pr ? sinceLastVisit(pr) : null);
       setCanCram(cramOffered(e));
@@ -198,13 +201,18 @@ export default function ExamDetails() {
                     <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{t('Extra minutes a night', '매일 밤 추가 시간')}</Text>
                     <Text style={{ fontSize: 13, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{m === 0 ? t('None', '없음') : t(`+${m} min`, `+${m}분`)}</Text>
                   </View>
+                  {fit && fitWith(fit, m) < fit.studied && (
+                    <Text style={{ fontSize: 13, color: c.ink }}>
+                      {t(`${fitWith(fit, m)} of ${fit.studied} words fit before the ${exam.kind === 'quiz' ? 'quiz' : 'exam'}`, `${exam.kind === 'quiz' ? '퀴즈' : '시험'} 전까지 단어 ${fit.studied}개 중 ${fitWith(fit, m)}개를 볼 수 있어요`)}
+                    </Text>
+                  )}
                   <Host matchContents={{ vertical: true }} style={{ alignSelf: 'stretch' }}>
                     <Slider value={m} min={0} max={MAX_BOOST_MIN} step={1} onValueChange={(x) => setMinutes(Math.round(x))} />
                   </Host>
                   {line && <Text style={{ fontSize: 13, fontWeight: '600', color: p.short ? c.amberText : c.goodText }}>{line}</Text>}
                   <Text style={{ fontSize: 12, color: c.textSecondary }}>
-                    {t(`${Math.round((m * 60) / 20)} of your shakiest ${exam.kind === 'quiz' ? 'quiz' : 'exam'} words a night join your words to keep fresh, until you’re back on track. This raises the forecast; Earned so far climbs as you do them.`,
-                      `다시 순조로워질 때까지 매일 밤 가장 불안한 ${exam.kind === 'quiz' ? '퀴즈' : '시험'} 단어 ${Math.round((m * 60) / 20)}개가 기억 유지에 추가돼요. 예상 성적이 올라가고, 단어를 할수록 지금까지 얻은 점수도 올라가요.`)}
+                    {t(`${Math.round((m * 60) / 20)} of your shakiest ${exam.kind === 'quiz' ? 'quiz' : 'exam'} words a night join tonight’s Exam words, until you’re back on track. This raises the forecast; Earned so far climbs as you do them.`,
+                      `다시 순조로워질 때까지 매일 밤 가장 불안한 ${exam.kind === 'quiz' ? '퀴즈' : '시험'} 단어 ${Math.round((m * 60) / 20)}개가 시험 단어에 추가돼요. 예상 성적이 올라가고, 단어를 할수록 지금까지 얻은 점수도 올라가요.`)}
                   </Text>
                   {changed && m > 0 && (
                     <GlowButton label={b.on ? t(`Change to ${m} min a night`, `매일 밤 ${m}분으로 변경`) : t(`Add ${m} min a night`, `매일 밤 ${m}분 추가`)} icon="plus"

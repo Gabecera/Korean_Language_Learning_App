@@ -1,3 +1,4 @@
+import { getCourseSettings } from './course-settings';
 import { db } from './db';
 import { studyDay } from './day';
 import { allBoosts } from './exam-boost';
@@ -5,6 +6,7 @@ import { daysUntil, listExams } from './exams';
 import { homeworkDoneToday, tonight } from './homework';
 import { t } from './i18n';
 import { startOfToday } from './scheduler';
+import { reviewSecondsPerCard } from './timing';
 import { listUserGroups } from './user-words';
 import type { RequiredWave } from './waves';
 
@@ -99,6 +101,14 @@ export function homeworkMinutes(): number {
   const done = homeworkDoneToday();
   if (done) return Math.max(1, done.minutes);
   return tonight()?.minutes ?? 0;
+}
+
+// One night's Exam words room in cards (study schedule Batch 3, prep.ts spreads an exam's words by it): the
+// block's limit for the course's Vocab time, plus "+N min a night", at your real pace. Long homework can
+// still shrink the block on a given night; the words that don't fit wait in the optional bonus.
+export function examBlockCards(groupId: string, extraMin = boostMinutes()): number {
+  const min = BASE.exam * (getCourseSettings(groupId).vocabBudget / NIGHT) + extraMin;
+  return Math.max(1, Math.floor((min * 60) / Math.max(1, reviewSecondsPerCard())));
 }
 
 // The minutes of "+N min a night" switched on (every exam with it on)
@@ -225,7 +235,8 @@ export function nightPlan(o: {
   const hwBlock: Block | null = hw
     ? { kind: 'homework', wave: null, name: BLOCK_NAMES.homework, cards: hw.cards, left: hw.left, minutes: hw.minutes, spentMin: hw.done ? hw.minutes : 0, limitMin: null, done: hw.done, closed: false }
     : null;
-  // The night before a test: exam words first, then homework
+  // The night before a test: exam words are "Last words" (prep.ts) and come first, then homework
+  if (o.limits?.testTomorrow && reviews[0]?.kind === 'exam') reviews[0].name = t('Last words', '마지막 단어');
   if (hwBlock && o.limits?.testTomorrow && reviews[0]?.kind === 'exam') blocks.push(reviews.shift()!, hwBlock);
   else if (hwBlock) blocks.push(hwBlock);
   blocks.push(...reviews);

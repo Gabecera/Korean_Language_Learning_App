@@ -51,6 +51,11 @@ export default function GroupScreen() {
   const [finished, setFinished] = useState(() => finishedHomework()); // words that have been through homework
   const [writingN, setWritingN] = useState(() => writingCount(id));
   const [exams, setExams] = useState(() => listExams(id));
+  const [askTestSkipped, setAskTestSkipped] = useState(() => localStorage.getItem(`course.askTest.${id}`) === 'skip');
+  const skipAskTest = () => {
+    localStorage.setItem(`course.askTest.${id}`, 'skip');
+    setAskTestSkipped(true);
+  };
   const [events, setEvents] = useState(() => listEvents(id));
   const [tricky, setTricky] = useState(() => allTricky());
   const [next, setNext] = useState(() => courseHomework(id));
@@ -497,6 +502,17 @@ export default function GroupScreen() {
               </Pressable>
             );
           })}
+          {/* New course (study schedule Batch 3): asked once, until it has a dated exam. Exam words need a date */}
+          {!askTestSkipped && !exams.some((e) => e.date !== null) && (
+            <Glass radius={20} style={{ marginTop: 8, paddingHorizontal: 16, paddingVertical: 14, gap: 10 }}>
+              <Text style={{ fontSize: 15, fontWeight: '700', color: c.ink }}>{t('When’s your next test?', '다음 시험이 언제예요?')}</Text>
+              <Text style={{ fontSize: 13, color: c.textSecondary }}>{t('Exam words start a week or two before it, a few each night.', '시험 1~2주 전부터 매일 밤 시험 단어가 조금씩 나와요.')}</Text>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <PathPill icon="calendar.badge.plus" label={t('Add date', '날짜 추가')} onPress={() => nav.push({ pathname: '/exam', params: { group: group.id, kind: 'quiz' } })} />
+                <PathPill icon="xmark" label={t('Skip', '건너뛰기')} onPress={skipAskTest} />
+              </View>
+            </Glass>
+          )}
         </View>
 
         {main}

@@ -383,26 +383,35 @@ export default function CourseSettingsScreen() {
         <Text style={note}>
           {s.prepDays === 0
             ? tr('Off: no daily prep. Exam review still works.', '끔: 매일 대비는 없어요. 시험 복습은 그대로 쓸 수 있어요.')
-            : tr(`A few at-risk words a day, starting ${s.prepDays} days before a dated exam, instead of a cram.`, `날짜가 있는 시험 ${s.prepDays}일 전부터 매일 잊기 쉬운 단어 몇 개씩, 벼락치기 대신 해요.`)}
+            : tr(`Every studied word of a dated exam comes up at least once, a few a night, starting ${s.prepDays} days before it, instead of a cram.`, `날짜가 있는 시험 ${s.prepDays}일 전부터 배운 단어가 모두 한 번 이상 나와요. 벼락치기 대신 매일 조금씩 해요.`)}
         </Text>
         {line}
         <View style={row}>
           <Text style={name}>{tr('Safe on exam day at', '시험 날 안전 기준')}</Text>
           {stepper('prepTarget', tr('target recall on exam day', '시험 날 목표 기억률'), '%')}
         </View>
-        <Text style={note}>{tr('Words predicted below this on the exam date get prep. Ever-tricky words always do.', '시험 날 예상이 이보다 낮은 단어는 대비해요. 어려웠던 단어는 항상 대비해요.')}</Text>
+        <Text style={note}>{tr('Words predicted below this on the exam date come up twice. Ever-tricky words always do.', '시험 날 예상이 이보다 낮은 단어는 두 번 나와요. 어려웠던 단어는 항상 그래요.')}</Text>
         {line}
         <View style={row}>
           <Text style={name}>{tr('Prep for quizzes too', '퀴즈도 대비')}</Text>
           <Switch value={s.prepQuizzes} onValueChange={(v) => change('prepQuizzes', v)} accessibilityLabel={tr('Prep for quizzes too', '퀴즈도 대비')} />
         </View>
-        <Text style={note}>{tr('Midterms, finals and other exams always get prep. Quiz words are usually fresh from homework.', '중간고사, 기말고사, 기타 시험은 항상 대비해요. 퀴즈 단어는 보통 숙제로 막 배운 단어예요.')}</Text>
+        <Text style={note}>{tr('Midterms, finals and other exams always get prep.', '중간고사, 기말고사, 기타 시험은 항상 대비해요.')}</Text>
+        {s.prepQuizzes && (
+          <>
+            {line}
+            <View style={row}>
+              <Text style={name}>{tr('Start prep before a quiz', '퀴즈 전 대비 시작')}</Text>
+              {stepper('quizPrepDays', tr('days of prep before a quiz', '퀴즈 전 대비 일수'), '', (v) => (v === 0 ? tr('Off', '끔') : tr(`${v}d`, `${v}일`)))}
+            </View>
+          </>
+        )}
         {line}
         <View style={row}>
-          <Text style={name}>{tr('Night before: tricky words', '전날 밤: 어려운 단어')}</Text>
-          <Switch value={s.prepNightBefore} onValueChange={(v) => change('prepNightBefore', v)} accessibilityLabel={tr('Night before: tricky words', '전날 밤: 어려운 단어')} />
+          <Text style={name}>{tr('Last words the night before', '전날 밤 마지막 단어')}</Text>
+          <Switch value={s.prepNightBefore} onValueChange={(v) => change('prepNightBefore', v)} accessibilityLabel={tr('Last words the night before', '전날 밤 마지막 단어')} />
         </View>
-        <Text style={note}>{tr('The day before the exam, Home offers a short pass over its tricky words.', '시험 전날 홈에서 어려운 단어를 짧게 훑어보게 해요.')}</Text>
+        <Text style={note}>{tr('The night before a test, Exam words come first: words you learned in the last 4 days, then the ones you haven’t seen longest.', '시험 전날 밤에는 시험 단어가 먼저 나와요. 최근 4일 동안 배운 단어, 그다음 가장 오래 안 본 단어예요.')}</Text>
       </View>
 
       <Pressable disabled={isDefault} style={{ alignItems: 'center', paddingVertical: 12, opacity: isDefault ? 0.4 : 1 }}

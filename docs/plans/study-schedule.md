@@ -1,6 +1,6 @@
 # Study schedule: one plan for every situation
 
-Status: Batch 1 built and committed Dec 15. Batch 2 built Dec 15 (waiting for Gabe's phone test). Plan written Dec 15, 2026.
+Status: Batch 1 built and committed Dec 15. Batch 2 built and committed Dec 15. Batch 3 built Dec 15 (waiting for Gabe's phone test). Plan written Dec 15, 2026.
 
 **The goal:** the app decides what to study tonight, shows how many minutes each block takes, and changes the
 schedule by itself when something happens. The student opens Home and follows it.

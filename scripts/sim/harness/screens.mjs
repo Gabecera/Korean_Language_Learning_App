@@ -16,7 +16,7 @@ import { growth, rememberedCount } from '../../../src/lib/growth';
 import { today, homeworkPart, startHomeworkHref, startWarmupHref, skipQuizMisses, skipWarmup } from '../../../src/lib/today';
 import { examStatus, windowExam } from '../../../src/lib/exam-status';
 import { projection, startBoost, tonightGain, setPretendShort } from '../../../src/lib/exam-projection';
-import { addExam, suggestExam, suggestQuiz, dayStart, getExam as getExamById } from '../../../src/lib/exams';
+import { addExam, updateExam, suggestExam, suggestQuiz, dayStart, getExam as getExamById } from '../../../src/lib/exams';
 import { saveMisses } from '../../../src/lib/quiz-misses';
 import { streak } from '../../../src/lib/streak';
 import { addEvent, welcomeBack } from '../../../src/lib/events';
@@ -152,6 +152,14 @@ export function addBigExam(groupId, kind, { name, date, time = null, unitIds }) 
   const draft = { ...suggestExam(groupId, kind), name, date: dayStart(date), time, unitIds, books: [] };
   if (!draft.name.trim()) return null;
   return addExam(groupId, draft);
+}
+
+// ---------- Course → exam flag → Edit exam: src/app/exam.tsx save() with a new date (study schedule Batch 3) ----------
+export function moveExam(examId, date) {
+  const e = getExamById(examId);
+  if (!e) return false;
+  updateExam(examId, { name: e.name, kind: e.kind, date: dayStart(date), time: e.time, unitIds: e.unitIds, books: e.books });
+  return true;
 }
 
 // ---------- Mark missed words: src/app/quiz-misses.tsx save() ----------

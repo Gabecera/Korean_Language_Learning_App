@@ -1,5 +1,3 @@
-import { PREP } from './prep';
-
 // "Add 5 min tonight" (Part 3c-3, docs/plans/exam-boost.md): which exams have extra minutes on.
 // Phone only (localStorage `examBoost`): { [examId]: Boost }. The math and the night's words are in
 // exam-projection.ts; this file only stores the choice.
@@ -15,7 +13,8 @@ export type Boost = {
 const KEY = 'examBoost';
 export const MAX_BOOST_MIN = 30; // the exam page's slider: 0–30 extra minutes a night (Batch 6)
 
-export const wordsPerNight = (minutes: number) => Math.round((minutes * 60) / PREP.secondsPerWord);
+const SEC_PER_WORD = 20; // as prep's PREP.secondsPerWord (not imported: prep.ts reads night.ts, which reads this file)
+export const wordsPerNight = (minutes: number) => Math.round((minutes * 60) / SEC_PER_WORD);
 
 export function allBoosts(): Record<string, Boost> {
   try {

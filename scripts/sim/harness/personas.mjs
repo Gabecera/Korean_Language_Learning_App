@@ -58,6 +58,8 @@ export const SCENARIOS = {
   danny: { makeup: 'now', skip: [{ week: 7, days: ['Tue', 'Thu'] }], study: [{ week: 7, days: ['Mon', 'Wed', 'Fri', 'Sat', 'Sun'] }] },
   tom: { makeup: 'spread', skip: [{ week: 7, days: ['Sun'] }, { week: 8, days: ['Mon'] }], study: [{ week: 8, days: ['Tue', 'Wed', 'Thu', 'Fri'] }] },
   priya: { boost: { minutes: 10, examType: 'midterm', daysBefore: 10 } },
+  // Study schedule Batch 3: the teacher moves Quiz 3A-7 two days earlier, the day after it's in the app
+  ava: { moveExam: { id: 'ava-ex8', earlier: 2 } },
 };
 
 // Life events. `match` finds the catalog line in the course file's persona.life_events.

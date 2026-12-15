@@ -276,6 +276,33 @@ export function checkNights(reports) {
   return ok(`${rows.length} nights: every review block within its limit, no night over its limit unless asked or homework needed it.${wait}`, detail);
 }
 
+// 18 (study schedule Batch 3): every studied word of a test comes up at least once in its prep window.
+// Coverage = studied Keep words answered in the window ÷ studied Keep words, on exam day. A moved exam's
+// prep set must be rebuilt the day it moved (Ava's scenario).
+const COVER_GOAL = 0.9;
+export function checkCoverage(reports) {
+  const rows = reports.flatMap((r) => (r.exams ?? []).filter((x) => x.prep && x.prep.window > 0 && x.prep.studied > 0).map((x) => ({ bot: r.bot, ...x })));
+  if (!rows.length) return skip('No exam with prep.');
+  const share = (x) => x.prep.shown / x.prep.studied;
+  const low = rows.filter((x) => share(x) < COVER_GOAL);
+  const moves = reports.flatMap((r) => (r.batch6?.examMoves ?? []).map((m) => ({ bot: r.bot, ...m })));
+  const per = reports.map((r) => {
+    const xs = rows.filter((x) => x.bot === r.bot);
+    if (!xs.length) return null;
+    return `${r.bot}: ${xs.map((x) => `${x.exam} ${Math.round(share(x) * 100)}%${x.prep.moved ? ' (moved)' : ''}`).join(', ')}`;
+  }).filter(Boolean);
+  const detail = [
+    ...per,
+    ...moves.map((m) => `${m.bot}: ${m.exam} moved ${m.from} → ${m.to} on ${m.date}; that night's set ${m.rebuilt ? 'rebuilt the same day ✓' : 'NOT rebuilt'} (${m.before} → ${m.after} of its words)`),
+    ...low.slice(0, 15).map((x) => `${x.bot} ${x.exam} (${x.date}): ${x.prep.shown} of ${x.prep.studied} studied words came up in the ${x.prep.window}-day window`),
+  ];
+  const avg = rows.reduce((a, x) => a + share(x), 0) / rows.length;
+  const head = `${rows.length} exams: on average ${Math.round(avg * 100)}% of studied words came up before the test; ${low.length} under ${Math.round(COVER_GOAL * 100)}%.`;
+  const notRebuilt = moves.filter((m) => !m.rebuilt);
+  if (notRebuilt.length) return bad(`${notRebuilt.length} moved exam(s) kept the old prep set. ${head}`, detail);
+  return info(head, detail);
+}
+
 // 12: a cram never lowers the expected score, and its answers never count against the review limit
 export function checkCram(reports) {
   const rows = reports.flatMap((r) => (r.batch6?.crams ?? []).map((c) => ({ bot: r.bot, ...c })));
@@ -483,6 +510,7 @@ export const CHECKS = [
   ['7', '7. Danny: limits + speed'], ['8', '8. Rosa: hospital homework'], ['9', '9. Same seed, same summary'],
   ['10', '10. Make-up days'], ['11', '11. Extra minutes: words a night'], ['12', '12. Cram'], ['13', '13. THIS WEEK points add up'], ['14', '14. Crammed words come back after the exam'],
   ['15', '15. Exam chart past days rebuilt'], ['16', '16. Forecast correction from real results'], ['17', '17. Time per block'],
+  ['18', '18. Every exam word once'],
 ];
 
 // Checks 2 and 4–8 come only from the run's data, so they make the hash for check 9
@@ -491,7 +519,7 @@ export function dataChecks(reports, { maskTimings = false } = {}) {
     2: checkSync(reports), 4: checkLimits(reports), 5: checkStreak(reports), '6a': checkForecastRecall(reports), '6b': checkExams(reports),
     7: checkDanny(reports, { maskTimings }), 8: checkRosa(reports),
     10: checkMakeup(reports), 11: checkBoostNights(reports), 12: checkCram(reports), 13: checkCatchUp(reports), 14: checkCramFollowUp(reports), 15: checkReplay(reports),
-    16: checkBias(reports), 17: checkNights(reports),
+    16: checkBias(reports), 17: checkNights(reports), 18: checkCoverage(reports),
   };
 }
 export function hashOf(reports) {

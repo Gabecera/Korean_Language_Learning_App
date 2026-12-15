@@ -4,7 +4,8 @@ import { db, loadSavedCards } from './db';
 import { MAX_BOOST_MIN, allBoosts, getBoost, putBoost, removeBoost, wordsPerNight } from './exam-boost';
 import { KNOWN_RECALL } from '../data/words';
 import { coversAll, dayStart, daysUntil, examHappenedAt, examMoment, examUnits, examWords, getExam, listExams, relativeDay, scopeLabel, studyDay, type Exam } from './exams';
-import { PREP, examPrep, todaysPrep, type PrepWord } from './prep';
+import { examBlockCards } from './night';
+import { PREP, examPrep, prepWindowDays, todaysPrep, type PrepWord } from './prep';
 import { examDayRecall, recallChance, replayEarned } from './scheduler';
 import { studyDayEnd } from './day';
 import { listUnits, listUserGroups } from './user-words';
@@ -32,6 +33,7 @@ import { isKo, locale, shortDate, t } from './i18n';
 export const GOAL_SHARE = 0.9;
 const DAY = 86_400_000;
 const CHART_DAYS = 30; // the chart never starts more than this many days before the exam
+const BOOST_MIN_NIGHTS = 3; // "+N min a night" stays on at least this many nights once turned on
 const PREP_HOUR = 20;  // planned prep reviews are assumed in the evening
 
 db.execSync(`
@@ -351,9 +353,9 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
   const examDay = dayStart(e.date);
   const today = dayStart(Date.now());
   const days = daysUntil(examDay);
-  const s = getCourseSettings(e.groupId);
-  const hasPrep = s.prepDays > 0 && (e.kind !== 'quiz' || s.prepQuizzes);
-  const prepStart = examDay - s.prepDays * DAY;
+  const windowDays = prepWindowDays(e);
+  const hasPrep = windowDays > 0;
+  const prepStart = examDay - windowDays * DAY;
 
   // A past exam: frozen at exam day (its saved counts only)
   if (days < 0) {
@@ -401,6 +403,11 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
   const planning = hasPrep && days > 0;
   const poolBy = new Map(p.pool.map((w) => [w.word.id, w]));
   const planned = planning ? p.pool.filter((w) => w.reps < PREP.reviewsPerWord).length : 0;
+  // Batch 3: every other studied word not shown in the window yet gets 1 prep review, as many as the Exam
+  // words block has room for before the exam (longest unseen first, as prep.ts picks them)
+  const poolLeft = p.pool.reduce((a, w) => a + Math.max(0, w.need - w.reps), 0);
+  const unseenRoom = planning ? Math.max(0, examBlockCards(e.groupId, 0) * days - poolLeft) : 0;
+  const unseenPlanned = new Set([...p.unseen].sort((a, b) => a.lastSeen - b.lastSeen).slice(0, unseenRoom).map((w) => w.word.id));
 
   type Scored = { id: string; unit: string; fsrs: string | null; now: number; withPrep: number; earned: number };
   const scored: Scored[] = p.words.map((w) => {
@@ -408,7 +415,7 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
     if (!card) return { id: w.id, unit: w.unitId ?? '', fsrs: null, now: 0, withPrep: 0, earned: 0 };
     const r = predict(card.fsrs);
     const pw = poolBy.get(w.id);
-    const left = planning && pw ? Math.max(0, PREP.reviewsPerWord - pw.reps) : 0;
+    const left = planning && pw ? Math.max(0, PREP.reviewsPerWord - pw.reps) : unseenPlanned.has(w.id) ? 1 : 0;
     return { id: w.id, unit: w.unitId ?? '', fsrs: card.fsrs, now: r, earned: examDay_ ? r : recallChance(card.fsrs, at), withPrep: left ? predict(card.fsrs, spread(left, firstPrep, lastPrep)) : r };
   });
   // Words marked "I know it" count as known (KNOWN_RECALL), so marking one never lowers the grade. No card:
@@ -475,7 +482,10 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
     if (saved_.offDay !== undefined) {
       if (saved_.offDay !== today) removeBoost(e.id); // yesterday's "back on track" note is done
     } else if (!offerable) removeBoost(e.id);      // exam day, or out of the window
-    else if (!short) putBoost(e.id, { ...saved_, offDay: today }); // back on track: off, and the card says so today
+    // Back on track: off, and the card says so today. Not before it's been on 3 nights (study schedule
+    // Batch 3): the evening's homework could lift the forecast past the goal the night it was turned on,
+    // and the student got none of the extra words (Rosa: 95% with them, 75% without)
+    else if (!short && today - dayStart(saved_.since) >= BOOST_MIN_NIGHTS * DAY) putBoost(e.id, { ...saved_, offDay: today });
   }
   const b = getBoost(e.id);
   if (offerable) {

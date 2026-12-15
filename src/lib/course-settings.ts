@@ -33,7 +33,8 @@ export type CourseSettings = {
   prepDays: number;          // starts this many days before (0 = off)
   prepTarget: number;        // % chance of remembering on exam day; words below it are at risk
   prepQuizzes: boolean;      // also for quizzes (midterms, finals and "other" always)
-  prepNightBefore: boolean;  // the day before: a short pass over the exam's tricky words
+  quizPrepDays: number;      // a quiz's window (study schedule Batch 3; 0 = no prep for quizzes)
+  prepNightBefore: boolean;  // the night before: "Last words" (words learned in the last 4 days, then the longest unseen)
   // Adding words (Phase 4)
   defaultTrack: Track;       // the track new words start with
   courseLevel: CourseLevel;  // compared with the dictionary level for "Already know?" / "Quiz only?" hints
@@ -71,7 +72,8 @@ export const COURSE_DEFAULTS: CourseSettings = {
   examChangesSchedule: false,
   prepDays: 14,
   prepTarget: 85,
-  prepQuizzes: false,
+  prepQuizzes: true,
+  quizPrepDays: 7,
   prepNightBefore: true,
   defaultTrack: 'keep',
   courseLevel: '중급',
@@ -101,6 +103,7 @@ export const LIMITS = {
   examBatchLarge: { min: 20, max: 1000, step: 10 },
   prepDays: { min: 0, max: 30, step: 1 },
   prepTarget: { min: 70, max: 95, step: 5 },
+  quizPrepDays: { min: 0, max: 14, step: 1 },
   writingChips: { min: 3, max: 12, step: 1 },
   vocabBudget: { min: 10, max: 120, step: 5 },
   busyBudget: { min: 10, max: 45, step: 5 },

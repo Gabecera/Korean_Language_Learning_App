@@ -26,6 +26,7 @@ import { getCourseSettings } from '../../../src/lib/course-settings';
 import { getMaxStage, getNewPerDay, getReviewsPerDay } from '../../../src/lib/settings';
 import { studyDay } from '../../../src/lib/day';
 import { blockSpentSec, boostMinutes, closedWaves, homeworkMinutes } from '../../../src/lib/night';
+import { examPrep, prepWindowDays, todaysPrep } from '../../../src/lib/prep';
 import { todaysWaves } from '../../../src/lib/budget';
 import { getGroups } from '../../../src/lib/groups';
 import { loadSavedCards } from '../../../src/lib/db';
@@ -243,6 +244,8 @@ function sitExams(date) {
       scope, pretend: pretendDays.has(date), // Priya's scenario: the pretend-short switch was on (forecast capped, not real)
       day: dayNo, date, exam: a.name, type: a.type, words: a.word_ids.length, notInApp, score, expected: t.expected, forecast, forecastRaw, bias: p?.bias ?? null, biasFrom: p?.biasFrom ?? 0, ready, avgRecall,
       appRecall, forecast7: appId ? forecast7.get(appId) ?? null : null, trophy: null, appExam: appId ?? null,
+      // Check 18 (study schedule Batch 3): studied Keep words of the exam answered in its prep window
+      prep: e ? (() => { const x = examPrep(e); return { window: prepWindowDays(e), studied: x.studied, shown: x.shown, moved: !!a0.moved }; })() : null,
     };
     examLog.push(row);
     const vs = forecast == null ? 'the app had no forecast' : `the app forecast ${pct(forecast)}`;
@@ -295,6 +298,30 @@ function scenarioDay(week, wd) {
   if (scenario?.study?.some((x) => x.week === week && x.days.includes(wd))) return 'study';
   return null;
 }
+// Ava (study schedule Batch 3): the teacher moves a quiz 2 days earlier, the day after it's in the app.
+// Today's prep set was built with the old date; it must be rebuilt the same day.
+const examMoves = [];
+function moveExamFor(date) {
+  const m = scenario?.moveExam;
+  if (!m) return;
+  const a = cal.exams.find((x) => x.id === m.id);
+  const appId = a && examIds.get(a.id);
+  if (!a || a.moved || !appId) return;
+  const to = cal.addDays(a.date, -m.earlier);
+  if (to <= cal.addDays(date, 1)) return; // too late to move it: keep the date
+  const before = todaysPrep().filter((i) => i.exam === appId).length;
+  const from = a.date;
+  a.date = to;
+  a.moved = true;
+  screen.moveExam(appId, localAt(to, '00:00'));
+  const after = todaysPrep().filter((i) => i.exam === appId).length;
+  // Today's saved set (prep_days) must now be the one built for the new date
+  const row = db.getFirstSync('SELECT items FROM prep_days WHERE day = ?', [studyDay()]);
+  const rebuilt = !!row && JSON.parse(row.items).exams.includes(`${appId}@${getExam(appId).date}`);
+  examMoves.push({ date, exam: a.name, from, to, before, after, rebuilt });
+  note('scenario', `${a.name} moved from ${from} to ${to}: tonight's set ${rebuilt ? 'rebuilt for the new date' : 'NOT rebuilt'} (${a.name} words ${before} → ${after}).`, !rebuilt);
+}
+
 // Priya: Developer tools → "Pretend exams are a little short", from N days before the exam until its day
 let pretendOn = false;
 const pretendDays = new Set();
@@ -729,7 +756,7 @@ function reportData(left, sync) {
     limits: { newPerDay: getNewPerDay(), reviewsPerDay: getReviewsPerDay(), byDate: limits },
     streakKeys: keys, timings, homeOffers, sets,
     batch6: {
-      makeups: makeupLog, crams: cramLog.map(({ words, measured, ...c }) => c), cramFollowUp: cramFollowUp(), boostNights, weekLines,
+      examMoves, makeups: makeupLog, crams: cramLog.map(({ words, measured, ...c }) => c), cramFollowUp: cramFollowUp(), boostNights, weekLines,
       madeUp: db.getAllSync('SELECT day FROM streak_days WHERE made_up = 1 ORDER BY day').map((r) => new Date(r.day).toISOString().slice(0, 10)),
     },
     errors, syncQueueLeft: left, sync,
@@ -931,6 +958,7 @@ async function main() {
     if (sc === 'skip' && !life.away) { study = false; note('scenario', `Skipped ${wd} on purpose (not away): Batch 6 make-up scenario.`); }
     if (sc === 'study' && !life.away) study = true;
     pretendShortFor(date);
+    moveExamFor(date);
     const minutes = life.cram ?? life.minutes ?? Math.round(habit('minutes').between(...persona.minutes) * life.effort);
     if (life.away && !diary.some((x) => x.kind === 'away' && x.note.includes(life.away) && x.week === wk)) note('away', `No study: ${life.away}.`);
     // Rosa puts her hospital stay in the app as away days (Sick) on its first morning; Tom just disappears
