@@ -1,6 +1,6 @@
 import type { Card } from 'ts-fsrs';
 
-import { isKept } from '../data/words';
+import { countsForExam, isKept } from '../data/words';
 import { db } from './db';
 import { dayStart, studyDay } from './day';
 import { GOAL_SHARE, projection } from './exam-projection';
@@ -87,8 +87,10 @@ let scopes: { made: number; list: Scope[] } | null = null;
 function examScopes(now: number): Scope[] {
   if (scopes && now - scopes.made < 30_000) return scopes.list;
   const list = upcomingExams(now).map((e) => {
-    const words = examWords(e).filter(isKept).map((w) => w.id);
-    return { id: e.id, at: examMoment(e) ?? e.date!, words: new Set(words), n: words.length };
+    const all = examWords(e);
+    const words = all.filter(isKept).map((w) => w.id);
+    // n = the grade's word count (Keep + "I know it" words, like the projection); points come from Keep words
+    return { id: e.id, at: examMoment(e) ?? e.date!, words: new Set(words), n: all.filter(countsForExam).length };
   }).filter((s) => s.n > 0);
   scopes = { made: now, list };
   return list;
@@ -156,7 +158,7 @@ export function examSize(id: string, now = Date.now()): number {
   const hit = sizes.get(id);
   if (hit && now - hit.at < 30_000) return hit.n;
   const e = getExam(id);
-  const n = e ? examWords(e).filter(isKept).length : 0;
+  const n = e ? examWords(e).filter(countsForExam).length : 0;
   sizes.set(id, { n, at: now });
   return n;
 }

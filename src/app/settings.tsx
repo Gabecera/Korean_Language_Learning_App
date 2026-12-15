@@ -20,7 +20,7 @@ import {
   setTargetRecall, MASTERY_PER_DAY_MAX, MASTERY_REPLAYS_MAX, MASTERY_REPLAYS_MIN, getMasteryPerDay, getMasteryReplays,
   setMasteryPerDay, setMasteryReplays,
   getUserName, getUserNameKo, setUserName, setUserNameKo, getCompanion, getMaxStage,
-  getDailyGoal, setDailyGoal, DAILY_GOAL_MAX,
+  getDailyGoal, setDailyGoal, DAILY_GOAL_MAX, getStarterWords, setStarterWords,
 } from '../lib/settings';
 import { resetTodayGoals } from '../lib/daily-goal';
 import { reloadAppAsync } from 'expo';
@@ -50,6 +50,7 @@ export default function SettingsScreen() {
   useFocusEffect(useCallback(() => setCompanionState(getCompanion()), []));
   const [newPerDay, setNew] = useState(() => getNewPerDay());
   const [reviewLimit, setReviewLimit] = useState(() => getReviewsPerDay());
+  const [starter, setStarter] = useState(() => getStarterWords());
   const [targetRecall, setRecall] = useState(() => getTargetRecall());
   function changeRecall(n: number) {
     setTargetRecall(n);
@@ -248,6 +249,18 @@ export default function SettingsScreen() {
               '자동: 다음 시험 목표까지 남은 양을 주마다 고르게 나누고, 이번 주 몫을 남은 공부 날에 나눕니다. 평소의 1.5배를 넘지 않고, 최소 1단어예요.')
             : t(`${goalText} ${goalText === '1' ? 'word' : 'words'} a day ready for your next exam (words you’d remember on exam day), every study day (Progress → THIS WEEK).`,
               `공부하는 날마다 다음 시험에 대비한 단어(시험 날 기억할 단어) 하루 ${goalText}개 (진도 → 이번 주).`)}
+        </Text>
+
+        <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
+
+        <View style={row}>
+          <Text style={{ fontSize: 16, color: c.ink, flexShrink: 1 }}>{t('Starter words', '기본 단어')}</Text>
+          <Switch value={starter} accessibilityLabel={t('Study the starter words', '기본 단어 공부하기')}
+            onValueChange={(on) => { setStarterWords(on); setStarter(on); }} />
+        </View>
+        <Text style={{ fontSize: 13, color: c.textSecondary }}>
+          {t('Practice words that come with the app, for free time. Your progress on them is kept when they’re off.',
+            '앱에 들어 있는 연습용 단어예요. 시간 날 때 해 보세요. 꺼 두어도 진도는 남아 있어요.')}
         </Text>
       </View>
 

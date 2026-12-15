@@ -1,3 +1,4 @@
+import { dataChanged } from './data-version';
 import { db } from './db';
 
 // ---------- Daily limits (changed in Settings, saved on the phone) ----------
@@ -54,6 +55,17 @@ export function getDailyGoal(): number | null {
 }
 export function setDailyGoal(n: number | null) {
   write('dailyGoal', n === null || !(n > 0) ? 'auto' : String(Math.min(DAILY_GOAL_MAX, Math.round(n * 10) / 10)));
+}
+
+// Settings → STUDYING → Starter words (study schedule Batch 1, Dec 15): the practice words that come with the
+// app (words.json). Off unless you turn them on; while off getGroups() leaves them out, but their cards and
+// answers stay on the phone, so turning them back on brings back their progress.
+export function getStarterWords(): boolean {
+  return read('starterWords') === '1';
+}
+export function setStarterWords(on: boolean) {
+  write('starterWords', on ? '1' : '0');
+  dataChanged();
 }
 
 // Target recall (FSRS desired retention), in %: how likely you should be to remember a word when

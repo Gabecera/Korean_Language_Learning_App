@@ -66,6 +66,7 @@ export function buildWaves(allWords: Word[], budgetSec: number | null = null, se
     const wave: Wave = status === 'tricky' || status === 'improving' ? 1 : status ? 2 : recall < line ? 3 : 4;
     return { word, wave, recall };
   });
+  const dueRequired = cards.filter((c) => c.wave < 4).length; // due reviews in waves 1–3 (the comeback cap's test)
   // Tonight's exam words: a due one moves up from the bonus to wave 3; one that isn't due is added
   const exam = opts.exam?.(new Set(cards.filter((c) => c.wave < 4).map((c) => c.word.id))) ?? { ids: [], pastLimit: false };
   const examIds = new Set(exam.ids);
@@ -80,8 +81,10 @@ export function buildWaves(allWords: Word[], budgetSec: number | null = null, se
     }
   }
   cards.sort((a, b) => a.wave - b.wave || a.recall - b.recall);
-  // Settings' review limit (off by default; or a comeback cap): the bonus is cut first, then wave 3 from the end
-  const room = reviewRoom(counts.reviewCount, opts.wholePile ? reviews.length : undefined);
+  // Settings' review limit (off by default; or a comeback cap): the bonus is cut first, then wave 3 from the end.
+  // The comeback cap is judged on tonight's required reviews (waves 1–3 before exam words join), not the
+  // optional Easy words: counting those kept the catch-up on all term for a student who skips them (Batch 1)
+  const room = reviewRoom(counts.reviewCount, opts.wholePile ? dueRequired : undefined);
   const kept: WaveCard[] = [];
   const examExtra: WaveCard[] = [];
   let examOverLimit = 0;

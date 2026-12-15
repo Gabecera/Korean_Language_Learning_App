@@ -1,5 +1,6 @@
 import { groups as builtIn, type Group, type Word } from '../data/words';
 import { dataVersion } from './data-version';
+import { getStarterWords } from './settings';
 import { listOverrides, listUserGroups, listUserWords, pendingDeletes } from './user-words';
 
 const originals = new Map(builtIn.flatMap((g) => g.words.map((w) => [w.id, w])));
@@ -10,7 +11,9 @@ export function originalWord(id: string): Word | null {
 }
 
 // All groups: the built-in ones from words.json (with your edits and deletions applied)
-// plus the groups and words you added in the app.
+// plus the groups and words you added in the app. With Starter words off (the default, Settings → STUDYING)
+// the built-in words are left out, and a built-in group only stays if you added words to it.
+// Toggling the setting calls dataChanged(), so the cache below rebuilds.
 // The result is kept until a word or group changes (data-version.ts), so screens can call this
 // often. Don't change the returned arrays: make a copy first (filter/map/slice do).
 let cached: { version: number; groups: Group[] } | null = null;
@@ -46,13 +49,16 @@ function buildGroups(): Group[] {
       sentenceEn: o.sentence_en ?? w.sentenceEn,
     };
   };
-  const merged: Group[] = builtIn.map((g) => ({
-    ...g,
-    words: [
-      ...g.words.map(applyEdits).filter((w): w is Word => w !== null),
-      ...(byGroup.get(g.id) ?? []),
-    ],
-  }));
+  const starter = getStarterWords();
+  const merged: Group[] = builtIn
+    .map((g) => ({
+      ...g,
+      words: [
+        ...(starter ? g.words.map(applyEdits).filter((w): w is Word => w !== null) : []),
+        ...(byGroup.get(g.id) ?? []),
+      ],
+    }))
+    .filter((g) => starter || g.words.length > 0);
   for (const ug of listUserGroups()) {
     merged.push({ id: ug.id, name: ug.name, words: byGroup.get(ug.id) ?? [] });
   }

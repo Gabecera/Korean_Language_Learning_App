@@ -70,7 +70,7 @@ export function startHomeworkHref(): Href | null {
 // Both have a quiet skip link (`skip`).
 export type NextStep =
   | { kind: 'quiz' | 'warmup'; title: string; detail: string; button: string; href: Href; examId: string; skip: string }
-  | { kind: 'homework' | 'wave' | 'new'; title: string; detail: string; button: string; href: Href; also?: { label: string; href: Href } }
+  | { kind: 'homework' | 'wave' | 'new' | 'start'; title: string; detail: string; button: string; href: Href; also?: { label: string; href: Href } }
   | { kind: 'done' };
 
 // question: shown after the minutes ("12 exam words left · 3 min · do them tonight?")
@@ -294,6 +294,13 @@ export function today(): Today {
         `단어 ${fresh}개 · 약 ${mins((fresh * SHOWINGS_PER_NEW * sec) / SHOWINGS_PER_REVIEW)}분`),
       button: t('Continue', '계속하기'), href: { pathname: '/review', params: { group: 'all', mode: 'new' } },
     };
+  } else if (all.length === 0) {
+    // No words at all (a new student, starter words off): one step, adding words
+    next = {
+      kind: 'start', title: t('Add your first words', '첫 단어 추가하기'),
+      detail: t('Words from your class or textbook. They come with voices.', '수업이나 교재의 단어를 넣어요. 음성도 같이 만들어져요.'),
+      button: t('Add words', '단어 추가'), href: '/add-words',
+    };
   }
 
   // Optional extras: easy words (the bonus wave) and a real-speech check, if any. Home shows them on
@@ -329,7 +336,8 @@ export function today(): Today {
   // new words alone don't hold it back (bot findings Batch 2)
   const hwToday = !!homeworkDoneToday();
   const hwPart = homeworkPart();
-  if ((meter.length > 0 && wavesDone === meter.length) || hwToday || (meter.length === 0 && !hwPart)) markStreakDay();
+  // (no words at all = nothing to study yet: no streak day)
+  if (all.length > 0 && ((meter.length > 0 && wavesDone === meter.length) || hwToday || (meter.length === 0 && !hwPart))) markStreakDay();
 
   const finished = wavesDone === meter.length && (next.kind !== 'homework' || hwToday)
     && (meter.length > 0 || hwToday || next.kind === 'done');

@@ -4,6 +4,11 @@ import data from './words.json';
 // known = already know it: exam review only
 export type Track = 'keep' | 'quiz' | 'known';
 export const isKept = (w: { track?: Track }) => !w.track || w.track === 'keep';
+// Words that count in an exam's grade: Keep words, plus words you marked "I know it" (they count as known,
+// so marking one never lowers an exam's Expected Grade; study schedule Batch 1)
+export const countsForExam = (w: { track?: Track }) => isKept(w) || w.track === 'known';
+// What a known word counts as in the exam math (no card to predict from)
+export const KNOWN_RECALL = 0.95;
 
 export type Word = {
   id: string;

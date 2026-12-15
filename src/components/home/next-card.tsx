@@ -19,7 +19,7 @@ export function NextCard({ step, onGo, onSkip, note, late = 0, comeback = null }
       <Text style={{ ...typography.label, color: c.muted }}>{t('Up next', '다음 할 일')}</Text>
       <Text style={{ fontSize: 22, fontWeight: '700', color: c.ink }}>{upNextTitle(step.title)}</Text>
       <Text style={{ fontSize: 15, color: c.textSecondary, marginBottom: 12 }} numberOfLines={2}>{step.detail}</Text>
-      <GlowButton label={step.button} icon={step.kind === 'quiz' ? undefined : 'play.fill'} onPress={onGo} />
+      <GlowButton label={step.button} icon={step.kind === 'quiz' ? undefined : step.kind === 'start' ? 'plus' : 'play.fill'} onPress={onGo} />
       {/* Homework first, with tonight's waiting wave as a quiet second choice */}
       {'also' in step && step.also && <AlsoLine {...step.also} />}
       {(step.kind === 'quiz' || step.kind === 'warmup') && (

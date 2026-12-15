@@ -2,6 +2,7 @@ import { getCourseSettings } from './course-settings';
 import { letterOf, nextGrade } from './grades';
 import { db, loadSavedCards } from './db';
 import { MAX_BOOST_MIN, allBoosts, getBoost, putBoost, removeBoost, wordsPerNight } from './exam-boost';
+import { KNOWN_RECALL } from '../data/words';
 import { coversAll, dayStart, daysUntil, examHappenedAt, examMoment, examUnits, examWords, getExam, listExams, relativeDay, scopeLabel, studyDay, type Exam } from './exams';
 import { PREP, examPrep, todaysPrep, type PrepWord } from './prep';
 import { examDayRecall, recallChance, replayEarned } from './scheduler';
@@ -410,6 +411,11 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
     const left = planning && pw ? Math.max(0, PREP.reviewsPerWord - pw.reps) : 0;
     return { id: w.id, unit: w.unitId ?? '', fsrs: card.fsrs, now: r, earned: examDay_ ? r : recallChance(card.fsrs, at), withPrep: left ? predict(card.fsrs, spread(left, firstPrep, lastPrep)) : r };
   });
+  // Words marked "I know it" count as known (KNOWN_RECALL), so marking one never lowers the grade. No card:
+  // never in the pool, the slider's gains or the shaky lists
+  for (const w of examWords(e)) {
+    if (w.track === 'known') scored.push({ id: w.id, unit: w.unitId ?? '', fsrs: null, now: KNOWN_RECALL, withPrep: KNOWN_RECALL, earned: KNOWN_RECALL });
+  }
   const n = Math.max(1, scored.length);
   const rawNow = scored.reduce((a, x) => a + x.now, 0) / n;
   const rawEarned = Math.min(rawNow, scored.reduce((a, x) => a + x.earned, 0) / n);

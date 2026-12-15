@@ -130,6 +130,15 @@ export function saveSession(id: string, state: HomeworkState) {
   ]);
 }
 
+// "I know it ✓" on a card (study schedule Batch 1): the word leaves the pile and counts as done, with no
+// answer. unmarkKnown puts it back as the next card (Undo).
+export function markKnown(state: HomeworkState, wordId: string): HomeworkState {
+  return { ...state, queue: state.queue.filter((id) => id !== wordId), done: state.done.includes(wordId) ? state.done : [...state.done, wordId] };
+}
+export function unmarkKnown(state: HomeworkState, wordId: string): HomeworkState {
+  return { ...state, queue: [wordId, ...state.queue.filter((id) => id !== wordId)], done: state.done.filter((id) => id !== wordId) };
+}
+
 // One answer: returns the new state, and whether that word is now done
 export function answer(
   state: HomeworkState, wordId: string, choice: Choice, s: CourseSettings, now: number, lastAt: number,

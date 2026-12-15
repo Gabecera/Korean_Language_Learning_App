@@ -16,13 +16,13 @@ import { fetchAudioFor } from '../lib/sync';
 import { pickVariant, type AudioVariant } from '../lib/voice-picker';
 import { addReport, heardVoices, hiddenVoices, hideVoice, lastHeardGender, loadSavedCards, recordHeard, resetWords } from '../lib/db';
 import { applyRating, buildSession, cardFor, formatInterval, logAnswer, newWordStatus, nextDueIn, previewIntervals, stillLearning, type Choice } from '../lib/scheduler';
-import { answer, getSession, markHomeworkDone, pileName, saveSession, shakyWords, startSession, trickyWords } from '../lib/homework';
+import { answer, getSession, markHomeworkDone, markKnown, unmarkKnown, pileName, saveSession, shakyWords, startSession, trickyWords } from '../lib/homework';
 import { examSessionSettings, getCourseSettings } from '../lib/course-settings';
 import { CHECKPOINTS, earnedGear, pct, pctNum, projection, tonightGain } from '../lib/exam-projection';
 import { examStatus, examTitle, windowExam } from '../lib/exam-status';
 import { getExam } from '../lib/exams';
 import { forgetTricky, noteAnswer } from '../lib/tricky';
-import { examPrep, forecastLine, markKnownForPrep, prepExams, prepLeftToday, readiness } from '../lib/prep';
+import { examPrep, forecastLine, prepExams, prepLeftToday, readiness } from '../lib/prep';
 import { ReadinessBar } from '../components/readiness-bar';
 import { todaysWaves } from '../lib/budget';
 import { buildWaves, newWordsSession, requiredReviewedToday, wavesToday, WAVE_NAMES, type Wave, type WaveCard } from '../lib/waves';
@@ -46,7 +46,9 @@ import { isDev } from '../lib/dev';
 import { CRAM_COMES_BACK, cramWords } from '../lib/cram';
 import { makeupLeft } from '../lib/makeup';
 import { ExamChart } from '../components/exam-chart';
-import { isKo, t as tr, voiceName } from '../lib/i18n';
+import { isKo, josa, t as tr, voiceName } from '../lib/i18n';
+import { offerUndo } from '../lib/undo';
+import { setTrack } from '../lib/user-words';
 
 type Side = 'audio' | 'written';
 type Kind = 'word' | 'sentence';
@@ -561,6 +563,11 @@ export default function ReviewScreen() {
       setDoneCount((n) => n + 1);
       if (wave) setDoneByWave((d) => ({ ...d, [wave]: (d[wave] ?? 0) + 1 }));
     }
+    moveOn(nextQueue, wave);
+  }
+
+  // After a card leaves the queue: the next card, or a wave's end moment
+  function moveOn(nextQueue: Word[], wave: Wave | null) {
     setQueue(nextQueue);
     setSide('audio');
     setGuess('');
@@ -579,6 +586,44 @@ export default function ReviewScreen() {
       return;
     }
     setTurn((t) => t + 1);
+  }
+
+  // "I know it ✓" (study schedule Batch 1): the word becomes an Already-know word (track 'known'), so it
+  // leaves homework and Today's review for good. No rating. Undo puts the track and the card back.
+  function markKnownHere() {
+    if (!card) return;
+    const word = card;
+    const before = word.track ?? 'keep';
+    setTrack([word.id], 'known');
+    const wave = waveOf.get(word.id) ?? null;
+    if (hw) {
+      const state = markKnown({ ...hw.state, queue: queue.map((w) => w.id) }, word.id);
+      saveSession(hw.id, state);
+      setHw({ ...hw, state });
+    } else {
+      setDoneCount((n) => n + 1);
+      if (wave) setDoneByWave((d) => ({ ...d, [wave]: (d[wave] ?? 0) + 1 }));
+    }
+    offerUndo(tr(`Marked ${word.word} as known · it won't come up anymore`, `${josa(word.word, '을', '를')} 아는 단어로 표시했어요 · 이제 안 나와요`), () => {
+      setTrack([word.id], before);
+      if (hw) {
+        setHw((h) => {
+          if (!h) return h;
+          const state = unmarkKnown(h.state, word.id);
+          saveSession(h.id, state);
+          return { ...h, state };
+        });
+      } else {
+        setDoneCount((n) => Math.max(0, n - 1));
+        if (wave) setDoneByWave((d) => ({ ...d, [wave]: Math.max(0, (d[wave] ?? 0) - 1) }));
+      }
+      setMoment(null);
+      setQueue((q) => [word, ...q.filter((w) => w.id !== word.id)]);
+      setSide('audio');
+      setGuess('');
+      setTurn((t) => t + 1);
+    });
+    moveOn(queue.filter((w) => w.id !== word.id), hw ? null : wave);
   }
 
   // Report a problem with this card (saved on the phone; optionally emailed)
@@ -1168,17 +1213,13 @@ export default function ReviewScreen() {
           </ScrollView>
 
           <View style={{ gap: 8, paddingTop: 8 }}>
-            {/* Exam prep: Easy, and this word leaves the exam's prep */}
-            {prepMode && card && prepFor.has(card.id) && (
-              <Glass radius={18} blur={false}
-                onPress={() => {
-                  markKnownForPrep(card.id, prepFor.get(card.id)!);
-                  rate('easy');
-                }}
+            {/* I know it ✓: words you added (not built-in), in Today's review, New words, homework and prep */}
+            {card && !noSave && card.id.startsWith('u') && card.track !== 'known' && (wavesMode || newMode || homework || prepMode) && (
+              <Glass radius={18} blur={false} onPress={markKnownHere}
                 accessibilityRole="button"
-                accessibilityLabel={tr('I know this: rate Easy and leave it out of this exam\'s prep', '알아요: 쉬움으로 평가하고 이 시험 준비에서 빼기')}
+                accessibilityLabel={tr('I know it: this word won\'t come up anymore', '알아요: 이 단어는 이제 안 나와요')}
                 style={{ alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 16 }}>
-                <Text style={{ color: c.ink, fontSize: 14, fontWeight: '600' }}>{tr('I know this ✓', '알아요 ✓')}</Text>
+                <Text style={{ color: c.ink, fontSize: 14, fontWeight: '600' }}>{tr('I know it ✓', '알아요 ✓')}</Text>
               </Glass>
             )}
             <View style={styles.row}>

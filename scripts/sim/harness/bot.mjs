@@ -366,8 +366,10 @@ async function reviewScreen(params, decideFn, o) {
 }
 
 // The rule streak.ts describes, seen from the bot's side, per session: required waves done, a homework
-// set finished, or nothing required at all (no wave has cards, no homework done or waiting; bot findings Batch 2)
+// set finished, or nothing required at all (no wave has cards, no homework done or waiting; bot findings Batch 2).
+// No words at all yet (Home's "Add your first words") doesn't count (study schedule Batch 1)
 function sessionDone(t, started) {
+  if (t.next.kind === 'start') return false;
   const hwFinished = db.getFirstSync(`SELECT COUNT(*) AS n FROM homework_sessions WHERE kind IN ('unit', 'tricky') AND finished_at >= ?`, [started]).n > 0;
   return (t.meter.length > 0 && t.meter.every((m) => m.done)) || hwFinished || (t.meter.length === 0 && !homeworkPart());
 }
@@ -512,6 +514,8 @@ async function session(minutes, date, life = { cramFor: [] }) {
     const next = h.t.next;
     if (process.env.SIM_DEBUG) log(`day ${dayNo} step ${step}: next=${next.kind} meter=${JSON.stringify(h.t.meter.map((m) => [m.wave, m.left]))} min left=${Math.round((deadline - Date.now()) / 60000)}`);
     let params = null;
+    // No words at all yet (starter words are off by default): nothing to study until class adds some
+    if (next.kind === 'start') break;
     if (next.kind === 'done') {
       // The Done card: optional pills and "Go over today's again"
       const pill = h.t.optional.find((o) => o.label === 'Easy words' || o.label === 'Weekend catch-up' || / exam words? left$/.test(o.label));
