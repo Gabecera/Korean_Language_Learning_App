@@ -1,6 +1,6 @@
 import type { Word } from '../data/words';
 import { db, newToday } from './db';
-import { studyDayEnd } from './day';
+import { studyDay, studyDayEnd } from './day';
 import { recallChance, reviewRoom, sessionPieces, startOfToday } from './scheduler';
 import { getNewPerDay, getTargetRecall } from './settings';
 import { allTricky } from './tricky';
@@ -14,12 +14,14 @@ import { t } from './i18n';
 // A word is in the first wave it qualifies for; within a wave, the least likely to be remembered
 // comes first. Only reviews: today's new words and their learning steps are a separate session.
 // Quiz misses (Part 4, lib/quiz-misses.ts) arrive here as tricky words due now, so they're in wave 1.
-// Exam prep words join wave 3 (todaysWaves in budget.ts passes them in), inside the review limit.
+// Exam words (prep + "+N min a night") are wave 0 (study schedule Batch 2): their own block, before
+// Tricky, inside the review limit and tonight's minutes (night.ts). A tricky exam word stays in wave 1 or 2.
 
-export type Wave = 1 | 2 | 3 | 4;
-// Names shown everywhere (plan doc): 1 = tricky now, 2 = once tricky (one answer each), 3 = at risk
+export type Wave = 0 | 1 | 2 | 3 | 4;
+export type RequiredWave = 0 | 1 | 2 | 3;
+// Names shown everywhere (plan doc): 0 = exam words, 1 = tricky now, 2 = once tricky (one answer each), 3 = at risk
 export const WAVE_NAMES: Record<Wave, string> = {
-  1: t('Tricky', '어려운 단어'), 2: t('Quick check', '빠른 확인'), 3: t('Words to keep fresh', '기억 유지'), 4: t('Bonus', '보너스'),
+  0: t('Exam words', '시험 단어'), 1: t('Tricky', '어려운 단어'), 2: t('Quick check', '빠른 확인'), 3: t('Words to keep fresh', '기억 유지'), 4: t('Bonus', '보너스'),
 };
 export type WaveCard = { word: Word; wave: Wave; recall: number };
 
@@ -41,11 +43,14 @@ export function atRiskLine(): number {
 //   wholePile = these are all your reviews, so a comeback cap may apply (lib/comeback.ts).
 //   hold = cards kept out (a make-up waiting for them, lib/makeup.ts); extra = tonight's share of a make-up
 //     spread over 3 nights: wave 3, never cut by the limit or the time budget (a choice, like the bonus).
+//   caps(demand) (Today's review, night.ts; study schedule Batch 2): given how many cards each required wave
+//     has tonight, how many it may hold (its minutes); the rest are leftover. Replaces budgetSec / wave1Only.
 export type WaveOpts = {
   exam?: (dueIds: Set<string>) => { ids: string[]; pastLimit: boolean };
   wholePile?: boolean;
   hold?: Set<string>;
   extra?: string[];
+  caps?: (demand: Record<RequiredWave, number>) => Partial<Record<RequiredWave, number>>;
 };
 export function buildWaves(allWords: Word[], budgetSec: number | null = null, secPerCard = 0, wave1Only = false, opts: WaveOpts = {}): {
   required: WaveCard[]; leftover: WaveCard[]; bonus: WaveCard[]; examExtra: number; examOverLimit: number;
@@ -66,21 +71,26 @@ export function buildWaves(allWords: Word[], budgetSec: number | null = null, se
     const wave: Wave = status === 'tricky' || status === 'improving' ? 1 : status ? 2 : recall < line ? 3 : 4;
     return { word, wave, recall };
   });
+  // Tricky order (Batch 2): words that have waited 3+ nights first, then the most missed, then lowest recall
+  const today = studyDay(now);
+  const waited3 = (id: string) => (today - studyDay(saved.get(id)?.due ?? now)) / 86_400_000 >= 3 ? 1 : 0;
   const dueRequired = cards.filter((c) => c.wave < 4).length; // due reviews in waves 1–3 (the comeback cap's test)
   // Tonight's exam words: a due one moves up from the bonus to wave 3; one that isn't due is added
   const exam = opts.exam?.(new Set(cards.filter((c) => c.wave < 4).map((c) => c.word.id))) ?? { ids: [], pastLimit: false };
   const examIds = new Set(exam.ids);
   if (examIds.size) {
     const due = new Set(cards.map((c) => c.word.id));
-    for (const c of cards) if (examIds.has(c.word.id) && c.wave === 4) c.wave = 3;
+    for (const c of cards) if (examIds.has(c.word.id) && c.wave >= 3) c.wave = 0;
     const byId = new Map(allWords.map((w) => [w.id, w] as const));
     for (const id of examIds) {
       const word = byId.get(id);
       if (!word || due.has(id)) continue;
-      cards.push({ word, wave: 3, recall: saved.has(id) ? recallChance(saved.get(id)!.fsrs, at) : 0 });
+      cards.push({ word, wave: 0, recall: saved.has(id) ? recallChance(saved.get(id)!.fsrs, at) : 0 });
     }
   }
-  cards.sort((a, b) => a.wave - b.wave || a.recall - b.recall);
+  cards.sort((a, b) => a.wave - b.wave
+    || (a.wave === 1 ? waited3(b.word.id) - waited3(a.word.id) || (tricky.get(b.word.id)?.miss_count ?? 0) - (tricky.get(a.word.id)?.miss_count ?? 0) : 0)
+    || a.recall - b.recall);
   // Settings' review limit (off by default; or a comeback cap): the bonus is cut first, then wave 3 from the end.
   // The comeback cap is judged on tonight's required reviews (waves 1–3 before exam words join), not the
   // optional Easy words: counting those kept the catch-up on all term for a student who skips them (Batch 1)
@@ -108,6 +118,21 @@ export function buildWaves(allWords: Word[], budgetSec: number | null = null, se
   }
   const required: WaveCard[] = [];
   const leftover: WaveCard[] = [];
+  if (opts.caps) {
+    // Tonight's minutes per block (night.ts): each required wave holds up to its cap; make-up cards never cut
+    const demand: Record<RequiredWave, number> = { 0: 0, 1: 0, 2: 0, 3: 0 };
+    for (const c of kept) if (c.wave < 4 && !extraIds.has(c.word.id)) demand[c.wave as RequiredWave]++;
+    const caps = opts.caps(demand);
+    const used: Record<RequiredWave, number> = { 0: 0, 1: 0, 2: 0, 3: 0 };
+    for (const c of kept.filter((x) => x.wave < 4)) {
+      const w = c.wave as RequiredWave;
+      if (extraIds.has(c.word.id) || used[w] < (caps[w] ?? Infinity)) {
+        required.push(c);
+        if (!extraIds.has(c.word.id)) used[w]++;
+      } else leftover.push(c);
+    }
+    return { required, leftover, bonus: [...examExtra, ...kept.filter((c) => c.wave === 4)], examExtra: examExtra.length, examOverLimit };
+  }
   let used = 0;
   for (const c of kept.filter((x) => x.wave < 4)) {
     if (examIds.has(c.word.id) || extraIds.has(c.word.id)) required.push(c); // exam and make-up words don't use up tonight's time

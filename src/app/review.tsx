@@ -25,7 +25,8 @@ import { forgetTricky, noteAnswer } from '../lib/tricky';
 import { examPrep, forecastLine, prepExams, prepLeftToday, readiness } from '../lib/prep';
 import { ReadinessBar } from '../components/readiness-bar';
 import { todaysWaves } from '../lib/budget';
-import { buildWaves, newWordsSession, requiredReviewedToday, wavesToday, WAVE_NAMES, type Wave, type WaveCard } from '../lib/waves';
+import { buildWaves, newWordsSession, requiredReviewedToday, wavesToday, WAVE_NAMES, type RequiredWave, type Wave, type WaveCard } from '../lib/waves';
+import { blockSpentSec, closeBlock } from '../lib/night';
 import { RELEARN_WINDOW_MS, SUPPORT_EMAIL } from '../lib/settings';
 import { cachedSource, prefetchAll } from '../lib/audio-cache';
 import { typography, useTheme } from '../constants/colors';
@@ -156,7 +157,7 @@ export default function ReviewScreen() {
     let bonus = [...w.bonus.slice(0, w.examExtra), ...w.leftover, ...w.bonus.slice(w.examExtra)];
     // Weekend Catch-up (Part 5): the bonus, up to the course's catch-up time
     if (catchUp && w.budget) bonus = bonus.slice(0, Math.max(1, Math.floor((w.budget.catchUpMin * 60) / Math.max(1, w.budget.secPerCard))));
-    return { required: w.required, bonus, leftover: w.leftover.length, budget: w.budget, exam: new Set(w.bonus.slice(0, w.examExtra).map((c) => c.word.id)) };
+    return { required: w.required, bonus, leftover: w.leftover.length, budget: w.budget, limits: 'limits' in w ? w.limits : null, exam: new Set(w.bonus.slice(0, w.examExtra).map((c) => c.word.id)) };
   };
   const [waves] = useState(() => {
     if (testWaves) return testWavesFor(words);
@@ -172,7 +173,7 @@ export default function ReviewScreen() {
         .filter((w): w is Word => !!w)
         .map((word) => ({ word, wave: waveToday.get(word.id) ?? 3, recall: 0 }));
       required.sort((a, b) => a.wave - b.wave); // stable: keeps today's order within a wave
-      return { required, bonus: [] as WaveCard[], leftover: 0, budget: null, exam: new Set<string>() };
+      return { required, bonus: [] as WaveCard[], leftover: 0, budget: null, limits: null, exam: new Set<string>() };
     }
     return null;
   });
@@ -450,7 +451,8 @@ export default function ReviewScreen() {
     const sec = waves?.budget?.secPerCard ?? reviewSecondsPerCard();
     const required = waves?.required ?? [];
     const parts: MeterPart[] = [];
-    for (const w of [1, 2, 3] as const) {
+    // In tonight's order (night.ts): exam words (wave 0) first
+    for (const w of [0, 1, 2, 3] as const) {
       const n = required.filter((x) => x.wave === w).length;
       if (n === 0) continue;
       const done = wave === 4 || w <= wave;
@@ -465,19 +467,19 @@ export default function ReviewScreen() {
     const gained = practice ? 0 : Math.max(0, now - rememberedAt.current);
     if (!practice) rememberedAt.current = now;
     const nextWave = nextQueue.length ? (waveOf.get(nextQueue[0].id) ?? null) : null;
-    const last = wave !== 4 && !nextWave;
+    const last = wave !== 4 && nextWave === null;
     // Warrior in an exam's window: the boss stands in for the dummy, with the gear earned so far
     const st = examStatus();
     const share = st ? st.earned : 0;
     return {
-      wave: wave === 4 ? 4 : (wave as 1 | 2 | 3),
+      wave,
       last,
       parts,
       growth: growth(),
       rescued,
       gained,
       minutesLeft: parts.filter((p) => !p.done && !p.homework).reduce((m, p) => m + p.minutes, 0),
-      next: nextWave && nextWave < 4 ? WAVE_NAMES[nextWave] : null,
+      next: nextWave !== null && nextWave < 4 ? WAVE_NAMES[nextWave] : null,
       exam: last && !practice ? tonightGain(windowExam()) : null, // once a night, only when it went up
       practice,
       boss: st ? { name: examTitle(st.exam), gear: CHECKPOINTS.filter((_, i) => earnedGear(share)[i]).map((cp) => cp.key) } : null,
@@ -547,7 +549,9 @@ export default function ReviewScreen() {
       ? choice === 'repeat' && !quickCheck
       : applyRating(
           card.id, sched.card, sched.isNew, choice, variant?.id ?? null, guessOff,
-          logMode, prepMode ? (prepFor.get(card.id) ?? null) : cramMode ? (examId ?? null) : null, wave,
+          // in the optional bonus every answer is wave 4, also a block's card that didn't fit tonight (Batch 2:
+          // it doesn't count toward that block's minutes)
+          logMode, prepMode ? (prepFor.get(card.id) ?? null) : cramMode ? (examId ?? null) : null, wave !== null && phase === 'bonus' ? 4 : wave,
         ).due.getTime() - Date.now() <= RELEARN_WINDOW_MS && !quickCheck;
     if (cramMode) {
       // Cram: a miss comes back a few cards later until it's right; time up = this was the last card
@@ -561,7 +565,17 @@ export default function ReviewScreen() {
       nextQueue = [...rest.slice(0, 2), current, ...rest.slice(2)];
     } else {
       setDoneCount((n) => n + 1);
-      if (wave) setDoneByWave((d) => ({ ...d, [wave]: (d[wave] ?? 0) + 1 }));
+      if (wave !== null) setDoneByWave((d) => ({ ...d, [wave]: (d[wave] ?? 0) + 1 }));
+    }
+    // A review block's limit is real (night.ts, study schedule Batch 2): once its time tonight reaches the
+    // limit, it closes after this card and the rest of its cards wait for tomorrow
+    if (wavesMode && phase === 'required' && wave !== null && wave < 4 && !noSave && waves?.limits) {
+      const k = (['exam', 'tricky', 'check', 'fresh'] as const)[wave as RequiredWave];
+      const limitSec = waves.limits.limitMin[k] * 60;
+      if (blockSpentSec()[wave as RequiredWave] >= limitSec && nextQueue.some((w) => waveOf.get(w.id) === wave)) {
+        closeBlock(wave as RequiredWave);
+        nextQueue = nextQueue.filter((w) => waveOf.get(w.id) !== wave);
+      }
     }
     moveOn(nextQueue, wave);
   }
@@ -574,13 +588,13 @@ export default function ReviewScreen() {
     setShowTranslation(false);
     // Last card of a wave, with another wave after it: pause on "Wave n done ✓" (the next card
     // only loads and plays when you tap Keep going)
-    if (wave && phase === 'required' && nextQueue.length > 0 && !nextQueue.some((w) => waveOf.get(w.id) === wave)) {
+    if (wave !== null && phase === 'required' && nextQueue.length > 0 && !nextQueue.some((w) => waveOf.get(w.id) === wave)) {
       stopAll();
       setMoment(waveMoment(wave, nextQueue)); // going over again (practice) gets a lighter version
       return;
     }
     // Today's review: the last required wave, or the bonus, just ended
-    if ((wavesMode || practice) && nextQueue.length === 0 && (phase === 'bonus' || wave)) {
+    if ((wavesMode || practice) && nextQueue.length === 0 && (phase === 'bonus' || wave !== null)) {
       stopAll();
       setMoment(waveMoment(phase === 'bonus' ? 4 : (wave as Wave), []));
       return;
@@ -602,7 +616,7 @@ export default function ReviewScreen() {
       setHw({ ...hw, state });
     } else {
       setDoneCount((n) => n + 1);
-      if (wave) setDoneByWave((d) => ({ ...d, [wave]: (d[wave] ?? 0) + 1 }));
+      if (wave !== null) setDoneByWave((d) => ({ ...d, [wave]: (d[wave] ?? 0) + 1 }));
     }
     offerUndo(tr(`Marked ${word.word} as known · it won't come up anymore`, `${josa(word.word, '을', '를')} 아는 단어로 표시했어요 · 이제 안 나와요`), () => {
       setTrack([word.id], before);
@@ -615,7 +629,7 @@ export default function ReviewScreen() {
         });
       } else {
         setDoneCount((n) => Math.max(0, n - 1));
-        if (wave) setDoneByWave((d) => ({ ...d, [wave]: Math.max(0, (d[wave] ?? 0) - 1) }));
+        if (wave !== null) setDoneByWave((d) => ({ ...d, [wave]: Math.max(0, (d[wave] ?? 0) - 1) }));
       }
       setMoment(null);
       setQueue((q) => [word, ...q.filter((w) => w.id !== word.id)]);
@@ -1053,7 +1067,7 @@ export default function ReviewScreen() {
         <View style={styles.progressRow}>
           {waves && phase === 'required' ? (
             <View style={{ flex: 1, flexDirection: 'row', gap: 4 }}>
-              {([1, 2, 3] as const).map((w) => {
+              {([0, 1, 2, 3] as const).map((w) => {
                 const n = waves.required.filter((x) => x.wave === w).length;
                 if (!n) return null;
                 const done = (doneByWave[w] ?? 0) >= n;
@@ -1081,6 +1095,7 @@ export default function ReviewScreen() {
                 : waves.exam.has(card.id) ? tr(`Exam words · optional · ${queue.filter((x) => waves.exam.has(x.id)).length} left`, `시험 단어 · 선택 · ${queue.filter((x) => waves.exam.has(x.id)).length}개 남음`)
                 : w < 4 ? tr(`Bonus · at risk, didn’t fit tonight · ${left} left`, `보너스 · 위험, 오늘 밤에 못 들어감 · ${left}개 남음`)
                 : tr(`Bonus · optional · ${left} left`, `보너스 · 선택 · ${left}개 남음`)
+                : w === 0 ? tr(`Exam words · ${left} left`, `시험 단어 · ${left}개 남음`)
                 : tr(`Wave ${w} · ${WAVE_NAMES[w]}${w === 2 ? ' · one answer each' : ''} · ${left} left`, `웨이브 ${w} · ${WAVE_NAMES[w]}${w === 2 ? ' · 한 번씩만 답해요' : ''} · ${left}개 남음`)}
             </Text>
           );
@@ -1277,6 +1292,6 @@ function testWavesFor(words: Word[]) {
     required = words.filter((w) => saved.has(w.id)).slice(0, TEST_PER_WAVE * 3)
       .map((word, i) => ({ word, wave: (Math.floor(i / TEST_PER_WAVE) + 1) as Wave, recall: 0 }));
   }
-  const kept = ([1, 2, 3] as const).flatMap((w) => required.filter((x) => x.wave === w).slice(0, TEST_PER_WAVE));
-  return { required: kept, bonus: [] as WaveCard[], leftover: 0, budget: null, exam: new Set<string>() };
+  const kept = ([0, 1, 2, 3] as const).flatMap((w) => required.filter((x) => x.wave === w).slice(0, TEST_PER_WAVE));
+  return { required: kept, bonus: [] as WaveCard[], leftover: 0, budget: null, limits: null, exam: new Set<string>() };
 }

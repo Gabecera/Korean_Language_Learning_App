@@ -20,6 +20,7 @@ import { cramOffered } from '../lib/cram';
 import { forgetExamStatus } from '../lib/exam-status';
 import { getExam, relativeDay, type Exam } from '../lib/exams';
 import { nav } from '../lib/nav';
+import { today } from '../lib/today';
 import { markedMisses, missedLinkOpen } from '../lib/quiz-misses';
 import { offerUndo } from '../lib/undo';
 import { shortDate, t } from '../lib/i18n';
@@ -78,6 +79,20 @@ export default function ExamDetails() {
     setP(projection(e));
   }
   function addMinutes(e: Exam, minutes: number, before: number | null) {
+    // Study schedule Batch 2: if tonight would pass the night's limit (45 min), ask once first
+    const plan = today().night;
+    const tonightMin = plan.totalMin + Math.max(0, minutes - (before ?? 0));
+    if (tonightMin > plan.baseMin) {
+      Alert.alert(
+        t(`Tonight would be about ${tonightMin} min`, `오늘 밤은 약 ${tonightMin}분이 돼요`),
+        t(`That's more than your ${plan.baseMin} minutes. Add ${minutes} min a night anyway?`, `${plan.baseMin}분보다 길어요. 그래도 매일 밤 ${minutes}분 추가할까요?`),
+        [{ text: t('Cancel', '취소'), style: 'cancel' }, { text: t('Add', '추가'), onPress: () => applyMinutes(e, minutes, before) }],
+      );
+      return;
+    }
+    applyMinutes(e, minutes, before);
+  }
+  function applyMinutes(e: Exam, minutes: number, before: number | null) {
     startBoost(e, minutes);
     redraw(e);
     setMinutes(null);

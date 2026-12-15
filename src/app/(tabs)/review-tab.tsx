@@ -12,10 +12,11 @@ import { today } from '../../lib/today';
 import { WAVE_NAMES } from '../../lib/waves';
 import { t } from '../../lib/i18n';
 
-// The Review tab (screen 18 of docs/plans/simple-home-and-add.md; glass Part 4a): tonight's required waves
-// in order with a status circle (✓ done / green ring = now / number = later), a thin effort bar sized by
-// minutes and "9 cards · 3 min"; one GlowButton "Continue: <wave>", or "Done for today ✓"; then the
-// optional pills (easy words, real-speech check). Opens Today's review like Home's Next card.
+// The Review tab (screen 18 of docs/plans/simple-home-and-add.md; glass Part 4a; study schedule Batch 2):
+// tonight's blocks (night.ts: homework, exam words, tricky, quick check, keep fresh) in order with a status
+// circle (✓ done / green ring = now / number = later), a thin effort bar sized by minutes and
+// "9 cards · 3 min" (done: the real minutes); one GlowButton "Continue: <block>", or "Done for today ✓"; then
+// the optional pills (easy words, real-speech check). Opens Today's review like Home's Next card.
 export default function ReviewTab() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
@@ -23,53 +24,56 @@ export default function ReviewTab() {
   useFocusEffect(useCallback(() => setT(today()), []));
 
   const waves = td.meter;
+  const blocks = td.night.blocks;
   const current = waves.find((w) => !w.done);
-  const most = Math.max(1, ...waves.map((w) => w.minutes));
+  const now = current ? blocks.find((b) => b.wave === current.wave) : undefined;
+  const most = Math.max(1, ...blocks.map((b) => b.minutes));
   const allDone = waves.length > 0 && !current;
 
   return (
     <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: 24, gap: 16 }}>
       <View style={{ gap: 2 }}>
         <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{t('Review', '복습')}</Text>
-        <Text style={{ fontSize: 15, color: c.textSecondary }}>{t('Tonight · hardest first', '오늘 밤 · 어려운 것부터')}</Text>
+        <Text style={{ fontSize: 15, color: c.textSecondary }}>{blocks.length ? t(`Tonight · ${td.night.totalMin} min`, `오늘 밤 · ${td.night.totalMin}분`) : t('Tonight', '오늘 밤')}</Text>
       </View>
 
-      {waves.length === 0 ? (
+      {blocks.length === 0 ? (
         <Glass style={{ padding: 20, alignItems: 'center', gap: 6 }}>
           <SymbolView name="checkmark.circle.fill" size={30} tintColor={c.good} />
           <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{t('Nothing due tonight ✓', '오늘 밤 복습할 카드 없음 ✓')}</Text>
         </Glass>
       ) : (
         <Glass style={{ padding: 8, gap: 4 }}>
-          {waves.map((w) => {
-            const now = w === current;
+          {blocks.map((w, i) => {
+            const isNow = w === now;
+            const unit = w.kind === 'homework' ? (w.left === 1 ? t('word', '단어') : t('words', '단어')) : w.left === 1 ? t('card', '카드') : t('cards', '카드');
             return (
-              <View key={w.wave} accessible
+              <View key={w.kind} accessible
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 22, borderCurve: 'continuous', borderWidth: 1,
-                  borderColor: now ? c.goodEdge : 'transparent', backgroundColor: now ? c.glassChip : 'transparent' }}
-                accessibilityLabel={t(`Wave ${w.wave}, ${WAVE_NAMES[w.wave]}: ${w.done ? 'done' : `${w.left} cards, about ${w.minutes} minutes`}${now ? ', next' : ''}`, `웨이브 ${w.wave}, ${WAVE_NAMES[w.wave]}: ${w.done ? '완료' : `카드 ${w.left}장, 약 ${w.minutes}분`}${now ? ', 다음' : ''}`)}>
+                  borderColor: isNow ? c.goodEdge : 'transparent', backgroundColor: isNow ? c.glassChip : 'transparent' }}
+                accessibilityLabel={t(`${w.name}: ${w.done ? `done, ${w.minutes} minutes` : `${w.left} ${unit}, about ${w.minutes} minutes`}${isNow ? ', next' : ''}`, `${w.name}: ${w.done ? `완료, ${w.minutes}분` : `${unit} ${w.left}개, 약 ${w.minutes}분`}${isNow ? ', 다음' : ''}`)}>
                 {/* status circle */}
                 <View style={{
                   width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center',
                   ...(w.done ? { backgroundColor: c.good, boxShadow: `0 0 12px ${c.goodEdge}` }
-                    : now ? { borderWidth: 2, borderColor: c.good }
+                    : isNow ? { borderWidth: 2, borderColor: c.good }
                     : { borderWidth: 1.5, borderColor: c.muted }),
                 }}>
                   {w.done
                     ? <SymbolView name="checkmark" size={14} weight="bold" tintColor={c.onGood} />
-                    : <Text style={{ fontSize: 14, fontWeight: '700', color: now ? c.good : c.muted }}>{w.wave}</Text>}
+                    : <Text style={{ fontSize: 14, fontWeight: '700', color: isNow ? c.good : c.muted }}>{i + 1}</Text>}
                 </View>
                 <View style={{ flex: 1, gap: 6 }}>
                   <Text style={{ fontSize: 16, fontWeight: '600', color: w.done ? c.textSecondary : c.ink }}>
-                    Wave {w.wave} · {WAVE_NAMES[w.wave]}
+                    {w.name}
                   </Text>
                   {/* effort bar: width by minutes */}
                   <View style={{ height: 4, borderRadius: 2, backgroundColor: c.chartGrid, overflow: 'hidden' }}>
-                    <View style={{ width: `${(w.minutes / most) * 100}%`, height: 4, borderRadius: 2, backgroundColor: w.done ? c.good : now ? c.drop : c.waveIdle }} />
+                    <View style={{ width: `${(w.minutes / most) * 100}%`, height: 4, borderRadius: 2, backgroundColor: w.done ? c.good : isNow ? c.drop : c.waveIdle }} />
                   </View>
                 </View>
                 <Text style={{ fontSize: 13, color: w.done ? c.goodText : c.textSecondary, fontVariant: ['tabular-nums'] }}>
-                  {w.done ? t('Done ✓', '완료 ✓') : t(`${w.left} ${w.left === 1 ? 'card' : 'cards'} · ${w.minutes} min`, `카드 ${w.left}장 · ${w.minutes}분`)}
+                  {w.done ? t(`Done · ${w.minutes} min`, `완료 · ${w.minutes}분`) : t(`${w.left} ${unit} · ${w.minutes} min`, `${unit} ${w.left}개 · ${w.minutes}분`)}
                 </Text>
               </View>
             );

@@ -29,7 +29,7 @@ import { WAVE_NAMES } from '../lib/waves';
 // fades up after that and plays this wave's landing itself. Tap = jump to the end; Reduce Motion = no move.
 
 export type WaveMomentInfo = {
-  wave: 1 | 2 | 3 | 4;        // 4 = the optional bonus
+  wave: 0 | 1 | 2 | 3 | 4;    // 0 = exam words (study schedule Batch 2), 4 = the optional bonus
   last: boolean;              // the last required wave: "Watered today ✓"
   parts: MeterPart[];         // this session's waves, done up to and including this one
   growth: Growth;
@@ -43,8 +43,8 @@ export type WaveMomentInfo = {
   test?: boolean;             // dev test screen: real copy, but Home's pours / hits are never marked as seen
 };
 
-const TITLES: Record<1 | 2 | 3, string> = {
-  1: t('Hardest part done ✓', '가장 어려운 부분 끝 ✓'), 2: t('Quick check done ✓', '빠른 확인 끝 ✓'), 3: t('Words kept fresh ✓', '기억 유지 끝 ✓'),
+const TITLES: Record<0 | 1 | 2 | 3, string> = {
+  0: t('Exam words done ✓', '시험 단어 끝 ✓'), 1: t('Hardest part done ✓', '가장 어려운 부분 끝 ✓'), 2: t('Quick check done ✓', '빠른 확인 끝 ✓'), 3: t('Words kept fresh ✓', '기억 유지 끝 ✓'),
 };
 const DROP = { min: 22, max: 40 };
 const STAGE_SCALE = 1.25;      // the scene's size in the panel
@@ -152,10 +152,10 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
   const hwLeft = info.parts.some((p) => p.homework && !p.done);
   const allDone = info.last && !hwLeft;
   const practice = !!info.practice;
-  const title = practice ? (info.last ? t('Practice done ✓', '연습 끝 ✓') : t(`Wave ${info.wave} again ✓`, `웨이브 ${info.wave} 다시 끝 ✓`))
+  const title = practice ? (info.last ? t('Practice done ✓', '연습 끝 ✓') : (info.wave === 0 ? t('Exam words again ✓', '시험 단어 다시 끝 ✓') : t(`Wave ${info.wave} again ✓`, `웨이브 ${info.wave} 다시 끝 ✓`)))
     : isBonus ? t('Bonus done ✓', '보너스 끝 ✓')
     : allDone ? (warrior ? (boss ? t('Boss down for tonight ✓', '오늘 밤 보스 쓰러뜨림 ✓') : t('Foe defeated ✓', '상대 쓰러뜨림 ✓')) : t('Watered today ✓', '오늘 물 주기 끝 ✓'))
-    : TITLES[info.wave as 1 | 2 | 3];
+    : TITLES[info.wave as 0 | 1 | 2 | 3];
   const n = info.parts.filter((p) => !p.homework).length; // waves
   const sub = isKo() ? koSub() : practice ? `Practice round · ${info.last ? 'every wave gone over again' : 'nothing is saved'}`
     : warrior ? (isBonus
@@ -164,6 +164,8 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
       ? `All ${n} ${n === 1 ? 'wave' : 'waves'}. Homework lands the last hit.`
     : info.last
       ? boss ? `All ${n} ${n === 1 ? 'wave' : 'waves'}. The ${boss.name.toLowerCase()} boss took a big hit.` : `All ${n} ${n === 1 ? 'wave' : 'waves'}. Today’s foe is down.`
+      : info.wave === 0
+        ? 'Exam words. Another hit.'
       : info.wave === 1
         ? 'Wave 1 · Tricky. The biggest hit landed.'
         : `Wave ${info.wave} · ${info.wave === 2 ? 'Quick check' : 'Words to keep fresh'}. Another hit.`)
@@ -172,13 +174,15 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
     : info.last && hwLeft
       ? `All ${n} ${n === 1 ? 'wave' : 'waves'} watered. Homework brings the sun.`
     : info.last
-      ? `Wave ${info.wave} · Words to keep fresh. Your ${plant} is watered for today.`
+      ? `${info.wave === 0 ? 'Exam words' : `Wave ${info.wave} · ${info.wave === 1 ? 'Tricky' : info.wave === 2 ? 'Quick check' : 'Words to keep fresh'}`}. Your ${plant} is watered for today.`
+      : info.wave === 0
+        ? `Exam words. More water for your ${plant}.`
       : info.wave === 1
         ? `Wave 1 · Tricky. Your ${plant} got its first water.`
         : `Wave ${info.wave} · ${info.wave === 2 ? 'Quick check' : 'Words to keep fresh'}. More water for your ${plant}.`;
   // The same lines in Korean (the plant's Korean stage name, e.g. 새싹)
   function koSub() {
-    const wave = info.wave < 4 ? `웨이브 ${info.wave} · ${WAVE_NAMES[info.wave as 1 | 2 | 3]}` : '';
+    const wave = info.wave === 0 ? WAVE_NAMES[0] : info.wave < 4 ? `웨이브 ${info.wave} · ${WAVE_NAMES[info.wave as 1 | 2 | 3]}` : '';
     const plantKo = info.growth.name[0];
     if (practice) return `연습 · ${info.last ? '모든 웨이브를 다시 했어요' : '저장된 건 없어요'}`;
     if (warrior) {

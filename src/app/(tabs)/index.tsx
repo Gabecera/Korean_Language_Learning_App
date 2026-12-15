@@ -138,7 +138,7 @@ export default function HomeScreen() {
             <DoneCard optional={t.optional} onOpen={(o) => nav.push(o.href)} note={t.note} backlog={t.backlog} late={t.late} comeback={t.comeback}
               goOverAgain={t.goOverAgain ? () => nav.push(t.goOverAgain!) : null} />
           ) : (
-            <NextCard step={next} onGo={go} onSkip={skip} note={t.note} late={t.late} comeback={t.comeback} />
+            <NextCard step={next} onGo={go} onSkip={skip} note={t.note} late={t.late} comeback={t.comeback} night={t.night} />
           )}
           {makeup && <MakeupCard m={makeup} onChange={refresh} />}
         </View>

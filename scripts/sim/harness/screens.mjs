@@ -30,6 +30,9 @@ import { answer, getSession, markHomeworkDone, pileName, saveSession, startSessi
 import { noteAnswer } from '../../../src/lib/tricky';
 import { todaysWaves } from '../../../src/lib/budget';
 import { buildWaves, newWordsSession, wavesToday } from '../../../src/lib/waves';
+import { blockSpentSec, closeBlock } from '../../../src/lib/night';
+// Blocks closed at their limit (review screen), for the night log (Batch 2)
+export const blockClosures = [];
 import { reviewSecondsPerCard } from '../../../src/lib/timing';
 import { isKept } from '../../../src/data/words';
 import { noteGain, thisWeek } from '../../../src/lib/daily-goal';
@@ -356,7 +359,7 @@ export async function review(p, decide, opts = {}) {
     // Exam words past the review limit come first (review.tsx wavesFor, bot findings Batch 3)
     let bonus = [...w.bonus.slice(0, w.examExtra), ...w.leftover, ...w.bonus.slice(w.examExtra)];
     if (catchUp && w.budget) bonus = bonus.slice(0, Math.max(1, Math.floor((w.budget.catchUpMin * 60) / Math.max(1, w.budget.secPerCard))));
-    waves = { required: w.required, bonus, budget: w.budget, exam: new Set(w.bonus.slice(0, w.examExtra).map((c) => c.word.id)), overLimit: w.examOverLimit,
+    waves = { required: w.required, bonus, budget: w.budget, limits: w.limits ?? null, exam: new Set(w.bonus.slice(0, w.examExtra).map((c) => c.word.id)), overLimit: w.examOverLimit,
       makeup: new Set(group.id === 'all' && !unitId ? spreadTonight() : []) }; // a make-up spread over 3 nights (past the limit by choice)
   } else if (practice && idsParam) {
     // Going over today's reviews again: the same waves as today, nothing saved
@@ -404,7 +407,7 @@ export async function review(p, decide, opts = {}) {
     const gained = practice ? 0 : Math.max(0, now - rememberedAt);
     if (!practice) rememberedAt = now;
     const nextWave = nextQueue.length ? (waveOf.get(nextQueue[0].id) ?? null) : null;
-    const last = wave !== 4 && !nextWave;
+    const last = wave !== 4 && nextWave === null;
     examStatus();
     const g = growth();
     const exam = last && !practice ? tonightGain(windowExam()) : null;
@@ -475,20 +478,29 @@ export async function review(p, decide, opts = {}) {
     if (!noSave) noteAnswer(card.id, quickCheck && choice === 'hard' ? 'repeat' : choice, 'review', 0, sched.isNew || stillLearning(sched.card));
     const comesBackSoon = noSave
       ? choice === 'repeat' && !quickCheck
-      : applyRating(card.id, sched.card, sched.isNew, choice, v?.id ?? null, guessOff, logMode, cramMode ? (examId ?? null) : null, wave).due.getTime() - Date.now() <= RELEARN_WINDOW_MS && !quickCheck;
+      : applyRating(card.id, sched.card, sched.isNew, choice, v?.id ?? null, guessOff, logMode, cramMode ? (examId ?? null) : null, wave !== null && phase === 'bonus' ? 4 : wave).due.getTime() - Date.now() <= RELEARN_WINDOW_MS && !quickCheck;
     if (cramMode) {
       // Cram: a miss comes back a few cards later until it's right; time up = that was the last card
       if (choice === 'repeat' || choice === 'hard') nextQueue = [...rest.slice(0, CRAM_COMES_BACK), current, ...rest.slice(CRAM_COMES_BACK)];
       if (Date.now() >= cramEnd) nextQueue = [];
     } else if (comesBackSoon) nextQueue = [...rest.slice(0, 2), current, ...rest.slice(2)];
+    // review.tsx: a block closes once its time tonight reaches its limit (night.ts, study schedule Batch 2)
+    if (wavesMode && phase === 'required' && wave !== null && wave < 4 && !noSave && waves?.limits) {
+      const k = ['exam', 'tricky', 'check', 'fresh'][wave];
+      if (blockSpentSec()[wave] >= waves.limits.limitMin[k] * 60 && nextQueue.some((w) => waveOf.get(w.id) === wave)) {
+        closeBlock(wave);
+        nextQueue = nextQueue.filter((w) => waveOf.get(w.id) !== wave);
+        blockClosures.push({ wave, at: Date.now() });
+      }
+    }
     queue = nextQueue;
     // Last card of a wave with another after it: "Wave n done ✓" → Next
-    if (wave && phase === 'required' && nextQueue.length > 0 && !nextQueue.some((w) => waveOf.get(w.id) === wave)) {
+    if (wave !== null && phase === 'required' && nextQueue.length > 0 && !nextQueue.some((w) => waveOf.get(w.id) === wave)) {
       waveMoment(wave, nextQueue);
       continue;
     }
     // The last required wave, or the bonus, just ended
-    if ((wavesMode || practice) && nextQueue.length === 0 && (phase === 'bonus' || wave)) {
+    if ((wavesMode || practice) && nextQueue.length === 0 && (phase === 'bonus' || wave !== null)) {
       const m = waveMoment(phase === 'bonus' ? 4 : wave, []);
       // "Optional: easy words · N min" on the last wave's moment: startBonusWave()
       if (m.last && wavesMode && phase === 'required' && waves.bonus.length && opts.takeBonus?.()) {

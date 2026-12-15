@@ -25,6 +25,10 @@ import { recallChance, replayEarned } from '../../../src/lib/scheduler';
 import { getCourseSettings } from '../../../src/lib/course-settings';
 import { getMaxStage, getNewPerDay, getReviewsPerDay } from '../../../src/lib/settings';
 import { studyDay } from '../../../src/lib/day';
+import { blockSpentSec, boostMinutes, closedWaves, homeworkMinutes } from '../../../src/lib/night';
+import { todaysWaves } from '../../../src/lib/budget';
+import { getGroups } from '../../../src/lib/groups';
+import { loadSavedCards } from '../../../src/lib/db';
 import { rememberedCount } from '../../../src/lib/growth';
 import { restoreCheck } from './restore-check.mjs';
 
@@ -349,7 +353,7 @@ const homeworkChoice = new Map(); // set id + day → does the bot do it today
 const quizEarly = new Set();
 let lastStreak = { days: 0, restUsed: false };
 const boosted = new Set();
-const day = { answers: 0, pile: 0, minutes: 0, studied: false, done: false };
+const day = { answers: 0, pile: 0, minutes: 0, studied: false, done: false, boostSeen: 0 };
 const timings = []; // how long today() took on each Home visit (real ms)
 const homeOffers = []; // what Home and the Homework tab offered at the first look of each session
 // Calendar days the bot chose to go over the review limit for exam words (check 4): it took the
@@ -451,6 +455,7 @@ async function session(minutes, date, life = { cramFor: [] }) {
   answers.push(...await cramSession(date, life, deadline, secPerCard));
   for (let step = 0; step < 40 && Date.now() < deadline; step++) {
     const h = screen.homeFocus({ first: step === 0 });
+    day.boostSeen = Math.max(day.boostSeen, boostMinutes()); // "+N min a night" can switch itself off later tonight
     for (const f of h.filled) {
       const m = makeupLog.find((x) => x.dayMs === f && !x.filled);
       if (m) m.filled = todayIso(studyDay()); // the study night it counts for (past midnight = the night before)
@@ -651,9 +656,31 @@ function recordDay(date, life) {
       start: row ? row.start : null, end: pe ? pe.earned : null, sameWords, examDay: pe ? pe.days === 0 : false,
     });
   }
+  // Study schedule Batch 2 (check 17): minutes per block tonight against its limit, and the longest
+  // any due Tricky word has waited (its due date, in study days)
+  let night = null;
+  if (day.studied) {
+    const w = todaysWaves(getGroups().flatMap((g) => g.words));
+    const spent = blockSpentSec();
+    const saved = loadSavedCards();
+    const today = studyDay();
+    const waits = [...w.required, ...w.leftover].filter((c) => c.wave === 1)
+      .map((c) => Math.round((today - studyDay(saved.get(c.word.id)?.due ?? Date.now())) / 86_400_000));
+    night = {
+      kind: w.limits?.kind ?? null, homeworkMin: homeworkMinutes(), nightMin: w.limits?.nightMin ?? null,
+      // the extra minutes as they were at any point tonight (they may have switched off since)
+      boostMin: Math.max(w.limits?.boostMin ?? 0, day.boostSeen),
+      limitMin: w.limits ? { ...w.limits.limitMin, exam: w.limits.limitMin.exam + Math.max(0, day.boostSeen - w.limits.boostMin) } : null, secPerCard: w.budget.secPerCard,
+      spentMin: { exam: spent[0] / 60, tricky: spent[1] / 60, check: spent[2] / 60, fresh: spent[3] / 60 },
+      closed: [...closedWaves()],
+      asked: cramLog.some((c) => c.date === date) || examYesDates.has(date) || day.boostSeen > 0,
+      trickyWait: waits.length ? Math.max(...waits) : 0,
+    };
+  }
   const st = streak();
   const solid = solidCount();
   days.push({
+    night,
     solid,
     date, tz: process.env.TZ, away: life.away, studied: day.studied, done: day.done,
     minutes: Math.round(day.minutes), new: newWords.size, reviews,
@@ -887,7 +914,7 @@ async function main() {
     }
     weekNo = wk;
     week.days++;
-    Object.assign(day, { answers: 0, pile: 0, minutes: 0, studied: false, done: false });
+    Object.assign(day, { answers: 0, pile: 0, minutes: 0, studied: false, done: false, boostSeen: 0 });
     const wd = cal.weekday(date);
     const life = lifeToday(date, wk, wd);
     const flight = event('flight');

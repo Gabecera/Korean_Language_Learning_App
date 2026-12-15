@@ -4,6 +4,7 @@ import type { Href } from 'expo-router';
 
 import { typography, useTheme } from '../../constants/colors';
 import type { Optional, NextStep } from '../../lib/today';
+import { BLOCK_NAMES, type NightPlan } from '../../lib/night';
 import { Glass } from '../glass/glass';
 import { GlowButton } from '../glass/glow-button';
 import { nav } from '../../lib/nav';
@@ -12,14 +13,51 @@ import { t } from '../../lib/i18n';
 // Home's Next card (screen 14; glass look from YourHome2.dc.html): "UP NEXT", the single next thing
 // and one glowing Continue button. Done state (screen 2): "수고했어요! Done for today ✓", optional
 // small glass pills, a quiet link.
-export function NextCard({ step, onGo, onSkip, note, late = 0, comeback = null }: { step: Exclude<NextStep, { kind: 'done' }>; onGo: () => void; onSkip: () => void; note: string | null; late?: number; comeback?: string | null }) {
+// Study schedule Batch 2: when the next thing is tonight's homework or a review block, the card lists
+// tonight's blocks with their minutes ("TONIGHT · 14 min"; done = ✓ + the real minutes) above the button.
+export function NextCard({ step, onGo, onSkip, note, late = 0, comeback = null, night = null }: { step: Exclude<NextStep, { kind: 'done' }>; onGo: () => void; onSkip: () => void; note: string | null; late?: number; comeback?: string | null; night?: NightPlan | null }) {
   const c = useTheme();
+  const list = night && (step.kind === 'homework' || step.kind === 'wave') && night.blocks.some((b) => !b.done) ? night : null;
+  // The row the button opens: homework when the next step is homework (another set can wait after one is
+  // done tonight), else the first block not done
+  const current = !list ? null
+    : step.kind === 'homework' ? (list.blocks.find((b) => b.kind === 'homework') ?? null)
+    : (list.blocks.find((b) => !b.done && b.kind !== 'homework') ?? null);
   return (
     <Glass style={{ padding: 18, gap: 4 }}>
-      <Text style={{ ...typography.label, color: c.muted }}>{t('Up next', '다음 할 일')}</Text>
-      <Text style={{ fontSize: 22, fontWeight: '700', color: c.ink }}>{upNextTitle(step.title)}</Text>
-      <Text style={{ fontSize: 15, color: c.textSecondary, marginBottom: 12 }} numberOfLines={2}>{step.detail}</Text>
-      <GlowButton label={step.button} icon={step.kind === 'quiz' ? undefined : step.kind === 'start' ? 'plus' : 'play.fill'} onPress={onGo} />
+      {list ? (
+        <>
+          <Text style={{ ...typography.label, color: c.muted }}>{t(`Tonight · ${list.totalMin} min`, `오늘 밤 · ${list.totalMin}분`)}</Text>
+          <View style={{ gap: 2, marginTop: 4, marginBottom: 12 }}>
+            {list.blocks.map((b, i) => {
+              const isNow = b === current;
+              return (
+                <View key={b.kind} accessible style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5 }}
+                  accessibilityLabel={t(`${b.name}: ${b.done ? `done, ${b.minutes} minutes` : `about ${b.minutes} minutes`}${isNow ? ', next' : ''}`, `${b.name}: ${b.done ? `완료, ${b.minutes}분` : `약 ${b.minutes}분`}${isNow ? ', 다음' : ''}`)}>
+                  <View style={{ width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center',
+                    ...(b.done ? { backgroundColor: c.good } : isNow ? { borderWidth: 2, borderColor: c.good } : { borderWidth: 1.5, borderColor: c.muted }) }}>
+                    {b.done
+                      ? <SymbolView name="checkmark" size={11} weight="bold" tintColor={c.onGood} />
+                      : <Text maxFontSizeMultiplier={1.2} style={{ fontSize: 12, fontWeight: '700', color: isNow ? c.good : c.muted }}>{i + 1}</Text>}
+                  </View>
+                  <Text maxFontSizeMultiplier={1.4} numberOfLines={1} style={{ flex: 1, fontSize: 16, fontWeight: isNow ? '700' : '500', color: b.done ? c.textSecondary : c.ink }}>{b.name}</Text>
+                  <Text maxFontSizeMultiplier={1.4} style={{ fontSize: 14, color: b.done ? c.goodText : c.textSecondary, fontVariant: ['tabular-nums'] }}>
+                    {b.done ? t(`done · ${b.minutes} min`, `완료 · ${b.minutes}분`) : t(`${b.minutes} min`, `${b.minutes}분`)}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        </>
+      ) : (
+        <>
+          <Text style={{ ...typography.label, color: c.muted }}>{t('Up next', '다음 할 일')}</Text>
+          <Text style={{ fontSize: 22, fontWeight: '700', color: c.ink }}>{upNextTitle(step.title)}</Text>
+          <Text style={{ fontSize: 15, color: c.textSecondary, marginBottom: 12 }} numberOfLines={2}>{step.detail}</Text>
+        </>
+      )}
+      <GlowButton label={list ? t(`Continue: ${current?.name ?? BLOCK_NAMES.homework}`, `계속하기: ${current?.name ?? BLOCK_NAMES.homework}`) : step.button}
+        icon={step.kind === 'quiz' ? undefined : step.kind === 'start' ? 'plus' : 'play.fill'} onPress={onGo} />
       {/* Homework first, with tonight's waiting wave as a quiet second choice */}
       {'also' in step && step.also && <AlsoLine {...step.also} />}
       {(step.kind === 'quiz' || step.kind === 'warmup') && (

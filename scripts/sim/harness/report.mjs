@@ -243,6 +243,39 @@ export function checkBoostNights(reports) {
     : ok(`${rows.length} nights with extra minutes: every night got N × 60 ÷ 20 words (${full} full, ${rows.length - full} limited by the words left).`, detail);
 }
 
+// 17 (study schedule Batch 2): tonight's blocks keep to their limits (night.ts). Each review block's time
+// (gaps between its answers, waves 0–3) stays within its limit plus one slow card (2 min: a block closes
+// after the card that reaches it); the night (homework + review blocks; the optional bonus is a choice) stays
+// within its limit + "+N min a night", unless the bot asked for more (cram, exam words past the limit,
+// a make-up) or homework alone fills it. Also: the longest any due Tricky word waited.
+const BLOCK_SLACK_MIN = 2;
+export function checkNights(reports) {
+  const rows = reports.flatMap((r) => r.days.filter((d) => d.night && d.night.limitMin).map((d) => ({ bot: r.bot, date: d.date, ...d.night })));
+  if (!rows.length) return skip('No night with a plan.');
+  const overBlock = [];
+  const overNight = [];
+  for (const n of rows) {
+    for (const k of ['exam', 'tricky', 'check', 'fresh']) {
+      if (n.spentMin[k] > n.limitMin[k] + BLOCK_SLACK_MIN) overBlock.push(`${n.bot} ${n.date} ${k}: ${n.spentMin[k].toFixed(1)} min (limit ${n.limitMin[k].toFixed(1)})`);
+    }
+    const total = n.homeworkMin + Object.values(n.spentMin).reduce((a, b) => a + b, 0);
+    if (!n.asked && n.homeworkMin < n.nightMin && total > n.nightMin + n.boostMin + BLOCK_SLACK_MIN) {
+      overNight.push(`${n.bot} ${n.date}: ${total.toFixed(0)} min (homework ${n.homeworkMin}, limit ${n.nightMin}${n.boostMin ? ` + ${n.boostMin}` : ''})`);
+    }
+  }
+  const worst = rows.reduce((a, n) => (n.trickyWait > (a?.trickyWait ?? -1) ? n : a), null);
+  const closed = rows.filter((n) => n.closed.length).length;
+  const per = reports.map((r) => {
+    const ns = r.days.filter((d) => d.night && d.night.limitMin);
+    const tot = ns.map((d) => d.night.homeworkMin + Object.values(d.night.spentMin).reduce((a, b) => a + b, 0));
+    return `${r.bot}: required ${tot.length ? (tot.reduce((a, b) => a + b, 0) / tot.length).toFixed(1) : '–'} min a night on average, longest ${tot.length ? Math.max(...tot).toFixed(0) : '–'}`;
+  });
+  const detail = [...overBlock.slice(0, 15), ...overNight.slice(0, 15), ...per, `Blocks closed at their limit on ${closed} nights.`];
+  const wait = worst ? ` Longest Tricky wait ${worst.trickyWait} ${worst.trickyWait === 1 ? 'day' : 'days'} (${worst.bot} ${worst.date}).` : '';
+  if (overBlock.length || overNight.length) return bad(`${overBlock.length} block(s) over their limit, ${overNight.length} night(s) over 45 min without asking.${wait}`, detail);
+  return ok(`${rows.length} nights: every review block within its limit, no night over its limit unless asked or homework needed it.${wait}`, detail);
+}
+
 // 12: a cram never lowers the expected score, and its answers never count against the review limit
 export function checkCram(reports) {
   const rows = reports.flatMap((r) => (r.batch6?.crams ?? []).map((c) => ({ bot: r.bot, ...c })));
@@ -449,7 +482,7 @@ export const CHECKS = [
   ['6a', '6a. Exams: forecast vs FSRS recall'], ['6b', '6b. Exams: forecast vs bot score'],
   ['7', '7. Danny: limits + speed'], ['8', '8. Rosa: hospital homework'], ['9', '9. Same seed, same summary'],
   ['10', '10. Make-up days'], ['11', '11. Extra minutes: words a night'], ['12', '12. Cram'], ['13', '13. THIS WEEK points add up'], ['14', '14. Crammed words come back after the exam'],
-  ['15', '15. Exam chart past days rebuilt'], ['16', '16. Forecast correction from real results'],
+  ['15', '15. Exam chart past days rebuilt'], ['16', '16. Forecast correction from real results'], ['17', '17. Time per block'],
 ];
 
 // Checks 2 and 4–8 come only from the run's data, so they make the hash for check 9
@@ -458,7 +491,7 @@ export function dataChecks(reports, { maskTimings = false } = {}) {
     2: checkSync(reports), 4: checkLimits(reports), 5: checkStreak(reports), '6a': checkForecastRecall(reports), '6b': checkExams(reports),
     7: checkDanny(reports, { maskTimings }), 8: checkRosa(reports),
     10: checkMakeup(reports), 11: checkBoostNights(reports), 12: checkCram(reports), 13: checkCatchUp(reports), 14: checkCramFollowUp(reports), 15: checkReplay(reports),
-    16: checkBias(reports),
+    16: checkBias(reports), 17: checkNights(reports),
   };
 }
 export function hashOf(reports) {

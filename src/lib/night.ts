@@ -1,0 +1,239 @@
+import { db } from './db';
+import { studyDay } from './day';
+import { allBoosts } from './exam-boost';
+import { daysUntil, listExams } from './exams';
+import { homeworkDoneToday, tonight } from './homework';
+import { t } from './i18n';
+import { startOfToday } from './scheduler';
+import { listUserGroups } from './user-words';
+import type { RequiredWave } from './waves';
+
+// Tonight's plan (study schedule Batch 2, docs/plans/study-schedule.md "Decisions"): the night is a list of
+// blocks, each with its minutes and a limit. This file is the only place they're worked out:
+//   - planLimits(): every review block's limit tonight, from the course's Vocab time (45 min) minus homework
+//   - capsFor(): turns the limits into how many cards each wave may hold (buildWaves' `caps`, budget.ts)
+//   - nightPlan(): the blocks in tonight's order for Home, the Review tab and the end-of-wave moment
+// Homework (due tomorrow) is never limited: its minutes come first and the reviews fit into what's left.
+// A review block's limit is real: review.tsx closes a block once its time tonight reaches the limit
+// (closeBlock), and the cards left wait for tomorrow.
+
+export type BlockKind = 'homework' | 'catchup' | 'exam' | 'tricky' | 'check' | 'fresh';
+type ReviewKind = Exclude<BlockKind, 'homework'>;
+
+// Limits in minutes for a 45-minute night; they scale with the course's Vocab time
+const NIGHT = 45;
+const BASE: Record<ReviewKind, number> = { exam: 10, tricky: 10, check: 3, fresh: 7, catchup: 5 };
+const TRICKY_MAX = 10;                 // Tricky never goes over this, even with minutes passed on
+const TEST_TOMORROW_EXAM_MIN = 5;      // homework fills the night but there's a test tomorrow
+// When homework is long, the reviews give up their minutes in this order
+const GIVE_UP: ReviewKind[] = ['fresh', 'check', 'catchup', 'tricky', 'exam'];
+
+export const WAVE_OF: Record<ReviewKind, RequiredWave | null> = { exam: 0, tricky: 1, check: 2, fresh: 3, catchup: null };
+const KIND_OF: Record<RequiredWave, ReviewKind> = { 0: 'exam', 1: 'tricky', 2: 'check', 3: 'fresh' };
+
+export const BLOCK_NAMES: Record<BlockKind, string> = {
+  homework: t('Homework', '숙제'),
+  catchup: t('Catch-up', '밀린 단어'),
+  exam: t('Exam words', '시험 단어'),
+  tricky: t('Tricky', '어려운 단어'),
+  check: t('Quick check', '빠른 확인'),
+  fresh: t('Words to keep fresh', '기억 유지'),
+};
+
+// ---------- Time spent per block tonight ----------
+// Each answer in Today's review counts the gap since the answer before it (any wave), as spentTodaySec
+// does: at most 2 minutes, and a session's first answer counts 15 s.
+const AWAY_MS = 2 * 60_000;
+const FIRST_MS = 15_000;
+export function blockSpentSec(): Record<RequiredWave, number> {
+  const rows = db.getAllSync<{ t: number; wave: number }>(
+    `SELECT reviewed_at AS t, wave FROM review_log WHERE mode = 'review' AND wave IS NOT NULL AND reviewed_at >= ? ORDER BY reviewed_at`,
+    [startOfToday()],
+  );
+  const out: Record<RequiredWave, number> = { 0: 0, 1: 0, 2: 0, 3: 0 };
+  for (let i = 0; i < rows.length; i++) {
+    const g = i === 0 ? FIRST_MS : rows[i].t - rows[i - 1].t;
+    const w = rows[i].wave;
+    if (w >= 0 && w <= 3) out[w as RequiredWave] += (g > AWAY_MS ? FIRST_MS : g) / 1000;
+  }
+  return out;
+}
+
+// ---------- Blocks closed tonight (their limit was reached) ----------
+const CLOSED_KEY = 'night.closed';
+export function closedWaves(): Set<RequiredWave> {
+  try {
+    const v = JSON.parse(localStorage.getItem(CLOSED_KEY) ?? 'null') as { day: number; waves: RequiredWave[] } | null;
+    return new Set(v && v.day === studyDay() ? v.waves : []);
+  } catch {
+    return new Set();
+  }
+}
+export function closeBlock(wave: RequiredWave) {
+  const waves = closedWaves();
+  waves.add(wave);
+  localStorage.setItem(CLOSED_KEY, JSON.stringify({ day: studyDay(), waves: [...waves] }));
+}
+
+// ---------- Limits ----------
+export type NightKind = 'normal' | 'busy' | 'comeback';
+export type Limits = {
+  kind: NightKind;
+  order: ReviewKind[];                    // the review blocks tonight, in order
+  limitMin: Record<ReviewKind, number>;   // each block's limit (minutes passed on included)
+  plannedMin: Record<ReviewKind, number>; // what each block is planned to take tonight (≤ its limit)
+  homeworkMin: number;
+  nightMin: number;                       // the night's limit (Vocab time, or a busy night's)
+  boostMin: number;                       // "+N min a night": on top of the night's limit (asked for)
+  testTomorrow: boolean;
+};
+
+// Any dated exam (quiz included) tomorrow
+export function testTomorrow(): boolean {
+  for (const g of listUserGroups()) for (const e of listExams(g.id)) if (e.date !== null && daysUntil(e.date) === 1) return true;
+  return false;
+}
+
+// Homework tonight: a set done today (its real minutes) or tonight's set still to do
+export function homeworkMinutes(): number {
+  const done = homeworkDoneToday();
+  if (done) return Math.max(1, done.minutes);
+  return tonight()?.minutes ?? 0;
+}
+
+// The minutes of "+N min a night" switched on (every exam with it on)
+export function boostMinutes(): number {
+  return Object.values(allBoosts()).reduce((a, b) => a + (b.offDay === undefined ? b.minutes : 0), 0);
+}
+
+// demandSec = what each review block would take tonight in full (time already spent + cards left)
+export function planLimits(o: {
+  nightMin: number; vocabMin: number; homeworkMin: number; kind: NightKind; demandSec: Record<ReviewKind, number>;
+  boostMin: number; testTomorrow: boolean;
+}): Limits {
+  const scale = o.vocabMin / NIGHT;
+  const hasExam = o.demandSec.exam > 0;
+  const order: ReviewKind[] = o.kind === 'normal'
+    ? [...(hasExam ? ['exam' as const] : []), 'catchup', 'tricky', 'check', 'fresh']
+    : ['exam', 'catchup', 'tricky']; // busy night or back after 2+ days: then stop
+  const lim: Record<ReviewKind, number> = { exam: 0, tricky: 0, check: 0, fresh: 0, catchup: 0 };
+  for (const k of order) lim[k] = BASE[k] * scale;
+  let avail = Math.max(0, o.nightMin - o.homeworkMin);
+  if (avail <= 0) {
+    // Homework fills the night: no reviews, except a few exam words before a test
+    for (const k of order) lim[k] = 0;
+    if (o.testTomorrow) lim.exam = TEST_TOMORROW_EXAM_MIN * scale;
+    avail = lim.exam;
+  }
+  // Long homework: the reviews give up minutes, Keep fresh first
+  let over = order.reduce((a, k) => a + lim[k], 0) - avail;
+  for (const k of GIVE_UP) {
+    if (over <= 0) break;
+    const cut = Math.min(lim[k], over);
+    lim[k] -= cut;
+    over -= cut;
+  }
+  // Minutes a block doesn't need pass to the next one (Tricky never over its maximum)
+  const limitMin = { ...lim };
+  const plannedMin: Record<ReviewKind, number> = { exam: 0, tricky: 0, check: 0, fresh: 0, catchup: 0 };
+  let carry = 0;
+  for (const k of order) {
+    const room = lim[k] + carry;
+    const cap = k === 'tricky' ? Math.min(room, TRICKY_MAX * scale) : room;
+    const need = o.demandSec[k] / 60;
+    plannedMin[k] = Math.min(need, cap);
+    limitMin[k] = cap;
+    carry = room - plannedMin[k];
+  }
+  // "+N min a night" raises the Exam words limit (the student asked for these minutes)
+  if (o.boostMin > 0) {
+    limitMin.exam += o.boostMin;
+    plannedMin.exam = Math.min(o.demandSec.exam / 60, limitMin.exam);
+  }
+  return { kind: o.kind, order, limitMin, plannedMin, homeworkMin: o.homeworkMin, nightMin: o.nightMin, boostMin: o.boostMin, testTomorrow: o.testTomorrow };
+}
+
+// buildWaves' caps: given the cards left in each wave, how many fit each block's limit tonight. Sets
+// `out.limits` (what night.ts worked out) for nightPlan.
+export function capsFor(o: {
+  nightMin: number; vocabMin: number; homeworkMin: number; kind: () => NightKind; secPerCard: number;
+}, out: { limits: Limits | null }) {
+  return (demand: Record<RequiredWave, number>): Partial<Record<RequiredWave, number>> => {
+    const spent = blockSpentSec();
+    const closed = closedWaves();
+    const sec = Math.max(1, o.secPerCard);
+    const demandSec: Record<ReviewKind, number> = { exam: 0, tricky: 0, check: 0, fresh: 0, catchup: 0 };
+    for (const w of [0, 1, 2, 3] as const) demandSec[KIND_OF[w]] = spent[w] + demand[w] * sec;
+    const limits = planLimits({
+      nightMin: o.nightMin, vocabMin: o.vocabMin, homeworkMin: o.homeworkMin, kind: o.kind(), demandSec,
+      boostMin: boostMinutes(), testTomorrow: testTomorrow(),
+    });
+    out.limits = limits;
+    const caps: Partial<Record<RequiredWave, number>> = {};
+    for (const w of [0, 1, 2, 3] as const) {
+      const k = KIND_OF[w];
+      caps[w] = closed.has(w) ? 0 : Math.max(0, Math.round((limits.limitMin[k] * 60 - spent[w]) / sec));
+    }
+    return caps;
+  };
+}
+
+// ---------- Tonight's blocks ----------
+export type Block = {
+  kind: BlockKind;
+  wave: RequiredWave | null;   // the review wave (null = homework / catch-up)
+  name: string;
+  cards: number;               // done tonight + still to do
+  left: number;
+  minutes: number;             // planned for tonight (spent + left), at least 1
+  spentMin: number;            // real time so far tonight
+  limitMin: number | null;     // null = no limit (homework)
+  done: boolean;
+  closed: boolean;             // its limit was reached: the rest waits
+};
+// limitMin = the night's limit with "+N min a night" included; baseMin = without it (Vocab time, or a busy night's)
+export type NightPlan = { blocks: Block[]; totalMin: number; limitMin: number; baseMin: number; kind: NightKind };
+
+const mins = (sec: number) => Math.max(1, Math.round(sec / 60));
+
+// The night's blocks in order. `left` / `answered` = review cards per wave (todaysWaves' required, and
+// today's answers by wave); `homework` = tonight's homework part (null = none).
+export function nightPlan(o: {
+  limits: Limits | null; left: Map<number, number>; answered: Map<number, number>; secPerCard: number;
+  homework: { cards: number; left: number; minutes: number; done: boolean } | null;
+}): NightPlan {
+  const spent = blockSpentSec();
+  const closed = closedWaves();
+  const reviews: Block[] = [];
+  const order = o.limits?.order ?? ['tricky', 'check', 'fresh'];
+  for (const k of order) {
+    const w = WAVE_OF[k];
+    if (w === null) continue; // catch-up: Batch 4
+    const l = o.left.get(w) ?? 0;
+    const cards = l + (o.answered.get(w) ?? 0);
+    if (cards === 0) continue;
+    const isClosed = closed.has(w);
+    reviews.push({
+      kind: k, wave: w, name: BLOCK_NAMES[k], cards, left: isClosed ? 0 : l,
+      minutes: mins(spent[w] + (isClosed ? 0 : l) * o.secPerCard),
+      spentMin: Math.round(spent[w] / 60), limitMin: o.limits ? Math.round(o.limits.limitMin[k]) : null,
+      done: l === 0 || isClosed, closed: isClosed && l > 0,
+    });
+  }
+  const blocks: Block[] = [];
+  const hw = o.homework;
+  const hwBlock: Block | null = hw
+    ? { kind: 'homework', wave: null, name: BLOCK_NAMES.homework, cards: hw.cards, left: hw.left, minutes: hw.minutes, spentMin: hw.done ? hw.minutes : 0, limitMin: null, done: hw.done, closed: false }
+    : null;
+  // The night before a test: exam words first, then homework
+  if (hwBlock && o.limits?.testTomorrow && reviews[0]?.kind === 'exam') blocks.push(reviews.shift()!, hwBlock);
+  else if (hwBlock) blocks.push(hwBlock);
+  blocks.push(...reviews);
+  return {
+    blocks,
+    totalMin: blocks.reduce((a, b) => a + b.minutes, 0),
+    limitMin: o.limits ? o.limits.nightMin + o.limits.boostMin : NIGHT,
+    baseMin: o.limits ? o.limits.nightMin : NIGHT,
+    kind: o.limits?.kind ?? 'normal',
+  };
+}

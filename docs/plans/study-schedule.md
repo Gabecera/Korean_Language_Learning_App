@@ -1,6 +1,6 @@
 # Study schedule: one plan for every situation
 
-Status: Batch 1 built Dec 15 (waiting for Gabe's phone test). Plan written Dec 15, 2026.
+Status: Batch 1 built and committed Dec 15. Batch 2 built Dec 15 (waiting for Gabe's phone test). Plan written Dec 15, 2026.
 
 **The goal:** the app decides what to study tonight, shows how many minutes each block takes, and changes the
 schedule by itself when something happens. The student opens Home and follows it.
@@ -255,6 +255,12 @@ Read docs/plans/study-schedule.md (Batch 3). Use plan mode first.
 7. Simulator: --all, then Ava and Rosa with seeds 2 and 3. Target: Ava's
    quiz average from D to at least C, no bot worse. Also add a case
    where an exam moves 2 days earlier mid-window.
+8. Extra minutes switch themselves off too soon (found in Batch 2): the
+   moment the forecast reaches 90% (`offDay` in exam-projection.ts),
+   even the same evening they were turned on. Rosa turned on +30 min
+   for her final, that night's homework lifted the forecast to 92%, it
+   switched off, and she scored 75% (Batch 1: it stayed on, 95%).
+   Keep them on for at least a few nights once turned on.
 ```
 
 My test used 5-minute checks over 14 days for big exams but only the last 3 nights for quizzes, so the 7-day quiz
