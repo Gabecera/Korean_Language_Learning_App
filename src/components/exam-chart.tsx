@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import Animated, { useAnimatedProps, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Stop } from 'react-native-svg';
@@ -25,6 +25,8 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 // Milestones, made easier to see (Dec 13): a full-height dashed guide, a bigger diamond with a soft halo, a
 // "Q3 · 38%" pill above it (full chart), and the next one to come pulses a ring 3 times when the chart
 // appears (Reduce Motion: no pulse). Green = reached (or forecast to), amber = short.
+// Dec 15: the slider's line is violet and dotted, with a dot + its % at each quiz still to come and on exam
+// day, so you see where the extra minutes would take you by then (full chart only).
 
 const DAY = 86_400_000;
 
@@ -81,6 +83,16 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
   const nextNeed = nextMark ? minutesNeeded(p, nextMark) : null;
   const examReached = view ? view.reachable : !p.short;
   const examNeed = !compact && p.boost && !examReached ? minutesNeeded(p) : null;
+  // The violet line's stops: each quiz still to come and exam day, labels kept 36 pt apart (the exam's wins)
+  const boostStops: Point[] = [];
+  if (!compact && width > 0 && boostLine && boostLine.length > 1) {
+    const at = (day: number) => boostLine.find((pt) => pt.day >= day) ?? boostLine.at(-1)!;
+    const days = [...marks.filter((m) => m.day > last.day).map((m) => m.day), end];
+    for (const d of days.reverse()) {
+      if (boostStops.some((s) => Math.abs(x(s.day) - x(d)) < 36)) continue;
+      boostStops.push({ day: d, value: at(d).value });
+    }
+  }
 
   // The flash: white, pulsing (opacity 0 → 1 → 0, `times` times)
   const glow = useSharedValue(0);
@@ -147,9 +159,14 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
     <View style={{ gap: 8 }}>
       {!compact && (
         <View style={{ flexDirection: 'row', gap: 14, flexWrap: 'wrap' }}>
-          <Legend color={c.good} kind="solid" text={tr(`You ${pct(last.value)}`, `나 ${pct(last.value)}`)} />
+          {/* Dec 15: the green line is "Exam readiness"; ⓘ explains every line and the small % on it, so the chart itself stays uncluttered */}
+          <Pressable onPress={explainChart} hitSlop={8} accessibilityRole="button" accessibilityHint={tr('Explains the chart', '그래프 설명')}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Legend color={c.good} kind="solid" text={tr(`Exam readiness ${pct(last.value)}`, `시험 준비도 ${pct(last.value)}`)} />
+            <SymbolView name="info.circle" size={13} tintColor={c.textSecondary} />
+          </Pressable>
           {p.days >= 0 && <Legend color={lineColor} kind="dotted" text={`${p.short ? tr('Current pace', '지금 속도') : tr('Forecast', '예상')} ${pct(p.score)}`} />}
-          {boostLine && <Legend color={c.good} kind="dashed" text={tr(`With +${boostMin} min ${pct(boostForecast)}`, `+${boostMin}분이면 ${pct(boostForecast)}`)} />}
+          {boostLine && <Legend color={c.boostLine} kind="dotted" text={tr(`With +${boostMin} min ${pct(boostForecast)}`, `+${boostMin}분이면 ${pct(boostForecast)}`)} />}
           <Legend color={c.muted} kind="dashed" text={tr('Goal path', '목표 경로')} />
           {marks.length > 0 && <Legend color={c.milestone} kind="diamond" text={tr('Quiz goals', '퀴즈 목표')} />}
         </View>
@@ -182,8 +199,11 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
               <Path d={path(p.forecastLine)} fill="none" stroke={lineColor} strokeWidth={2} strokeDasharray="2 4" strokeLinecap="round" />
             )}
             {boostLine && boostLine.length > 1 && (
-              <Path d={path(boostLine)} fill="none" stroke={c.good} strokeWidth={2} strokeDasharray="8 5" strokeLinecap="round" />
+              <Path d={path(boostLine)} fill="none" stroke={c.boostLine} strokeWidth={compact ? 2 : 3} strokeDasharray={compact ? '2 4' : '0.1 6'} strokeLinecap="round" />
             )}
+            {boostStops.map((s) => (
+              <Circle key={`b${s.day}`} cx={x(s.day)} cy={y(s.value)} r={4} fill={c.boostLine} stroke={c.auroraBase} strokeWidth={1.5} />
+            ))}
             {you.length > 2 && (
               <Path d={path(you.slice(0, -1))} fill="none" stroke={c.good} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
             )}
@@ -238,6 +258,21 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
                 {change > 0 ? '+' : ''}{change}%
               </Text>
             )}
+          </View>
+        )}
+        {/* The violet line's % at each stop: above the dot, below when a diamond or the forecast sits right above */}
+        {boostStops.length > 0 && (
+          <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height }}>
+            {boostStops.map((s) => {
+              const cx = x(s.day), cy = y(s.value);
+              const crowded = marks.some((m) => Math.abs(x(m.day) - cx) < 14 && cy - y(m.goal) > 0 && cy - y(m.goal) < 26) || cy < 18;
+              return (
+                <Text key={`bl${s.day}`} maxFontSizeMultiplier={1.2} numberOfLines={1}
+                  style={{ position: 'absolute', left: Math.min(width - 40, Math.max(GUTTER - 4, cx - 20)), width: 40, textAlign: 'center', top: crowded ? Math.min(height - 16, cy + 7) : cy - 19, fontSize: 11, fontWeight: '800', color: c.boostText, fontVariant: ['tabular-nums'] }}>
+                  {pct(s.value)}
+                </Text>
+              );
+            })}
           </View>
         )}
         {/* Milestone tags ("Q2") at the foot of their guides */}
@@ -299,6 +334,14 @@ function Tag({ left, top, text, reached }: { left: number; top: number; text: st
       </Text>
     </View>
   );
+}
+
+// What the chart's lines and numbers mean (the legend's ⓘ)
+function explainChart() {
+  Alert.alert(tr('Reading the chart', '그래프 보는 법'), tr(
+    'Exam readiness (green line): the score you’d expect on exam day, from how well you know the exam’s words that day. The small % on the line are earlier days.\n\nForecast (dotted): where readiness is heading if you keep up your reviews.\n\nWith +N min (violet): the same with extra minutes a night from the slider, with the % you’d reach by each quiz and on exam day.\n\nGoal path (gray): where you need to be to reach 90% on exam day. Diamonds are the quiz goals on the way.',
+    '시험 준비도(초록 선): 그날 시험 단어를 얼마나 잘 아는지로 본 시험 날 예상 점수예요. 선 위의 작은 %는 지난 날들의 준비도예요.\n\n예상(점선): 복습을 계속하면 준비도가 갈 곳이에요.\n\n+N분(보라색): 슬라이더의 매일 밤 추가 시간을 더했을 때예요. 각 퀴즈와 시험 날에 도달할 %가 표시돼요.\n\n목표 경로(회색): 시험 날 90%에 가려면 있어야 할 위치예요. 다이아몬드는 중간 퀴즈 목표예요.',
+  ));
 }
 
 function Legend({ color, kind, text }: { color: string; kind: 'solid' | 'dotted' | 'dashed' | 'diamond'; text: string }) {

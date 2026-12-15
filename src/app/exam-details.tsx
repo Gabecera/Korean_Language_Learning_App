@@ -145,7 +145,7 @@ export default function ExamDetails() {
                 return (
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
                     <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>
-                      {t('Expected ', '예상 ')}<Text style={{ fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{pct(shown)}</Text>
+                      {t('Expected score ', '예상 점수 ')}<Text style={{ fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{pct(shown)}</Text>
                       {gain > 0 ? <Text style={{ color: c.goodText }}>{t(` (+${gain} from your minutes)`, ` (추가 시간으로 +${gain})`)}</Text> : null}
                     </Text>
                     <Text style={{ fontSize: 13, color: c.muted }}>{t(`Goal ${pct(p.goal)}`, `목표 ${pct(p.goal)}`)}</Text>

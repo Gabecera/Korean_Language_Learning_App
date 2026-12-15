@@ -67,6 +67,9 @@ export const palette = {
     milestoneText: '#1C4F80',
     milestoneBg: 'rgba(42,108,171,0.12)',
     milestoneEdge: 'rgba(42,108,171,0.35)',
+    // Exam chart: the minutes slider's line and its % labels (violet, so it stands apart from green / amber / blue)
+    boostLine: '#7A4BC4',
+    boostText: '#5A2FA0',
     chartGrid: 'rgba(31,40,34,0.10)',
     waveIdle: 'rgba(31,40,34,0.18)',   // sound wave bars not played yet
     // Progress's THIS WEEK card (Batch 6): light green = your last session, yellow = daily goal, blue = catch-up pace
@@ -135,6 +138,8 @@ export const palette = {
     milestoneText: '#D6EAFF',
     milestoneBg: 'rgba(142,197,255,0.14)',
     milestoneEdge: 'rgba(142,197,255,0.40)',
+    boostLine: '#C7A8FF',
+    boostText: '#E2D4FF',
     chartGrid: 'rgba(255,255,255,0.08)',
     waveIdle: 'rgba(255,255,255,0.22)',
     goodLight: 'rgba(124,227,166,0.45)',
