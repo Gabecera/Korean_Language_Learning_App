@@ -27,6 +27,7 @@ import { pickVariant } from '../../../src/lib/voice-picker';
 import { addReport, heardVoices, hiddenVoices, lastHeardGender, recordHeard } from '../../../src/lib/db';
 import { applyRating, buildSession, cardFor, logAnswer, previewIntervals, stillLearning } from '../../../src/lib/scheduler';
 import { answer, getSession, markHomeworkDone, pileName, saveSession, startSession, tonight, unitWords } from '../../../src/lib/homework';
+import { catchupOverLimit, startCatchupHref } from '../../../src/lib/catchup';
 import { noteAnswer } from '../../../src/lib/tricky';
 import { todaysWaves } from '../../../src/lib/budget';
 import { buildWaves, newWordsSession, wavesToday } from '../../../src/lib/waves';
@@ -275,9 +276,22 @@ export function trophyScreen(examId, score) {
 }
 
 // ---------- Home's main button: src/app/(tabs)/index.tsx go() / skip() ----------
+// Check 19 (study schedule Batch 4): every homework session the bot starts holds every word of its set
+export const homeworkStarts = []; // { date, set, setWords, sessionWords }
+function noteHomeworkStart(hw, session) {
+  if (!hw || hw.sessionId || !session) return;
+  const s = getSession(session);
+  homeworkStarts.push({ at: Date.now(), set: hw.unitId, title: hw.title, setWords: unitWords(hw.groupId, hw.unitId).length, sessionWords: s ? new Set(s.state.words).size : 0 });
+}
 export function go(next) {
   if (next.kind === 'done') return null;
-  if (next.kind === 'homework') return paramsOf(startHomeworkHref());
+  if (next.kind === 'homework') {
+    const hw = tonight();
+    const p = paramsOf(startHomeworkHref());
+    noteHomeworkStart(hw, p?.session);
+    return p;
+  }
+  if (next.kind === 'catchup') return paramsOf(startCatchupHref()); // Home's Catch-up block (Batch 4)
   if (next.kind === 'warmup') return paramsOf(startWarmupHref(next.examId));
   if (next.kind === 'quiz') return paramsOf(next.href); // /quiz-misses: see markMisses
   return paramsOf(next.href);
@@ -291,6 +305,7 @@ export function homeworkTab() {
   const hw = tonight();
   if (!hw) return null;
   const session = hw.sessionId ?? startSession(hw.groupId, hw.unitId, unitWords(hw.groupId, hw.unitId).map((w) => w.id));
+  noteHomeworkStart(hw, session);
   return { pathname: '/review', mode: 'homework', group: hw.groupId, unit: hw.unitId, session };
 }
 // The Review tab's button (src/app/(tabs)/review-tab.tsx): tonight's waves, whatever Home suggests
@@ -469,7 +484,10 @@ export async function review(p, decide, opts = {}) {
         logAnswer(card.id, choice, v?.id ?? null, guessOff, 'homework');
       }
       const now = Date.now();
-      const { state, wordDone } = answer({ ...hw.state, queue: queue.map((w) => w.id) }, card.id, choice, hwSettings, now, lastAnswerAt);
+      const answered = answer({ ...hw.state, queue: queue.map((w) => w.id) }, card.id, choice, hwSettings, now, lastAnswerAt);
+      const { wordDone } = answered;
+      // Catch-up (Batch 4) stops at its limit, as in review.tsx
+      const state = hw.kind === 'catchup' && catchupOverLimit(answered.state.activeMs) ? { ...answered.state, queue: [] } : answered.state;
       lastAnswerAt = now;
       noteAnswer(card.id, choice, examMode ? 'exam' : 'homework', state.misses[card.id] ?? 0);
       if (wordDone && homework) markHomeworkDone(card.id);

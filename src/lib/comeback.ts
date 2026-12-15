@@ -8,6 +8,9 @@ import { getReviewsPerDay } from './settings';
 // The cap works like a limit (scheduler.ts reviewRoom): most at-risk words first, the bonus cut first.
 // It's decided once per study day (so it doesn't move during the night) and lasts until the first day
 // the due reviews fit under it. Phone only: localStorage review.comeback.
+// Only the first night back is a short night (night.ts: Catch-up, Exam words, Tricky, then stop); the nights
+// after it keep the cap but run in the normal order, so Quick check and Keep fresh get done and the pile can
+// shrink (study schedule Batch 4: Marcus stayed on Tricky-only nights for two months).
 
 const KEY = 'review.comeback';
 const DAY_MS = 86_400_000;
@@ -16,7 +19,7 @@ const FACTOR = 1.5;
 const USUAL_DAYS = 14;
 const GAP_DAYS = 2; // study days with no studying in between
 
-type State = { day: number; cap: number; active: boolean };
+type State = { day: number; cap: number; active: boolean; start?: number }; // start = the night back
 
 function read(): State | null {
   try {
@@ -68,18 +71,28 @@ export function comebackCap(dueReviews: number): number | null {
   if (saved && saved.day === today) return saved.active ? saved.cap : null;
 
   let cap: number | null = saved?.active ? saved.cap : null;
+  let start = saved?.active ? saved.start : undefined;
   if (cap === null) {
     // The last answer before today (any mode: homework and exams are studying too)
     const last = db.getFirstSync<{ t: number | null }>('SELECT MAX(reviewed_at) AS t FROM review_log WHERE reviewed_at < ?', [today]);
     if (last?.t) {
       const lastDay = studyDay(last.t);
-      if (daysBetween(lastDay, today) - 1 >= GAP_DAYS) cap = Math.max(MIN_CAP, Math.round(FACTOR * usualDay(lastDay)));
+      if (daysBetween(lastDay, today) - 1 >= GAP_DAYS) {
+        cap = Math.max(MIN_CAP, Math.round(FACTOR * usualDay(lastDay)));
+        start = today;
+      }
     }
   }
   // It ends (or never starts) once the pile fits under the cap
   const active = cap !== null && dueReviews > cap;
-  localStorage.setItem(KEY, JSON.stringify({ day: today, cap: cap ?? 0, active } satisfies State));
+  localStorage.setItem(KEY, JSON.stringify({ day: today, cap: cap ?? 0, active, start: active ? start : undefined } satisfies State));
   return active ? cap : null;
+}
+
+// The first night back while the cap is on: night.ts's short comeback order
+export function firstNightBack(): boolean {
+  const s = read();
+  return comebackToday() && s?.start === studyDay();
 }
 
 // Home: "Welcome back · catching up over a few nights" while the cap is on today

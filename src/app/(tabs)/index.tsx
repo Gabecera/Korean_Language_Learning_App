@@ -13,6 +13,7 @@ import { prefetchHanja } from '../../lib/hanja';
 import { prepareMasteryClips } from '../../lib/mastery';
 import { nav } from '../../lib/nav';
 import { skipQuizMisses, skipWarmup, startHomeworkHref, startWarmupHref, today } from '../../lib/today';
+import { startCatchupHref } from '../../lib/catchup';
 import { earnedGear, examHeadingShort } from '../../lib/exam-projection';
 import { examStatus } from '../../lib/exam-status';
 import { welcomeBack } from '../../lib/events';
@@ -78,6 +79,9 @@ export default function HomeScreen() {
     } else if (next.kind === 'warmup') {
       const href = startWarmupHref(next.examId);
       if (href) nav.push(href);
+    } else if (next.kind === 'catchup') {
+      const href = startCatchupHref();
+      if (href) nav.push(href);
     } else nav.push(next.href);
   }
   function skip() {
@@ -135,10 +139,10 @@ export default function HomeScreen() {
             </Glass>
           )}
           {next.kind === 'done' ? (
-            <DoneCard optional={t.optional} onOpen={(o) => nav.push(o.href)} note={t.note} backlog={t.backlog} late={t.late} comeback={t.comeback}
+            <DoneCard optional={t.optional} onOpen={(o) => nav.push(o.href)} note={t.note} backlog={t.backlog} comeback={t.comeback}
               goOverAgain={t.goOverAgain ? () => nav.push(t.goOverAgain!) : null} />
           ) : (
-            <NextCard step={next} onGo={go} onSkip={skip} note={t.note} late={t.late} comeback={t.comeback} night={t.night} />
+            <NextCard step={next} onGo={go} onSkip={skip} note={t.note} comeback={t.comeback} night={t.night} />
           )}
           {makeup && <MakeupCard m={makeup} onChange={refresh} />}
         </View>

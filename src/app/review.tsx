@@ -42,6 +42,7 @@ import { WaveMoment, type WaveMomentInfo } from '../components/wave-moment';
 import { growth, rememberedCount } from '../lib/growth';
 import { reviewSecondsPerCard } from '../lib/timing';
 import { homeworkPart, type MeterPart } from '../lib/today';
+import { catchupOverLimit } from '../lib/catchup';
 import { HomeworkMoment } from '../components/homework-moment';
 import { isDev } from '../lib/dev';
 import { CRAM_COMES_BACK, cramWords } from '../lib/cram';
@@ -522,7 +523,10 @@ export default function ReviewScreen() {
       }
       const now = Date.now();
       // The pile as shown (a word deleted meanwhile is already gone from it)
-      const { state, wordDone } = answer({ ...hw.state, queue: queue.map((w) => w.id) }, card.id, choice, hwSettings, now, lastAnswerAt.current);
+      const answered = answer({ ...hw.state, queue: queue.map((w) => w.id) }, card.id, choice, hwSettings, now, lastAnswerAt.current);
+      const { wordDone } = answered;
+      // Catch-up (Batch 4) stops at its limit; tonight's homework never does
+      const state = hw.kind === 'catchup' && catchupOverLimit(answered.state.activeMs) ? { ...answered.state, queue: [] } : answered.state;
       lastAnswerAt.current = now;
       noteAnswer(card.id, choice, examMode ? 'exam' : 'homework', state.misses[card.id] ?? 0);
       if (wordDone && homework) markHomeworkDone(card.id);
@@ -698,6 +702,7 @@ export default function ReviewScreen() {
       ? tr(`This ${examMode ? 'review' : 'homework'} no longer exists.`, `이 ${examMode ? '복습' : '숙제'}은 더 이상 없어요.`)
       : hw.kind === 'tricky' ? tr('Tricky words done ✓', '어려운 단어 끝 ✓')
       : hw.kind === 'exam-shaky' ? tr('Shaky words done ✓', '불안한 단어 끝 ✓')
+      : hw.kind === 'catchup' ? tr('Catch-up done ✓', '밀린 단어 끝 ✓')
       : examMode ? tr(`${examName} review done ✓`, `${examName} 복습 끝 ✓`)
       : tr(`${unitName ?? group.name} homework done ✓`, `${unitName ?? group.name} 숙제 끝 ✓`);
     return (

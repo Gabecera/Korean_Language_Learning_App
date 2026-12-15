@@ -5,7 +5,7 @@ import { db, loadSavedCards } from './db';
 import { coversUnit, dayStart, examWhen, studyDay, listExams, nextExamFor, type Exam } from './exams';
 import { getGroups } from './groups';
 import type { Choice } from './scheduler';
-import { getSet, listSets, listUnits, listUserGroups, type Unit } from './user-words';
+import { getSet, isUserGroup, listSets, listUnits, listUserGroups, type Unit } from './user-words';
 import { newId } from './new-id';
 import { t as tr } from './i18n';
 
@@ -33,8 +33,9 @@ export type HomeworkState = {
 // 'tricky' = its tricky words again.
 // Exam review (Phase 3) uses the same pile and table: 'exam' and 'exam-shaky' (shaky words again),
 // with the exam's id in unit_id.
-export type SessionKind = 'unit' | 'tricky' | 'exam' | 'exam-shaky';
-const KINDS: SessionKind[] = ['unit', 'tricky', 'exam', 'exam-shaky'];
+// catchup (study schedule Batch 4): tonight's few words from late sets (lib/catchup.ts), key 'catchup'
+export type SessionKind = 'unit' | 'tricky' | 'exam' | 'exam-shaky' | 'catchup';
+const KINDS: SessionKind[] = ['unit', 'tricky', 'exam', 'exam-shaky', 'catchup'];
 
 export type HomeworkSession = {
   id: string;
@@ -76,6 +77,7 @@ export function unitWords(groupId: string, key: string): Word[] {
 export function pileName(groupId: string, key: string): string | null {
   if (key === 'none') return tr('No unit', '단원 없음');
   if (key.startsWith('tricky:')) return tr('Tricky words', '어려운 단어');
+  if (key === 'catchup') return tr('Catch-up', '밀린 단어');
   const units = listUnits(groupId);
   const set = getSet(key);
   if (set) return `${set.name} · ${units.find((u) => u.id === set.unitId)?.name ?? tr('Unit', '단원')}`;
@@ -304,6 +306,25 @@ function candidates(only?: string): Candidate[] {
     }
   }
 
+  // Study schedule Batch 4: tonight's homework is each course's newest set. An unfinished set is late as soon
+  // as the course has a newer set (or its quiz passed): its words come back as Catch-up (lib/catchup.ts).
+  // Tricky-word piles aren't sets and are never late this way.
+  const newest = new Map<string, number>();
+  for (const [gid, group] of groups) {
+    if (!isUserGroup(gid)) continue;
+    const withWords = new Set(group.words.map((w) => w.setId).filter(Boolean));
+    let m = -1;
+    for (const unit of listUnits(gid)) for (const set of listSets(unit.id)) if (withWords.has(set.id)) m = Math.max(m, unit.position * 10_000 + set.position);
+    newest.set(gid, m);
+  }
+  for (const c of out) {
+    if (!c.late && getSet(c.unitId) && c.position < (newest.get(c.groupId) ?? -1)) {
+      c.late = true;
+      c.examDate = null;
+      c.examLabel = null;
+    }
+  }
+
   const NONE = Number.MAX_SAFE_INTEGER;
   return out.sort((a, b) =>
     Number(a.late) - Number(b.late)
@@ -318,7 +339,9 @@ const plain = ({ position: _p, started: _s, ...rest }: Candidate): Tonight => re
 // Home's homework, the Homework tab's Coming up and Late: computed together
 function homeworkLists(only?: string): { tonight: Tonight | null; upcoming: Tonight[]; late: Tonight[] } {
   const list = candidates(only);
-  const pick = list.find((x) => !x.late) ?? list[0] ?? null; // a late set only when nothing else waits
+  // Home: a late set is never tonight's homework (Batch 4: it comes back as Catch-up). One course's page
+  // still offers it when nothing else waits
+  const pick = list.find((x) => !x.late) ?? (only ? list[0] ?? null : null);
   const rest = list.filter((x) => x !== pick);
   return {
     tonight: pick ? plain(pick) : null,

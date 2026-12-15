@@ -255,7 +255,8 @@ export function checkNights(reports) {
   const overBlock = [];
   const overNight = [];
   for (const n of rows) {
-    for (const k of ['exam', 'tricky', 'check', 'fresh']) {
+    for (const k of ['exam', 'tricky', 'check', 'fresh', 'catchup']) {
+      if (n.spentMin[k] === undefined) continue;
       if (n.spentMin[k] > n.limitMin[k] + BLOCK_SLACK_MIN) overBlock.push(`${n.bot} ${n.date} ${k}: ${n.spentMin[k].toFixed(1)} min (limit ${n.limitMin[k].toFixed(1)})`);
     }
     const total = n.homeworkMin + Object.values(n.spentMin).reduce((a, b) => a + b, 0);
@@ -301,6 +302,28 @@ export function checkCoverage(reports) {
   const notRebuilt = moves.filter((m) => !m.rebuilt);
   if (notRebuilt.length) return bad(`${notRebuilt.length} moved exam(s) kept the old prep set. ${head}`, detail);
   return info(head, detail);
+}
+
+// 19 (study schedule Batch 4): tonight's homework is always the whole set (never split or cut), and late
+// homework comes back as Catch-up: unstudied words in each test's scope on test day, and how many are late
+export function checkHomework(reports) {
+  const starts = reports.flatMap((r) => (r.batch6?.homeworkStarts ?? []).map((s) => ({ bot: r.bot, ...s })));
+  const cut = starts.filter((s) => s.sessionWords < s.setWords);
+  const tests = reports.flatMap((r) => (r.exams ?? []).filter((x) => x.unstudied).map((x) => ({ bot: r.bot, ...x })));
+  const lateLeft = tests.filter((x) => x.unstudied.late > 0);
+  const per = reports.map((r) => {
+    const xs = tests.filter((x) => x.bot === r.bot);
+    const nights = r.days.filter((d) => d.night?.spentMin?.catchup > 0).length;
+    return xs.length ? `${r.bot}${r.variant ? ` (${r.variant})` : ''}: unstudied on test day ${xs.reduce((a, x) => a + x.unstudied.all, 0)} words over ${xs.length} tests (${xs.reduce((a, x) => a + x.unstudied.late, 0)} from late sets); Catch-up on ${nights} nights` : null;
+  }).filter(Boolean);
+  const detail = [
+    ...cut.slice(0, 10).map((s) => `${s.bot}: ${s.title} started with ${s.sessionWords} of ${s.setWords} words`),
+    ...per,
+    ...lateLeft.slice(0, 15).map((x) => `${x.bot} ${x.exam} (${x.date}): ${x.unstudied.late} late words never studied (${x.unstudied.all} unstudied in all)`),
+  ];
+  if (!starts.length) return skip('No homework started.');
+  if (cut.length) return bad(`${cut.length} of ${starts.length} homework sessions didn't hold the whole set.`, detail);
+  return ok(`${starts.length} homework sessions, every one the whole set. ${lateLeft.length} of ${tests.length} tests had late words never studied.`, detail);
 }
 
 // 12: a cram never lowers the expected score, and its answers never count against the review limit
@@ -483,8 +506,10 @@ function checkRosa(reports) {
       problems.push(`${s.id} never made it into the app`);
       continue;
     }
-    const listed = firstBack && s.app.some((id) => id === firstBack.tonight || firstBack.upcoming.includes(id));
-    detail.push(`${s.id} (${short(s.date)}): ${listed ? `still listed as homework to do on her first day back (${short(firstBack.date)})` : 'not listed on her first day back'}`);
+    // Batch 4: a set with a newer one is late; it comes back as Catch-up (and stays in the Homework tab's Late list)
+    const listed = firstBack && s.app.some((id) => id === firstBack.tonight || firstBack.upcoming.includes(id) || (firstBack.late ?? []).includes(id));
+    const how = !firstBack ? '' : s.app.some((id) => id === firstBack.tonight) ? 'as tonight\'s homework' : s.app.some((id) => firstBack.upcoming.includes(id)) ? 'under Coming up' : 'as late homework (Catch-up)';
+    detail.push(`${s.id} (${short(s.date)}): ${listed ? `still listed ${how} on her first day back (${short(firstBack.date)})` : 'not listed on her first day back'}`);
     if (!listed) problems.push(`${s.id} wasn't listed as homework to do when she came back`);
   }
   for (const s of newer) {
@@ -510,7 +535,7 @@ export const CHECKS = [
   ['7', '7. Danny: limits + speed'], ['8', '8. Rosa: hospital homework'], ['9', '9. Same seed, same summary'],
   ['10', '10. Make-up days'], ['11', '11. Extra minutes: words a night'], ['12', '12. Cram'], ['13', '13. THIS WEEK points add up'], ['14', '14. Crammed words come back after the exam'],
   ['15', '15. Exam chart past days rebuilt'], ['16', '16. Forecast correction from real results'], ['17', '17. Time per block'],
-  ['18', '18. Every exam word once'],
+  ['18', '18. Every exam word once'], ['19', '19. Homework whole, late words'],
 ];
 
 // Checks 2 and 4–8 come only from the run's data, so they make the hash for check 9
@@ -519,7 +544,7 @@ export function dataChecks(reports, { maskTimings = false } = {}) {
     2: checkSync(reports), 4: checkLimits(reports), 5: checkStreak(reports), '6a': checkForecastRecall(reports), '6b': checkExams(reports),
     7: checkDanny(reports, { maskTimings }), 8: checkRosa(reports),
     10: checkMakeup(reports), 11: checkBoostNights(reports), 12: checkCram(reports), 13: checkCatchUp(reports), 14: checkCramFollowUp(reports), 15: checkReplay(reports),
-    16: checkBias(reports), 17: checkNights(reports), 18: checkCoverage(reports),
+    16: checkBias(reports), 17: checkNights(reports), 18: checkCoverage(reports), 19: checkHomework(reports),
   };
 }
 export function hashOf(reports) {

@@ -13,7 +13,8 @@ import { makeMemory } from './memory.mjs';
 import { makeCalendar, localAt, todayIso } from './calendar.mjs';
 import * as screen from './screens.mjs';
 import { db } from '../../../src/lib/db';
-import { lateHomework, tonight, upcomingHomework } from '../../../src/lib/homework';
+import { lateHomework, tonight, unitWords, upcomingHomework } from '../../../src/lib/homework';
+import { catchupIds } from '../../../src/lib/catchup';
 import { homeworkPart } from '../../../src/lib/today';
 import { getExam, dayStart, examHappenedAt, examMoment, examWords } from '../../../src/lib/exams';
 import { isKept } from '../../../src/data/words';
@@ -41,6 +42,9 @@ const CHECK_ONLY = process.env.SIM_MODE === 'check-adds';
 const KEEP_REMOTE = process.env.SIM_KEEP_REMOTE === '1';
 const VARIANT = process.env.SIM_VARIANT || null; // 'rosa-skips-hospital-homework': she never does the hospital week's set; 'marcus-no-cram': no Cram sessions
 const NO_CRAM = VARIANT === 'marcus-no-cram';
+// Batch 4: Ava joins the class in week 4. Before that she has no app; on her first day she adds weeks 1–3 (heard
+// for the first time then) and tonight's homework is the newest set, the older ones Catch-up
+const JOIN = VARIANT === 'ava-joins-late' ? 'week 4' : null;
 const built = JSON.parse(readFileSync(process.env.SIM_COURSE, 'utf8'));
 const plan = JSON.parse(readFileSync(process.env.SIM_PLAN, 'utf8'));
 // Variant runs (--marcus-no-cram, --rosa-skips-…) leave the Batch 6 scenarios out, so they stay paired with --all
@@ -61,6 +65,7 @@ function habit(purpose) {
 }
 const memory = makeMemory(persona, makeRng(hash(`${SEED}:${BOT}:memory`)));
 const cal = makeCalendar(built, process.env.SIM_START_DATE);
+const joinDate = JOIN ? cal.dateOf(4, 'Mon') : null; // --ava-joins-late: her first day
 
 const log = (s) => console.log(`[${BOT}] ${s}`);
 
@@ -131,7 +136,7 @@ async function addDueWords(date) {
     addedSets.add(set.id);
     ensureGroup();
     if (!unitIds.has(set.unit)) unitIds.set(set.unit, screen.newUnit(groupId, set.unit));
-    const taught = localAt(set.date, cal.classTime);
+    const taught = joinDate && set.date < joinDate ? Date.now() : localAt(set.date, cal.classTime); // a late joiner never heard the early classes
     for (const id of set.word_ids) {
       const w = byId.get(id);
       const r = await screen.addOneWord(groupId, unitIds.get(set.unit), w);
@@ -246,6 +251,13 @@ function sitExams(date) {
       appRecall, forecast7: appId ? forecast7.get(appId) ?? null : null, trophy: null, appExam: appId ?? null,
       // Check 18 (study schedule Batch 3): studied Keep words of the exam answered in its prep window
       prep: e ? (() => { const x = examPrep(e); return { window: prepWindowDays(e), studied: x.studied, shown: x.shown, moved: !!a0.moved }; })() : null,
+      // Check 19 (Batch 4): words in the test's scope never studied on test day, and how many are from late sets
+      unstudied: e ? (() => {
+        const lateIds = new Set(lateHomework().flatMap((s) => unitWords(s.groupId, s.unitId).map((w) => w.id)));
+        const saved = loadSavedCards();
+        const never = examWords(e).filter((w) => isKept(w) && !saved.has(w.id));
+        return { all: never.length, late: never.filter((w) => lateIds.has(w.id)).length };
+      })() : null,
     };
     examLog.push(row);
     const vs = forecast == null ? 'the app had no forecast' : `the app forecast ${pct(forecast)}`;
@@ -405,6 +417,12 @@ function sessionDone(t, started) {
   return (t.meter.length > 0 && t.meter.every((m) => m.done)) || hwFinished || (t.meter.length === 0 && !homeworkPart());
 }
 
+// Catch-up (Batch 4): tonight's time in its homework-style session
+function catchupSpentMin() {
+  const rows = db.getAllSync(`SELECT state FROM homework_sessions WHERE kind = 'catchup' AND started_at >= ?`, [studyDay()]);
+  return rows.reduce((a, r) => a + (JSON.parse(r.state).activeMs ?? 0), 0) / 60_000;
+}
+
 // Batch 6 records (checks 10–13)
 const makeupLog = []; // { day (date), offered (date), how, filled (date) }
 const cramLog = [];   // { exam, date, minutes, before, after, counted: [before, after], answers }
@@ -510,7 +528,7 @@ async function session(minutes, date, life = { cramFor: [] }) {
     if (h.t.comeback && step === 0 && !diary.some((x) => x.kind === 'comeback' && x.date === todayIso())) note('comeback', `Home said "${h.t.comeback}".`);
     const examPill = h.t.optional.find((o) => / exam words? left$/.test(o.label));
     if (examPill && !diary.some((x) => x.kind === 'exam-extra' && x.date === todayIso())) note('exam-extra', `Home offered "${examPill.label} · ${examPill.question}" (past my review limit).`);
-    homeOffers.push({ date, step, next: h.t.next.kind, tonight: tonight()?.unitId ?? null, upcoming: upcomingHomework(5).map((x) => x.unitId), late: lateHomework().map((x) => x.unitId) });
+    homeOffers.push({ date, step, next: h.t.next.kind, tonight: tonight()?.unitId ?? null, upcoming: upcomingHomework(5).map((x) => x.unitId), late: lateHomework().map((x) => x.unitId), catchup: catchupIds().length });
     if (h.needsCompanion) {
       screen.chooseCompanion(persona.companion);
       continue;
@@ -602,7 +620,7 @@ async function session(minutes, date, life = { cramFor: [] }) {
         note('missed-homework', `Skipped the homework for ${hw?.title ?? 'a set'}.`);
         break;
       }
-    } else if (next.kind === 'wave' || next.kind === 'new') params = screen.go(next);
+    } else if (next.kind === 'wave' || next.kind === 'new' || next.kind === 'catchup') params = screen.go(next);
     else throw new Error(`Home offered "${next.kind}", which the simulator can't do yet`);
     if (!params) break;
     const r = await reviewScreen(params, decide, opts);
@@ -698,7 +716,7 @@ function recordDay(date, life) {
       // the extra minutes as they were at any point tonight (they may have switched off since)
       boostMin: Math.max(w.limits?.boostMin ?? 0, day.boostSeen),
       limitMin: w.limits ? { ...w.limits.limitMin, exam: w.limits.limitMin.exam + Math.max(0, day.boostSeen - w.limits.boostMin) } : null, secPerCard: w.budget.secPerCard,
-      spentMin: { exam: spent[0] / 60, tricky: spent[1] / 60, check: spent[2] / 60, fresh: spent[3] / 60 },
+      spentMin: { exam: spent[0] / 60, tricky: spent[1] / 60, check: spent[2] / 60, fresh: spent[3] / 60, catchup: catchupSpentMin() },
       closed: [...closedWaves()],
       asked: cramLog.some((c) => c.date === date) || examYesDates.has(date) || day.boostSeen > 0,
       trickyWait: waits.length ? Math.max(...waits) : 0,
@@ -756,7 +774,7 @@ function reportData(left, sync) {
     limits: { newPerDay: getNewPerDay(), reviewsPerDay: getReviewsPerDay(), byDate: limits },
     streakKeys: keys, timings, homeOffers, sets,
     batch6: {
-      examMoves, makeups: makeupLog, crams: cramLog.map(({ words, measured, ...c }) => c), cramFollowUp: cramFollowUp(), boostNights, weekLines,
+      examMoves, homeworkStarts: screen.homeworkStarts, makeups: makeupLog, crams: cramLog.map(({ words, measured, ...c }) => c), cramFollowUp: cramFollowUp(), boostNights, weekLines,
       madeUp: db.getAllSync('SELECT day FROM streak_days WHERE made_up = 1 ORDER BY day').map((r) => new Date(r.day).toISOString().slice(0, 10)),
     },
     errors, syncQueueLeft: left, sync,
@@ -959,6 +977,12 @@ async function main() {
     if (sc === 'study' && !life.away) study = true;
     pretendShortFor(date);
     moveExamFor(date);
+    const beforeJoin = !!joinDate && date < joinDate;
+    if (beforeJoin) study = false;
+    if (joinDate && date === joinDate) {
+      study = true;
+      note('scenario', 'Joined the class in week 4: adding weeks 1–3 tonight.');
+    }
     const minutes = life.cram ?? life.minutes ?? Math.round(habit('minutes').between(...persona.minutes) * life.effort);
     if (life.away && !diary.some((x) => x.kind === 'away' && x.note.includes(life.away) && x.week === wk)) note('away', `No study: ${life.away}.`);
     // Rosa puts her hospital stay in the app as away days (Sick) on its first morning; Tom just disappears
@@ -972,7 +996,7 @@ async function main() {
     const steps = [{ at: testAt, what: 'test' }, { at: studyAt, what: 'study' }].sort((a, b) => a.at - b.at);
     for (const step of steps) {
       if (step.at > Date.now()) await advanceTo(step.at);
-      if (step.what === 'test') sitExams(date);
+      if (step.what === 'test') { if (!beforeJoin) sitExams(date); }
       else if (study) {
         if (d === 1 && built.import_on_day_1) await importList();
         await addDueWords(date);

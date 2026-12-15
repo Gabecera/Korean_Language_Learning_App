@@ -6,7 +6,8 @@ import { todaysWaves } from './budget';
 import { newWordBacklog } from './stats';
 import { newWordsSession, requiredReviewedToday, type RequiredWave, type Wave } from './waves';
 import { nightPlan, type NightPlan } from './night';
-import { homeworkDoneToday, lateHomework, startSession, tonight, unitWords } from './homework';
+import { catchupTonight } from './catchup';
+import { homeworkDoneToday, startSession, tonight, unitWords } from './homework';
 import { daysUntil, examHappenedAt, examWords, getExam, listExams, scopeLabel, type Exam } from './exams';
 import { forgetProjections } from './exam-projection';
 import { examStatus, examTitle, warmupWords, WARMUP_WORDS } from './exam-status';
@@ -74,7 +75,7 @@ export function startHomeworkHref(): Href | null {
 // Both have a quiet skip link (`skip`).
 export type NextStep =
   | { kind: 'quiz' | 'warmup'; title: string; detail: string; button: string; href: Href; examId: string; skip: string }
-  | { kind: 'homework' | 'wave' | 'new' | 'start'; title: string; detail: string; button: string; href: Href; also?: { label: string; href: Href } }
+  | { kind: 'homework' | 'wave' | 'catchup' | 'new' | 'start'; title: string; detail: string; button: string; href: Href; also?: { label: string; href: Href } }
   | { kind: 'done' };
 
 // question: shown after the minutes ("12 exam words left · 3 min · do them tonight?")
@@ -92,7 +93,6 @@ export type Today = {
                              // even if another set is waiting). Knocks the warrior's dummy / boss down.
   note: string | null;       // small line, e.g. "Quiz tomorrow · 3과–5과" (quizzes get no pill)
   backlog: string | null;    // Done card: "adding faster than learning" (lib/stats.ts newWordBacklog), else null
-  late: number;              // late homework sets not on the card: one small line under it ("1 late set")
   comeback: string | null;   // after 2+ days off with no review limit: "Welcome back · catching up over a few nights"
   night: NightPlan;          // tonight's blocks with minutes (night.ts): Home's Next card and the Review tab
 };
@@ -232,17 +232,22 @@ export function today(): Today {
   for (const card of waves.required) left.set(card.wave, (left.get(card.wave) ?? 0) + 1);
   const answered = answeredByWave();
   const hwPart0 = homeworkPart();
+  // Late homework's few words tonight (Batch 4): sized by the Catch-up block's limit
+  const cu = waves.limits ? catchupTonight(waves.limits.limitMin.catchup) : null;
   const night = nightPlan({
     limits: waves.limits, left, answered, secPerCard: sec,
     homework: hwPart0 ? { cards: hwPart0.cards, left: hwPart0.left, minutes: hwPart0.minutes, done: hwPart0.done } : null,
+    catchup: cu,
   });
+  const cuBlock = night.blocks.find((b) => b.kind === 'catchup') ?? null;
   const meter: MeterPart[] = night.blocks
     .filter((b) => b.wave !== null)
     .map((b) => ({ wave: b.wave as RequiredWave, cards: b.cards, left: b.left, minutes: b.minutes, done: b.done }));
   const wavesDone = meter.filter((m) => m.done).length;
 
-  // The single next thing, in order: exam-day warm-up → missed words after an exam → homework →
-  // wave 1 → 2 → 3 (today's exam prep is inside wave 3) → new words → done
+  // The single next thing, in order: exam-day warm-up → missed words after an exam → tonight's blocks in
+  // night.ts order (homework, exam words, catch-up, waves 1 → 2 → 3; the night before a test exam words
+  // first) → new words → done
   let next: NextStep = { kind: 'done' };
   const status = examStatus();
   const warm = warmupExam();
@@ -250,8 +255,6 @@ export function today(): Today {
   const hw = tonight();
   const wave = meter.find((m) => !m.done);
   const fresh = newWordsSession(all).length;
-  // The night before a test, exam words come before homework (night.ts order)
-  const examFirst = night.blocks[0]?.kind === 'exam' && !night.blocks[0].done;
   const waveStep = (w: MeterPart): NextStep => {
     // "· 4 are midterm words" during the exam window
     let onExam = '';
@@ -269,6 +272,41 @@ export function today(): Today {
       button: t('Continue', '계속하기'), href: { pathname: '/review', params: { group: 'all' } },
     };
   };
+  const hwStep = (h: NonNullable<typeof hw>): NextStep => ({
+    kind: 'homework', title: t('Next: homework', '숙제'),
+    detail: t(`${h.title} · ${h.words} ${h.sessionId ? 'left' : 'words'} · about ${h.minutes} min`,
+      `${h.title} · ${h.sessionId ? '남은 단어' : '단어'} ${h.words}개 · 약 ${h.minutes}분`),
+    button: t('Continue', '계속하기'), href: '/homework', // replaced on tap by startHomeworkHref()
+    // Homework stays first, but a waiting wave gets a quiet second choice, so the meter never counts a
+    // wave Home gives no way into ("Or: Tricky · 1 card · 1 min")
+    also: wave ? alsoWave(wave.wave, wave.left, mins(wave.left * sec), { pathname: '/review', params: { group: 'all' } })
+      // Dev preview: a pretend 1-card wave that opens Test today's waves (nothing saved)
+      : getPreviewAlso() ? alsoWave(1, 1, 1, { pathname: '/review', params: { group: 'all', mode: 'test-waves' } })
+      : undefined,
+  });
+  // Tonight's blocks in order: the first one not done. Homework waiting is offered at its place even when
+  // another set was finished today (a second course)
+  const blockStep = (): NextStep | null => {
+    for (const b of night.blocks) {
+      if (b.kind === 'homework') {
+        if (hw) return hwStep(hw);
+      } else if (b.kind === 'catchup') {
+        if (!b.done && cu) {
+          return {
+            kind: 'catchup', title: t('Next: catch-up', '밀린 단어'),
+            detail: t(`${b.left} ${b.left === 1 ? 'word' : 'words'} from late homework · about ${b.minutes} min`,
+              `밀린 숙제 단어 ${b.left}개 · 약 ${b.minutes}분`),
+            button: t('Continue', '계속하기'), href: '/', // replaced on tap by startCatchupHref()
+          };
+        }
+      } else if (!b.done) {
+        const m = meter.find((x) => x.wave === b.wave);
+        if (m) return waveStep(m);
+      }
+    }
+    return hw ? hwStep(hw) : null;
+  };
+  const block = blockStep();
   if (warm) {
     const n = Math.min(WARMUP_WORDS, warmupWords(warm).length);
     next = {
@@ -286,23 +324,8 @@ export function today(): Today {
         : t(`Mark the words you missed on the ${examTitle(quiz).toLowerCase()} · about 1 min`, `${examTitle(quiz)}에서 틀린 단어 표시 · 약 1분`),
       button: t('Mark missed words', '틀린 단어 표시'), href: { pathname: '/quiz-misses', params: { exam: quiz.id } }, skip: t('I didn’t miss any', '다 맞았어요'),
     };
-  } else if (examFirst && wave) {
-    next = waveStep(wave);
-  } else if (hw) {
-    next = {
-      kind: 'homework', title: t('Next: homework', '숙제'),
-      detail: t(`${hw.title} · ${hw.words} ${hw.sessionId ? 'left' : 'words'} · about ${hw.minutes} min`,
-        `${hw.title} · ${hw.sessionId ? '남은 단어' : '단어'} ${hw.words}개 · 약 ${hw.minutes}분`),
-      button: t('Continue', '계속하기'), href: '/homework', // replaced on tap by startHomeworkHref()
-      // Homework stays first, but a waiting wave gets a quiet second choice, so the meter never counts a
-      // wave Home gives no way into ("Or: Tricky · 1 card · 1 min")
-      also: wave ? alsoWave(wave.wave, wave.left, mins(wave.left * sec), { pathname: '/review', params: { group: 'all' } })
-        // Dev preview: a pretend 1-card wave that opens Test today's waves (nothing saved)
-        : getPreviewAlso() ? alsoWave(1, 1, 1, { pathname: '/review', params: { group: 'all', mode: 'test-waves' } })
-        : undefined,
-    };
-  } else if (wave) {
-    next = waveStep(wave);
+  } else if (block) {
+    next = block;
   } else if (fresh > 0) {
     next = {
       kind: 'new', title: t('Next: new words', '새 단어'),
@@ -355,13 +378,12 @@ export function today(): Today {
   // (no words at all = nothing to study yet: no streak day)
   if (all.length > 0 && ((meter.length > 0 && wavesDone === meter.length) || hwToday || (meter.length === 0 && !hwPart))) markStreakDay();
 
-  const finished = wavesDone === meter.length && (next.kind !== 'homework' || hwToday)
+  const finished = wavesDone === meter.length && (next.kind !== 'homework' || hwToday) && !(cuBlock && !cuBlock.done)
     && (meter.length > 0 || hwToday || next.kind === 'done');
   const scene = hwPart ? [hwPart, ...meter] : meter;
   const sceneDone = wavesDone + (hwPart?.done ? 1 : 0);
   const backlog = next.kind === 'done' ? newWordBacklog().message : null;
-  const late = lateHomework().length;
   const comeback = comebackToday() ? t('Welcome back · catching up over a few nights', '다시 오셨네요 · 며칠에 걸쳐 따라잡아요') : null;
-  const result: Today = { meter, wavesDone, scene, sceneDone, next, optional, goOverAgain, finished, note: quizTomorrow(), backlog, late, comeback, night };
+  const result: Today = { meter, wavesDone, scene, sceneDone, next, optional, goOverAgain, finished, note: quizTomorrow(), backlog, comeback, night };
   return getPreviewDone() ? previewDone(result) : result;
 }

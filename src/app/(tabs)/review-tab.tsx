@@ -9,7 +9,7 @@ import { Glass } from '../../components/glass/glass';
 import { GlowButton } from '../../components/glass/glow-button';
 import { nav } from '../../lib/nav';
 import { today } from '../../lib/today';
-import { WAVE_NAMES } from '../../lib/waves';
+import { startCatchupHref } from '../../lib/catchup';
 import { t } from '../../lib/i18n';
 
 // The Review tab (screen 18 of docs/plans/simple-home-and-add.md; glass Part 4a; study schedule Batch 2):
@@ -23,12 +23,11 @@ export default function ReviewTab() {
   const [td, setT] = useState(() => today());
   useFocusEffect(useCallback(() => setT(today()), []));
 
-  const waves = td.meter;
   const blocks = td.night.blocks;
-  const current = waves.find((w) => !w.done);
-  const now = current ? blocks.find((b) => b.wave === current.wave) : undefined;
+  // The review blocks (waves and Catch-up, Batch 4); homework has its own tab
+  const now = blocks.find((b) => !b.done && b.kind !== 'homework');
   const most = Math.max(1, ...blocks.map((b) => b.minutes));
-  const allDone = waves.length > 0 && !current;
+  const allDone = blocks.some((b) => b.kind !== 'homework') && !now;
 
   return (
     <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: 24, gap: 16 }}>
@@ -81,9 +80,13 @@ export default function ReviewTab() {
         </Glass>
       )}
 
-      {current ? (
-        <GlowButton label={t(`Continue: ${WAVE_NAMES[current.wave]}`, `계속하기: ${WAVE_NAMES[current.wave]}`)} icon="play.fill" size="lg"
-          onPress={() => nav.push({ pathname: '/review', params: { group: 'all' } })} />
+      {now ? (
+        <GlowButton label={t(`Continue: ${now.name}`, `계속하기: ${now.name}`)} icon="play.fill" size="lg"
+          onPress={() => {
+            if (now.kind !== 'catchup') return nav.push({ pathname: '/review', params: { group: 'all' } });
+            const href = startCatchupHref();
+            if (href) nav.push(href);
+          }} />
       ) : allDone ? (
         <Text style={{ fontSize: 17, fontWeight: '700', color: c.goodText, textAlign: 'center' }}>{t('Done for today ✓', '오늘 할 일 끝 ✓')}</Text>
       ) : null}

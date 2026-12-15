@@ -10,8 +10,9 @@ import { isUserGroup } from './user-words';
 import { buildWaves } from './waves';
 import { prepLeftToday } from './prep';
 import { heldForMakeup, spreadTonight } from './makeup';
+import { catchupDemand } from './catchup';
 import { capsFor, homeworkMinutes, type Limits } from './night';
-import { comebackToday } from './comeback';
+import { firstNightBack } from './comeback';
 
 // Vocab time budget (review waves Part 3): each course's "Vocab time a day" (default 45 min)
 // covers tonight's homework + Today's review waves 1–3. Today's review uses the budget of the
@@ -83,7 +84,8 @@ export function todaysWaves(allWords: Word[]) {
   const night: { limits: Limits | null } = { limits: null };
   const caps = capsFor({
     nightMin: b.budgetMin, vocabMin: b.vocabMin, homeworkMin: homeworkMinutes(), secPerCard: b.secPerCard,
-    kind: () => (b.busy ? 'busy' : comebackToday() ? 'comeback' : 'normal'),
+    kind: () => (b.busy ? 'busy' : firstNightBack() ? 'comeback' : 'normal'),
+    catchup: catchupDemand, // late homework's words (Batch 4)
   }, night);
   const w = buildWaves(allWords, null, b.secPerCard, false, {
     wholePile: true,

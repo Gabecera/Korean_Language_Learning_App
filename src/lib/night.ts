@@ -27,6 +27,7 @@ const NIGHT = 45;
 const BASE: Record<ReviewKind, number> = { exam: 10, tricky: 10, check: 3, fresh: 7, catchup: 5 };
 const TRICKY_MAX = 10;                 // Tricky never goes over this, even with minutes passed on
 const TEST_TOMORROW_EXAM_MIN = 5;      // homework fills the night but there's a test tomorrow
+const CATCHUP_TEST_MIN = 10;           // Catch-up's limit when a test within 3 days needs its words (Batch 4)
 // When homework is long, the reviews give up their minutes in this order
 const GIVE_UP: ReviewKind[] = ['fresh', 'check', 'catchup', 'tricky', 'exam'];
 
@@ -119,15 +120,17 @@ export function boostMinutes(): number {
 // demandSec = what each review block would take tonight in full (time already spent + cards left)
 export function planLimits(o: {
   nightMin: number; vocabMin: number; homeworkMin: number; kind: NightKind; demandSec: Record<ReviewKind, number>;
-  boostMin: number; testTomorrow: boolean;
+  boostMin: number; testTomorrow: boolean; catchupTest?: boolean;
 }): Limits {
   const scale = o.vocabMin / NIGHT;
   const hasExam = o.demandSec.exam > 0;
+  // Normal: Catch-up after Tricky (a short night still gets its most-missed words). Busy night: homework, exam
+  // words, Tricky, then stop. Back after 2+ days: Catch-up first (Batch 4)
   const order: ReviewKind[] = o.kind === 'normal'
-    ? [...(hasExam ? ['exam' as const] : []), 'catchup', 'tricky', 'check', 'fresh']
-    : ['exam', 'catchup', 'tricky']; // busy night or back after 2+ days: then stop
+    ? [...(hasExam ? ['exam' as const] : []), 'tricky', 'catchup', 'check', 'fresh']
+    : o.kind === 'comeback' ? ['catchup', 'exam', 'tricky'] : ['exam', 'tricky'];
   const lim: Record<ReviewKind, number> = { exam: 0, tricky: 0, check: 0, fresh: 0, catchup: 0 };
-  for (const k of order) lim[k] = BASE[k] * scale;
+  for (const k of order) lim[k] = (k === 'catchup' && o.catchupTest ? CATCHUP_TEST_MIN : BASE[k]) * scale;
   let avail = Math.max(0, o.nightMin - o.homeworkMin);
   if (avail <= 0) {
     // Homework fills the night: no reviews, except a few exam words before a test
@@ -167,6 +170,7 @@ export function planLimits(o: {
 // `out.limits` (what night.ts worked out) for nightPlan.
 export function capsFor(o: {
   nightMin: number; vocabMin: number; homeworkMin: number; kind: () => NightKind; secPerCard: number;
+  catchup?: () => { sec: number; testSoon: boolean };
 }, out: { limits: Limits | null }) {
   return (demand: Record<RequiredWave, number>): Partial<Record<RequiredWave, number>> => {
     const spent = blockSpentSec();
@@ -174,9 +178,11 @@ export function capsFor(o: {
     const sec = Math.max(1, o.secPerCard);
     const demandSec: Record<ReviewKind, number> = { exam: 0, tricky: 0, check: 0, fresh: 0, catchup: 0 };
     for (const w of [0, 1, 2, 3] as const) demandSec[KIND_OF[w]] = spent[w] + demand[w] * sec;
+    const cu = o.catchup?.() ?? { sec: 0, testSoon: false };
+    demandSec.catchup = cu.sec;
     const limits = planLimits({
       nightMin: o.nightMin, vocabMin: o.vocabMin, homeworkMin: o.homeworkMin, kind: o.kind(), demandSec,
-      boostMin: boostMinutes(), testTomorrow: testTomorrow(),
+      boostMin: boostMinutes(), testTomorrow: testTomorrow(), catchupTest: cu.testSoon,
     });
     out.limits = limits;
     const caps: Partial<Record<RequiredWave, number>> = {};
@@ -211,6 +217,7 @@ const mins = (sec: number) => Math.max(1, Math.round(sec / 60));
 export function nightPlan(o: {
   limits: Limits | null; left: Map<number, number>; answered: Map<number, number>; secPerCard: number;
   homework: { cards: number; left: number; minutes: number; done: boolean } | null;
+  catchup?: { cards: number; left: number; minutes: number; spentSec: number; done: boolean } | null;
 }): NightPlan {
   const spent = blockSpentSec();
   const closed = closedWaves();
@@ -218,7 +225,17 @@ export function nightPlan(o: {
   const order = o.limits?.order ?? ['tricky', 'check', 'fresh'];
   for (const k of order) {
     const w = WAVE_OF[k];
-    if (w === null) continue; // catch-up: Batch 4
+    if (w === null) {
+      // Catch-up (Batch 4, lib/catchup.ts): a homework-style pile, its time from the session
+      const cu = o.catchup;
+      if (cu && cu.cards > 0) {
+        reviews.push({
+          kind: 'catchup', wave: null, name: BLOCK_NAMES.catchup, cards: cu.cards, left: cu.left, minutes: cu.minutes,
+          spentMin: Math.round(cu.spentSec / 60), limitMin: o.limits ? Math.round(o.limits.limitMin.catchup) : null, done: cu.done, closed: false,
+        });
+      }
+      continue;
+    }
     const l = o.left.get(w) ?? 0;
     const cards = l + (o.answered.get(w) ?? 0);
     if (cards === 0) continue;
