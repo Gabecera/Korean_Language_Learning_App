@@ -121,11 +121,23 @@ export type WeekDay = { day: number; key: number; kind: DayKind }; // day = loca
 // Mon..Sun of this week. The rest day is the first missed day whose day before (away days skipped) was
 // studied, as in streak(): one a week. Later missed days are 'missed' (Home offers a make-up for those).
 export function weekDays(): WeekDay[] {
+  const today = dateKey(studyDay());
+  return weekFrom(weekOf(today), today, doneDays(), madeUpDays(), awayDays());
+}
+
+// The last `weeks` Mon–Sun weeks, oldest first, each worked out like weekDays() (Profile's streak
+// calendar). Every week has its own free rest day.
+export function recentWeeks(weeks: number): WeekDay[][] {
   const done = doneDays();
   const madeUp = madeUpDays();
   const away = awayDays();
   const today = dateKey(studyDay());
-  const monday = weekOf(today);
+  const out: WeekDay[][] = [];
+  for (let i = weeks - 1; i >= 0; i--) out.push(weekFrom(weekOf(today) - i * 7 * DAY, today, done, madeUp, away));
+  return out;
+}
+
+function weekFrom(monday: number, today: number, done: Set<number>, madeUp: Set<number>, away: Set<number>): WeekDay[] {
   const out: WeekDay[] = [];
   let restTaken = false;
   for (let i = 0, k = monday; i < 7; i++, k = nextDay(k)) {
@@ -197,4 +209,10 @@ export function streak(): Streak {
   for (let i = 0, x = monday; i < 7; i++, x = nextDay(x)) week.push(done.has(x));
 
   return { days, restUsed: restWeeks.has(weekOf(today)), longest: Math.max(longest, days), week, weekKinds: weekDays().map((w) => w.kind), todayDone };
+}
+
+// The first studied day (date key), or null: Profile's calendar leaves days before it blank
+export function firstStreakKey(): number | null {
+  backfill();
+  return db.getFirstSync<{ k: number | null }>('SELECT MIN(day) AS k FROM streak_days')?.k ?? null;
 }
