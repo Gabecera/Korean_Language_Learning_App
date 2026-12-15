@@ -1,5 +1,5 @@
 import { getCourseSettings } from './course-settings';
-import { letterOf } from './grades';
+import { letterOf, nextGrade } from './grades';
 import { db, loadSavedCards } from './db';
 import { MAX_BOOST_MIN, allBoosts, getBoost, putBoost, removeBoost, wordsPerNight } from './exam-boost';
 import { coversAll, dayStart, daysUntil, examHappenedAt, examMoment, examUnits, examWords, getExam, listExams, relativeDay, scopeLabel, studyDay, type Exam } from './exams';
@@ -8,7 +8,7 @@ import { examDayRecall, recallChance, replayEarned } from './scheduler';
 import { studyDayEnd } from './day';
 import { listUnits, listUserGroups } from './user-words';
 import { isDev } from './dev';
-import { isKo, locale, shortDate, t, weekday } from './i18n';
+import { isKo, locale, shortDate, t } from './i18n';
 
 // Progress projection for one exam (Exams tab + exam details page, docs/plans/exams-tab.md).
 // The same numbers as Home's exam pill (exam-status.ts). Bot findings Batch 4: the main number is the
@@ -112,8 +112,9 @@ export type BoostState = {
   tonight: number;         // words in tonight's round
   line: Point[];           // the chart's "With +5 min" line
   offToday: boolean;       // switched itself off today: back on track
-  // For the slider (boostAt / minutesNeeded): what each "stuck" word gains from 2 more reviews, shakiest first
-  gains: { unit: string; gain: number }[];
+  // For the slider (boostAt / minutesNeeded): what each studied word gains from 2 more reviews, biggest gain first
+  // (also the order tonight's extra words are picked in, boostLeftToday)
+  gains: { id: string; unit: string; gain: number }[];
   base: number;            // the forecast without extra minutes (= score)
   n: number;               // words the expected score is over
   nights: number;          // tonight through the night before the exam
@@ -464,7 +465,6 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
   // Dec 15 (later): any exam with a day or more left gets the slider, however far away. Before the prep
   // window no word has had its prep reviews, so every shaky pool word counts as stuck then too
   const offerable = days >= 1;
-  const prepping = hasPrep && prepStart <= today;
   if (saved_) {
     if (saved_.offDay !== undefined) {
       if (saved_.offDay !== today) removeBoost(e.id); // yesterday's "back on track" note is done
@@ -473,12 +473,21 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
   }
   const b = getBoost(e.id);
   if (offerable) {
-    // What two more reviews do for each stuck word, shakiest first
-    const stuck = scored
-      .filter((x) => x.fsrs !== null && (pretend || poolBy.has(x.id) && (!prepping || (poolBy.get(x.id)?.reps ?? 0) >= PREP.reviewsPerWord)))
-      .sort((a, b2) => a.withPrep - b2.withPrep);
+    // What two more reviews do for each studied word, biggest gain first. Dec 15: every studied word counts,
+    // not only shaky pool words done with prep: before, early in the prep window that was no word at all and
+    // the slider moved the Expected Grade by 0; then only pool words (75–85% already) counted, so +10 min
+    // used them all up and +30 min changed nothing more. A word still in prep gets its 2 extra reviews on top
+    // of the prep reviews left (spread over the prep days); any other word, 2 more from tonight
     const twice = spread(2, today, lastPrep);
-    const gains = stuck.map((x) => ({ unit: x.unit, gain: Math.max(0, predict(x.fsrs!, twice) - x.withPrep) }));
+    const gains = scored
+      .filter((x) => x.fsrs !== null)
+      .map((x) => {
+        const left = planning ? Math.max(0, PREP.reviewsPerWord - (poolBy.get(x.id)?.reps ?? 0)) : 0;
+        const extra = left && poolBy.has(x.id) ? [...spread(left, firstPrep, lastPrep), ...twice].sort((a, b) => a - b) : twice;
+        return { id: x.id, unit: x.unit, gain: Math.max(0, predict(x.fsrs!, extra) - x.withPrep) };
+      })
+      .filter((g) => g.gain >= 0.005) // half a point or more: words already sure don't take up minutes
+      .sort((a, b2) => b2.gain - a.gain);
     const nights = days; // tonight through the night before the exam
     const kit = { gains, base: score, n, nights, pretend, forecastLine, today };
     let needed: number | null = null;
@@ -515,7 +524,7 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
 
 // ---------- The minutes slider (Batch 6) ----------
 
-type BoostKit = { gains: { unit: string; gain: number }[]; base: number; n: number; nights: number; pretend?: boolean; forecastLine: Point[]; today: number };
+type BoostKit = { gains: { id: string; unit: string; gain: number }[]; base: number; n: number; nights: number; pretend?: boolean; forecastLine: Point[]; today: number };
 
 // The forecast with m extra minutes a night: like prep, each fixed stuck word gets 2 more reviews, so
 // m minutes fix wordsPerNight(m) × nights ÷ 2 of them, shakiest first
@@ -575,21 +584,21 @@ export function minutesNeeded(p: Projection, ms: Milestone | null = null): numbe
 
 // "Quiz 3 Fri needs +7 min a night" / "Even 30 min won't quite reach 90% by Dec 18. It would get you to 86%."
 export function needsLine(p: Projection): string | null {
-  if (!p.boost) return null;
-  const next = p.milestones.find((ms) => !ms.past && !ms.ok && ms.value !== null);
-  const when = (day: number) => weekday(day);
-  const date = (day: number) => shortDate(day);
-  const short = (goal: number, day: number, best: number) => t(`Even ${MAX_BOOST_MIN} min won’t quite reach ${pct(goal)} by ${date(day)}. It would get you to ${pct(best)}.`,
-    `매일 ${MAX_BOOST_MIN}분을 더해도 ${date(day)}까지 ${pct(goal)}에는 조금 못 미쳐요. ${pct(best)}까지 오를 수 있어요.`);
-  if (next) {
-    const m = minutesNeeded(p, next);
-    if (m !== null) return t(`${next.exam.name} ${when(next.day)} needs +${m} min a night`, `${next.exam.name} (${when(next.day)}): 매일 밤 +${m}분 필요`);
-    return short(next.goal, next.day, milestoneWith(p, next, MAX_BOOST_MIN).value ?? 0);
-  }
-  if (!p.short) return null;
-  const m = minutesNeeded(p);
-  if (m !== null) return t(`${examHeadingShort(p.exam)} ${when(p.exam.date!)} needs +${m} min a night`, `${examHeadingShort(p.exam)} (${when(p.exam.date!)}): 매일 밤 +${m}분 필요`);
-  return short(p.goal, p.exam.date!, forecastWith(kitOf(p)!, MAX_BOOST_MIN));
+  // Dec 15: about the exam's own Expected Grade, not the next milestone: the minutes that reach the next
+  // letter Grade above the forecast (A at 90% while short)
+  const k = kitOf(p);
+  if (!p.boost || !k) return null;
+  const target = nextGrade(p.score);
+  if (!target) return null; // A+ already
+  const date = shortDate(p.exam.date!);
+  const name = examHeadingShort(p.exam);
+  let m: number | null = null;
+  for (let x = 1; x <= MAX_BOOST_MIN && m === null; x++) if (forecastWith(k, x) >= target.at - 1e-9) m = x;
+  const goal = `${target.key} · ${Math.round(target.at * 100)}%`;
+  if (m !== null) return t(`+${m} min a night: ${name} Expected Grade ${goal} by ${date}`, `매일 밤 +${m}분: ${date}까지 ${name} 예상 성적 ${goal}`);
+  const best = forecastWith(k, MAX_BOOST_MIN);
+  return t(`Even ${MAX_BOOST_MIN} min won’t quite reach ${goal} by ${date}. It would get you to ${letterOf(best)} · ${pct(best)}.`,
+    `매일 ${MAX_BOOST_MIN}분을 더해도 ${date}까지 ${goal}에는 조금 못 미쳐요. ${letterOf(best)} · ${pct(best)}까지 오를 수 있어요.`);
 }
 
 // "Midterm" / "중간고사", or the exam's own name
@@ -683,7 +692,7 @@ export function stopBoost(e: Exam) {
 }
 
 // Tonight's extra words for every exam with the minutes on, not answered yet (budget.ts puts them in
-// Wave 3, like prep). Picked once a day: stuck words first (shakiest first), then other shaky words;
+// Wave 3, like prep). Picked once a day in the slider's order (biggest gain from 2 more reviews first);
 // never words in `exclude` (tonight's waves) or today's prep set.
 export function boostLeftToday(exclude: Set<string>): { id: string; exam: string }[] {
   const all = allBoosts();
@@ -702,9 +711,7 @@ export function boostLeftToday(exclude: Set<string>): { id: string; exam: string
     if (!p?.boost?.on || !b) continue;
     let ids = b.day === today && b.ids ? b.ids : null;
     if (!ids) {
-      const stuck = p.pool.filter((w) => w.reps >= PREP.reviewsPerWord);
-      const rest = p.pool.filter((w) => w.reps < PREP.reviewsPerWord);
-      ids = [...stuck, ...rest].map((w) => w.word.id).filter((w) => !taken.has(w)).slice(0, wordsPerNight(b.minutes));
+      ids = p.boost.gains.map((g) => g.id).filter((w) => !taken.has(w)).slice(0, wordsPerNight(b.minutes));
       putBoost(id, { ...b, day: today, ids });
     }
     for (const w of ids) {

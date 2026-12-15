@@ -200,7 +200,8 @@ export function cramStart(examId, minutes) {
 }
 
 // Check 11 (Batch 6): tonight's "+N min a night" words, against what the app should have picked
-// (boostLeftToday in exam-projection.ts: the pool minus tonight's prep set and due wave 1–3 cards, N × 60 ÷ 20 of them)
+// (boostLeftToday in exam-projection.ts: the slider's words, biggest gain first, minus tonight's prep set and due
+// wave 1–3 cards, N × 60 ÷ 20 of them)
 export function boostNight() {
   const today = studyDay();
   const all = getGroups().flatMap((g) => g.words);
@@ -213,9 +214,7 @@ export function boostNight() {
     const e = getExamById(id);
     const p = e ? projection(e) : null;
     if (!p) continue;
-    const stuck = p.pool.filter((x) => x.reps >= 2);
-    const rest = p.pool.filter((x) => x.reps < 2);
-    const available = [...stuck, ...rest].map((x) => x.word.id).filter((x) => !taken.has(x));
+    const available = (p.boost?.gains ?? []).map((g) => g.id).filter((x) => !taken.has(x));
     const want = wordsPerNight(b.minutes);
     out.push({ exam: e.name, minutes: b.minutes, want, got: b.ids.length, expected: Math.min(want, available.length), short: p.short });
     for (const x of b.ids) taken.add(x);

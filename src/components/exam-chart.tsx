@@ -87,8 +87,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
   const area = you.length > 1 ? `${path(you)} L${x(last.day).toFixed(1)} ${height} L${x(you[0].day).toFixed(1)} ${height} Z` : '';
   const fmt = shortDate;
   // "+7 min" tags: the next diamond not reached, and the exam end while short (the fewest minutes that get there)
-  const nextMark = !compact && p.boost ? marks.find((m) => !m.past && !m.ok && m.value !== null) ?? null : null;
-  const nextNeed = nextMark ? minutesNeeded(p, nextMark) : null;
+  // Dec 15: only the exam's own "+N min" tag (the slider is about the exam's Expected Grade, not the next milestone)
   const examReached = view ? view.reachable : !p.short;
   const examNeed = !compact && p.boost && !examReached ? minutesNeeded(p) : null;
   // The slider line's stops: each quiz still to come and exam day, labels kept 36 pt apart (the exam's wins)
@@ -372,11 +371,8 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
           </View>
         )}
         {/* "+7 min" tags over the chart */}
-        {width > 0 && (nextMark && nextNeed !== null || examNeed !== null) && (
+        {width > 0 && examNeed !== null && (
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height }}>
-            {nextMark && nextNeed !== null && nextNeed > 0 && (
-              <Tag left={x(nextMark.day)} top={y(nextMark.goal) + 40} text={tr(`+${nextNeed} min`, `+${nextNeed}분`)} reached={nextMark.ok} />
-            )}
             {examNeed !== null && examNeed > 0 && <Tag left={width - 30} top={y(p.goal)} text={tr(`+${examNeed} min`, `+${examNeed}분`)} reached={false} />}
           </View>
         )}
