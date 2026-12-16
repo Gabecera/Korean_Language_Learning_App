@@ -12,7 +12,7 @@ import type { Track, Word } from '../data/words';
 import { suggestTrack, type CourseLevel } from '../lib/course-settings';
 import { TRACKS, TrackPicker } from './track-picker';
 import { keepCost } from '../lib/stats';
-import { examplesFor, searchWord, type Sense } from '../lib/krdict';
+import { examplesFor, searchWord, senseMeaning, type Sense } from '../lib/krdict';
 
 import { josa, t as tr } from '../lib/i18n';
 type Status = 'loading' | 'ready' | 'exists' | 'moved' | 'missing' | 'error';
@@ -122,7 +122,7 @@ function bestSense(all: Sense[], hint: string, query: string): Sense | null {
 
 function meaningFor(s: Sense, word: string) {
   const pron = s.pron && s.pron.replace(/\s/g, '') !== word.replace(/\s/g, '') ? `  [${s.pron}]` : '';
-  return `${s.en || s.enDef}${pron}`;
+  return `${senseMeaning(s)}${pron}`;
 }
 
 type Props = {
@@ -353,7 +353,7 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
                 <Pressable key={`${s.code}-${s.order}`} onPress={() => chooseSense(r, s)}
                   style={{ flexDirection: 'row', gap: 8, alignItems: 'center', paddingVertical: 4 }}>
                   <SymbolView name={s === r.sense ? 'largecircle.fill.circle' : 'circle'} size={16} tintColor={s === r.sense ? c.good : c.muted} />
-                  <Text style={{ flex: 1, fontSize: 14, color: c.ink }}>{s.en || s.enDef} <Text style={{ color: c.textSecondary }}>· {s.ko}</Text></Text>
+                  <Text style={{ flex: 1, fontSize: 14, color: c.ink }}>{senseMeaning(s)} <Text style={{ color: c.textSecondary }}>· {s.ko}</Text></Text>
                 </Pressable>
               ))}
               <TrackPicker small value={r.track} onChange={(t) => update(r.key, { track: t })} />

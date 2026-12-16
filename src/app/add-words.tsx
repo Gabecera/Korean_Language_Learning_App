@@ -16,7 +16,7 @@ import { AlreadyIn } from '../components/already-in';
 import { UndoToast } from '../components/undo-toast';
 import { offerUndo } from '../lib/undo';
 import type { Track, Word } from '../data/words';
-import { examplesFor, searchWord, type Sense } from '../lib/krdict';
+import { examplesFor, searchWord, senseMeaning, type Sense } from '../lib/krdict';
 import { explainWord } from '../lib/explain-word';
 import { PasteList } from '../components/paste-list';
 import { groupSummaries, newWordBacklog } from '../lib/stats';
@@ -93,7 +93,7 @@ export default function AddWordsScreen() {
   async function choose(s: Sense) {
     setPicked(s);
     const pron = s.pron && s.pron.replace(/\s/g, '') !== query.trim().replace(/\s/g, '') ? `  [${s.pron}]` : '';
-    setMeaning(`${s.en || s.enDef}${pron}`);
+    setMeaning(`${senseMeaning(s)}${pron}`);
     setLevel(s.level || undefined);
     try {
       const ex = await examplesFor(s);
@@ -432,7 +432,7 @@ export default function AddWordsScreen() {
                 style={[glassCard(c), { flexDirection: 'row', gap: 10, padding: 14, backgroundColor: on ? c.glassChip : c.glassFill, borderColor: on ? c.goodEdge : c.glassEdge }]}>
                 <SymbolView name={on ? 'checkmark.circle.fill' : 'circle'} size={20} tintColor={on ? c.good : c.muted} />
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{s.en || s.enDef}</Text>
+                  <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{senseMeaning(s)}</Text>
                   <Text style={{ fontSize: 13, color: c.textSecondary }}>{s.ko}</Text>
                 </View>
               </Pressable>

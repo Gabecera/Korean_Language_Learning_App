@@ -10,6 +10,13 @@ import { t } from './i18n';
 // origin = 원어: hanja for Sino-Korean words (e.g. 學校), the source word for loanwords, '' for native words
 export type Sense = { code: string; word: string; order: string; en: string; enDef: string; ko: string; pron: string; level: string; origin: string };
 
+// The English meaning to show for a sense. For endings and other affixes (-래요, -댁) the dictionary's
+// short "translation" is only the romanization (-raeyo), so use the English definition instead.
+export function senseMeaning(s: Pick<Sense, 'word' | 'en' | 'enDef'>): string {
+  const affix = /^-|-$/.test(s.word) || /^-|-$/.test(s.en);
+  return (affix && s.enDef) || s.en || s.enDef;
+}
+
 const decode = (s: string) =>
   s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
     .replace(/<[^>]+>/g, '')

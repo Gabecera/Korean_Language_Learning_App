@@ -16,7 +16,7 @@ import type { Track } from '../data/words';
 import { offerUndo } from '../lib/undo';
 import { addReport } from '../lib/db';
 import { SUPPORT_EMAIL } from '../lib/settings';
-import { examplesFor, searchWord, sentencesWith, type Sense } from '../lib/krdict';
+import { examplesFor, searchWord, senseMeaning, sentencesWith, type Sense } from '../lib/krdict';
 import { pastChecks, type MasteryCheck } from '../lib/mastery';
 import { josa, locale, t as tr } from '../lib/i18n';
 
@@ -96,7 +96,7 @@ export default function EditWordScreen() {
 
   function applyMeaning(s: Sense) {
     const pron = s.pron && s.pron.replace(/\s/g, '') !== word.trim().replace(/\s/g, '') ? `  [${s.pron}]` : '';
-    setMeaning(`${s.en || s.enDef}${pron}`);
+    setMeaning(`${senseMeaning(s)}${pron}`);
     loadExamples(s);
   }
 
@@ -214,7 +214,7 @@ export default function EditWordScreen() {
               <Pressable key={`${s.code}-${s.order}`} onPress={() => applyMeaning(s)}
                 style={{ paddingVertical: 6, flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                 <SymbolView name={s === picked ? 'largecircle.fill.circle' : 'circle'} size={16} tintColor={s === picked ? c.ink : c.textSecondary} />
-                <Text style={{ flex: 1, fontSize: 14, color: c.ink }}>{s.en || s.enDef} <Text style={{ color: c.textSecondary }}>· {s.ko}</Text></Text>
+                <Text style={{ flex: 1, fontSize: 14, color: c.ink }}>{senseMeaning(s)} <Text style={{ color: c.textSecondary }}>· {s.ko}</Text></Text>
               </Pressable>
             ))}
             {senses.length > 3 && (
