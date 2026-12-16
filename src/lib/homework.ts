@@ -7,6 +7,7 @@ import { getGroups } from './groups';
 import type { Choice } from './scheduler';
 import { getSet, isUserGroup, listSets, listUnits, listUserGroups, type Unit } from './user-words';
 import { newId } from './new-id';
+import { isActive } from './course-state';
 import { t as tr } from './i18n';
 
 // Homework mode (Phase 2): learn a homework set (Phase 4a: a unit's daily vocab set) in one sitting, like a stack of paper
@@ -261,6 +262,7 @@ function candidates(only?: string): Candidate[] {
     if (!session || !group || startedKeys.has(session.unitId)) continue;
     const s = getCourseSettings(group.id);
     if (!only && s.tonightCard === 'off') continue;
+    if (!only && !isActive(group.id)) continue; // Batch 8: no homework on a break or after the course ends
     const exists = new Set(group.words.map((w) => w.id));
     const left = new Set(session.state.queue.filter((id) => exists.has(id))).size;
     if (left === 0) continue;
@@ -287,6 +289,7 @@ function candidates(only?: string): Candidate[] {
     if (!group) continue;
     const s = getCourseSettings(groupId);
     if (!only && s.tonightCard === 'off') continue; // one course's page ignores the Tonight card setting
+    if (!only && !isActive(groupId)) continue; // Batch 8: no homework on a break or after the course ends
     for (const unit of listUnits(groupId)) {
       if (!only && s.tonightCard === 'quiz' && !nextExamFor(groupId, unit)) continue;
       for (const set of listSets(unit.id)) {
@@ -348,6 +351,11 @@ function homeworkLists(only?: string): { tonight: Tonight | null; upcoming: Toni
     upcoming: rest.filter((x) => !x.late).map(plain),
     late: rest.filter((x) => x.late).map(plain),
   };
+}
+
+// Any homework left in this course, late sets too (Batch 8: a course isn't over while some is left)
+export function courseHasHomework(groupId: string): boolean {
+  return candidates(groupId).length > 0;
 }
 
 // Which homework to suggest tonight: the most urgent (see candidates())

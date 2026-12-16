@@ -21,6 +21,7 @@ import { saveMisses } from '../../../src/lib/quiz-misses';
 import { markStreakDay, streak } from '../../../src/lib/streak';
 import { AHEAD_MIN, aheadIds, earlyLeft } from '../../../src/lib/early';
 import { addEvent, welcomeBack } from '../../../src/lib/events';
+import { answerAfterEnd } from '../../../src/lib/course-state';
 import { markTrophySeen, saveExamScore, trophyFor, trophyToShow } from '../../../src/lib/trophy';
 import { getCompanionChosen, setCompanion, setCompanionChosen, setNewPerDay, setReviewsPerDay, RELEARN_WINDOW_MS } from '../../../src/lib/settings';
 import { variantsFor, dictionaryWordFor, holdAudio } from '../../../src/lib/server-audio';
@@ -29,7 +30,8 @@ import { addReport, heardVoices, hiddenVoices, lastHeardGender, recordHeard } fr
 import { applyRating, buildSession, cardFor, logAnswer, previewIntervals, stillLearning } from '../../../src/lib/scheduler';
 import { answer, getSession, markHomeworkDone, pileName, saveSession, startSession, tonight, unitWords } from '../../../src/lib/homework';
 import { catchupOverLimit, startCatchupHref } from '../../../src/lib/catchup';
-import { noteAnswer } from '../../../src/lib/tricky';
+import { ACTIVITY_SEC, noteAnswer } from '../../../src/lib/tricky';
+import { finishActivity, saveReason, shouldAsk, trickyRoomSec } from '../../../src/lib/third-miss';
 import { todaysWaves } from '../../../src/lib/budget';
 import { buildWaves, newWordsSession, wavesToday } from '../../../src/lib/waves';
 import { blockSpentSec, closeBlock, markShortNight, SHORT_MIN } from '../../../src/lib/night';
@@ -254,6 +256,14 @@ export function fileReport(detail) {
 export function addAwayEvent(groupId, { name, from, to }) {
   return addEvent(groupId, { kind: 'away', name, date: from, endDate: to });
 }
+// Batch 8: the course page's Add exam or event → School break (event.tsx kind=break)
+export function addBreakEvent(groupId, { name, from, to }) {
+  return addEvent(groupId, { kind: 'break', name, date: from, endDate: to });
+}
+// Batch 8: Home's course-end card (components/home/course-end-card.tsx): light review or stop
+export function answerCourseEnd(groupId, answer) {
+  answerAfterEnd(groupId, answer);
+}
 
 // ---------- Home appears: src/app/(tabs)/index.tsx refresh() + useFocusEffect ----------
 // needsCompanion: Home would open "Choose what grows" now.
@@ -419,7 +429,7 @@ export async function review(p, decide, opts = {}) {
       }
       bonus = bonus.slice(0, cap);
     }
-    waves = { required: w.required, bonus, budget: w.budget, limits: w.limits ?? null, exam: new Set(w.bonus.slice(0, w.examExtra).map((c) => c.word.id)), overLimit: w.examOverLimit };
+    waves = { required: w.required, bonus, budget: w.budget, limits: w.limits ?? null, exam: new Set(w.bonus.slice(0, w.examExtra).map((c) => c.word.id)), overLimit: w.examOverLimit, activities: w.activities };
   } else if (practice && idsParam) {
     // Going over today's reviews again: the same waves as today, nothing saved
     const ids = idsParam.split(',');
@@ -435,6 +445,15 @@ export async function review(p, decide, opts = {}) {
   let phase = waves && startAt === 'bonus' ? 'bonus' : 'required';
   const firstChoice = new Map();
   let rememberedAt = wavesMode ? rememberedCount() : 0;
+  // The third miss (study schedule Batch 7): activities in place of their card in wave 1
+  const activities = new Map(wavesMode && !noSave ? (waves?.activities ?? []) : []);
+  // A bot has no real reason: one fixed per word and night (the same in paired runs), Not sure now and then
+  const REASONS = ['hear', 'meaning', 'mixup', 'slow', 'unsure'];
+  const reasonFor = (id) => {
+    let h = studyDay();
+    for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 1_000_003;
+    return REASONS[h % REASONS.length];
+  };
 
   let queue;
   if (pile) {
@@ -488,6 +507,29 @@ export async function review(p, decide, opts = {}) {
       break;
     }
     const card = queue[0];
+    // review.tsx: a third-miss activity takes the card's place (it isn't rated) and its minutes count in Tricky. The
+    // bot sees and hears the word in it: one showing for its memory, the same as one normal review (no bonus, no
+    // penalty; it really gets 3–5). Nothing is saved for it but its time.
+    if (activities.has(card.id)) {
+      const reason = activities.get(card.id);
+      const startedAt = Date.now();
+      decide(card, { mode: 'activity', wave: 1, isNew: false });
+      await advance(ACTIVITY_SEC[reason] * 1000);
+      finishActivity(card.id, reason, startedAt, { sim: true });
+      activities.delete(card.id);
+      let nextQueue = queue.slice(1);
+      if (wavesMode && phase === 'required' && !noSave && waves?.limits) {
+        if (blockSpentSec()[1] >= waves.limits.limitMin.tricky * 60 && nextQueue.some((w) => waveOf.get(w.id) === 1)) {
+          closeBlock(1);
+          nextQueue = nextQueue.filter((w) => waveOf.get(w.id) !== 1);
+          blockClosures.push({ wave: 1, at: Date.now() });
+        }
+      }
+      queue = nextQueue;
+      if (phase === 'required' && nextQueue.length > 0 && !nextQueue.some((w) => waveOf.get(w.id) === 1)) { waveMoment(1, nextQueue); continue; }
+      if (nextQueue.length === 0) { waveMoment(1, []); break; }
+      continue;
+    }
     // New card effect: voices minus hidden ones, pick a speaker, note it as heard
     const hidden = hiddenVoices(card.id);
     const variants = variantsFor(card.id).filter((v) => !hidden.has(v.id));
@@ -534,6 +576,11 @@ export async function review(p, decide, opts = {}) {
       hw = { ...hw, state };
       const byId = new Map(queue.map((w) => [w.id, w]));
       queue = state.queue.map((id) => byId.get(id)).filter(Boolean);
+      // The third miss (Batch 7): the question after the card (the activity waits for the Tricky block)
+      if (!noSave && shouldAsk(card.id, state.queue)) {
+        await advance(8000); // reading the question
+        saveReason(card.id, reasonFor(card.id), trickyRoomSec());
+      }
       // Only 5 minutes (Batch 5): time's up = stop; the homework stays open
       if (short && now >= shortEnd && queue.length) { shortEnded = true; break; }
       continue;
@@ -562,6 +609,21 @@ export async function review(p, decide, opts = {}) {
         closeBlock(wave);
         nextQueue = nextQueue.filter((w) => waveOf.get(w.id) !== wave);
         blockClosures.push({ wave, at: Date.now() });
+      }
+    }
+    // review.tsx answerAsk (Batch 7): the question, then the activity joins tonight's Tricky wave if it's still ahead
+    if (!noSave && shouldAsk(card.id, nextQueue.map((w) => w.id))) {
+      await advance(8000); // reading the question
+      const reason = reasonFor(card.id);
+      const inWaves = wavesMode && !!waves?.limits;
+      const tonight = saveReason(card.id, reason, trickyRoomSec(inWaves ? waves.limits.limitMin.tricky : undefined));
+      if (tonight && inWaves && phase === 'required' && wave !== null && wave <= 1) {
+        const rest = nextQueue.filter((w) => w.id !== card.id);
+        const firstLater = rest.findIndex((w) => (waveOf.get(w.id) ?? 4) >= 1);
+        const i = wave === 1 ? 0 : firstLater === -1 ? rest.length : firstLater;
+        nextQueue = [...rest.slice(0, i), card, ...rest.slice(i)];
+        waveOf.set(card.id, 1);
+        activities.set(card.id, reason);
       }
     }
     queue = nextQueue;

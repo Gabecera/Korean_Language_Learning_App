@@ -51,14 +51,29 @@ export const BLOCK_NAMES: Record<BlockKind, string> = {
 const AWAY_MS = 2 * 60_000;
 const FIRST_MS = 15_000;
 export function blockSpentSec(): Record<RequiredWave, number> {
-  const rows = db.getAllSync<{ t: number; wave: number }>(
+  const since = startOfToday();
+  const answers = db.getAllSync<{ t: number; wave: number }>(
     `SELECT reviewed_at AS t, wave FROM review_log WHERE mode = 'review' AND wave IS NOT NULL AND reviewed_at >= ? ORDER BY reviewed_at`,
-    [startOfToday()],
+    [since],
   );
+  // Third-miss activities (study schedule Batch 7) are Tricky time: each counts its own seconds, and the next
+  // answer's gap starts when it ended
+  const acts = db.getAllSync<{ t: number; sec: number }>(
+    'SELECT finished_at AS t, seconds AS sec FROM tricky_activities WHERE finished_at >= ? ORDER BY finished_at',
+    [since],
+  );
+  const rows: { t: number; wave: number; sec?: number }[] = acts.length
+    ? [...answers, ...acts.map((a) => ({ t: a.t, wave: 1, sec: a.sec }))].sort((a, b) => a.t - b.t)
+    : answers;
   const out: Record<RequiredWave, number> = { 0: 0, 1: 0, 2: 0, 3: 0 };
   for (let i = 0; i < rows.length; i++) {
-    const g = i === 0 ? FIRST_MS : rows[i].t - rows[i - 1].t;
     const w = rows[i].wave;
+    const own = rows[i].sec;
+    if (own !== undefined) {
+      out[1] += own;
+      continue;
+    }
+    const g = i === 0 ? FIRST_MS : rows[i].t - rows[i - 1].t;
     if (w >= 0 && w <= 3) out[w as RequiredWave] += (g > AWAY_MS ? FIRST_MS : g) / 1000;
   }
   return out;
@@ -94,7 +109,7 @@ export function shortNightToday(): boolean {
 }
 
 // ---------- Limits ----------
-export type NightKind = 'normal' | 'busy' | 'comeback';
+export type NightKind = 'normal' | 'busy' | 'comeback' | 'rest'; // rest = no course active (Batch 8, course-state.ts)
 export type Limits = {
   kind: NightKind;
   order: ReviewKind[];                    // the review blocks tonight, in order
@@ -144,7 +159,11 @@ export function planLimits(o: {
   // after Tricky on a normal night only
   const order: ReviewKind[] = o.kind === 'normal'
     ? [...(hasExam ? ['exam' as const] : []), 'tricky', 'early', 'catchup', 'check', 'fresh']
-    : o.kind === 'comeback' ? ['catchup', 'exam', 'tricky'] : ['exam', 'tricky'];
+    : o.kind === 'comeback' ? ['catchup', 'exam', 'tricky']
+    // Rest night (Batch 8: every course on a break or over): nightMin is the few minutes allowed; the long-homework
+    // cut below trims the blocks to it (Keep fresh first), and unused minutes pass on
+    : o.kind === 'rest' ? [...(hasExam ? ['exam' as const] : []), 'tricky', 'check', 'fresh']
+    : ['exam', 'tricky'];
   const lim: Record<ReviewKind, number> = { exam: 0, tricky: 0, check: 0, fresh: 0, catchup: 0, early: 0 };
   // Ahead (study schedule Batch 6, course-plan.ts: the last 2 real grades at or above the target): Keep fresh and
   // Tricky get less. Exam words, Catch-up and Early words never do.

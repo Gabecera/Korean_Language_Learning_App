@@ -20,7 +20,8 @@ import { listUnits, listUserGroups } from './user-words';
 import { startOfToday } from './scheduler';
 import { isDev } from './dev';
 import { comebackToday } from './comeback';
-import { isKo, t } from './i18n';
+import { courseStatus, courseToAsk, tonightWords } from './course-state';
+import { isKo, shortDate, t } from './i18n';
 
 // Home (docs/plans/simple-home-and-add.md, "Home tab"): the Today meter and the one Next thing.
 
@@ -100,6 +101,8 @@ export type Today = {
   planLine: string | null;   // Batch 6 (course-plan.ts): "Words come back a little sooner until your next test."
   goalAsk: GoalAsk | null;   // Batch 6: "You're on track for a B. Add 5 minutes a night to reach an A?"
   night: NightPlan;          // tonight's blocks with minutes (night.ts): Home's Next card and the Review tab
+  courseEnd: { groupId: string; name: string; examName: string } | null; // Batch 8: a course's last final is over: light review or stop?
+  restLine: string | null;   // Batch 8: "School break until Jan 4 · review only (6 min)" / "Light review today · 5 min"
 };
 
 // Development only (Settings → Developer tools): show Home's Done state without finishing every review.
@@ -264,7 +267,7 @@ export function today(): Today {
   const quiz = examToMark();
   const hw = tonight();
   const wave = meter.find((m) => !m.done);
-  const fresh = newWordsSession(all).length;
+  const fresh = newWordsSession(tonightWords(all)).length; // Batch 8: no new words from a resting course
   const waveStep = (w: MeterPart): NextStep => {
     // "· 4 are midterm words" during the exam window
     let onExam = '';
@@ -414,6 +417,23 @@ export function today(): Today {
   const we = windowExam();
   const wp = we ? projection(we) : null;
   const goalAsk = wp ? goalQuestion(wp, night.totalMin, night.baseMin) : null;
-  const result: Today = { meter, wavesDone, scene, sceneDone, next, optional, goOverAgain, finished, note: quizTomorrow(), backlog, comeback, shortNight, planLine: planNote, goalAsk, night };
+  const ask = courseToAsk();
+  const courseEnd = ask ? { groupId: ask.groupId, name: ask.name, examName: ask.final.name } : null;
+  const result: Today = { meter, wavesDone, scene, sceneDone, next, optional, goOverAgain, finished, note: quizTomorrow(), backlog, comeback, shortNight, planLine: planNote, goalAsk, night,
+    courseEnd, restLine: restLine(waves.budget.rest) };
   return getPreviewDone() ? previewDone(result) : result;
+}
+
+// Batch 8 (course-state.ts): one quiet line on a rest night
+function restLine(rest: ReturnType<typeof todaysWaves>['budget']['rest']): string | null {
+  if (!rest) return null;
+  if (rest.why === 'break') {
+    return rest.until !== null
+      ? t(`School break until ${shortDate(rest.until)} · review only (${rest.min} min)`, `${shortDate(rest.until)}까지 방학 · 복습만 (${rest.min}분)`)
+      : t(`School break · review only (${rest.min} min)`, `방학 · 복습만 (${rest.min}분)`);
+  }
+  if (rest.why === 'ask') return t(`Course finished · review only (${rest.min} min)`, `과정 끝 · 복습만 (${rest.min}분)`);
+  if (rest.why === 'light') return t(`Light review today · ${rest.min} min`, `오늘은 가볍게 복습 · ${rest.min}분`);
+  const light = listUserGroups().some((g) => courseStatus(g.id).state === 'light');
+  return light ? t('Light review: Mon, Wed, Fri', '가볍게 복습: 월, 수, 금') : null;
 }

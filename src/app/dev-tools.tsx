@@ -11,6 +11,7 @@ import { testCaptcha } from '../lib/captcha';
 import { isDev } from '../lib/dev';
 import { getPretendShort, getPreviewGain, setPretendShort, setPreviewGain } from '../lib/exam-projection';
 import { getGroups } from '../lib/groups';
+import { setMissCountForTest } from '../lib/third-miss';
 import { getPreviewStage, setPreviewStage, STAGES } from '../lib/growth';
 import { clearTestWords, clipState, masteryDue, masteryReady, masteryToday, prepareMasteryClips, queueTestWords } from '../lib/mastery';
 import { nav } from '../lib/nav';
@@ -141,6 +142,22 @@ export default function DevTools() {
         }}>
           <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Show a trophy</Text>
           <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>The after-exam score question, then the trophy moment: pick a tier and warrior or plant. Nothing is saved.</Text>
+        </Pressable>
+        <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
+        <Pressable accessibilityRole="button" onPress={() => {
+          const id = setMissCountForTest();
+          const w = id ? getGroups().flatMap((g) => g.words).find((x) => x.id === id) : null;
+          Alert.alert(
+            id ? `Third miss: ${w?.word ?? id} is at 2` : 'No tricky words yet',
+            id ? 'Open Today’s review and press Repeat on it: the question comes after the card. (It has to be due tonight to show up.)' : 'Miss a word first (Repeat on a learned word).',
+          );
+        }}>
+          <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Third miss: set a word’s count to 2</Text>
+          <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>Your most-missed tricky word that’s due tonight. One more miss asks “What’s going on with this word?”. Also clears tonight’s question.</Text>
+        </Pressable>
+        <Pressable onPress={() => nav.push('/third-miss-test' as Href)} accessibilityRole="button">
+          <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Third miss: try the activities</Text>
+          <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>The question and the 4 activities on one of your words. Nothing is saved.</Text>
         </Pressable>
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
         <Pressable onPress={() => nav.push('/glass-test')} accessibilityRole="button">

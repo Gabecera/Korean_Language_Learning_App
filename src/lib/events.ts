@@ -13,13 +13,18 @@ import { t } from './i18n';
 // Away days (bot findings Batch 2, SQL 25): kind 'away' ("Sick", "Trip") from `date` to `endDate`.
 // They're personal, not per course (any course's away event counts): they don't break the streak or
 // use the rest day (lib/streak.ts), and Home says "Welcome back" the day you come back. Nothing else changes.
+// School breaks (study schedule Batch 8, SQL 28): kind 'break' from `date` to `endDate`, per course. That course
+// gets no new words and no homework (lib/course-state.ts); the streak works as normal.
 
-export type EventKind = 'project' | 'presentation' | 'away';
+export type EventKind = 'project' | 'presentation' | 'away' | 'break';
 export const EVENT_KINDS: { value: EventKind; label: string }[] = [
   { value: 'project', label: t('Project', '프로젝트') },
   { value: 'presentation', label: t('Presentation', '발표') },
   { value: 'away', label: t('Away (sick, trip)', '자리 비움 (병가, 여행)') },
+  { value: 'break', label: t('School break', '방학') },
 ];
+// Kinds with From / Until days
+export const hasEndDate = (k: EventKind) => k === 'away' || k === 'break';
 export const AWAY_NAMES = [t('Sick', '병가'), t('Trip', '여행')];
 // endDate = the last day (local midnight); the same as date for a one-day event
 export type CourseEvent = { id: string; groupId: string; kind: EventKind; name: string; date: number; endDate: number };
@@ -43,11 +48,11 @@ export function getEvent(id: string): CourseEvent | null {
   return r ? toEvent(r) : null;
 }
 
-// endDate: away days only (the last day; missing or earlier than date = one day)
+// endDate: away days and breaks only (the last day; missing or earlier than date = one day)
 export type EventInput = { kind: EventKind; name: string; date: number; endDate?: number | null };
 
 const endOf = (e: EventInput): number | null => {
-  if (e.kind !== 'away' || e.endDate == null) return null;
+  if (!hasEndDate(e.kind) || e.endDate == null) return null;
   const end = dayStart(e.endDate);
   return end > dayStart(e.date) ? end : null;
 };
@@ -79,7 +84,7 @@ export function deleteEvent(id: string) {
 export function busyTonight(): CourseEvent | null {
   const today = dayStart(Date.now());
   const rows = db.getAllSync<Row>(
-    "SELECT * FROM course_events WHERE kind != 'away' AND event_date > ? AND event_date <= ? ORDER BY event_date, created_at",
+    "SELECT * FROM course_events WHERE kind IN ('project', 'presentation') AND event_date > ? AND event_date <= ? ORDER BY event_date, created_at",
     [today, today + 3 * DAY], // 3 = the most busyNights allows
   );
   const r = rows.find((x) => {
@@ -96,7 +101,7 @@ export function catchUpDay(): boolean {
   if (weekday !== 0 && weekday !== 6) return false;
   if (busyTonight()) return false;
   const today = dayStart(Date.now());
-  return db.getAllSync<{ group_id: string }>("SELECT group_id FROM course_events WHERE kind != 'away' AND event_date > ? AND event_date <= ?", [today - 7 * DAY, today])
+  return db.getAllSync<{ group_id: string }>("SELECT group_id FROM course_events WHERE kind IN ('project', 'presentation') AND event_date > ? AND event_date <= ?", [today - 7 * DAY, today])
     .some((r) => {
       const s = getCourseSettings(r.group_id);
       return s.weekendCatchUp && s.busyNights > 0;
@@ -144,6 +149,17 @@ export function welcomeBack(): CourseEvent | null {
   if (id === e.id) return Number(day) === today ? e : null;
   localStorage.setItem(WELCOME_KEY, `${e.id}:${today}`);
   return e;
+}
+
+// ---------- School breaks ----------
+
+// This course's break that covers the study day `day` (local midnight), if any
+export function breakOn(groupId: string, day = studyDay()): CourseEvent | null {
+  const r = db.getFirstSync<Row>(
+    "SELECT * FROM course_events WHERE group_id = ? AND kind = 'break' AND event_date <= ? AND COALESCE(end_date, event_date) >= ? ORDER BY event_date LIMIT 1",
+    [groupId, day, day],
+  );
+  return r ? toEvent(r) : null;
 }
 
 // "Nov 4–8", "Nov 28–Dec 2" or "Nov 4"

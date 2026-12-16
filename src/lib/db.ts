@@ -88,6 +88,28 @@ db.execSync(`
 `);
 export const trickyTableIsNew = !hadTricky;
 
+// The third miss (study schedule Batch 7, logic in third-miss.ts): misses on different study days since the
+// last "What's going on with this word?", the answer, and the night its activity is planned for
+const trickyColumns = db.getAllSync<{ name: string }>('PRAGMA table_info(tricky_words)').map((c) => c.name);
+if (!trickyColumns.includes('misses_since_ask')) db.execSync('ALTER TABLE tricky_words ADD COLUMN misses_since_ask INTEGER NOT NULL DEFAULT 0');
+if (!trickyColumns.includes('reason')) db.execSync('ALTER TABLE tricky_words ADD COLUMN reason TEXT');               // hear | meaning | mixup | slow | unsure
+if (!trickyColumns.includes('asked_at')) db.execSync('ALTER TABLE tricky_words ADD COLUMN asked_at INTEGER');
+if (!trickyColumns.includes('activity_day')) db.execSync('ALTER TABLE tricky_words ADD COLUMN activity_day INTEGER'); // studyDay(); null = none waiting
+if (!trickyColumns.includes('confused_with')) db.execSync('ALTER TABLE tricky_words ADD COLUMN confused_with TEXT');   // word id it gets mixed up with
+// Activities done (phone only): their time counts in the Tricky block (night.ts blockSpentSec)
+db.execSync(`
+  CREATE TABLE IF NOT EXISTS tricky_activities (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    word_id TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    day INTEGER NOT NULL,
+    started_at INTEGER NOT NULL,
+    finished_at INTEGER NOT NULL,
+    seconds INTEGER NOT NULL,
+    result TEXT
+  );
+`);
+
 // Writing practice pieces (logic in writing.ts)
 db.execSync(`
   CREATE TABLE IF NOT EXISTS writing_entries (

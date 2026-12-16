@@ -334,6 +334,32 @@ export function checkDoing(reports) {
   return problems.length ? bad(problems[0], [...problems, ...notes]) : ok('Target recall steps stay 90–95; no missed quiz word stays "I know it".', notes);
 }
 
+// 22 (study schedule Batch 7): the third miss. Bots have no real reason (screens.mjs picks one per word and night),
+// so only the rules are checked: at most one question a night, and Tricky (activities included) stays within its
+// limit (check 17 measures the same minutes; this one reports where the activities were).
+export function checkThirdMiss(reports) {
+  const rows = reports.flatMap((r) => r.days.filter((d) => d.night?.thirdMiss).map((d) => ({ bot: r.bot, date: d.date, ...d.night })));
+  if (!rows.length) return skip('No studied night in this run.');
+  const problems = [];
+  for (const n of rows) {
+    if (n.thirdMiss.asked > 1) problems.push(`${n.bot} ${n.date}: ${n.thirdMiss.asked} questions in one night`);
+    if (n.thirdMiss.activities && n.limitMin && n.spentMin.tricky > n.limitMin.tricky + BLOCK_SLACK_MIN) {
+      problems.push(`${n.bot} ${n.date}: Tricky ${n.spentMin.tricky.toFixed(1)} min with ${n.thirdMiss.activities} activit${n.thirdMiss.activities === 1 ? 'y' : 'ies'} (limit ${n.limitMin.tricky.toFixed(1)})`);
+    }
+  }
+  const notes = reports.map((r) => {
+    const ns = r.days.filter((d) => d.night?.thirdMiss);
+    const asked = ns.reduce((a, d) => a + d.night.thirdMiss.asked, 0);
+    const acts = ns.reduce((a, d) => a + d.night.thirdMiss.activities, 0);
+    const sec = ns.reduce((a, d) => a + d.night.thirdMiss.activitySec, 0);
+    return `${r.bot}: asked ${asked}×, ${acts} activit${acts === 1 ? 'y' : 'ies'} (${(sec / 60).toFixed(0)} min in all)`;
+  });
+  const asked = rows.reduce((a, n) => a + n.thirdMiss.asked, 0);
+  if (problems.length) return bad(problems[0], [...problems, ...notes]);
+  if (!asked) return skip('No word reached its third miss.');
+  return ok(`${asked} questions over ${rows.length} nights: never more than one a night, Tricky stayed within its limit.`, notes);
+}
+
 // 18 (study schedule Batch 3): every studied word of a test comes up at least once in its prep window.
 // Coverage = studied Keep words answered in the window ÷ studied Keep words, on exam day. A moved exam's
 // prep set must be rebuilt the day it moved (Ava's scenario).
@@ -583,6 +609,45 @@ function checkRosa(reports) {
   return ok(`${missed.map((s) => s.id).join(', ')} was still waiting as homework when she came back ${short(back)}; all ${newer.length} newer set(s) reached Home.`, detail);
 }
 
+// 23 (study schedule Batch 8): school breaks and the end of a course. On a resting day (break, or the course
+// over and waiting for / given an answer) no new words and no homework; light review only on Mon, Wed, Fri;
+// stopped = no answers at all; Home's course-end card shows until it's answered, then never again; a studied
+// resting day still counts for the streak. Minutes per night are check 17's job (a rest night's limit is 6 or 5).
+export function checkBreaks(reports) {
+  const problems = [];
+  const notes = [];
+  let any = false;
+  const weekday = (date) => new Date(`${date}T12:00:00Z`).getUTCDay();
+  for (const r of reports) {
+    const days = r.days.filter((d) => d.course);
+    const resting = days.filter((d) => d.course.state !== 'active');
+    const ends = r.batch6?.courseEnds ?? [];
+    const breaks = r.batch6?.breaks ?? [];
+    if (!resting.length && !ends.length && !breaks.length) continue;
+    any = true;
+    for (const d of resting) {
+      const st = d.course.state;
+      if (d.new > 0) problems.push(`${r.bot} ${d.date} (${st}): ${d.new} new word(s)`);
+      if (d.course.homework > 0) problems.push(`${r.bot} ${d.date} (${st}): ${d.course.homework} homework answer(s)`);
+      if (st === 'light' && d.course.answers > 0 && ![1, 3, 5].includes(weekday(d.date))) problems.push(`${r.bot} ${d.date} (light, not Mon/Wed/Fri): ${d.course.answers} answers`);
+      if (st === 'stop' && d.course.answers > 0) problems.push(`${r.bot} ${d.date} (stopped): ${d.course.answers} answers`);
+      if (d.studied && !d.streakTodayDone) problems.push(`${r.bot} ${d.date} (${st}): opened the app, but the day didn't count for the streak`);
+    }
+    const answered = ends.find((e) => e.answer);
+    if (answered && ends.some((e) => e.date > answered.date)) problems.push(`${r.bot}: the course-end card came back after it was answered on ${answered.date}`);
+    const count = (st) => resting.filter((d) => d.course.state === st).length;
+    const mins = (st) => {
+      const ns = resting.filter((d) => d.course.state === st && d.studied && d.night);
+      const tot = ns.map((d) => d.night.homeworkMin + Object.values(d.night.spentMin).reduce((a, b) => a + b, 0));
+      return tot.length ? `${(tot.reduce((a, b) => a + b, 0) / tot.length).toFixed(1)} min a studied night (longest ${Math.max(...tot).toFixed(1)})` : 'no studied night';
+    };
+    notes.push(`${r.bot}: ${breaks.map((b) => `break ${b.from}–${b.to}`).join(', ') || 'no break'}; break days ${count('break')} (${mins('break')}); waiting for an answer ${count('ask')}; light ${count('light')} (${mins('light')}); stopped ${count('stop')} (${resting.filter((d) => d.course.state === 'stop').reduce((a, d) => a + d.course.answers, 0)} answers); card shown ${ends.length}×${answered ? `, answered ${answered.answer} on ${answered.date}` : ''}`);
+  }
+  if (!any) return skip('No break or course end in this run (--rosa-break, --past-final).');
+  if (problems.length) return bad(problems[0], [...problems.slice(0, 20), ...notes]);
+  return ok('Resting days had no new words or homework, light review kept to Mon/Wed/Fri, stopped meant stopped, and the streak counted.', notes);
+}
+
 // ---------- summary.md ----------
 export const mark = (c) => (c.pass === true ? 'PASS' : c.pass === false ? 'FAIL' : c.info ? 'INFO' : 'SKIP');
 // Check 6 was split in bot findings Batch 4: 6a must pass, 6b is reported only
@@ -593,6 +658,7 @@ export const CHECKS = [
   ['10', '10. Make-up days'], ['11', '11. Extra minutes: words a night'], ['12', '12. Cram'], ['13', '13. THIS WEEK points add up'], ['14', '14. Crammed words come back after the exam'],
   ['15', '15. Exam chart past days rebuilt'], ['16', '16. Forecast correction from real results'], ['17', '17. Time per block'],
   ['18', '18. Every exam word once'], ['19', '19. Homework whole, late words'], ['20', '20. Life gets in the way'], ['21', '21. How she\'s doing'],
+  ['22', '22. The third miss'], ['23', '23. Breaks and the end of a course'],
 ];
 
 // Checks 2 and 4–8 come only from the run's data, so they make the hash for check 9
@@ -601,7 +667,7 @@ export function dataChecks(reports, { maskTimings = false } = {}) {
     2: checkSync(reports), 4: checkLimits(reports), 5: checkStreak(reports), '6a': checkForecastRecall(reports), '6b': checkExams(reports),
     7: checkDanny(reports, { maskTimings }), 8: checkRosa(reports),
     10: checkMakeup(reports), 11: checkBoostNights(reports), 12: checkCram(reports), 13: checkCatchUp(reports), 14: checkCramFollowUp(reports), 15: checkReplay(reports),
-    16: checkBias(reports), 17: checkNights(reports), 18: checkCoverage(reports), 19: checkHomework(reports), 20: checkLife(reports), 21: checkDoing(reports),
+    16: checkBias(reports), 17: checkNights(reports), 18: checkCoverage(reports), 19: checkHomework(reports), 20: checkLife(reports), 21: checkDoing(reports), 22: checkThirdMiss(reports), 23: checkBreaks(reports),
   };
 }
 export function hashOf(reports) {

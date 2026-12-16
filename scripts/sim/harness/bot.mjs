@@ -26,7 +26,7 @@ import { activeTricky } from '../../../src/lib/tricky';
 import { recallChance, replayEarned } from '../../../src/lib/scheduler';
 import { getCourseSettings } from '../../../src/lib/course-settings';
 import { getMaxStage, getNewPerDay, getReviewsPerDay } from '../../../src/lib/settings';
-import { studyDay } from '../../../src/lib/day';
+import { studyDay, studyDayEnd } from '../../../src/lib/day';
 import { blockSpentSec, boostMinutes, closedWaves, homeworkMinutes } from '../../../src/lib/night';
 import { examPrep, prepWindowDays, todaysPrep } from '../../../src/lib/prep';
 import { todaysWaves } from '../../../src/lib/budget';
@@ -35,6 +35,8 @@ import { getGroups } from '../../../src/lib/groups';
 import { loadSavedCards } from '../../../src/lib/db';
 import { rememberedCount } from '../../../src/lib/growth';
 import { restoreCheck } from './restore-check.mjs';
+import { courseState } from '../../../src/lib/course-state';
+import { listUserGroups } from '../../../src/lib/user-words';
 
 const BOT = process.env.SIM_BOT;
 const DAYS = Number(process.env.SIM_DAYS || 1);
@@ -54,7 +56,11 @@ const plan = JSON.parse(readFileSync(process.env.SIM_PLAN, 'utf8'));
 const FIVE_MIN = VARIANT === 'ava-five-min'; // Ava taps Only 5 minutes every Wednesday
 const APLUS = VARIANT === 'priya-aplus'; // Batch 6: Priya's course aims at A+ and she says Yes to the target question
 const TRIP = VARIANT === 'rosa-trip' ? { week: 10, addOn: 'Mon', from: 'Fri', days: 3 } : null; // a trip planned in advance
-const scenario = VARIANT && !FIVE_MIN && !TRIP && !APLUS ? null : SCENARIOS[BOT] ?? null;
+// Batch 8: a one-week school break in week 6, put in the app on its Monday morning (--rosa-break)
+const BREAK = VARIANT === 'rosa-break' ? { week: 6, from: 'Mon', days: 7 } : null;
+// Batch 8: the answer on Home's course-end card after the final (--after-final light|stop); none = leave it
+const AFTER_FINAL = process.env.SIM_AFTER_FINAL || null;
+const scenario = VARIANT && !FIVE_MIN && !TRIP && !APLUS && !BREAK ? null : SCENARIOS[BOT] ?? null;
 const persona = { ...PERSONAS[BOT], ...(scenario?.makeup ? { makeup: scenario.makeup } : {}) };
 const events = EVENTS[BOT] ?? [];
 if (!persona) throw new Error(`No persona for ${BOT} in harness/personas.mjs`);
@@ -438,6 +444,8 @@ function catchupSpentMin() {
 
 // Batch 6 records (checks 10–13)
 const makeupLog = []; // { day (date), offered (date), how, filled (date) }
+const courseEndLog = []; // Batch 8: Home's course-end card { date, course, answer }
+const breakLog = [];     // Batch 8: school breaks added { from, to }
 const goalLog = [];     // Batch 6: target questions seen { date, exam, text, canAdd, yes }
 const planLines = [];   // Batch 6: Home's "Words come back a little sooner…" lines { date, text }
 const knownLeftLog = []; // Batch 6: missed quiz words still "I know it" after marking (should be 0)
@@ -504,6 +512,14 @@ async function cramSession(date, life, deadline, secPerCard) {
   }
   return out;
 }
+// A make-up the app just counted for the streak (settleMakeups on any Home look): note the night it counts for
+function noteFilled(filled) {
+  for (const f of filled) {
+    const m = makeupLog.find((x) => x.dayMs === f && !x.filled);
+    if (m) m.filled = todayIso(studyDay()); // the study night it counts for (past midnight = the night before)
+    note('makeup', `${new Date(f).toLocaleDateString('en-US', { weekday: 'long' })} counts again (made up).`);
+  }
+}
 async function session(minutes, date, life = { cramFor: [] }) {
   setAppState('active');
   const started = Date.now();
@@ -519,11 +535,7 @@ async function session(minutes, date, life = { cramFor: [] }) {
   for (let step = 0; step < 40 && Date.now() < deadline; step++) {
     const h = screen.homeFocus({ first: step === 0 });
     day.boostSeen = Math.max(day.boostSeen, boostMinutes()); // "+N min a night" can switch itself off later tonight
-    for (const f of h.filled) {
-      const m = makeupLog.find((x) => x.dayMs === f && !x.filled);
-      if (m) m.filled = todayIso(studyDay()); // the study night it counts for (past midnight = the night before)
-      note('makeup', `${new Date(f).toLocaleDateString('en-US', { weekday: 'long' })} counts again (made up).`);
-    }
+    noteFilled(h.filled);
     if (step === 0) for (const b of screen.boostNight()) boostNights.push({ date, ...b });
     // Batch 6: the target question under the Next card. Priya (A+ variant) says Yes; the others leave it
     if (h.t.goalAsk && step === 0) {
@@ -531,6 +543,12 @@ async function session(minutes, date, life = { cramFor: [] }) {
       if (APLUS && h.t.goalAsk.canAdd) { screen.goalYes(h.t.goalAsk); note('goal', `Said yes: ${h.t.goalAsk.text}`); }
     }
     if (h.t.planLine && step === 0) planLines.push({ date, text: h.t.planLine });
+    // Batch 8: the course-end card. The bot taps --after-final's answer, else leaves it
+    if (h.t.courseEnd && step === 0) {
+      courseEndLog.push({ date, course: h.t.courseEnd.name, answer: AFTER_FINAL, at: Date.now() });
+      if (AFTER_FINAL) { screen.answerCourseEnd(h.t.courseEnd.groupId, AFTER_FINAL); note('course-end', `Course over: chose ${AFTER_FINAL === 'light' ? 'Keep a light review' : 'Stop for now'}.`); }
+    }
+    if (h.t.restLine && step === 0 && !diary.some((x) => x.kind === 'rest' && x.date === todayIso())) note('rest', `Home said "${h.t.restLine}".`);
     // A lone missed day this week is spread over 3 nights by itself (study schedule Batch 5); Home shows one
     // line. Danny taps it: Make it up now. Everyone else leaves it spread.
     if (h.makeup && !makeupLog.some((x) => x.dayMs === h.makeup.day)) {
@@ -671,7 +689,10 @@ async function session(minutes, date, life = { cramFor: [] }) {
     }
   }
   if (Date.now() >= deadline) outOfTime = true;
-  const after = screen.homeFocus().t;
+  // The look at Home after the session settles make-ups too (a spread day finished tonight counts now)
+  const afterLook = screen.homeFocus();
+  noteFilled(afterLook.filled);
+  const after = afterLook.t;
   leftRequired = after.meter.reduce((n, m) => n + m.left, 0);
   // Did this session finish what the app asks for (the rule streak.ts describes)? Judged per session,
   // so a session that runs past midnight still counts for the night it started.
@@ -757,12 +778,29 @@ function recordDay(date, life) {
       asked: cramLog.some((c) => c.date === date) || examYesDates.has(date) || day.boostSeen > 0,
       trickyWait: waits.length ? Math.max(...waits) : 0,
       plan: (() => { const p = coursePlan(w.budget.groupId); return p ? { step: p.step, recall: p.recall, ahead: p.ahead } : null; })(), // Batch 6
+      // Batch 7 (check 22): third-miss questions asked tonight and activities done
+      thirdMiss: {
+        // the study night = 4 AM to 4 AM (startOfToday() is midnight, which would also count last night's after-midnight question)
+        asked: db.getFirstSync('SELECT COUNT(*) AS n FROM tricky_words WHERE asked_at >= ? AND asked_at < ?', [studyDayEnd() - DAY_MS, studyDayEnd()])?.n ?? 0,
+        activities: db.getFirstSync('SELECT COUNT(*) AS n FROM tricky_activities WHERE day = ?', [studyDay()])?.n ?? 0,
+        activitySec: db.getFirstSync('SELECT COALESCE(SUM(seconds), 0) AS s FROM tricky_activities WHERE day = ?', [studyDay()])?.s ?? 0,
+      },
     };
   }
   const st = streak();
   const solid = solidCount();
+  // Batch 8 (check 23): the course's state tonight and today's homework answers
+  const gid = listUserGroups()[0]?.id;
+  const course = gid ? {
+    state: courseState(gid),
+    homework: db.getFirstSync("SELECT COUNT(*) AS n FROM review_log WHERE mode = 'homework' AND reviewed_at >= ?", [studyDay()])?.n ?? 0,
+    // answers this study night after the course-end card was answered (days.csv counts by calendar date, so a
+    // session past midnight would show up the next day); marked quiz misses (mode quiz) aren't studying
+    answers: db.getFirstSync("SELECT COUNT(*) AS n FROM review_log WHERE mode != 'quiz' AND reviewed_at >= ?", [Math.max(studyDay(), courseEndLog.find((x) => x.answer)?.at ?? 0)])?.n ?? 0,
+  } : null;
   days.push({
     night,
+    course,
     solid,
     date, tz: process.env.TZ, away: life.away, studied: day.studied, done: day.done,
     minutes: Math.round(day.minutes), new: newWords.size, reviews,
@@ -811,7 +849,7 @@ function reportData(left, sync) {
     limits: { newPerDay: getNewPerDay(), reviewsPerDay: getReviewsPerDay(), byDate: limits },
     streakKeys: keys, timings, homeOffers, sets,
     batch6: {
-      examMoves, homeworkStarts: screen.homeworkStarts, makeups: makeupLog, shorts: shortLog, goalAsks: goalLog, planLines, knownLeft: knownLeftLog, trip: tripLog.map(({ dueIds, ...x }) => ({ ...x, dueDuring: dueIds.length })), crams: cramLog.map(({ words, measured, ...c }) => c), cramFollowUp: cramFollowUp(), boostNights, weekLines,
+      examMoves, homeworkStarts: screen.homeworkStarts, makeups: makeupLog, shorts: shortLog, goalAsks: goalLog, planLines, courseEnds: courseEndLog, breaks: breakLog, knownLeft: knownLeftLog, trip: tripLog.map(({ dueIds, ...x }) => ({ ...x, dueDuring: dueIds.length })), crams: cramLog.map(({ words, measured, ...c }) => c), cramFollowUp: cramFollowUp(), boostNights, weekLines,
       madeUp: db.getAllSync('SELECT day FROM streak_days WHERE made_up = 1 ORDER BY day').map((r) => new Date(r.day).toISOString().slice(0, 10)),
     },
     errors, syncQueueLeft: left, sync,
@@ -1029,6 +1067,14 @@ async function main() {
       const last = cal.addDays(date, hospital.days - 1);
       screen.addAwayEvent(ensureGroup(), { name: 'Sick', from: localAt(date, '00:00'), to: localAt(last, '00:00') });
       note('away', `Added away days in the app: Sick, ${date} to ${last}.`);
+    }
+
+    // Rosa's school break (Batch 8 variant): put in the app on its first morning
+    if (BREAK && date === cal.dateOf(BREAK.week, BREAK.from)) {
+      const last = cal.addDays(date, BREAK.days - 1);
+      screen.addBreakEvent(ensureGroup(), { name: 'School break', from: localAt(date, '00:00'), to: localAt(last, '00:00') });
+      breakLog.push({ from: date, to: last });
+      note('break', `Added a school break in the app: ${date} to ${last}.`);
     }
 
     // Rosa's trip (Batch 5 variant): put in the app on the Monday before, so the nights before it get Early words

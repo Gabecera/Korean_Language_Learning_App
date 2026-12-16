@@ -57,7 +57,12 @@ export type CourseSettings = {
   catchUpMin: number;        // its length
   // Target grade (study schedule Batch 6): every exam of the course aims at it (C 70 · B 80 · A 90 · A+ 95)
   goalGrade: GoalGrade;
+  // After the course's last final (study schedule Batch 8, lib/course-state.ts): the answer on Home's card,
+  // and the final it answers (a later final asks again). '' = not answered.
+  afterEnd: AfterEnd;
+  afterEndExam: string;
 };
+export type AfterEnd = '' | 'light' | 'stop' | 'again';
 export type GoalGrade = 'C' | 'B' | 'A' | 'A+';
 export const GOAL_GRADES: GoalGrade[] = ['C', 'B', 'A', 'A+'];
 
@@ -95,6 +100,8 @@ export const COURSE_DEFAULTS: CourseSettings = {
   weekendCatchUp: true,
   catchUpMin: 60,
   goalGrade: 'A',
+  afterEnd: '',
+  afterEndExam: '',
 };
 
 // Allowed ranges (the settings screen's steppers use them too)
@@ -145,6 +152,8 @@ function clean<K extends keyof CourseSettings>(key: K, value: unknown): CourseSe
   if (key === 'writingStyle') return (['haeyo', 'handa'].includes(value as string) ? value : fallback) as CourseSettings[K];
   if (key === 'writingFormat') return (['paragraph', 'sentences'].includes(value as string) ? value : fallback) as CourseSettings[K];
   if (key === 'writingTimer') return (['off', 'up', 'down'].includes(value as string) ? value : fallback) as CourseSettings[K];
+  if (key === 'afterEnd') return (['', 'light', 'stop', 'again'].includes(value as string) ? value : fallback) as CourseSettings[K];
+  if (key === 'afterEndExam') return (typeof value === 'string' ? value : fallback) as CourseSettings[K];
   if (key === 'goalGrade') return (GOAL_GRADES.includes(value as GoalGrade) ? value : fallback) as CourseSettings[K];
   if (key === 'courseLevel') return (COURSE_LEVELS.includes(value as CourseLevel) ? value : fallback) as CourseSettings[K];
   return fallback;
@@ -175,6 +184,14 @@ export function setCourseSetting<K extends keyof CourseSettings>(groupId: string
   const v = clean(key, value);
   if (v === COURSE_DEFAULTS[key]) delete mine[key];
   else mine[key] = v;
+  write(groupId, mine);
+}
+
+// Saves the answer after a course's last final (both values at once)
+export function setAfterEnd(groupId: string, afterEnd: AfterEnd, examId: string) {
+  if (!isUserGroup(groupId)) return;
+  const mine = saved(groupId);
+  if (afterEnd) { mine.afterEnd = afterEnd; mine.afterEndExam = examId; } else { delete mine.afterEnd; delete mine.afterEndExam; }
   write(groupId, mine);
 }
 

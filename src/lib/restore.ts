@@ -182,7 +182,7 @@ const LOCAL_TABLES = [
 ] as const;
 // Phone-only tables that point at the replaced data: emptied (rebuilt or no longer meaningful)
 const CLEAR_ALWAYS = ['pending_deletes', 'pending_group_deletes', 'prep_days'];
-const CLEAR_OTHER_ACCOUNT = ['mastery_later', 'prep_known', 'quiz_misses', 'exam_readiness', 'heard'];
+const CLEAR_OTHER_ACCOUNT = ['mastery_later', 'prep_known', 'quiz_misses', 'exam_readiness', 'heard', 'tricky_activities'];
 
 const ms = (v: unknown): number | null => (v === null || v === undefined ? null : typeof v === 'number' ? v : Date.parse(String(v)));
 const json = (v: unknown, empty = '{}'): string => (v === null || v === undefined ? empty : JSON.stringify(v));
@@ -267,10 +267,12 @@ function insertAll(b: Backup) {
       r.score == null ? null : Number(r.score), r.score_expected == null ? null : Number(r.score_expected), ms(r.score_at)]);
   run('INSERT INTO course_events (id, group_id, kind, name, event_date, end_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', t.user_course_events,
     (r) => [text(r.id), text(r.group_id), text(r.kind), text(r.name), ms(r.event_date), ms(r.end_date), ms(r.created_at), ms(r.updated_at) ?? now]);
-  run(`INSERT INTO tricky_words (word_id, status, source, miss_count, first_marked_at, last_missed_at, correct_days, last_correct_at, last_seen_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.user_tricky_words,
+  run(`INSERT INTO tricky_words (word_id, status, source, miss_count, first_marked_at, last_missed_at, correct_days, last_correct_at, last_seen_at,
+         misses_since_ask, reason, asked_at, activity_day, confused_with)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.user_tricky_words,
     (r) => [text(r.word_id), text(r.status), text(r.source), Number(r.miss_count ?? 0), ms(r.first_marked_at), ms(r.last_missed_at),
-      Number(r.correct_days ?? 0), ms(r.last_correct_at), ms(r.last_seen_at)]);
+      Number(r.correct_days ?? 0), ms(r.last_correct_at), ms(r.last_seen_at),
+      Number(r.misses_since_ask ?? 0), text(r.reason), ms(r.asked_at), ms(r.activity_day), text(r.confused_with)]);
   run('INSERT INTO mastery_checks (id, word_id, at, layout, clip_ref, gist, result) VALUES (?, ?, ?, ?, ?, ?, ?)', t.user_mastery_checks,
     (r) => [text(r.id), text(r.word_id), ms(r.at), text(r.layout), text(r.clip_ref) ?? '', text(r.gist) ?? '', text(r.result)]);
 

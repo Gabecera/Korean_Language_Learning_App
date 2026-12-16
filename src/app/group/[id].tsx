@@ -18,7 +18,7 @@ import { BookNode, CourseTile, ExamFlag, FlagNode, PathPill, PathRow, Ring, SetC
 import { nav } from '../../lib/nav';
 import { getGroups } from '../../lib/groups';
 import { canMarkMisses, markedMisses } from '../../lib/quiz-misses';
-import { EVENT_KINDS, awayRange, eventLabel, listEvents } from '../../lib/events';
+import { EVENT_KINDS, awayRange, hasEndDate, eventLabel, listEvents } from '../../lib/events';
 import { getCourseSettings } from '../../lib/course-settings';
 import {
   addUnit, deleteGroupSoon, deleteUnit, undoDeleteGroup, examsOnlyFor, isUserGroup, listBooks, listGroupSets, listUnits,
@@ -32,6 +32,7 @@ import { offerUndo } from '../../lib/undo';
 import { writingCount } from '../../lib/writing';
 import { setMenu, type CourseCtx } from '../../lib/course-menus';
 import { josa, shortDate, t } from '../../lib/i18n';
+import { answerAfterEnd, courseStatus } from '../../lib/course-state';
 
 // A course as a path (docs/plans/course-path.md): one main button (this course's next homework), then a
 // vertical line through the units in order, with a flag after the units each exam covers and a divider
@@ -246,6 +247,13 @@ export default function GroupScreen() {
   // Projects, presentations and away days: every one coming up, and the past week's (they set up a weekend catch-up)
   const shownEvents = events.filter((ev) => ev.endDate >= today - 7 * 86_400_000).sort((a, b) => a.date - b.date);
   const busyNights = getCourseSettings(group.id).busyNights;
+  // Batch 8 (course-state.ts): on a break, or the course is over (light review / stopped)
+  const status = courseStatus(group.id);
+  const startAgain = () => {
+    const undo = answerAfterEnd(group.id, 'again');
+    offerUndo(t(`${group.name} started again`, `${group.name} 다시 시작`), () => { undo(); refresh(); });
+    refresh();
+  };
 
   // ---------- Pieces ----------
 
@@ -486,22 +494,42 @@ export default function GroupScreen() {
             </Pressable>
           )}
           {shownEvents.map((ev) => {
-            const d = Math.round(((ev.kind === 'away' ? ev.endDate : ev.date) - today) / 86_400_000);
+            const d = Math.round(((hasEndDate(ev.kind) ? ev.endDate : ev.date) - today) / 86_400_000);
             return (
               <Pressable key={ev.id} onPress={() => nav.push({ pathname: '/event', params: { group: group.id, id: ev.id } })} accessibilityRole="button" hitSlop={4}
                 style={({ pressed }) => ({
                   alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 32, borderRadius: 16,
                   borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1,
                 })}>
-                <SymbolView name={ev.kind === 'project' ? 'folder.fill' : ev.kind === 'away' ? (ev.name === 'Trip' || ev.name === '여행' ? 'airplane' : 'bed.double.fill') : 'person.wave.2.fill'} size={13} tintColor={c.ink} />
+                <SymbolView name={ev.kind === 'project' ? 'folder.fill' : ev.kind === 'away' ? (ev.name === 'Trip' || ev.name === '여행' ? 'airplane' : 'bed.double.fill') : ev.kind === 'break' ? 'sun.max.fill' : 'person.wave.2.fill'} size={13} tintColor={c.ink} />
                 <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ flexShrink: 1, fontSize: 13, fontWeight: '600', color: d < 0 ? c.textSecondary : c.ink }}>
-                  {ev.kind === 'away'
+                  {hasEndDate(ev.kind)
                     ? `${ev.name || eventLabel(ev.kind)} · ${awayRange(ev)}`
                     : `${ev.name || eventLabel(ev.kind)} · ${relativeDay(ev.date)}${d < 0 ? t(' · done', ' · 끝') : d >= 1 && d <= busyNights ? t(' · vocab light tonight', ' · 오늘 밤 단어 가볍게') : ''}`}
                 </Text>
               </Pressable>
             );
           })}
+          {(status.state === 'light' || status.state === 'stop') && (
+            <Glass radius={20} style={{ marginTop: 8, paddingHorizontal: 16, paddingVertical: 14, gap: 10 }}>
+              <Text style={{ fontSize: 15, fontWeight: '700', color: c.ink }}>
+                {status.state === 'stop' ? t('Stopped · words paused', '멈춤 · 단어 쉬는 중') : t('Light review · Mon, Wed, Fri', '가볍게 복습 · 월, 수, 금')}
+              </Text>
+              <Text style={{ fontSize: 13, color: c.textSecondary }}>
+                {status.state === 'stop'
+                  ? t('Nothing is deleted. Its words don’t come up until you start again.', '아무것도 지워지지 않았어요. 다시 시작할 때까지 단어가 나오지 않아요.')
+                  : t('About 5 minutes on those days. No new words or homework.', '그날만 5분 정도예요. 새 단어나 숙제는 없어요.')}
+              </Text>
+              <View style={{ flexDirection: 'row' }}>
+                <PathPill icon="play.fill" label={t('Start again', '다시 시작')} onPress={startAgain} />
+              </View>
+            </Glass>
+          )}
+          {status.state === 'break' && status.breakEvent && (
+            <Text style={{ fontSize: 13, color: c.textSecondary, marginTop: 4 }}>
+              {t(`School break until ${shortDate(status.breakEvent.endDate)} · no new words or homework`, `${shortDate(status.breakEvent.endDate)}까지 방학 · 새 단어와 숙제 없음`)}
+            </Text>
+          )}
           {/* New course (study schedule Batch 3): asked once, until it has a dated exam. Exam words need a date */}
           {!askTestSkipped && !exams.some((e) => e.date !== null) && (
             <Glass radius={20} style={{ marginTop: 8, paddingHorizontal: 16, paddingVertical: 14, gap: 10 }}>

@@ -1,0 +1,72 @@
+import type { ReactNode } from 'react';
+import { Pressable, Text, View } from 'react-native';
+
+import { useTheme } from '../../constants/colors';
+import { t } from '../../lib/i18n';
+import { capsule } from '../glass/form';
+
+// Small shared pieces of the third-miss activities (study schedule Batch 7)
+
+// "Hear it · 1 of 3" above an activity, with a quiet Skip
+export function ActivityHeader({ title, step, onSkip }: { title: string; step?: string; onSkip?: () => void }) {
+  const c = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <Text style={{ flex: 1, color: c.textSecondary, fontSize: 14, fontWeight: '700', letterSpacing: 0.6 }} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+        {title.toUpperCase()}{step ? ` · ${step}` : ''}
+      </Text>
+      {onSkip && (
+        <Pressable onPress={onSkip} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('Skip this activity', '이 활동 건너뛰기')}>
+          <Text style={{ color: c.textSecondary, fontSize: 15, fontWeight: '600' }} maxFontSizeMultiplier={1.3}>{t('Skip', '건너뛰기')}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+// A quiet glass capsule button
+export function Capsule({ label, onPress, accessibilityLabel }: { label: string; onPress: () => void; accessibilityLabel?: string }) {
+  const c = useTheme();
+  return (
+    <Pressable onPress={onPress} style={capsule(c)} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}>
+      <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }} maxFontSizeMultiplier={1.3}>{label}</Text>
+    </Pressable>
+  );
+}
+
+// Where the word sits in a sentence (its stem for -다 words), for highlighting; null = not found
+export function findWord(sentence: string, word: string): [number, number] | null {
+  const w = word.replace(/\s/g, '');
+  const tries = [w];
+  if (w.endsWith('다') && w.length >= 2) tries.push(w.slice(0, -1));
+  if (w.endsWith('하다') && w.length >= 3) tries.push(w.slice(0, -2));
+  for (const s of tries) {
+    const i = sentence.indexOf(s);
+    if (s && i >= 0) return [i, i + s.length];
+  }
+  return null;
+}
+
+// The sentence with the word in green
+export function Highlighted({ sentence, word, size = 20 }: { sentence: string; word: string; size?: number }) {
+  const c = useTheme();
+  const at = findWord(sentence, word);
+  const style = { color: c.ink, fontSize: size, lineHeight: size * 1.45 };
+  if (!at) return <Text style={style} lineBreakStrategyIOS="hangul-word">{sentence}</Text>;
+  return (
+    <Text style={style} lineBreakStrategyIOS="hangul-word">
+      {sentence.slice(0, at[0])}
+      <Text style={{ color: c.accent, fontWeight: '700' }}>{sentence.slice(at[0], at[1])}</Text>
+      {sentence.slice(at[1])}
+    </Text>
+  );
+}
+
+export function Card({ children }: { children: ReactNode }) {
+  const c = useTheme();
+  return (
+    <View style={{ backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.glassEdge, borderRadius: 22, borderCurve: 'continuous', padding: 18, gap: 12 }}>
+      {children}
+    </View>
+  );
+}

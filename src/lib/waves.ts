@@ -3,7 +3,7 @@ import { db, newToday } from './db';
 import { studyDay, studyDayEnd } from './day';
 import { recallChance, reviewRoom, sessionPieces, startOfToday } from './scheduler';
 import { getNewPerDay, getTargetRecall } from './settings';
-import { allTricky } from './tricky';
+import { ACTIVITY_SEC, allTricky, pendingActivities, type Reason } from './tricky';
 import { t } from './i18n';
 
 // Review waves (docs/plans/review-waves.md, Part 2): Today's review in order of importance.
@@ -50,8 +50,11 @@ export type WaveOpts = {
   hold?: Set<string>;
   caps?: (demand: Record<RequiredWave, number>) => Partial<Record<RequiredWave, number>>;
 };
+// activities (study schedule Batch 7, third-miss.ts): words whose third-miss activity is planned for tonight. They
+// join wave 1 first (also when not due) and the activity takes the card's place (Gabe, Dec 16); each counts as its
+// minutes in cards.
 export function buildWaves(allWords: Word[], budgetSec: number | null = null, secPerCard = 0, wave1Only = false, opts: WaveOpts = {}): {
-  required: WaveCard[]; leftover: WaveCard[]; bonus: WaveCard[]; examExtra: number; examOverLimit: number;
+  required: WaveCard[]; leftover: WaveCard[]; bonus: WaveCard[]; examExtra: number; examOverLimit: number; activities: Map<string, Reason>;
 } {
   const pieces = sessionPieces(allWords);
   const { saved, counts } = pieces;
@@ -73,7 +76,10 @@ export function buildWaves(allWords: Word[], budgetSec: number | null = null, se
   const waited3 = (id: string) => (today - studyDay(saved.get(id)?.due ?? now)) / 86_400_000 >= 3 ? 1 : 0;
   const dueRequired = cards.filter((c) => c.wave < 4).length; // due reviews in waves 1–3 (the comeback cap's test)
   // Tonight's exam words: a due one moves up from the bonus to wave 3; one that isn't due is added
-  const exam = opts.exam?.(new Set(cards.filter((c) => c.wave < 4).map((c) => c.word.id))) ?? { ids: [], pastLimit: false };
+  // Tonight's third-miss activities (Batch 7) are tonight's wave 1 too, also when not due: the exam words
+  // ("+N min a night") must never pick them, or an activity would take an extra word's place
+  const pending = pendingActivities();
+  const exam = opts.exam?.(new Set([...cards.filter((c) => c.wave < 4).map((c) => c.word.id), ...pending.keys()])) ?? { ids: [], pastLimit: false };
   const examIds = new Set(exam.ids);
   if (examIds.size) {
     const due = new Set(cards.map((c) => c.word.id));
@@ -85,8 +91,24 @@ export function buildWaves(allWords: Word[], budgetSec: number | null = null, se
       cards.push({ word, wave: 0, recall: saved.has(id) ? recallChance(saved.get(id)!.fsrs, at) : 0 });
     }
   }
+  // Third-miss activities (Batch 7): wave 1, first
+  const activities = new Map<string, Reason>();
+  if (pending.size) {
+    const byId = new Map(allWords.map((w) => [w.id, w] as const));
+    for (const [id, reason] of pending) {
+      const word = byId.get(id);
+      if (!word || opts.hold?.has(id)) continue;
+      activities.set(id, reason);
+      const c = cards.find((x) => x.word.id === id);
+      if (c) c.wave = 1;
+      else cards.push({ word, wave: 1, recall: saved.has(id) ? recallChance(saved.get(id)!.fsrs, at) : 0 });
+    }
+  }
+  const isAct = (id: string) => (activities.has(id) ? 1 : 0);
+  // An activity takes about a minute or two: it counts as that many cards against wave 1's minutes
+  const weight = (c: WaveCard) => (activities.has(c.word.id) ? Math.max(1, Math.ceil(ACTIVITY_SEC[activities.get(c.word.id)!] / Math.max(1, secPerCard || 15))) : 1);
   cards.sort((a, b) => a.wave - b.wave
-    || (a.wave === 1 ? waited3(b.word.id) - waited3(a.word.id) || (tricky.get(b.word.id)?.miss_count ?? 0) - (tricky.get(a.word.id)?.miss_count ?? 0) : 0)
+    || (a.wave === 1 ? isAct(b.word.id) - isAct(a.word.id) || waited3(b.word.id) - waited3(a.word.id) || (tricky.get(b.word.id)?.miss_count ?? 0) - (tricky.get(a.word.id)?.miss_count ?? 0) : 0)
     || a.recall - b.recall);
   // Settings' review limit (off by default; or a comeback cap): the bonus is cut first, then wave 3 from the end.
   // The comeback cap is judged on tonight's required reviews (waves 1–3 before exam words join), not the
@@ -109,17 +131,17 @@ export function buildWaves(allWords: Word[], budgetSec: number | null = null, se
   if (opts.caps) {
     // Tonight's minutes per block (night.ts): each required wave holds up to its cap, make-up cards too (Batch 5)
     const demand: Record<RequiredWave, number> = { 0: 0, 1: 0, 2: 0, 3: 0 };
-    for (const c of kept) if (c.wave < 4) demand[c.wave as RequiredWave]++;
+    for (const c of kept) if (c.wave < 4) demand[c.wave as RequiredWave] += weight(c);
     const caps = opts.caps(demand);
     const used: Record<RequiredWave, number> = { 0: 0, 1: 0, 2: 0, 3: 0 };
     for (const c of kept.filter((x) => x.wave < 4)) {
       const w = c.wave as RequiredWave;
       if (used[w] < (caps[w] ?? Infinity)) {
         required.push(c);
-        used[w]++;
+        used[w] += weight(c);
       } else leftover.push(c);
     }
-    return { required, leftover, bonus: [...examExtra, ...kept.filter((c) => c.wave === 4)], examExtra: examExtra.length, examOverLimit };
+    return { required, leftover, bonus: [...examExtra, ...kept.filter((c) => c.wave === 4)], examExtra: examExtra.length, examOverLimit, activities: keptActs(required) };
   }
   let used = 0;
   for (const c of kept.filter((x) => x.wave < 4)) {
@@ -129,7 +151,12 @@ export function buildWaves(allWords: Word[], budgetSec: number | null = null, se
       used += secPerCard;
     } else leftover.push(c);
   }
-  return { required, leftover, bonus: [...examExtra, ...kept.filter((c) => c.wave === 4)], examExtra: examExtra.length, examOverLimit };
+  return { required, leftover, bonus: [...examExtra, ...kept.filter((c) => c.wave === 4)], examExtra: examExtra.length, examOverLimit, activities: keptActs(required) };
+
+  // Only the activities that made it into tonight's waves (one that didn't fit waits for tomorrow)
+  function keptActs(req: WaveCard[]): Map<string, Reason> {
+    return new Map(req.filter((c) => activities.has(c.word.id)).map((c) => [c.word.id, activities.get(c.word.id)!] as const));
+  }
 }
 
 // The New words session (/review?mode=new): today's new words that are due again (learning

@@ -1,6 +1,6 @@
 # Study schedule: one plan for every situation
 
-Status: Batch 1 built and committed Dec 15. Batch 2 built and committed Dec 15. Batch 3 built and committed Dec 15. Batch 4 built and committed Dec 15. Batch 6 built and committed Dec 15 ( recall step-up comes from the course's real results, no stored state). Batch 5 built and committed Dec 15 (also: a spread make-up holds nothing back, the comeback limit ends after 3 study nights, Tom skips Tue + Thu). Plan written Dec 15, 2026.
+Status: Batch 1 built and committed Dec 15. Batch 2 built and committed Dec 15. Batch 3 built and committed Dec 15. Batch 4 built and committed Dec 15. Batch 6 built and committed Dec 15 ( recall step-up comes from the course's real results, no stored state). Batch 5 built and committed Dec 15 (also: a spread make-up holds nothing back, the comeback limit ends after 3 study nights, Tom skips Tue + Thu). Batch 7 built Dec 16 (no fifth reason; SQL 27; the activity replaces the word's card that night, chosen after a 5-seed simulator test of replace vs added). Batch 8 built Dec 16 (a break is per course; light review = Mon, Wed, Fri; SQL 28). Plan written Dec 15, 2026.
 
 **The goal:** the app decides what to study tonight, shows how many minutes each block takes, and changes the
 schedule by itself when something happens. The student opens Home and follows it.
@@ -447,6 +447,17 @@ Check the Korean before it ships.
 | Keep a light review / Stop for now | 가볍게 복습하기 / 지금은 그만하기 |
 | School break | 방학 |
 
+## Later
+
+Found while testing Batch 7 (Dec 16). Not fixed yet, on purpose.
+
+- **Tom goes over his 40-review limit (simulator check 4).** On seeds 2, 3 and 5 Tom has a day with 51–65 reviews
+  against his limit of 40, also without Batch 7 (seed 1 never showed it). Find which reviews get past the limit.
+- **"Today" starts at midnight, not 4 AM.** `startOfToday()` (scheduler.ts) is `studyDay()`, the study day's
+  midnight. Code that asks for "answers since startOfToday()" also counts the hours from midnight to 4 AM, which
+  belong to the night before. Example: Tricky time spent tonight (`blockSpentSec`) includes last night's answers
+  after midnight. Fix: start at 4 AM (`studyDayEnd() - 1 day`), then rerun the simulator.
+
 ## Not in this plan
 
 - Making the app's guess itself more accurate for each student. It's still too high. Letters and Exam words help, but
@@ -454,7 +465,7 @@ Check the Korean before it ships.
 - YouGlish video (on hold) and more credit for real listening.
 - A separate mock exam. Batch 3's nightly exam words do that job in short pieces.
 
-## Open question for Gabe
+## Answered
 
-Add a fifth reason to the third-miss question, "I can't use it in a sentence"? (Activity: write one sentence, about
-2 min.)
+Add a fifth reason to the third-miss question, "I can't use it in a sentence"? **No (Gabe, Dec 16):** "The meaning
+won't stick" already ends with writing one sentence.

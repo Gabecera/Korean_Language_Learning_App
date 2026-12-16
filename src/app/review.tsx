@@ -25,6 +25,7 @@ import { forgetTricky, noteAnswer } from '../lib/tricky';
 import { examPrep, forecastLine, prepExams, prepLeftToday, readiness } from '../lib/prep';
 import { ReadinessBar } from '../components/readiness-bar';
 import { todaysWaves } from '../lib/budget';
+import { tonightWords } from '../lib/course-state';
 import { buildWaves, newWordsSession, requiredReviewedToday, wavesToday, WAVE_NAMES, type RequiredWave, type Wave, type WaveCard } from '../lib/waves';
 import { blockSpentSec, closeBlock, markShortNight, SHORT_MIN } from '../lib/night';
 import { AHEAD_MIN, aheadIds, earlyLeft } from '../lib/early';
@@ -53,6 +54,10 @@ import { ExamChart } from '../components/exam-chart';
 import { isKo, josa, t as tr, voiceName } from '../lib/i18n';
 import { offerUndo } from '../lib/undo';
 import { setTrack } from '../lib/user-words';
+import { saveReason, shouldAsk, trickyRoomSec } from '../lib/third-miss';
+import type { Reason } from '../lib/tricky';
+import { ThirdMissQuestion } from '../components/third-miss/question';
+import { TrickyActivity } from '../components/third-miss/activity';
 
 type Side = 'audio' | 'written';
 type Kind = 'word' | 'sentence';
@@ -192,7 +197,10 @@ export default function ReviewScreen() {
       }
       bonus = bonus.slice(0, cap);
     }
-    return { required: w.required, bonus, leftover: w.leftover.length, budget: w.budget, limits: 'limits' in w ? w.limits : null, exam: new Set(w.bonus.slice(0, w.examExtra).map((c) => c.word.id)) };
+    return {
+      required: w.required, bonus, leftover: w.leftover.length, budget: w.budget, limits: 'limits' in w ? w.limits : null, exam: new Set(w.bonus.slice(0, w.examExtra).map((c) => c.word.id)),
+      activities: w.activities, // third-miss activities in wave 1 (study schedule Batch 7)
+    };
   };
   const [waves] = useState(() => {
     if (testWaves) return testWavesFor(words);
@@ -208,7 +216,7 @@ export default function ReviewScreen() {
         .filter((w): w is Word => !!w)
         .map((word) => ({ word, wave: waveToday.get(word.id) ?? 3, recall: 0 }));
       required.sort((a, b) => a.wave - b.wave); // stable: keeps today's order within a wave
-      return { required, bonus: [] as WaveCard[], leftover: 0, budget: null, limits: null, exam: new Set<string>() };
+      return { required, bonus: [] as WaveCard[], leftover: 0, budget: null, limits: null, exam: new Set<string>(), activities: new Map<string, Reason>() };
     }
     return null;
   });
@@ -223,6 +231,10 @@ export default function ReviewScreen() {
   const rememberedAt = useRef(rememberedStart); // words remembered when the current wave started ("+3 remembered")
   // Readiness bar at the top (Today's review and prep), worked out when the session starts
   const [reviewedIds, setReviewedIds] = useState<string[]>([]); // answered in this session, for "Go over today's N again"
+  // The third miss (study schedule Batch 7, lib/third-miss.ts): words whose activity takes their card's place
+  // tonight, and the question waiting to be answered after a card (nextQueue null = a homework pile)
+  const [activities, setActivities] = useState<Map<string, Reason>>(() => new Map(wavesMode && !noSave ? (waves?.activities ?? []) : []));
+  const [ask, setAsk] = useState<{ word: Word; nextQueue: Word[] | null; wave: Wave | null } | null>(null);
 
   // Today's cards: due reviews + new words, within the daily limits.
   // Homework and exam review: the saved pile (words moved to another unit meanwhile stay in it).
@@ -245,7 +257,7 @@ export default function ReviewScreen() {
     }
     if (cramMode) return group.words;
     if (waves) return (startAt === 'bonus' ? waves.bonus : waves.required).map((w) => w.word);
-    if (newMode) return newWordsSession(words, Number(extraNew ?? 0));
+    if (newMode) return newWordsSession(tonightWords(words), Number(extraNew ?? 0)); // Batch 8: none from a resting course
     if (practice && idsParam) {
       const byId = new Map(words.map((w) => [w.id, w] as const));
       return idsParam.split(',').map((id) => byId.get(id)).filter((w): w is Word => !!w);
@@ -386,7 +398,7 @@ export default function ReviewScreen() {
 
   // New card: pick a different speaker than last time, load both recordings, play the word
   useEffect(() => {
-    if (!card) return;
+    if (!card || ask || activities.has(card.id)) return;
     const heard = heardVoices(card.id);
     let v = pickVariant(variants, heard, lastHeardGender());
     // Dictionary voice: every 4th time a word comes up (from its 4th time on), a real person from
@@ -581,6 +593,12 @@ export default function ReviewScreen() {
       setSide('audio');
       setGuess('');
       setShowTranslation(false);
+      // The third miss (Batch 7): the question comes before the next card (it plays once it's answered)
+      if (!noSave && shouldAsk(card.id, state.queue)) {
+        stopAll();
+        setAsk({ word: card, nextQueue: null, wave: null });
+        return;
+      }
       setTurn((t) => t + 1);
       return;
     }
@@ -633,7 +651,63 @@ export default function ReviewScreen() {
         nextQueue = nextQueue.filter((w) => waveOf.get(w.id) !== wave);
       }
     }
+    // The third miss (Batch 7): "What's going on with this word?" before the next card
+    if (!noSave && shouldAsk(card.id, nextQueue.map((w) => w.id))) {
+      stopAll();
+      setAsk({ word: card, nextQueue, wave });
+      return;
+    }
     moveOn(nextQueue, wave);
+  }
+
+  // The third-miss question answered: save it; the activity joins this session's Tricky wave when it's still ahead
+  // (or on now) and the block has room, else it waits (tonight's next Today's review, or tomorrow)
+  function answerAsk(reason: Reason) {
+    if (!ask) return;
+    const a = ask;
+    setAsk(null);
+    const inWaves = wavesMode && !!waves?.limits;
+    const tonight = saveReason(a.word.id, reason, trickyRoomSec(inWaves ? waves!.limits!.limitMin.tricky : undefined));
+    if (a.nextQueue === null) {
+      setTurn((t) => t + 1); // homework: on to the next card
+      return;
+    }
+    let next = a.nextQueue;
+    if (tonight && inWaves && phase === 'required' && a.wave !== null && a.wave <= 1) {
+      const rest = next.filter((w) => w.id !== a.word.id); // the activity takes the place of its comes-back card
+      // Now (in Tricky), or as Tricky's first card (asked during Exam words)
+      const firstLater = rest.findIndex((w) => (waveOf.get(w.id) ?? 4) >= 1);
+      const i = a.wave === 1 ? 0 : firstLater === -1 ? rest.length : firstLater;
+      next = [...rest.slice(0, i), a.word, ...rest.slice(i)];
+      waveOf.set(a.word.id, 1);
+      setActivities((m) => new Map(m).set(a.word.id, reason));
+    }
+    moveOn(next, a.wave);
+  }
+
+  // An activity finished (or skipped): it takes the place of the word's card tonight (Gabe, Dec 16: replace, not
+  // added). The card isn't rated, so the word stays due and comes back as a normal card the next night.
+  function activityDone() {
+    if (!card) return;
+    const id = card.id;
+    setActivities((m) => {
+      const n = new Map(m);
+      n.delete(id);
+      return n;
+    });
+    setDoneCount((n) => n + 1);
+    // the progress bar counts it in the wave the word started tonight in (Exam words, if it was asked there)
+    const startWave = waves?.required.find((x) => x.word.id === id)?.wave ?? 1;
+    setDoneByWave((d) => ({ ...d, [startWave]: (d[startWave] ?? 0) + 1 }));
+    let next = queue.slice(1);
+    // Its minutes count in Tricky: the block closes once its limit is reached, as after a card
+    if (wavesMode && phase === 'required' && !noSave && waves?.limits) {
+      if (blockSpentSec()[1] >= waves.limits.limitMin.tricky * 60 && next.some((w) => waveOf.get(w.id) === 1)) {
+        closeBlock(1);
+        next = next.filter((w) => waveOf.get(w.id) !== 1);
+      }
+    }
+    moveOn(next, 1);
   }
 
   // After a card leaves the queue: the next card, or a wave's end moment
@@ -826,6 +900,41 @@ export default function ReviewScreen() {
     );
   }
 
+  // ---------- The third miss (Batch 7): the question, then the activity in place of the card ----------
+  if (ask) {
+    return (
+      <AuroraBackground variant="session">
+        <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+          <Stack.Screen options={{ headerShown: false }} />
+          <ThirdMissQuestion word={ask.word} onPick={answerAsk} />
+        </View>
+      </AuroraBackground>
+    );
+  }
+  if (card && !moment && activities.has(card.id)) {
+    return (
+      <AuroraBackground variant="session">
+        <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+          <Stack.Screen options={{ headerShown: false }} />
+          <View style={styles.nav}>
+            <Glass radius={20} onPress={() => nav.back()} accessibilityRole="button" accessibilityLabel={tr('Close', '닫기')} hitSlop={8} style={styles.roundButton}>
+              <SymbolView name="xmark" size={16} weight="semibold" tintColor={c.ink} />
+            </Glass>
+            <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={[styles.modeLine, { color: c.drop, flexShrink: 1 }]}>
+              {tr(`Wave 1 · ${WAVE_NAMES[1]} · a different way to learn it`, `웨이브 1 · ${WAVE_NAMES[1]} · 다른 방법으로 익히기`)}
+            </Text>
+            <View style={{ width: 40 }} />
+          </View>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined}>
+            <ScrollView contentContainerStyle={{ paddingVertical: 16, flexGrow: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <TrickyActivity key={card.id} word={card} reason={activities.get(card.id)!} onDone={activityDone} />
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </View>
+      </AuroraBackground>
+    );
+  }
+
   // ---------- Exam prep finished ----------
   // ---------- End-of-wave moment (Today's review) ----------
   if (moment) {
@@ -968,7 +1077,7 @@ export default function ReviewScreen() {
     const nextIn = nextDueIn(words);
     const fresh = newWordStatus(words);
     const blockedByLimit = newMode && fresh.waiting > 0 && fresh.limitReached;
-    const newLeft = wavesMode ? newWordsSession(words).length : 0;
+    const newLeft = wavesMode ? newWordsSession(tonightWords(words)).length : 0;
     const r = wavesMode && total > 0 ? readiness() : null; // after this session's answers
     const againIds = practice && idsParam ? idsParam.split(',') : wavesMode ? requiredReviewedToday(words) : newMode ? reviewedIds : [];
     const bonus = !bonusOffered ? []
@@ -1392,5 +1501,5 @@ function testWavesFor(words: Word[]) {
       .map((word, i) => ({ word, wave: (Math.floor(i / TEST_PER_WAVE) + 1) as Wave, recall: 0 }));
   }
   const kept = ([0, 1, 2, 3] as const).flatMap((w) => required.filter((x) => x.wave === w).slice(0, TEST_PER_WAVE));
-  return { required: kept, bonus: [] as WaveCard[], leftover: 0, budget: null, limits: null, exam: new Set<string>() };
+  return { required: kept, bonus: [] as WaveCard[], leftover: 0, budget: null, limits: null, exam: new Set<string>(), activities: new Map<string, Reason>() };
 }

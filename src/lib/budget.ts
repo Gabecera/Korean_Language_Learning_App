@@ -15,6 +15,7 @@ import { earlyDemand } from './early';
 import { capsFor, homeworkMinutes, type Limits } from './night';
 import { coursePlan } from './course-plan';
 import { firstNightBack } from './comeback';
+import { restNight, tonightWords, type RestNight } from './course-state';
 
 // Vocab time budget (review waves Part 3): each course's "Vocab time a day" (default 45 min)
 // covers tonight's homework + Today's review waves 1–3. Today's review uses the budget of the
@@ -34,6 +35,7 @@ export type TonightBudget = {
   busy: CourseEvent | null; // tonight is a busy night before this project / presentation (Part 5)
   catchUp: boolean;         // a weekend Catch-up is offered today
   catchUpMin: number;
+  rest: RestNight | null;   // Batch 8: no course active tonight (a break, or every course over): a few minutes of review
 };
 
 function budgetCourse(): string | null {
@@ -50,25 +52,27 @@ function budgetCourse(): string | null {
 export function tonightBudget(): TonightBudget {
   const groupId = budgetCourse();
   const s = getCourseSettings(groupId ?? '');
-  const busy = busyTonight();
-  const budgetMin = busy ? getCourseSettings(busy.groupId).busyBudget : s.vocabBudget; // the busy class's setting
+  const rest = restNight();
+  const busy = rest ? null : busyTonight();
+  const budgetMin = rest ? rest.min : busy ? getCourseSettings(busy.groupId).busyBudget : s.vocabBudget; // the busy class's setting
   const spent = spentTodaySec();
   const t = tonight();
   // Homework you'll still do tonight (not counted if it was started on an earlier day and is left over)
-  const homeworkLeftMin = t && t.groupId === groupId ? t.minutes : 0;
+  const homeworkLeftMin = t && t.groupId === groupId && !rest ? t.minutes : 0;
   const leftSec = Math.max(0, budgetMin * 60 - spent - homeworkLeftMin * 60);
   return {
     groupId,
     courseName: groupId ? (getGroups().find((g) => g.id === groupId)?.name ?? null) : null,
     budgetMin,
-    vocabMin: s.vocabBudget,
+    vocabMin: rest ? 45 : s.vocabBudget, // a rest night's blocks aren't scaled by the course's Vocab time
     spentMin: Math.round(spent / 60),
     homeworkLeftMin,
     leftSec,
     secPerCard: reviewSecondsPerCard(),
     busy,
-    catchUp: catchUpDay() && !catchUpSkipped(),
+    catchUp: !rest && catchUpDay() && !catchUpSkipped(),
     catchUpMin: s.catchUpMin,
+    rest,
   };
 }
 
@@ -84,13 +88,14 @@ export function todaysWaves(allWords: Word[]) {
   const hold = heldForMakeup();
   const night: { limits: Limits | null } = { limits: null };
   const caps = capsFor({
-    nightMin: b.budgetMin, vocabMin: b.vocabMin, homeworkMin: homeworkMinutes(), secPerCard: b.secPerCard,
-    kind: () => (b.busy ? 'busy' : firstNightBack() ? 'comeback' : 'normal'),
+    nightMin: b.budgetMin, vocabMin: b.vocabMin, homeworkMin: b.rest ? 0 : homeworkMinutes(), secPerCard: b.secPerCard,
+    kind: () => (b.rest ? 'rest' : b.busy ? 'busy' : firstNightBack() ? 'comeback' : 'normal'),
     catchup: catchupDemand, // late homework's words (Batch 4)
     early: earlyDemand, // words due during a trip, the nights before it (Batch 5)
     ahead: !b.busy && !!coursePlan(b.groupId)?.ahead, // 2 good real grades in a row (Batch 6)
   }, night);
-  const w = buildWaves(allWords, null, b.secPerCard, false, {
+  // Batch 8 (course-state.ts): stopped courses out, light courses only on their days, no new words from a resting course
+  const w = buildWaves(tonightWords(allWords), null, b.secPerCard, false, {
     wholePile: true,
     hold,
     caps,

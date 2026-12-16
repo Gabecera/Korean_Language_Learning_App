@@ -111,7 +111,7 @@ export default function CourseSettingsScreen() {
     );
   }
 
-  const isDefault = (Object.keys(COURSE_DEFAULTS) as (keyof CourseSettings)[]).every((k) => s[k] === COURSE_DEFAULTS[k]);
+  const isDefault = (Object.keys(COURSE_DEFAULTS) as (keyof CourseSettings)[]).every((k) => k === 'afterEnd' || k === 'afterEndExam' || s[k] === COURSE_DEFAULTS[k]);
 
   // − 2 + : round buttons with the number in between
   const stepButton = (icon: 'minus' | 'plus', onPress: () => void, disabled: boolean, label: string) => (
@@ -434,7 +434,7 @@ export default function CourseSettingsScreen() {
       <Pressable disabled={isDefault} style={{ alignItems: 'center', paddingVertical: 12, opacity: isDefault ? 0.4 : 1 }}
         onPress={() => Alert.alert(tr('Reset to defaults?', '기본값으로 되돌릴까요?'), tr('All of this course’s settings go back to the defaults (tap Save settings to keep them).', '이 과정의 모든 설정이 기본값으로 돌아가요 (유지하려면 설정 저장을 누르세요).'), [
           { text: tr('Cancel', '취소'), style: 'cancel' },
-          { text: tr('Reset', '되돌리기'), style: 'destructive', onPress: () => setS({ ...COURSE_DEFAULTS }) },
+          { text: tr('Reset', '되돌리기'), style: 'destructive', onPress: () => setS((prev) => ({ ...COURSE_DEFAULTS, afterEnd: prev.afterEnd, afterEndExam: prev.afterEndExam })) },
         ])}>
         <Text style={{ fontSize: 15, fontWeight: '600', color: c.amberText }}>{tr('Reset to defaults', '기본값으로 되돌리기')}</Text>
       </Pressable>

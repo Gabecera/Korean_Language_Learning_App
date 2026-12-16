@@ -5,6 +5,7 @@ import { tripAhead, type CourseEvent } from './events';
 import { getGroups } from './groups';
 import { recallChance, startOfToday } from './scheduler';
 import { reviewSecondsPerCard } from './timing';
+import { tonightWords } from './course-state';
 
 // Early words (study schedule Batch 5, docs/plans/study-schedule.md situation 3): on the 1–3 nights before a
 // trip (an away event, events.ts tripAhead), the Keep words that would come due while you're away are
@@ -119,7 +120,8 @@ export function earlyLeft(): { ids: string[]; minutesLeft: number } {
 // "Get ahead · 5 min" (review.tsx &ahead=1)
 export const AHEAD_MIN = 5;
 export function aheadIds(): string[] {
-  const kept = new Set(getGroups().flatMap((g) => g.words.filter(isKept).map((w) => w.id)));
+  // Batch 8: stopped courses (and light ones off their days) left out
+  const kept = new Set(tonightWords(getGroups().flatMap((g) => g.words)).filter(isKept).map((w) => w.id));
   const saved = loadSavedCards();
   const from = studyDayEnd();
   const to = from + 2 * DAY;

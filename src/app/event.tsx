@@ -8,7 +8,7 @@ import { AuroraBackground } from '../components/glass/aurora-background';
 import { GlowButton } from '../components/glass/glow-button';
 import { chipStyle, chipText, CloseButton, glassCard, glassInput } from '../components/glass/form';
 import { getCourseSettings } from '../lib/course-settings';
-import { AWAY_NAMES, EVENT_KINDS, addEvent, deleteEvent, eventLabel, getEvent, updateEvent, type EventInput, type EventKind } from '../lib/events';
+import { AWAY_NAMES, EVENT_KINDS, addEvent, hasEndDate, deleteEvent, eventLabel, getEvent, updateEvent, type EventInput, type EventKind } from '../lib/events';
 import { dayStart } from '../lib/exams';
 import { nav } from '../lib/nav';
 import { isKo, t } from '../lib/i18n';
@@ -16,6 +16,7 @@ import { isKo, t } from '../lib/i18n';
 // Add or edit a project / presentation (review waves Part 5): /event?group=<id>&kind=presentation (new)
 // or /event?group=<id>&id=<event id>. The nights before it are busy nights (lighter vocab).
 // kind=away (bot findings Batch 2): Sick / Trip, From and Until; those days don't break the streak.
+// kind=break (study schedule Batch 8): School break, From and Until; no new words or homework in this course.
 
 export default function EventScreen() {
   const c = useTheme();
@@ -27,10 +28,16 @@ export default function EventScreen() {
       const today = dayStart(Date.now());
       return { kind: 'away', name: AWAY_NAMES[0], date: today, endDate: today };
     }
+    if (startKind === 'break') {
+      const today = dayStart(Date.now());
+      return { kind: 'break', name: t('School break', '방학'), date: today, endDate: dayStart(today + 14.5 * 86_400_000) };
+    }
     const kind: EventKind = startKind === 'project' ? 'project' : 'presentation';
     return { kind, name: eventLabel(kind), date: dayStart(Date.now() + 7 * 86_400_000) };
   });
   const away = draft.kind === 'away';
+  const isBreak = draft.kind === 'break';
+  const ranged = hasEndDate(draft.kind);
   const [nights] = useState(() => getCourseSettings(groupId).busyNights);
   const set = (patch: Partial<EventInput>) => setDraft((d) => ({ ...d, ...patch }));
 
@@ -48,7 +55,8 @@ export default function EventScreen() {
   function remove() {
     if (!existing) return;
     Alert.alert(t(`Delete ${existing.name}?`, `${existing.name}을(를) 삭제할까요?`),
-      away ? t('These days count as normal days again.', '이 날들은 다시 평소처럼 계산돼요.') : t('Its busy nights go back to normal.', '바쁜 밤이 다시 평소대로 돌아가요.'), [
+      away ? t('These days count as normal days again.', '이 날들은 다시 평소처럼 계산돼요.')
+        : isBreak ? t('New words and homework come back for this course.', '이 과정의 새 단어와 숙제가 다시 나와요.') : t('Its busy nights go back to normal.', '바쁜 밤이 다시 평소대로 돌아가요.'), [
       { text: t('Cancel', '취소'), style: 'cancel' },
       { text: t('Delete', '삭제'), style: 'destructive', onPress: () => { deleteEvent(existing.id); nav.back(); } },
     ]);
@@ -60,6 +68,7 @@ export default function EventScreen() {
       keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
         <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ flex: 1, ...typography.title, fontSize: 28, color: c.ink }}>{away ? (existing ? t('Edit away days', '자리 비움 수정') : t('New away days', '새 자리 비움'))
+          : isBreak ? (existing ? t('Edit school break', '방학 수정') : t('New school break', '새 방학'))
           : isKo() ? `${existing ? '' : '새 '}${eventLabel(draft.kind)}${existing ? ' 수정' : ''}` : `${existing ? 'Edit' : 'New'} ${eventLabel(draft.kind).toLowerCase()}`}</Text>
         <CloseButton c={c} onPress={() => nav.back()} label={t('Close without saving', '저장하지 않고 닫기')} />
       </View>
@@ -78,12 +87,12 @@ export default function EventScreen() {
           })}
         </View>
       )}
-      <TextInput value={draft.name} onChangeText={(name) => set({ name })} placeholder={away ? t('For example “Sick”', '예: “병가”') : t('For example “Group presentation”', '예: “조별 발표”')}
+      <TextInput value={draft.name} onChangeText={(name) => set({ name })} placeholder={away ? t('For example “Sick”', '예: “병가”') : isBreak ? t('For example “Winter break”', '예: “겨울방학”') : t('For example “Group presentation”', '예: “조별 발표”')}
         placeholderTextColor={c.muted} returnKeyType="done" style={glassInput(c)} />
 
-      {!away && <Text style={label}>{t('KIND', '종류')}</Text>}
-      {!away && <View style={{ flexDirection: 'row', gap: 8 }}>
-        {EVENT_KINDS.filter((k) => k.value !== 'away').map((k) => {
+      {!ranged && <Text style={label}>{t('KIND', '종류')}</Text>}
+      {!ranged && <View style={{ flexDirection: 'row', gap: 8 }}>
+        {EVENT_KINDS.filter((k) => !hasEndDate(k.value)).map((k) => {
           const on = draft.kind === k.value;
           return (
             <Pressable key={k.value} onPress={() => set({ kind: k.value })} accessibilityState={{ selected: on }}
@@ -94,7 +103,7 @@ export default function EventScreen() {
         })}
       </View>}
 
-      {away ? (
+      {ranged ? (
         <>
           <Text style={label}>{t('FROM', '시작')}</Text>
           <View style={card}>
@@ -113,7 +122,9 @@ export default function EventScreen() {
                 range={{ start: new Date(draft.date) }}
                 onDateChange={(d) => set({ endDate: Math.max(draft.date, dayStart(d.getTime())) })} />
             </Host>
-            <Text style={note}>{t('These days don’t break your streak. Nothing else changes.', '이 날들은 연속 기록을 끊지 않아요. 다른 건 바뀌지 않아요.')}</Text>
+            <Text style={note}>{isBreak
+              ? t('No new words and no homework from this course. Reviews keep going; if every course is on a break, about 6 minutes a night.', '이 과정은 새 단어와 숙제가 없어요. 복습은 계속돼요. 모든 과정이 방학이면 하룻밤에 6분 정도예요.')
+              : t('These days don’t break your streak. Nothing else changes.', '이 날들은 연속 기록을 끊지 않아요. 다른 건 바뀌지 않아요.')}</Text>
           </View>
         </>
       ) : (<>
@@ -132,7 +143,7 @@ export default function EventScreen() {
       </View>
       </>)}
 
-      <GlowButton label={existing ? t('Save', '저장') : away ? t('Add away days', '자리 비움 추가') : t(`Add ${eventLabel(draft.kind).toLowerCase()}`, `${eventLabel(draft.kind)} 추가`)} onPress={save} disabled={!draft.name.trim()} />
+      <GlowButton label={existing ? t('Save', '저장') : away ? t('Add away days', '자리 비움 추가') : isBreak ? t('Add school break', '방학 추가') : t(`Add ${eventLabel(draft.kind).toLowerCase()}`, `${eventLabel(draft.kind)} 추가`)} onPress={save} disabled={!draft.name.trim()} />
       {existing && (
         <Pressable onPress={remove} style={{ alignItems: 'center', paddingVertical: 12 }}>
           <Text style={{ fontSize: 15, fontWeight: '600', color: c.amberText }}>{t('Delete', '삭제')}</Text>

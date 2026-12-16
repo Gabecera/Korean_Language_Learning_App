@@ -23,6 +23,7 @@ import { ExamPill, StreakPill } from '../../components/home/header-pills';
 import { trophyToShow } from '../../lib/trophy';
 import { MakeupLine } from '../../components/home/makeup-card';
 import { GoalQuestion } from '../../components/home/goal-question';
+import { CourseEndCard } from '../../components/home/course-end-card';
 import { homeMakeupLine, settleMakeups } from '../../lib/makeup';
 import { noteGain } from '../../lib/daily-goal';
 import { cramBelow, cramChip, cramToday, cramWords, settleCrams } from '../../lib/cram';
@@ -145,6 +146,8 @@ export default function HomeScreen() {
           )}
           {makeup && <MakeupLine m={makeup} onChange={refresh} />}
           {t.goalAsk && <GoalQuestion q={t.goalAsk} onChange={refresh} />}
+          {t.courseEnd && <CourseEndCard q={t.courseEnd} onChange={refresh} />}
+          {t.restLine && <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 13, color: c.textSecondary, textAlign: 'center' }}>{t.restLine}</Text>}
         </View>
       </ScrollView>
       <UndoToast onUndo={refresh} aboveTabBar />

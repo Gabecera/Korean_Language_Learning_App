@@ -298,6 +298,7 @@ const TABLES = {
         .getAllSync<{
           word_id: string; status: string; source: string; miss_count: number; first_marked_at: number;
           last_missed_at: number; correct_days: number; last_correct_at: number | null; last_seen_at: number | null;
+          misses_since_ask: number; reason: string | null; asked_at: number | null; activity_day: number | null; confused_with: string | null;
         }>(`SELECT * FROM tricky_words WHERE word_id IN (${marks(ids)})`, ids)
         .map((r) => ({
           key: r.word_id,
@@ -307,6 +308,9 @@ const TABLES = {
             last_missed_at: iso(r.last_missed_at),
             last_correct_at: r.last_correct_at === null ? null : iso(r.last_correct_at),
             last_seen_at: r.last_seen_at === null ? null : iso(r.last_seen_at),
+            // The third miss (Batch 7, SQL 27)
+            asked_at: r.asked_at === null ? null : iso(r.asked_at),
+            activity_day: r.activity_day === null ? null : iso(r.activity_day),
           },
         })),
   },

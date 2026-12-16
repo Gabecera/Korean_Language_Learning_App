@@ -20,6 +20,10 @@ import { queueChange } from './sync';
 // SQLite tricky_words (made in db.ts), backed up to Supabase user_tricky_words (outbox kind 'tricky').
 
 export type TrickyStatus = 'tricky' | 'improving' | 'solid';
+// The third miss (study schedule Batch 7, third-miss.ts): the answer to "What's going on with this word?",
+// and about how long each activity takes (it counts as Tricky time)
+export type Reason = 'hear' | 'meaning' | 'mixup' | 'slow' | 'unsure';
+export const ACTIVITY_SEC: Record<Reason, number> = { hear: 60, meaning: 120, mixup: 60, slow: 60, unsure: 0 };
 type Source = 'homework' | 'review' | 'exam' | 'prep' | 'mastery' | 'quiz' | 'writing';
 
 export type TrickyRow = {
@@ -32,6 +36,12 @@ export type TrickyRow = {
   correct_days: number;
   last_correct_at: number | null;
   last_seen_at: number | null;
+  // The third miss (study schedule Batch 7, third-miss.ts)
+  misses_since_ask: number;     // misses on different study days since the last question
+  reason: Reason | null;        // the last answer
+  asked_at: number | null;
+  activity_day: number | null;  // studyDay() its activity is planned for (null = none waiting)
+  confused_with: string | null; // the word it gets mixed up with (word id)
 };
 
 const DAY = 86_400_000;
@@ -55,11 +65,17 @@ function applyAnswer(
     : choice === 'repeat' && !learning; // review, prep, mastery: a lapse
   if (miss) {
     const source: Source = mode === 'cram' || mode === 'makeup' || mode === 'early' ? 'review' : mode; // (never passed: review.tsx notes these as 'review')
+    // The third miss counts study days: a second miss on the same night doesn't add one
+    const newMissDay = !row || dayOf(row.last_missed_at) !== dayOf(at);
     return row
-      ? { ...row, status: 'tricky', source, miss_count: row.miss_count + 1, last_missed_at: at, correct_days: 0, last_seen_at: at }
+      ? {
+          ...row, status: 'tricky', source, miss_count: row.miss_count + 1, last_missed_at: at, correct_days: 0, last_seen_at: at,
+          misses_since_ask: (row.misses_since_ask ?? 0) + (newMissDay ? 1 : 0),
+        }
       : {
           word_id: wordId, status: 'tricky', source, miss_count: 1, first_marked_at: at, last_missed_at: at,
           correct_days: 0, last_correct_at: null, last_seen_at: at,
+          misses_since_ask: 1, reason: null, asked_at: null, activity_day: null, confused_with: null,
         };
   }
   if (!row) return null;
@@ -73,18 +89,22 @@ function applyAnswer(
   return { ...row, status, correct_days: correctDays, last_correct_at: newDay ? at : row.last_correct_at, last_seen_at: at };
 }
 
-function getRow(wordId: string): TrickyRow | null {
+export function getRow(wordId: string): TrickyRow | null {
   return db.getFirstSync<TrickyRow>('SELECT * FROM tricky_words WHERE word_id = ?', [wordId]);
 }
 
-function saveRow(r: TrickyRow) {
+export function saveRow(r: TrickyRow) {
   db.runSync(
-    `INSERT INTO tricky_words (word_id, status, source, miss_count, first_marked_at, last_missed_at, correct_days, last_correct_at, last_seen_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO tricky_words (word_id, status, source, miss_count, first_marked_at, last_missed_at, correct_days, last_correct_at, last_seen_at,
+       misses_since_ask, reason, asked_at, activity_day, confused_with)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(word_id) DO UPDATE SET status = excluded.status, source = excluded.source, miss_count = excluded.miss_count,
        last_missed_at = excluded.last_missed_at, correct_days = excluded.correct_days,
-       last_correct_at = excluded.last_correct_at, last_seen_at = excluded.last_seen_at`,
-    [r.word_id, r.status, r.source, r.miss_count, r.first_marked_at, r.last_missed_at, r.correct_days, r.last_correct_at, r.last_seen_at],
+       last_correct_at = excluded.last_correct_at, last_seen_at = excluded.last_seen_at,
+       misses_since_ask = excluded.misses_since_ask, reason = excluded.reason, asked_at = excluded.asked_at,
+       activity_day = excluded.activity_day, confused_with = excluded.confused_with`,
+    [r.word_id, r.status, r.source, r.miss_count, r.first_marked_at, r.last_missed_at, r.correct_days, r.last_correct_at, r.last_seen_at,
+      r.misses_since_ask ?? 0, r.reason ?? null, r.asked_at ?? null, r.activity_day ?? null, r.confused_with ?? null],
   );
 }
 
@@ -132,6 +152,16 @@ export function activeTricky(): Set<string> {
   return new Set(db.getAllSync<{ word_id: string }>(`SELECT word_id FROM tricky_words WHERE status IN ('tricky', 'improving')`).map((r) => r.word_id));
 }
 
+// The third miss (Batch 7): words whose activity is planned for tonight or earlier (one not done yesterday is
+// still waiting). Read here, not in third-miss.ts, so waves.ts can use it without an import loop.
+export function pendingActivities(): Map<string, Reason> {
+  const rows = db.getAllSync<{ word_id: string; reason: Reason }>(
+    `SELECT word_id, reason FROM tricky_words WHERE activity_day IS NOT NULL AND activity_day <= ? AND reason IS NOT NULL AND reason != 'unsure'`,
+    [studyDay()],
+  );
+  return new Map(rows.map((r) => [r.word_id, r.reason] as const));
+}
+
 // Every word that was ever tricky (any status)
 export function everTricky(): Set<string> {
   return new Set(db.getAllSync<{ word_id: string }>('SELECT word_id FROM tricky_words').map((r) => r.word_id));
@@ -176,6 +206,8 @@ function backfill() {
     const next = applyAnswer(rows.get(l.word_id) ?? null, l.word_id, choice, l.mode, sessionMisses, learning, l.reviewed_at);
     if (next) rows.set(l.word_id, next);
   }
+  // Past misses don't count toward the third-miss question (it would ask about many words on day one)
+  for (const r of rows.values()) r.misses_since_ask = 0;
   // Only words that still exist
   const exists = new Set([
     ...db.getAllSync<{ id: string }>('SELECT word_id AS id FROM cards').map((r) => r.id),
