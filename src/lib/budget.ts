@@ -13,6 +13,7 @@ import { heldForMakeup } from './makeup';
 import { catchupDemand } from './catchup';
 import { earlyDemand } from './early';
 import { capsFor, homeworkMinutes, type Limits } from './night';
+import { coursePlan } from './course-plan';
 import { firstNightBack } from './comeback';
 
 // Vocab time budget (review waves Part 3): each course's "Vocab time a day" (default 45 min)
@@ -87,6 +88,7 @@ export function todaysWaves(allWords: Word[]) {
     kind: () => (b.busy ? 'busy' : firstNightBack() ? 'comeback' : 'normal'),
     catchup: catchupDemand, // late homework's words (Batch 4)
     early: earlyDemand, // words due during a trip, the nights before it (Batch 5)
+    ahead: !b.busy && !!coursePlan(b.groupId)?.ahead, // 2 good real grades in a row (Batch 6)
   }, night);
   const w = buildWaves(allWords, null, b.secPerCard, false, {
     wholePile: true,

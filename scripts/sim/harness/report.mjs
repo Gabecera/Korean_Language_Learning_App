@@ -307,6 +307,33 @@ export function checkLife(reports) {
   return problems.length ? bad(problems[0], [...problems, ...notes]) : ok(`${shorts.length} Only 5 minutes night(s), ${trips.length} trip(s): all within their limits.`, notes);
 }
 
+// 21 (study schedule Batch 6): how she's doing. Real grades only: a course's Target recall steps stay 90–95,
+// missed quiz words never stay "I know it". Reports the nights stepped up / ahead, the target questions and
+// Home's lines.
+export function checkDoing(reports) {
+  const problems = [];
+  const notes = [];
+  let any = false;
+  for (const r of reports) {
+    const nights = r.days.filter((d) => d.night?.plan);
+    const b6 = r.batch6 ?? {};
+    if (nights.length || b6.goalAsks?.length || b6.knownLeft?.length) any = true;
+    for (const d of nights) {
+      const p = d.night.plan;
+      if (p.recall > 95 || p.recall < 80) problems.push(`${r.bot} ${d.date}: Target recall ${p.recall}`);
+    }
+    for (const k of b6.knownLeft ?? []) if (k.knownLeft > 0) problems.push(`${r.bot} ${k.date}: ${k.knownLeft} missed word(s) on ${k.exam} still "I know it"`);
+    const studied = r.days.filter((d) => d.night);
+    const sooner = nights.filter((d) => d.night.plan.step > 0);
+    const ahead = nights.filter((d) => d.night.plan.ahead);
+    const avg = (xs) => (xs.length ? xs.reduce((a, d) => a + (d.minutes ?? 0), 0) / xs.length : 0);
+    const asks = b6.goalAsks ?? [];
+    notes.push(`${r.bot}: ${studied.length} nights; words sooner on ${sooner.length} (${sooner.filter((d) => d.night.plan.step === 2).length} at the top step), ahead on ${ahead.length}; minutes a night ${avg(studied).toFixed(1)} (sooner ${avg(sooner).toFixed(1)}, ahead ${avg(ahead).toFixed(1)}); target question on ${asks.length} day(s)${asks.some((a) => a.yes) ? `, said yes ${asks.filter((a) => a.yes).length}×` : ''}; Home lines ${b6.planLines?.length ?? 0}`);
+  }
+  if (!any) return skip('No course plan data in this run.');
+  return problems.length ? bad(problems[0], [...problems, ...notes]) : ok('Target recall steps stay 90–95; no missed quiz word stays "I know it".', notes);
+}
+
 // 18 (study schedule Batch 3): every studied word of a test comes up at least once in its prep window.
 // Coverage = studied Keep words answered in the window ÷ studied Keep words, on exam day. A moved exam's
 // prep set must be rebuilt the day it moved (Ava's scenario).
@@ -565,7 +592,7 @@ export const CHECKS = [
   ['7', '7. Danny: limits + speed'], ['8', '8. Rosa: hospital homework'], ['9', '9. Same seed, same summary'],
   ['10', '10. Make-up days'], ['11', '11. Extra minutes: words a night'], ['12', '12. Cram'], ['13', '13. THIS WEEK points add up'], ['14', '14. Crammed words come back after the exam'],
   ['15', '15. Exam chart past days rebuilt'], ['16', '16. Forecast correction from real results'], ['17', '17. Time per block'],
-  ['18', '18. Every exam word once'], ['19', '19. Homework whole, late words'], ['20', '20. Life gets in the way'],
+  ['18', '18. Every exam word once'], ['19', '19. Homework whole, late words'], ['20', '20. Life gets in the way'], ['21', '21. How she\'s doing'],
 ];
 
 // Checks 2 and 4–8 come only from the run's data, so they make the hash for check 9
@@ -574,7 +601,7 @@ export function dataChecks(reports, { maskTimings = false } = {}) {
     2: checkSync(reports), 4: checkLimits(reports), 5: checkStreak(reports), '6a': checkForecastRecall(reports), '6b': checkExams(reports),
     7: checkDanny(reports, { maskTimings }), 8: checkRosa(reports),
     10: checkMakeup(reports), 11: checkBoostNights(reports), 12: checkCram(reports), 13: checkCatchUp(reports), 14: checkCramFollowUp(reports), 15: checkReplay(reports),
-    16: checkBias(reports), 17: checkNights(reports), 18: checkCoverage(reports), 19: checkHomework(reports), 20: checkLife(reports),
+    16: checkBias(reports), 17: checkNights(reports), 18: checkCoverage(reports), 19: checkHomework(reports), 20: checkLife(reports), 21: checkDoing(reports),
   };
 }
 export function hashOf(reports) {

@@ -1,6 +1,6 @@
 # Study schedule: one plan for every situation
 
-Status: Batch 1 built and committed Dec 15. Batch 2 built and committed Dec 15. Batch 3 built and committed Dec 15. Batch 4 built and committed Dec 15. Batch 5 built and committed Dec 15 (also: a spread make-up holds nothing back, the comeback limit ends after 3 study nights, Tom skips Tue + Thu). Plan written Dec 15, 2026.
+Status: Batch 1 built and committed Dec 15. Batch 2 built and committed Dec 15. Batch 3 built and committed Dec 15. Batch 4 built and committed Dec 15. Batch 6 built and committed Dec 15 ( recall step-up comes from the course's real results, no stored state). Batch 5 built and committed Dec 15 (also: a spread make-up holds nothing back, the comeback limit ends after 3 study nights, Tom skips Tue + Thu). Plan written Dec 15, 2026.
 
 **The goal:** the app decides what to study tonight, shows how many minutes each block takes, and changes the
 schedule by itself when something happens. The student opens Home and follows it.

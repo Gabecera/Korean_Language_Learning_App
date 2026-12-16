@@ -30,6 +30,7 @@ import { studyDay } from '../../../src/lib/day';
 import { blockSpentSec, boostMinutes, closedWaves, homeworkMinutes } from '../../../src/lib/night';
 import { examPrep, prepWindowDays, todaysPrep } from '../../../src/lib/prep';
 import { todaysWaves } from '../../../src/lib/budget';
+import { coursePlan } from '../../../src/lib/course-plan';
 import { getGroups } from '../../../src/lib/groups';
 import { loadSavedCards } from '../../../src/lib/db';
 import { rememberedCount } from '../../../src/lib/growth';
@@ -51,8 +52,9 @@ const plan = JSON.parse(readFileSync(process.env.SIM_PLAN, 'utf8'));
 // Variant runs (--marcus-no-cram, --rosa-skips-…) leave the Batch 6 scenarios out, so they stay paired with --all
 // Study schedule Batch 5's variants keep the bot's scenario, so they compare with the main run day for day
 const FIVE_MIN = VARIANT === 'ava-five-min'; // Ava taps Only 5 minutes every Wednesday
+const APLUS = VARIANT === 'priya-aplus'; // Batch 6: Priya's course aims at A+ and she says Yes to the target question
 const TRIP = VARIANT === 'rosa-trip' ? { week: 10, addOn: 'Mon', from: 'Fri', days: 3 } : null; // a trip planned in advance
-const scenario = VARIANT && !FIVE_MIN && !TRIP ? null : SCENARIOS[BOT] ?? null;
+const scenario = VARIANT && !FIVE_MIN && !TRIP && !APLUS ? null : SCENARIOS[BOT] ?? null;
 const persona = { ...PERSONAS[BOT], ...(scenario?.makeup ? { makeup: scenario.makeup } : {}) };
 const events = EVENTS[BOT] ?? [];
 if (!persona) throw new Error(`No persona for ${BOT} in harness/personas.mjs`);
@@ -126,7 +128,10 @@ const neverDo = VARIANT === 'rosa-skips-hospital-homework' ? hospitalSetIds() : 
 const skipsSet = (appSetId) => !!appSetId && neverDo.has(builtSetOf.get(appSetId));
 
 function ensureGroup() {
-  if (!groupId) groupId = screen.newGroup(built.course?.program ?? BOT, built.level_band ?? '초급');
+  if (!groupId) {
+    groupId = screen.newGroup(built.course?.program ?? BOT, built.level_band ?? '초급');
+    if (APLUS) { screen.setGoalGrade(groupId, 'A+'); note('scenario', 'Course settings: target grade A+.'); }
+  }
   return groupId;
 }
 
@@ -433,6 +438,9 @@ function catchupSpentMin() {
 
 // Batch 6 records (checks 10–13)
 const makeupLog = []; // { day (date), offered (date), how, filled (date) }
+const goalLog = [];     // Batch 6: target questions seen { date, exam, text, canAdd, yes }
+const planLines = [];   // Batch 6: Home's "Words come back a little sooner…" lines { date, text }
+const knownLeftLog = []; // Batch 6: missed quiz words still "I know it" after marking (should be 0)
 const shortLog = [];  // Batch 5: Only 5 minutes sessions { date, kind, minutes, answers, ended, hwLeft, streak }
 const tripLog = [];   // Batch 5: Rosa's planned trip { added, from, to, early: [{ date, words }], dueDuring, reviewedEarly, backPile }
 const cramLog = [];   // { exam, date, minutes, before, after, counted: [before, after], answers }
@@ -517,6 +525,12 @@ async function session(minutes, date, life = { cramFor: [] }) {
       note('makeup', `${new Date(f).toLocaleDateString('en-US', { weekday: 'long' })} counts again (made up).`);
     }
     if (step === 0) for (const b of screen.boostNight()) boostNights.push({ date, ...b });
+    // Batch 6: the target question under the Next card. Priya (A+ variant) says Yes; the others leave it
+    if (h.t.goalAsk && step === 0) {
+      goalLog.push({ date, exam: h.t.goalAsk.exam.name, text: h.t.goalAsk.text, canAdd: h.t.goalAsk.canAdd, yes: APLUS && h.t.goalAsk.canAdd });
+      if (APLUS && h.t.goalAsk.canAdd) { screen.goalYes(h.t.goalAsk); note('goal', `Said yes: ${h.t.goalAsk.text}`); }
+    }
+    if (h.t.planLine && step === 0) planLines.push({ date, text: h.t.planLine });
     // A lone missed day this week is spread over 3 nights by itself (study schedule Batch 5); Home shows one
     // line. Danny taps it: Make it up now. Everyone else leaves it spread.
     if (h.makeup && !makeupLog.some((x) => x.dayMs === h.makeup.day)) {
@@ -592,7 +606,8 @@ async function session(minutes, date, life = { cramFor: [] }) {
       const res = results.get(next.examId);
       if (res) {
         screen.go(next); // opens /quiz-misses
-        const n = screen.markMisses(next.examId, res.missed);
+        const { added: n, knownLeft } = screen.markMisses(next.examId, res.missed);
+        knownLeftLog.push({ date, exam: getExam(next.examId)?.name, knownLeft });
         note('quiz-misses', `Marked ${n} missed word${n === 1 ? '' : 's'} from ${getExam(next.examId)?.name}.`);
         if (n === 0) screen.skip(next); // nothing missed: "I didn't miss any"
         continue;
@@ -741,6 +756,7 @@ function recordDay(date, life) {
       closed: [...closedWaves()],
       asked: cramLog.some((c) => c.date === date) || examYesDates.has(date) || day.boostSeen > 0,
       trickyWait: waits.length ? Math.max(...waits) : 0,
+      plan: (() => { const p = coursePlan(w.budget.groupId); return p ? { step: p.step, recall: p.recall, ahead: p.ahead } : null; })(), // Batch 6
     };
   }
   const st = streak();
@@ -795,7 +811,7 @@ function reportData(left, sync) {
     limits: { newPerDay: getNewPerDay(), reviewsPerDay: getReviewsPerDay(), byDate: limits },
     streakKeys: keys, timings, homeOffers, sets,
     batch6: {
-      examMoves, homeworkStarts: screen.homeworkStarts, makeups: makeupLog, shorts: shortLog, trip: tripLog.map(({ dueIds, ...x }) => ({ ...x, dueDuring: dueIds.length })), crams: cramLog.map(({ words, measured, ...c }) => c), cramFollowUp: cramFollowUp(), boostNights, weekLines,
+      examMoves, homeworkStarts: screen.homeworkStarts, makeups: makeupLog, shorts: shortLog, goalAsks: goalLog, planLines, knownLeft: knownLeftLog, trip: tripLog.map(({ dueIds, ...x }) => ({ ...x, dueDuring: dueIds.length })), crams: cramLog.map(({ words, measured, ...c }) => c), cramFollowUp: cramFollowUp(), boostNights, weekLines,
       madeUp: db.getAllSync('SELECT day FROM streak_days WHERE made_up = 1 ORDER BY day').map((r) => new Date(r.day).toISOString().slice(0, 10)),
     },
     errors, syncQueueLeft: left, sync,
@@ -965,6 +981,7 @@ async function main() {
     }
   }
   screen.launch();
+  if (process.env.SIM_PARTS) localStorage.setItem('dev.schedParts', process.env.SIM_PARTS === 'none' ? '' : process.env.SIM_PARTS); // --parts (Batch 6)
   if (persona.newPerDay) screen.setNewWordsADay(persona.newPerDay);
   if (persona.reviewsPerDay) screen.setReviewLimit(persona.reviewsPerDay);
 

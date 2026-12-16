@@ -15,7 +15,7 @@ import { Glass } from '../components/glass/glass';
 import { GlowButton } from '../components/glass/glow-button';
 import { UndoToast } from '../components/undo-toast';
 import { fitWith, prepFit, type PrepFit } from '../lib/prep';
-import { CHECKPOINTS, boostAt, examHeading, examSubtitle, gearShare, needsLine, nextMilestone, pct, pctNum, realPct, realScore, projection, examHeadingShort, startBoost, stopBoost, type Point, type Projection } from '../lib/exam-projection';
+import { CHECKPOINTS, boostAt, goalQuestion, examHeading, examSubtitle, gearShare, needsLine, nextMilestone, pct, pctNum, realPct, realScore, projection, examHeadingShort, startBoost, stopBoost, type Point, type Projection } from '../lib/exam-projection';
 import { MAX_BOOST_MIN } from '../lib/exam-boost';
 import { cramOffered } from '../lib/cram';
 import { forgetExamStatus } from '../lib/exam-status';
@@ -194,6 +194,9 @@ export default function ExamDetails() {
               const b = p.boost;
               const m = minutes ?? (b.on ? b.minutes : 0);
               const line = needsLine(p);
+              // Study schedule Batch 6: the course's target as a question (same text as Home's)
+              const night = today().night;
+              const ask = !b.on && m === 0 ? goalQuestion(p, night.totalMin, night.baseMin) : null;
               const changed = b.on ? m !== b.minutes : m > 0;
               return (
                 <Glass radius={24} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 10 }}>
@@ -201,6 +204,7 @@ export default function ExamDetails() {
                     <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{t('Extra minutes a night', '매일 밤 추가 시간')}</Text>
                     <Text style={{ fontSize: 13, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{m === 0 ? t('None', '없음') : t(`+${m} min`, `+${m}분`)}</Text>
                   </View>
+                  {ask && <Text style={{ fontSize: 14, color: c.ink }}>{ask.text}</Text>}
                   {fit && fitWith(fit, m) < fit.studied && (
                     <Text style={{ fontSize: 13, color: c.ink }}>
                       {t(`${fitWith(fit, m)} of ${fit.studied} words fit before the ${exam.kind === 'quiz' ? 'quiz' : 'exam'}`, `${exam.kind === 'quiz' ? '퀴즈' : '시험'} 전까지 단어 ${fit.studied}개 중 ${fitWith(fit, m)}개를 볼 수 있어요`)}

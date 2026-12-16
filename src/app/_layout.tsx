@@ -15,6 +15,7 @@ import { CaptchaHost } from '@/components/captcha-host';
 import { startMasteryPrep } from '@/lib/mastery';
 import { viewing } from '@/lib/viewer';
 import { ViewerBanner } from '@/components/viewer-banner';
+import '@/lib/course-plan'; // registers each course's Target recall with the scheduler (study schedule Batch 6)
 
 SplashScreen.preventAutoHideAsync();
 

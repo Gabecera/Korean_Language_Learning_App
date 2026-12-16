@@ -10,8 +10,9 @@ import { catchupTonight } from './catchup';
 import { AHEAD_MIN, aheadIds, earlyTonight } from './early';
 import { homeworkDoneToday, startSession, tonight, unitWords } from './homework';
 import { daysUntil, examHappenedAt, examWords, getExam, listExams, scopeLabel, type Exam } from './exams';
-import { forgetProjections } from './exam-projection';
-import { examStatus, examTitle, warmupWords, WARMUP_WORDS } from './exam-status';
+import { forgetProjections, goalQuestion, projection, type GoalAsk } from './exam-projection';
+import { planLine } from './course-plan';
+import { examStatus, examTitle, warmupWords, WARMUP_WORDS, windowExam } from './exam-status';
 import { markStreakDay } from './streak';
 import { markedMisses } from './quiz-misses';
 import { masteryOffer } from './mastery';
@@ -96,6 +97,8 @@ export type Today = {
   backlog: string | null;    // Done card: "adding faster than learning" (lib/stats.ts newWordBacklog), else null
   comeback: string | null;   // after 2+ days off with no review limit: "Welcome back · catching up over a few nights"
   shortNight: string | null; // after Only 5 minutes (Batch 5): "Short night ✓ · the rest moves to the next 2 nights"
+  planLine: string | null;   // Batch 6 (course-plan.ts): "Words come back a little sooner until your next test."
+  goalAsk: GoalAsk | null;   // Batch 6: "You're on track for a B. Add 5 minutes a night to reach an A?"
   night: NightPlan;          // tonight's blocks with minutes (night.ts): Home's Next card and the Review tab
 };
 
@@ -407,6 +410,10 @@ export function today(): Today {
   const backlog = next.kind === 'done' ? newWordBacklog().message : null;
   const comeback = comebackToday() ? t('Welcome back · catching up over a few nights', '다시 오셨네요 · 며칠에 걸쳐 따라잡아요') : null;
   const shortNight = short && next.kind === 'done' ? t('Short night ✓ · the rest moves to the next 2 nights', '짧게 끝낸 날 ✓ · 나머지는 이틀에 나눠서 해요') : null;
-  const result: Today = { meter, wavesDone, scene, sceneDone, next, optional, goOverAgain, finished, note: quizTomorrow(), backlog, comeback, shortNight, night };
+  const planNote = planLine(waves.budget.groupId);
+  const we = windowExam();
+  const wp = we ? projection(we) : null;
+  const goalAsk = wp ? goalQuestion(wp, night.totalMin, night.baseMin) : null;
+  const result: Today = { meter, wavesDone, scene, sceneDone, next, optional, goOverAgain, finished, note: quizTomorrow(), backlog, comeback, shortNight, planLine: planNote, goalAsk, night };
   return getPreviewDone() ? previewDone(result) : result;
 }

@@ -6,13 +6,20 @@ import { getNewPerDay, getReviewsPerDay, getTargetRecall } from './settings';
 import { comebackCap } from './comeback';
 import { t } from './i18n';
 
-// FSRS: the same scheduling method Anki uses
-// Made again when Target recall changes (Settings)
-let made: { recall: number; s: ReturnType<typeof fsrs> } | null = null;
-function scheduler() {
-  const recall = getTargetRecall();
-  if (made?.recall !== recall) made = { recall, s: fsrs(generatorParameters({ enable_fuzz: true, request_retention: recall / 100 })) };
-  return made.s;
+// FSRS: the same scheduling method Anki uses. One per Target recall value: Settings' value, or a course's
+// stepped-up one after a bad grade (study schedule Batch 6, lib/course-plan.ts). Target recall only changes how
+// far apart reviews are planned; recall itself (retrievability) doesn't depend on it.
+const made = new Map<number, ReturnType<typeof fsrs>>();
+function scheduler(wordId?: string) {
+  const recall = (wordId && recallFor?.(wordId)) || getTargetRecall();
+  let s = made.get(recall);
+  if (!s) made.set(recall, (s = fsrs(generatorParameters({ enable_fuzz: true, request_retention: recall / 100 }))));
+  return s;
+}
+// A word's course Target recall (null = Settings' value); registered by course-plan.ts at import
+let recallFor: ((wordId: string) => number | null) | null = null;
+export function setRecallFor(fn: (wordId: string) => number | null) {
+  recallFor = fn;
 }
 
 export type Choice = 'repeat' | 'hard' | 'okay' | 'easy';
@@ -53,9 +60,9 @@ export function formatInterval(ms: number): string {
 }
 
 // What each button would do right now, e.g. { repeat: '1m', hard: '6m', okay: '10m', easy: '4d' }
-export function previewIntervals(card: Card): Record<Choice, string> {
+export function previewIntervals(card: Card, wordId?: string): Record<Choice, string> {
   const now = new Date();
-  const preview = scheduler().repeat(card, now);
+  const preview = scheduler(wordId).repeat(card, now);
   const out = {} as Record<Choice, string>;
   for (const choice of Object.keys(GRADE) as Choice[]) {
     out[choice] = formatInterval(preview[GRADE[choice]].card.due.getTime() - now.getTime());
@@ -92,7 +99,7 @@ export function applyRating(
   examId: string | null = null,
   wave: number | null = null,
 ): Card {
-  const { card: next } = scheduler().next(card, new Date(), GRADE[choice]);
+  const { card: next } = scheduler(wordId).next(card, new Date(), GRADE[choice]);
   saveCard(wordId, JSON.stringify(next), next.due.getTime());
   logReview(wordId, GRADE[choice], isNew, voiceId, guessOff, mode, examId, wave);
   const event: AnswerEvent = { wordId, before: isNew ? null : card, after: next, mode, wave, isNew, at: Date.now() };

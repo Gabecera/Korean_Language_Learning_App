@@ -10,12 +10,13 @@ import { GlowButton } from '../components/glass/glow-button';
 import { chipStyle, chipText, CloseButton, glassCard } from '../components/glass/form';
 import { getGroups } from '../lib/groups';
 import {
-  COURSE_DEFAULTS, COURSE_LEVELS, LIMITS, getCourseSettings, setCourseSetting,
+  COURSE_DEFAULTS, COURSE_LEVELS, GOAL_GRADES, LIMITS, getCourseSettings, setCourseSetting,
   type CourseSettings, type FinalCovers, type TonightCard, type WritingTimer, type WritingWords,
 } from '../lib/course-settings';
 import { TRACKS, TrackPicker } from '../components/track-picker';
 import { UndoToast } from '../components/undo-toast';
 import { offerUndo } from '../lib/undo';
+import { shareOf } from '../lib/grades';
 import { t as tr } from '../lib/i18n';
 
 // Course settings for one group you made (⋯ on the group page → Course settings).
@@ -184,6 +185,22 @@ export default function CourseSettingsScreen() {
           {stepper('secondsPerWord', tr('seconds per word', '단어당 초'), 's')}
         </View>
         <Text style={note}>{tr('Used for Home’s “about N min” estimate.', '홈의 “약 N분” 계산에 쓰여요.')}</Text>
+      </View>
+
+      <Text style={label}>{tr('TARGET GRADE', '목표 성적')}</Text>
+      <View style={card}>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {GOAL_GRADES.map((g) => {
+            const on = s.goalGrade === g;
+            return (
+              <Pressable key={g} onPress={() => change('goalGrade', g)} accessibilityState={{ selected: on }} accessibilityLabel={tr(`Target grade ${g}`, `목표 성적 ${g}`)}
+                style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 38, ...chipStyle(c, on) }}>
+                <Text style={{ ...chipText(c, on), fontSize: 15, fontWeight: '700' }}>{g}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={note}>{tr(`Every exam in this course aims at ${s.goalGrade} (${Math.round(shareOf(s.goalGrade) * 100)}%). A real grade under it brings words back a little sooner.`, `이 과정의 모든 시험이 ${s.goalGrade} (${Math.round(shareOf(s.goalGrade) * 100)}%)를 목표로 해요. 실제 성적이 그보다 낮으면 단어가 조금 더 자주 나와요.`)}</Text>
       </View>
 
       <Text style={label}>{tr('ADDING WORDS', '단어 추가')}</Text>

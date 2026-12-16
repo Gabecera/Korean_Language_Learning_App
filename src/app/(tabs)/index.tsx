@@ -22,6 +22,7 @@ import { streak } from '../../lib/streak';
 import { ExamPill, StreakPill } from '../../components/home/header-pills';
 import { trophyToShow } from '../../lib/trophy';
 import { MakeupLine } from '../../components/home/makeup-card';
+import { GoalQuestion } from '../../components/home/goal-question';
 import { homeMakeupLine, settleMakeups } from '../../lib/makeup';
 import { noteGain } from '../../lib/daily-goal';
 import { cramBelow, cramChip, cramToday, cramWords, settleCrams } from '../../lib/cram';
@@ -137,12 +138,13 @@ export default function HomeScreen() {
             </Glass>
           )}
           {next.kind === 'done' ? (
-            <DoneCard optional={t.optional} onOpen={(o) => nav.push(o.href)} note={t.note} backlog={t.backlog} comeback={t.comeback} shortNight={t.shortNight}
+            <DoneCard optional={t.optional} onOpen={(o) => nav.push(o.href)} note={t.note} backlog={t.backlog} comeback={t.comeback} shortNight={t.shortNight} planLine={t.planLine}
               goOverAgain={t.goOverAgain ? () => nav.push(t.goOverAgain!) : null} />
           ) : (
-            <NextCard step={next} onGo={() => go()} onSkip={skip} onShort={() => go(true)} note={t.note} comeback={t.comeback} night={t.night} />
+            <NextCard step={next} onGo={() => go()} onSkip={skip} onShort={() => go(true)} note={t.note} comeback={t.comeback} night={t.night} planLine={t.planLine} />
           )}
           {makeup && <MakeupLine m={makeup} onChange={refresh} />}
+          {t.goalAsk && <GoalQuestion q={t.goalAsk} onChange={refresh} />}
         </View>
       </ScrollView>
       <UndoToast onUndo={refresh} aboveTabBar />

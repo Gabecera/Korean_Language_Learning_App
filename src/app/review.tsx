@@ -284,7 +284,7 @@ export default function ReviewScreen() {
 
   // The scheduler's saved state for this card, and what each button would do
   const sched = useMemo(() => (card ? cardFor(card.id) : null), [card?.id, turn]);
-  const intervals = useMemo(() => (sched ? previewIntervals(sched.card) : null), [sched]);
+  const intervals = useMemo(() => (sched ? previewIntervals(sched.card, card?.id) : null), [sched, card?.id]);
 
 
   // Track the keyboard so the audio side can shrink and keep the input visible

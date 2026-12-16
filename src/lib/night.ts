@@ -25,6 +25,7 @@ type ReviewKind = Exclude<BlockKind, 'homework'>;
 // Limits in minutes for a 45-minute night; they scale with the course's Vocab time
 const NIGHT = 45;
 const BASE: Record<ReviewKind, number> = { exam: 10, tricky: 10, check: 3, fresh: 7, catchup: 5, early: 5 };
+export const AHEAD = { fresh: 4, tricky: 7 }; // when the course is ahead (study schedule Batch 6)
 const TRICKY_MAX = 10;                 // Tricky never goes over this, even with minutes passed on
 const TEST_TOMORROW_EXAM_MIN = 5;      // homework fills the night but there's a test tomorrow
 const CATCHUP_TEST_MIN = 10;           // Catch-up's limit when a test within 3 days needs its words (Batch 4)
@@ -134,7 +135,7 @@ export function boostMinutes(): number {
 // demandSec = what each review block would take tonight in full (time already spent + cards left)
 export function planLimits(o: {
   nightMin: number; vocabMin: number; homeworkMin: number; kind: NightKind; demandSec: Record<ReviewKind, number>;
-  boostMin: number; testTomorrow: boolean; catchupTest?: boolean;
+  boostMin: number; testTomorrow: boolean; catchupTest?: boolean; ahead?: boolean;
 }): Limits {
   const scale = o.vocabMin / NIGHT;
   const hasExam = o.demandSec.exam > 0;
@@ -145,7 +146,10 @@ export function planLimits(o: {
     ? [...(hasExam ? ['exam' as const] : []), 'tricky', 'early', 'catchup', 'check', 'fresh']
     : o.kind === 'comeback' ? ['catchup', 'exam', 'tricky'] : ['exam', 'tricky'];
   const lim: Record<ReviewKind, number> = { exam: 0, tricky: 0, check: 0, fresh: 0, catchup: 0, early: 0 };
-  for (const k of order) lim[k] = (k === 'catchup' && o.catchupTest ? CATCHUP_TEST_MIN : BASE[k]) * scale;
+  // Ahead (study schedule Batch 6, course-plan.ts: the last 2 real grades at or above the target): Keep fresh and
+  // Tricky get less. Exam words, Catch-up and Early words never do.
+  const base = (k: ReviewKind) => (k === 'catchup' && o.catchupTest ? CATCHUP_TEST_MIN : o.ahead && k in AHEAD ? AHEAD[k as 'fresh' | 'tricky'] : BASE[k]);
+  for (const k of order) lim[k] = base(k) * scale;
   let avail = Math.max(0, o.nightMin - o.homeworkMin);
   if (avail <= 0) {
     // Homework fills the night: no reviews, except a few exam words before a test
@@ -187,6 +191,7 @@ export function capsFor(o: {
   nightMin: number; vocabMin: number; homeworkMin: number; kind: () => NightKind; secPerCard: number;
   catchup?: () => { sec: number; testSoon: boolean };
   early?: () => number;
+  ahead?: boolean;
 }, out: { limits: Limits | null }) {
   return (demand: Record<RequiredWave, number>): Partial<Record<RequiredWave, number>> => {
     const spent = blockSpentSec();
@@ -199,7 +204,7 @@ export function capsFor(o: {
     demandSec.early = o.early?.() ?? 0;
     const limits = planLimits({
       nightMin: o.nightMin, vocabMin: o.vocabMin, homeworkMin: o.homeworkMin, kind: o.kind(), demandSec,
-      boostMin: boostMinutes(), testTomorrow: testTomorrow(), catchupTest: cu.testSoon,
+      boostMin: boostMinutes(), testTomorrow: testTomorrow(), catchupTest: cu.testSoon, ahead: o.ahead,
     });
     out.limits = limits;
     const caps: Partial<Record<RequiredWave, number>> = {};

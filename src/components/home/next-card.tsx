@@ -15,7 +15,7 @@ import { t } from '../../lib/i18n';
 // small glass pills, a quiet link.
 // Study schedule Batch 2: when the next thing is tonight's homework or a review block, the card lists
 // tonight's blocks with their minutes ("TONIGHT · 14 min"; done = ✓ + the real minutes) above the button.
-export function NextCard({ step, onGo, onSkip, onShort, note, comeback = null, night = null }: { step: Exclude<NextStep, { kind: 'done' }>; onGo: () => void; onSkip: () => void; onShort?: () => void; note: string | null; comeback?: string | null; night?: NightPlan | null }) {
+export function NextCard({ step, onGo, onSkip, onShort, note, comeback = null, night = null, planLine = null }: { step: Exclude<NextStep, { kind: 'done' }>; onGo: () => void; onSkip: () => void; onShort?: () => void; note: string | null; comeback?: string | null; night?: NightPlan | null; planLine?: string | null }) {
   const c = useTheme();
   const block = step.kind === 'homework' || step.kind === 'wave' || step.kind === 'catchup' || step.kind === 'early';
   const list = night && block && night.blocks.some((b) => !b.done) ? night : null;
@@ -75,6 +75,7 @@ export function NextCard({ step, onGo, onSkip, onShort, note, comeback = null, n
         </Pressable>
       )}
       {comeback && <NoteLine text={comeback} icon="arrow.uturn.backward" />}
+      {planLine && <NoteLine text={planLine} icon="chart.line.uptrend.xyaxis" />}
       {note && <NoteLine text={note} />}
     </Glass>
   );
@@ -101,17 +102,17 @@ function upNextTitle(title: string): string {
 
 // A small line at the bottom of the card, e.g. "Quiz tomorrow · 3과–5과", or after 2+ days off
 // "Welcome back · catching up over a few nights" (lib/comeback.ts)
-function NoteLine({ text, icon = 'calendar' }: { text: string; icon?: 'calendar' | 'arrow.uturn.backward' }) {
+function NoteLine({ text, icon = 'calendar' }: { text: string; icon?: 'calendar' | 'arrow.uturn.backward' | 'chart.line.uptrend.xyaxis' }) {
   const c = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', marginTop: 10 }}>
       <SymbolView name={icon} size={13} tintColor={c.textSecondary} />
-      <Text style={{ fontSize: 13, color: c.textSecondary }}>{text}</Text>
+      <Text style={{ fontSize: 13, color: c.textSecondary, flexShrink: 1, textAlign: 'center' }}>{text}</Text>
     </View>
   );
 }
 
-export function DoneCard({ optional, onOpen, goOverAgain, note, backlog, comeback = null, shortNight = null }: { optional: Optional[]; onOpen: (o: Optional) => void; goOverAgain: (() => void) | null; note: string | null; backlog?: string | null; comeback?: string | null; shortNight?: string | null }) {
+export function DoneCard({ optional, onOpen, goOverAgain, note, backlog, comeback = null, shortNight = null, planLine = null }: { optional: Optional[]; onOpen: (o: Optional) => void; goOverAgain: (() => void) | null; note: string | null; backlog?: string | null; comeback?: string | null; shortNight?: string | null; planLine?: string | null }) {
   const c = useTheme();
   return (
     <Glass style={{ padding: 18, gap: 12 }}>
@@ -141,6 +142,7 @@ export function DoneCard({ optional, onOpen, goOverAgain, note, backlog, comebac
       )}
       {shortNight && <NoteLine text={shortNight} />}
       {comeback && <NoteLine text={comeback} icon="arrow.uturn.backward" />}
+      {planLine && <NoteLine text={planLine} icon="chart.line.uptrend.xyaxis" />}
       {note && <NoteLine text={note} />}
       {/* New words piling up faster than you learn them: a quiet line, tap = Settings (New words a day) */}
       {backlog && (

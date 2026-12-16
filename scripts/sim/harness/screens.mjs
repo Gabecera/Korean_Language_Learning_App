@@ -14,7 +14,7 @@ import { existingWord, getGroups } from '../../../src/lib/groups';
 import { searchWord, examplesFor } from '../../../src/lib/krdict';
 import { growth, rememberedCount } from '../../../src/lib/growth';
 import { today, homeworkPart, startHomeworkHref, startWarmupHref, skipQuizMisses, skipWarmup } from '../../../src/lib/today';
-import { examStatus, windowExam } from '../../../src/lib/exam-status';
+import { examStatus, forgetExamStatus, windowExam } from '../../../src/lib/exam-status';
 import { projection, startBoost, tonightGain, setPretendShort } from '../../../src/lib/exam-projection';
 import { addExam, updateExam, suggestExam, suggestQuiz, dayStart, getExam as getExamById } from '../../../src/lib/exams';
 import { saveMisses } from '../../../src/lib/quiz-misses';
@@ -78,6 +78,15 @@ export function newGroup(name, level) {
   const g = addUserGroup(name);
   setCourseSetting(g.id, 'courseLevel', level);
   return g.id;
+}
+// ---------- Course settings → TARGET GRADE chips: src/app/course-settings.tsx (study schedule Batch 6) ----------
+export function setGoalGrade(groupId, grade) {
+  setCourseSetting(groupId, 'goalGrade', grade);
+}
+// ---------- Home's target question → Yes: src/components/home/goal-question.tsx ----------
+export function goalYes(q) {
+  startBoost(q.exam, q.minutes);
+  forgetExamStatus();
 }
 
 // ---------- + New unit: src/app/add-words.tsx newUnitHere() ----------
@@ -168,7 +177,9 @@ export function moveExam(examId, date) {
 export function markMisses(examId, ids) {
   const { added } = saveMisses(examId, ids);
   void pushQueue();
-  return added;
+  // Check 21 (Batch 6): no missed word stays "I know it"
+  const track = new Map(getGroups().flatMap((g) => g.words).map((w) => [w.id, w.track]));
+  return { added, knownLeft: ids.filter((id) => track.get(id) === 'known').length };
 }
 
 // ---------- Exam details → the minutes slider + "Add N min a night": src/app/exam-details.tsx (Batch 6) ----------

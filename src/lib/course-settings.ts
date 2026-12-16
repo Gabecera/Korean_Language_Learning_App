@@ -55,7 +55,11 @@ export type CourseSettings = {
   busyNights: number;        // how many nights before (0 = off)
   weekendCatchUp: boolean;   // the weekend after a busy night: offer a Catch-up
   catchUpMin: number;        // its length
+  // Target grade (study schedule Batch 6): every exam of the course aims at it (C 70 · B 80 · A 90 · A+ 95)
+  goalGrade: GoalGrade;
 };
+export type GoalGrade = 'C' | 'B' | 'A' | 'A+';
+export const GOAL_GRADES: GoalGrade[] = ['C', 'B', 'A', 'A+'];
 
 export const COURSE_DEFAULTS: CourseSettings = {
   correctInARow: 2,
@@ -90,6 +94,7 @@ export const COURSE_DEFAULTS: CourseSettings = {
   busyNights: 2,
   weekendCatchUp: true,
   catchUpMin: 60,
+  goalGrade: 'A',
 };
 
 // Allowed ranges (the settings screen's steppers use them too)
@@ -140,6 +145,7 @@ function clean<K extends keyof CourseSettings>(key: K, value: unknown): CourseSe
   if (key === 'writingStyle') return (['haeyo', 'handa'].includes(value as string) ? value : fallback) as CourseSettings[K];
   if (key === 'writingFormat') return (['paragraph', 'sentences'].includes(value as string) ? value : fallback) as CourseSettings[K];
   if (key === 'writingTimer') return (['off', 'up', 'down'].includes(value as string) ? value : fallback) as CourseSettings[K];
+  if (key === 'goalGrade') return (GOAL_GRADES.includes(value as GoalGrade) ? value : fallback) as CourseSettings[K];
   if (key === 'courseLevel') return (COURSE_LEVELS.includes(value as CourseLevel) ? value : fallback) as CourseSettings[K];
   return fallback;
 }

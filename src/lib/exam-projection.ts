@@ -1,5 +1,6 @@
 import { getCourseSettings } from './course-settings';
-import { letterOf, nextGrade } from './grades';
+import { letterOf, nextGrade, shareOf } from './grades';
+import { partOn } from './sched-parts';
 import { db, loadSavedCards } from './db';
 import { MAX_BOOST_MIN, allBoosts, getBoost, putBoost, removeBoost, wordsPerNight } from './exam-boost';
 import { KNOWN_RECALL } from '../data/words';
@@ -30,7 +31,11 @@ import { isKo, locale, shortDate, t } from './i18n';
 // exam_progress), Forecast (today → exam day, rising as the planned prep happens, flat before the
 // prep window), Goal path (start → 90%).
 
-export const GOAL_SHARE = 0.9;
+export const GOAL_SHARE = 0.9; // the default target (A); each course picks its own (study schedule Batch 6)
+// The share an exam aims at: its course's target grade (Course settings → TARGET GRADE)
+export function goalShare(e: { groupId: string }): number {
+  return partOn('goal') ? shareOf(getCourseSettings(e.groupId).goalGrade) : GOAL_SHARE;
+}
 const DAY = 86_400_000;
 const CHART_DAYS = 30; // the chart never starts more than this many days before the exam
 const BOOST_MIN_NIGHTS = 3; // "+N min a night" stays on at least this many nights once turned on
@@ -65,7 +70,7 @@ export type Projection = {
   scoreNow: number;        // expected score with what's scheduled (0–1)
   earned: number;          // recall at exam time with no more reviews: earned so far (0–1, Batch 6b)
   score: number;           // expected score with the planned prep too: the forecast (0–1)
-  goal: number;            // GOAL_SHARE
+  goal: number;            // goalShare(e): the course's target grade
   short: boolean;          // score under the goal
   planned: number;         // pool words with prep reviews still planned
   pool: PrepWord[];        // still shaky, shakiest first
@@ -93,7 +98,7 @@ export type Milestone = {
   day: number;             // its date (local midnight)
   short: string;           // chart label: "Q3"
   scope: string;           // "Unit 3" / "4A"
-  goal: number;            // the big exam's average needed by this day (GOAL_SHARE × covered words ÷ all words)
+  goal: number;            // the big exam's average needed by this day (goalShare × covered words ÷ all words)
   value: number | null;    // the big exam's line that day: past = what you had, later = the forecast
   past: boolean;
   ok: boolean;             // value reaches the goal; once the quiz has a real score: `adjusted` reaches it
@@ -190,7 +195,11 @@ const cache = new Map<string, { at: number; date: number | null; value: Projecti
 export function forgetProjections() {
   cache.clear();
   biasCache.clear();
+  for (const fn of forgetListeners) fn();
 }
+// Others that keep numbers made from real results (course-plan.ts) forget them too
+const forgetListeners: (() => void)[] = [];
+export const onForgetProjections = (fn: () => void) => forgetListeners.push(fn);
 
 // ---------- Forecast correction from your real results ----------
 // FSRS's recall is an average over many learners; how a student actually does on a paper exam can sit well
@@ -238,6 +247,22 @@ export function quizWordsAt(e: Exam) {
 }
 // 0.85 → "85%": a real result, shown as it is (not capped at 99% like predictions)
 export const realPct = (x: number) => `${Math.round(x * 100)}%`;
+
+// Just the real results of exams that are over, oldest first, without the expected score (no projection: cheap).
+// course-plan.ts (study schedule Batch 6) only needs these.
+export function realResults(): { exam: Exam; day: number; real: number }[] {
+  const now = Date.now();
+  const out: { exam: Exam; day: number; real: number }[] = [];
+  for (const g of listUserGroups()) {
+    for (const e of listExams(g.id)) {
+      const over = examHappenedAt(e);
+      if (e.date === null || over === null || over > now) continue;
+      const real = realScore(e);
+      if (real !== null) out.push({ exam: e, day: dayStart(e.date), real });
+    }
+  }
+  return out.sort((a, b) => a.day - b.day);
+}
 
 export function examResults(before = Infinity): ExamResult[] {
   const now = Date.now();
@@ -288,6 +313,7 @@ export function setPretendShort(on: boolean) {
 // The milestones of exam e (none for quizzes): see Milestone. `valueAt(day)` = the big exam's line that day
 // (history for past days, the forecast later); `total` = its Keep words.
 function milestonesFor(e: Exam, unitsWith: UnitSums, total: number, valueAt: (day: number) => number | null): Milestone[] {
+  const G = goalShare(e);
   if (e.kind === 'quiz' || e.date === null || total <= 0) return [];
   const examDay = dayStart(e.date);
   const units = listUnits(e.groupId);
@@ -309,7 +335,7 @@ function milestonesFor(e: Exam, unitsWith: UnitSums, total: number, valueAt: (da
     const num = m.name.match(/\d+/g)?.at(-1); // the last number: "Quiz 1A-2" → 2, "Quiz 7" → 7
     const short = m.kind === 'quiz' ? `Q${num ?? quizNo}` : m.name.slice(0, 3);
     const words = [...covered].reduce((a, id) => a + (unitsWith[id]?.[1] ?? 0), 0);
-    const goal = GOAL_SHARE * Math.min(1, words / total);
+    const goal = G * Math.min(1, words / total);
     const past = day < today;
     const real = past ? realScore(m) : null; // a quiz you marked: judged on its own score, not the app's guess
     const expected = real === null ? null : (m.kind === 'quiz' ? null : m.scoreExpected) ?? projection(m)?.rawScore ?? null;
@@ -349,6 +375,7 @@ function spread(count: number, from: number, to: number): number[] {
 }
 
 function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | null {
+  const G = goalShare(e);
   if (e.date === null) return null;
   const examDay = dayStart(e.date);
   const today = dayStart(Date.now());
@@ -373,13 +400,13 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
     const counted = Object.values(unitsLast).reduce((a, u) => a + u[1], 0);
     const valueAt = (day: number) => [...h].reverse().find((pt) => pt.day <= day)?.value ?? null;
     const milestones = milestonesFor(e, unitsLast, counted, valueAt).filter((m) => m.day >= h[0].day);
-    const goalLine: Point[] = [{ day: h[0].day, value: Math.min(h[0].value, milestones[0]?.goal ?? GOAL_SHARE) }];
+    const goalLine: Point[] = [{ day: h[0].day, value: Math.min(h[0].value, milestones[0]?.goal ?? G) }];
     for (const m of milestones) if (m.day > h[0].day) goalLine.push({ day: m.day, value: m.goal });
-    goalLine.push({ day: examDay, value: GOAL_SHARE });
+    goalLine.push({ day: examDay, value: G });
     return {
       exam: e, days, words: last.total, total: last.total, notStudied: 0, ready: last.ready, scoreNow: final, earned: final, score: final,
-      goal: GOAL_SHARE, short: final < GOAL_SHARE, planned: 0, pool: [], hasPrep, prepStart, boost: null,
-      amber: (realScore(e) ?? final) < GOAL_SHARE, // your real score decides the color once it's in
+      goal: G, short: final < G, planned: 0, pool: [], hasPrep, prepStart, boost: null,
+      amber: (realScore(e) ?? final) < G, // your real score decides the color once it's in
       history: h, forecastLine: [], goalLine, start: h[0].day,
       milestones, bias: 0, biasFrom: 0, rawScore: final,
     };
@@ -433,7 +460,7 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
   const scoreNow = adj(rawNow);
   const earned = Math.min(scoreNow, adj(rawEarned));
   const pretend = getPretendShort();
-  const score = pretend ? Math.min(adj(rawScore), GOAL_SHARE - 0.04) : adj(rawScore); // (can be under today's: test only)
+  const score = pretend ? Math.min(adj(rawScore), G - 0.04) : adj(rawScore); // (can be under today's: test only)
   const unitsNow: UnitSums = {};
   const unitsWith: UnitSums = {};
   for (const x of scored) {
@@ -467,7 +494,7 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
 
   const first = h[0] ?? { day: today, value: earned };
   const pool = [...p.pool].sort((a, b) => Number(b.tricky) - Number(a.tricky) || a.recall - b.recall);
-  const short = score < GOAL_SHARE;
+  const short = score < G;
 
   // Extra minutes: they can fix "stuck" words (had their prep reviews, still shaky; the forecast
   // doesn't plan more for them). Like prep, each gets 2 more reviews on different days.
@@ -505,14 +532,14 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
       .filter((g) => g.gain >= 0.005) // half a point or more: words already sure don't take up minutes
       .sort((a, b2) => b2.gain - a.gain);
     const nights = days; // tonight through the night before the exam
-    const kit = { gains, base: score, n, nights, pretend, forecastLine, today };
+    const kit = { goal: G, gains, base: score, n, nights, pretend, forecastLine, today };
     let needed: number | null = null;
-    for (let m = 1; m <= MAX_BOOST_MIN && needed === null; m++) if (forecastWith(kit, m) >= GOAL_SHARE) needed = m;
+    for (let m = 1; m <= MAX_BOOST_MIN && needed === null; m++) if (forecastWith(kit, m) >= G) needed = m;
     const on = !!b && !b.offDay;
     const minutes = on ? b!.minutes : needed ?? MAX_BOOST_MIN;
     const bf = forecastWith(kit, minutes);
     boost = {
-      on, minutes, forecast: bf, reachable: bf >= GOAL_SHARE, line: lineWith(kit, bf), offToday: b?.offDay === today,
+      on, minutes, forecast: bf, reachable: bf >= G, line: lineWith(kit, bf), offToday: b?.offDay === today,
       tonight: on && b!.day === today && b!.ids ? b!.ids.length : wordsPerNight(minutes),
       gains, base: score, n, nights, needed,
     };
@@ -527,11 +554,11 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
   const milestones = milestonesFor(e, unitsWith, scored.length, valueAt);
   // The goal path climbs through the milestones' goals to 90% on exam day
   const later = milestones.filter((m) => m.day > first.day);
-  const goalLine: Point[] = [{ day: first.day, value: Math.min(first.value, later[0]?.goal ?? GOAL_SHARE) }];
+  const goalLine: Point[] = [{ day: first.day, value: Math.min(first.value, later[0]?.goal ?? G) }];
   for (const m of later) goalLine.push({ day: m.day, value: m.goal });
-  goalLine.push({ day: examDay, value: GOAL_SHARE });
+  goalLine.push({ day: examDay, value: G });
   return {
-    exam: e, days, words: scored.length, total, notStudied: p.notStudied, ready, scoreNow, earned, score, goal: GOAL_SHARE, short,
+    exam: e, days, words: scored.length, total, notStudied: p.notStudied, ready, scoreNow, earned, score, goal: G, short,
     planned, pool, hasPrep, prepStart, history: historyPts,
     forecastLine, goalLine, start, milestones, bias, biasFrom, rawScore,
     boost, amber: short && !(boost?.on && boost.reachable),
@@ -540,7 +567,7 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
 
 // ---------- The minutes slider (Batch 6) ----------
 
-type BoostKit = { gains: { id: string; unit: string; gain: number }[]; base: number; n: number; nights: number; pretend?: boolean; forecastLine: Point[]; today: number };
+type BoostKit = { goal: number; gains: { id: string; unit: string; gain: number }[]; base: number; n: number; nights: number; pretend?: boolean; forecastLine: Point[]; today: number };
 
 // The forecast with m extra minutes a night: like prep, each fixed stuck word gets 2 more reviews, so
 // m minutes fix wordsPerNight(m) × nights ÷ 2 of them, shakiest first
@@ -548,7 +575,7 @@ function forecastWith(k: BoostKit, m: number): number {
   if (m <= 0) return k.base;
   const fix = Math.min(k.gains.length, Math.floor((wordsPerNight(m) * k.nights) / PREP.reviewsPerWord));
   const gain = k.gains.slice(0, fix).reduce((a, g) => a + g.gain, 0) / k.n;
-  return Math.min(1, k.pretend ? Math.max(k.base + gain, GOAL_SHARE + 0.01) : k.base + gain);
+  return Math.min(1, k.pretend ? Math.max(k.base + gain, k.goal + 0.01) : k.base + gain);
 }
 
 // The chart's "With +N min" line: the forecast line plus the gain, growing night by night
@@ -561,7 +588,7 @@ function lineWith(k: BoostKit, bf: number): Point[] {
 }
 
 const kitOf = (p: Projection): BoostKit | null => p.boost
-  ? { gains: p.boost.gains, base: p.boost.base, n: p.boost.n, nights: p.boost.nights, pretend: getPretendShort(), forecastLine: p.forecastLine, today: dayStart(Date.now()) }
+  ? { goal: p.goal, gains: p.boost.gains, base: p.boost.base, n: p.boost.n, nights: p.boost.nights, pretend: getPretendShort(), forecastLine: p.forecastLine, today: dayStart(Date.now()) }
   : null;
 
 // A milestone with m minutes: its units' stuck words, as many as the nights until it allow
@@ -698,6 +725,26 @@ export function tonightGain(e: Exam | null): TonightGain | null {
 }
 
 // Turn the extra minutes on/off (the details page). The cached projection is dropped so the page redraws.
+// Study schedule Batch 6: the target-grade question, "You're on track for a B. Add 5 minutes a night to reach
+// an A?" Shown while the forecast is under the course's target, the extra minutes are offered but off, and No
+// wasn't tapped for this exam and target letter. `tonightMin` / `nightMin` = tonight's plan and the night's
+// minutes (Vocab time): when the minutes needed don't fit (or even 30 don't reach it), it only says so.
+export type GoalAsk = { exam: Exam; text: string; minutes: number; canAdd: boolean; key: string };
+export function goalQuestion(p: Projection, tonightMin: number, nightMin: number): GoalAsk | null {
+  if (!partOn('goal') || !p.short || !p.boost || p.boost.on || p.days < 1) return null;
+  const goal = getCourseSettings(p.exam.groupId).goalGrade;
+  const key = `goalAsk.${p.exam.id}.${goal}`;
+  if (localStorage.getItem(key)) return null;
+  const now = letterOf(p.score);
+  const m = p.boost.minutes;
+  if (!p.boost.reachable || tonightMin + m > nightMin) {
+    return { exam: p.exam, minutes: m, canAdd: false, key, text: t(`You're on track for ${article(now)} ${now}. ${article(goal, true)} ${goal} would need more than your ${nightMin} minutes a night.`, `지금은 ${now}를 받을 것 같아요. ${goal}를 받으려면 매일 밤 ${nightMin}분보다 더 필요해요.`) };
+  }
+  return { exam: p.exam, minutes: m, canAdd: true, key, text: t(`You're on track for ${article(now)} ${now}. Add ${m} ${m === 1 ? 'minute' : 'minutes'} a night to reach ${article(goal)} ${goal}?`, `지금은 ${now}를 받을 것 같아요. 매일 밤 ${m}분 더 해서 ${goal}를 목표로 할까요?`) };
+}
+const article = (letter: string, cap = false) => (/^[AEF]/.test(letter) ? (cap ? 'An' : 'an') : (cap ? 'A' : 'a'));
+export const dismissGoalQuestion = (q: GoalAsk) => localStorage.setItem(q.key, String(Date.now()));
+
 export function startBoost(e: Exam, minutes: number) {
   putBoost(e.id, { minutes, since: Date.now() });
   cache.delete(e.id);
@@ -753,13 +800,13 @@ export const pct = (x: number) => `${pctNum(x)}%`;
 // "On track: about 92% by Dec 30" / "A little short: about 84% (goal 90%)"
 export function statusText(p: Projection): { title: string; detail: string } {
   const date = shortDate(p.exam.date!);
-  const goal = pct(GOAL_SHARE);
+  const goal = pct(p.goal);
   const solid = t(`${p.ready} of ${p.words} words solid`, `단어 ${p.words}개 중 ${p.ready}개 확실`);
   if (p.days < 0) {
     const r = realScore(p.exam);
     // Your real score, once it's in, is the headline: reached = 90% or more; under it, no congratulations,
     // just what happens next (the forecast aims lower, missed words come first)
-    if (r !== null && r >= GOAL_SHARE - 1e-9) {
+    if (r !== null && r >= p.goal - 1e-9) {
       return { title: t(`Your Grade ${letterOf(r)} · ${realPct(r)} · goal reached ✓`, `내 성적 ${letterOf(r)} · ${realPct(r)} · 목표 달성 ✓`), detail: t(`Expected ${pct(p.score)} on exam day · ${solid}. 수고했어요!`, `시험 날 예상 ${pct(p.score)} · ${solid}. 수고했어요!`) };
     }
     if (r !== null) {

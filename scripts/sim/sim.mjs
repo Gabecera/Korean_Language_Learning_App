@@ -16,6 +16,8 @@
 // --ava-joins-late                  study schedule Batch 4: Ava joins the class in week 4 (adds weeks 1–3 on her first day)
 // --ava-five-min                    study schedule Batch 5: Ava taps Only 5 minutes every Wednesday
 // --rosa-trip                       study schedule Batch 5: Rosa adds a Fri–Sun trip in week 10 on the Monday before
+// --parts recall,ahead              study schedule Batch 6: only these parts on (goal, recall, ahead, known; none = all off)
+// --priya-aplus                     study schedule Batch 6: Priya's course aims at A+ and she says Yes to the target question
 // --save-phone <bot>@<date>         (repeatable) at the end of that study day, a copy of the bot's phone database in
 //                                   runs/<run>/phones/<bot>-<date>.db + .json (date, time zone, localStorage), for the
 //                                   app's Developer tools → Open bot's phone (start node scripts/sim/phone-server.mjs)
@@ -37,7 +39,7 @@ import { reviewsMd } from './harness/reviews.mjs';
 import { compareRuns } from './harness/compare.mjs';
 
 const DEFAULT_START = '2026-09-07'; // a Monday, for courses without real dates (week numbers and weekdays are kept)
-const FLAGS = ['--bot', '--days', '--start', '--seed', '--all', '--until-final', '--keep-remote', '--check-adds', '--no-restore', '--no-repeat', '--rosa-skips-hospital-homework', '--marcus-no-cram', '--ava-joins-late', '--ava-five-min', '--rosa-trip', '--compare', '--save-phone'];
+const FLAGS = ['--bot', '--days', '--start', '--seed', '--all', '--until-final', '--keep-remote', '--check-adds', '--no-restore', '--no-repeat', '--rosa-skips-hospital-homework', '--marcus-no-cram', '--ava-joins-late', '--ava-five-min', '--rosa-trip', '--priya-aplus', '--parts', '--compare', '--save-phone'];
 const argv = process.argv.slice(2);
 const opt = (name) => {
   const i = argv.indexOf(`--${name}`);
@@ -81,6 +83,12 @@ const lateJoin = has('ava-joins-late');
 if (lateJoin && !bots.includes('ava')) stop('--ava-joins-late needs Ava in the run (--bot ava).');
 const fiveMin = has('ava-five-min');
 if (fiveMin && !bots.includes('ava')) stop('--ava-five-min needs Ava in the run (--bot ava).');
+// Study schedule Batch 6: --parts recall,ahead = only those parts on (goal, recall, ahead, known; default all);
+// --priya-aplus = Priya's course aims at A+ and she says Yes to the target question
+const parts = opt('parts') ?? null;
+if (parts !== null && !/^(goal|recall|ahead|known|none)(,(goal|recall|ahead|known))*$/.test(parts)) stop('--parts takes a comma list of goal, recall, ahead, known (or none).');
+const priyaAplus = has('priya-aplus');
+if (priyaAplus && !bots.includes('priya')) stop('--priya-aplus needs Priya in the run (--bot priya).');
 const rosaTrip = has('rosa-trip');
 if (rosaTrip && !bots.includes('rosa')) stop('--rosa-trip needs Rosa in the run (--bot rosa).');
 
@@ -134,7 +142,7 @@ if (Object.keys(savePhones).length && checkAdds) stop('--save-phone can\'t be us
 
 // One bundle for this run, in runs/<today>-seed<n>/ (-2, -3… if that exists)
 const localToday = new Date().toLocaleDateString('en-CA');
-const baseId = checkAdds ? `${localToday}-check-adds` : `${localToday}-seed${seed}${rosaSkips ? '-rosa-skips-hospital-homework' : ''}${noCram ? '-marcus-no-cram' : ''}${lateJoin ? '-ava-joins-late' : ''}${fiveMin ? '-ava-five-min' : ''}${rosaTrip ? '-rosa-trip' : ''}`;
+const baseId = checkAdds ? `${localToday}-check-adds` : `${localToday}-seed${seed}${rosaSkips ? '-rosa-skips-hospital-homework' : ''}${noCram ? '-marcus-no-cram' : ''}${lateJoin ? '-ava-joins-late' : ''}${fiveMin ? '-ava-five-min' : ''}${rosaTrip ? '-rosa-trip' : ''}${priyaAplus ? '-priya-aplus' : ''}${parts !== null ? `-parts-${parts.replace(/,/g, '+')}` : ''}`;
 let runId = baseId;
 for (let n = 2; existsSync(join(ROOT, 'scripts', 'sim', 'runs', runId)); n++) runId = `${baseId}-${n}`;
 const runDir = join(ROOT, 'scripts', 'sim', 'runs', runId);
@@ -175,6 +183,8 @@ function child(bot, { mode = 'run', outDir = runDir, dbDir, startAt, tz, log, ex
         ...(lateJoin && bot === 'ava' ? { SIM_VARIANT: 'ava-joins-late' } : {}),
         ...(fiveMin && bot === 'ava' ? { SIM_VARIANT: 'ava-five-min' } : {}),
         ...(rosaTrip && bot === 'rosa' ? { SIM_VARIANT: 'rosa-trip' } : {}),
+        ...(priyaAplus && bot === 'priya' ? { SIM_VARIANT: 'priya-aplus' } : {}),
+        ...(parts !== null ? { SIM_PARTS: parts } : {}),
         NODE_NO_WARNINGS: '1',
         ...(process.env.SIM_DEBUG ? { SIM_DEBUG: '1' } : {}),
         ...extra,

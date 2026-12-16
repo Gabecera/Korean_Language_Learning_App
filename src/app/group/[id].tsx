@@ -26,7 +26,7 @@ import {
 } from '../../lib/user-words';
 import { courseHomework, finishedHomework, openSession, pileName, startSession } from '../../lib/homework';
 import { EXAM_KINDS, coversAll, dayStart, examUnits, examWhen, listExams, relativeDay, setUnitQuiz, unitQuiz, type Exam } from '../../lib/exams';
-import { GOAL_SHARE, examHeading, pct, projection, realPct, realScore, type Projection } from '../../lib/exam-projection';
+import { examHeading, pct, projection, realPct, realScore, type Projection } from '../../lib/exam-projection';
 import { allTricky } from '../../lib/tricky';
 import { offerUndo } from '../../lib/undo';
 import { writingCount } from '../../lib/writing';
@@ -216,7 +216,7 @@ export default function GroupScreen() {
     if (!p) return 'plain';
     if (p.days < 0) {
       const real = realScore(e); // your real result decides it once there is one
-      return (real !== null ? real >= GOAL_SHARE : !p.short) ? 'good' : 'plain';
+      return (real !== null ? real >= p.goal : !p.short) ? 'good' : 'plain';
     }
     return p.amber ? 'amber' : 'good';
   };
@@ -226,7 +226,7 @@ export default function GroupScreen() {
     if (!p) return e.date < today ? `${shortDate(e.date)} · ${t('done', '끝')}` : `${relativeDay(e.date)} · ${shortDate(e.date)}`;
     if (p.days < 0) {
       const real = realScore(e); // a typed score, or a quiz's marked misses
-      const ok = real !== null ? real >= GOAL_SHARE : !p.short;
+      const ok = real !== null ? real >= p.goal : !p.short;
       return `${shortDate(e.date)} · ${real !== null ? t(`your score ${realPct(real)}`, `내 점수 ${realPct(real)}`) : t(`expected ${pct(p.score)}`, `예상 ${pct(p.score)}`)}${ok ? ' ✓' : ''}`;
     }
     if (p.days === 0) return t('Today · 화이팅!', '오늘 · 화이팅!');

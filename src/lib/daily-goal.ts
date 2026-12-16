@@ -3,7 +3,7 @@ import type { Card } from 'ts-fsrs';
 import { countsForExam, isKept } from '../data/words';
 import { db } from './db';
 import { dayStart, studyDay } from './day';
-import { GOAL_SHARE, projection } from './exam-projection';
+import { GOAL_SHARE, goalShare, projection } from './exam-projection';
 import { examMoment, examWords, getExam, listExams, type Exam } from './exams';
 import { onAnswer, recallAt, type AnswerEvent } from './scheduler';
 import { weekDays, type DayKind } from './streak';
@@ -150,7 +150,7 @@ function studyDaysLeft(e: Exam, now = Date.now()): number {
 }
 
 // The plain average still needed per study day (THIS WEEK's "Needed a day"), in points
-const goalFrom = (start: number, days: number) => Math.max(0, (GOAL_SHARE - start) * 100) / days;
+const goalFrom = (goal: number, start: number, days: number) => Math.max(0, (goal - start) * 100) / days;
 
 // An exam's Keep words (the "N" that turns points into words: words = points × N ÷ 100). Past exams too.
 const sizes = new Map<string, { n: number; at: number }>();
@@ -204,7 +204,7 @@ export function autoGoal(e: Exam, start: number, now = Date.now()): number {
   const rebase = !!last && start < last.start - REBASE_DROP;
   const from = rebase ? today : first?.day ?? today;
   const start0 = rebase ? start : first?.start ?? start;
-  const target = Math.max(0, (GOAL_SHARE - start0) * 100) * (studyDaysBetween(from, weekEnd) / studyDaysBetween(from, end));
+  const target = Math.max(0, (goalShare(e) - start0) * 100) * (studyDaysBetween(from, weekEnd) / studyDaysBetween(from, end));
   const done = db.getFirstSync<{ pts: number | null }>(
     'SELECT SUM(points) AS pts FROM day_actions WHERE exam_id = ? AND day >= ? AND day < ?', [e.id, from, today],
   )?.pts ?? 0;
@@ -355,9 +355,9 @@ export function thisWeek(): Week {
   }
   return {
     exam, exams, chain: exam ? goalChain(exam) : null, earned: p?.earned ?? null,
-    size, earnedWords: p ? Math.min(0.99, p.earned) * size : null, goalWords: GOAL_SHARE * size,
+    size, earnedWords: p ? Math.min(0.99, p.earned) * size : null, goalWords: (p?.goal ?? (exam ? goalShare(exam) : GOAL_SHARE)) * size,
     daysLeft: exam ? studyDaysLeft(exam) : null,
-    needPerDay: exam && p ? w(goalFrom(p.earned, studyDaysLeft(exam))) : null,
+    needPerDay: exam && p ? w(goalFrom(p.goal, p.earned, studyDaysLeft(exam))) : null,
     columns, today, goalToday, todayLine, behindLine, missed,
   };
 }
