@@ -41,15 +41,13 @@ export function atRiskLine(): number {
 //     "12 exam words left · do them tonight?". examPastLimit (a "+5 min a night" is on = yes) keeps them
 //     required instead (`examOverLimit` counts them). Exam words never use up the time budget.
 //   wholePile = these are all your reviews, so a comeback cap may apply (lib/comeback.ts).
-//   hold = cards kept out (a make-up waiting for them, lib/makeup.ts); extra = tonight's share of a make-up
-//     spread over 3 nights: wave 3, never cut by the limit or the time budget (a choice, like the bonus).
+//   hold = cards kept out (a "make it up now" session waiting for them, lib/makeup.ts)
 //   caps(demand) (Today's review, night.ts; study schedule Batch 2): given how many cards each required wave
 //     has tonight, how many it may hold (its minutes); the rest are leftover. Replaces budgetSec / wave1Only.
 export type WaveOpts = {
   exam?: (dueIds: Set<string>) => { ids: string[]; pastLimit: boolean };
   wholePile?: boolean;
   hold?: Set<string>;
-  extra?: string[];
   caps?: (demand: Record<RequiredWave, number>) => Partial<Record<RequiredWave, number>>;
 };
 export function buildWaves(allWords: Word[], budgetSec: number | null = null, secPerCard = 0, wave1Only = false, opts: WaveOpts = {}): {
@@ -57,8 +55,7 @@ export function buildWaves(allWords: Word[], budgetSec: number | null = null, se
 } {
   const pieces = sessionPieces(allWords);
   const { saved, counts } = pieces;
-  const extraIds = new Set(opts.extra ?? []);
-  const reviews = opts.hold?.size || extraIds.size ? pieces.reviews.filter((w) => !opts.hold?.has(w.id) && !extraIds.has(w.id)) : pieces.reviews;
+  const reviews = opts.hold?.size ? pieces.reviews.filter((w) => !opts.hold?.has(w.id)) : pieces.reviews;
   const tricky = allTricky();
   const line = atRiskLine();
   const now = Date.now();
@@ -107,35 +104,26 @@ export function buildWaves(allWords: Word[], budgetSec: number | null = null, se
       } else examExtra.push({ ...c, wave: 4 });
     }
   }
-  // A make-up spread over 3 nights: tonight's share, past the limit
-  if (extraIds.size) {
-    const byId = new Map(allWords.map((w) => [w.id, w] as const));
-    for (const id of extraIds) {
-      const word = byId.get(id);
-      if (word && saved.has(id)) kept.push({ word, wave: 3, recall: recallChance(saved.get(id)!.fsrs, at) });
-    }
-    kept.sort((a, b) => a.wave - b.wave || a.recall - b.recall);
-  }
   const required: WaveCard[] = [];
   const leftover: WaveCard[] = [];
   if (opts.caps) {
-    // Tonight's minutes per block (night.ts): each required wave holds up to its cap; make-up cards never cut
+    // Tonight's minutes per block (night.ts): each required wave holds up to its cap, make-up cards too (Batch 5)
     const demand: Record<RequiredWave, number> = { 0: 0, 1: 0, 2: 0, 3: 0 };
-    for (const c of kept) if (c.wave < 4 && !extraIds.has(c.word.id)) demand[c.wave as RequiredWave]++;
+    for (const c of kept) if (c.wave < 4) demand[c.wave as RequiredWave]++;
     const caps = opts.caps(demand);
     const used: Record<RequiredWave, number> = { 0: 0, 1: 0, 2: 0, 3: 0 };
     for (const c of kept.filter((x) => x.wave < 4)) {
       const w = c.wave as RequiredWave;
-      if (extraIds.has(c.word.id) || used[w] < (caps[w] ?? Infinity)) {
+      if (used[w] < (caps[w] ?? Infinity)) {
         required.push(c);
-        if (!extraIds.has(c.word.id)) used[w]++;
+        used[w]++;
       } else leftover.push(c);
     }
     return { required, leftover, bonus: [...examExtra, ...kept.filter((c) => c.wave === 4)], examExtra: examExtra.length, examOverLimit };
   }
   let used = 0;
   for (const c of kept.filter((x) => x.wave < 4)) {
-    if (examIds.has(c.word.id) || extraIds.has(c.word.id)) required.push(c); // exam and make-up words don't use up tonight's time
+    if (examIds.has(c.word.id)) required.push(c); // exam words don't use up tonight's time
     else if (c.wave === 1 || (!wave1Only && (budgetSec === null || used + secPerCard <= budgetSec))) {
       required.push(c);
       used += secPerCard;

@@ -15,6 +15,7 @@ import * as screen from './screens.mjs';
 import { db } from '../../../src/lib/db';
 import { lateHomework, tonight, unitWords, upcomingHomework } from '../../../src/lib/homework';
 import { catchupIds } from '../../../src/lib/catchup';
+import { earlySpentSec } from '../../../src/lib/early';
 import { homeworkPart } from '../../../src/lib/today';
 import { getExam, dayStart, examHappenedAt, examMoment, examWords } from '../../../src/lib/exams';
 import { isKept } from '../../../src/data/words';
@@ -48,7 +49,10 @@ const JOIN = VARIANT === 'ava-joins-late' ? 'week 4' : null;
 const built = JSON.parse(readFileSync(process.env.SIM_COURSE, 'utf8'));
 const plan = JSON.parse(readFileSync(process.env.SIM_PLAN, 'utf8'));
 // Variant runs (--marcus-no-cram, --rosa-skips-…) leave the Batch 6 scenarios out, so they stay paired with --all
-const scenario = VARIANT ? null : SCENARIOS[BOT] ?? null;
+// Study schedule Batch 5's variants keep the bot's scenario, so they compare with the main run day for day
+const FIVE_MIN = VARIANT === 'ava-five-min'; // Ava taps Only 5 minutes every Wednesday
+const TRIP = VARIANT === 'rosa-trip' ? { week: 10, addOn: 'Mon', from: 'Fri', days: 3 } : null; // a trip planned in advance
+const scenario = VARIANT && !FIVE_MIN && !TRIP ? null : SCENARIOS[BOT] ?? null;
 const persona = { ...PERSONAS[BOT], ...(scenario?.makeup ? { makeup: scenario.makeup } : {}) };
 const events = EVENTS[BOT] ?? [];
 if (!persona) throw new Error(`No persona for ${BOT} in harness/personas.mjs`);
@@ -350,7 +354,11 @@ function pretendShortFor(date) {
 }
 
 function lifeToday(date, week, wd) {
-  const out = { away: null, effort: 1, minutes: null, cram: null, cramFor: [] };
+  const out = { away: null, effort: 1, minutes: null, cram: null, cramFor: [], fiveMin: FIVE_MIN && wd === 'Wed' };
+  if (TRIP && week === TRIP.week) {
+    const from = cal.dateOf(TRIP.week, TRIP.from);
+    if (date >= from && date < cal.addDays(from, TRIP.days)) out.away = 'trip';
+  }
   const flu = event('flu');
   if (flu && week === flu.week) {
     const dayInWeek = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(wd);
@@ -425,6 +433,8 @@ function catchupSpentMin() {
 
 // Batch 6 records (checks 10–13)
 const makeupLog = []; // { day (date), offered (date), how, filled (date) }
+const shortLog = [];  // Batch 5: Only 5 minutes sessions { date, kind, minutes, answers, ended, hwLeft, streak }
+const tripLog = [];   // Batch 5: Rosa's planned trip { added, from, to, early: [{ date, words }], dueDuring, reviewedEarly, backPile }
 const cramLog = [];   // { exam, date, minutes, before, after, counted: [before, after], answers }
 const boostNights = []; // { date, exam, minutes, want, got, expected }
 const weekLines = [];   // Progress → THIS WEEK at day end (Batch 6c): today's points by action, the goal, start → end
@@ -507,16 +517,18 @@ async function session(minutes, date, life = { cramFor: [] }) {
       note('makeup', `${new Date(f).toLocaleDateString('en-US', { weekday: 'long' })} counts again (made up).`);
     }
     if (step === 0) for (const b of screen.boostNight()) boostNights.push({ date, ...b });
-    // A missed day this week: Rosa makes it up now, Tom spreads it over 3 nights (Batch 6)
-    if (h.makeup && persona.makeup && !makeupLog.some((x) => x.dayMs === h.makeup.day && (x.how === 'spread' || x.offered === todayIso(studyDay())))) {
+    // A lone missed day this week is spread over 3 nights by itself (study schedule Batch 5); Home shows one
+    // line. Danny taps it: Make it up now. Everyone else leaves it spread.
+    if (h.makeup && !makeupLog.some((x) => x.dayMs === h.makeup.day)) {
       const m = h.makeup;
-      makeupLog.push({ dayMs: m.day, day: todayIso(m.day), offered: todayIso(studyDay()), how: persona.makeup, cards: m.left.length, filled: null });
-      if (persona.makeup === 'spread') {
-        screen.makeUpSpread(m);
-        note('makeup', `Spread ${m.name}'s ${m.left.length} cards over 3 nights.`);
-        continue;
-      }
-      note('makeup', `Making up ${m.name} (${m.left.length} cards).`);
+      makeupLog.push({ dayMs: m.day, day: todayIso(m.day), offered: todayIso(studyDay()), how: 'spread', cards: m.left.length, perNight: m.perNight, filled: null });
+      note('makeup', `Home spread ${m.name}'s ${m.left.length} cards over 3 nights (+${m.perNight} min a night).`);
+    }
+    if (h.makeup && persona.makeup === 'now' && !makeupLog.some((x) => x.dayMs === h.makeup.day && x.how === 'now')) {
+      const m = h.makeup;
+      const log = makeupLog.find((x) => x.dayMs === m.day);
+      Object.assign(log, { how: 'now', offered: todayIso(studyDay()) });
+      note('makeup', `Tapped the line: making up ${m.name} now (${m.left.length} cards).`);
       const r = await reviewScreen(screen.makeUpNow(m), decide, opts);
       answers.push(...r.answers);
       if (r.closed) break;
@@ -568,7 +580,7 @@ async function session(minutes, date, life = { cramFor: [] }) {
     if (next.kind === 'start') break;
     if (next.kind === 'done') {
       // The Done card: optional pills and "Go over today's again"
-      const pill = h.t.optional.find((o) => o.label === 'Easy words' || o.label === 'Weekend catch-up' || / exam words? left$/.test(o.label));
+      const pill = h.t.optional.find((o) => o.label === 'Get ahead' || o.label === 'Weekend catch-up' || / exam words? left$/.test(o.label));
       if (pill && habit('bonus')() < persona.optional.bonus) params = screen.paramsOf(pill.href);
       else if (h.t.goOverAgain && habit('practice')() < persona.optional.practice) params = screen.paramsOf(h.t.goOverAgain);
       if (!params) break;
@@ -614,17 +626,26 @@ async function session(minutes, date, life = { cramFor: [] }) {
         if (!diary.some((x) => x.kind === 'missed-homework' && x.note.includes('never doing'))) note('missed-homework', `Never doing ${hw.title}: I missed that week.`);
         if (h.t.meter.some((m) => !m.done)) params = screen.reviewTab();
         else break;
-      } else if (homeworkChoice.get(key)) params = screen.go(next);
+      } else if (homeworkChoice.get(key)) params = screen.go(next, life.fiveMin);
       else if (h.t.meter.some((m) => !m.done)) params = screen.reviewTab(); // skips homework: Review tab instead
       else {
         note('missed-homework', `Skipped the homework for ${hw?.title ?? 'a set'}.`);
         break;
       }
-    } else if (next.kind === 'wave' || next.kind === 'new' || next.kind === 'catchup') params = screen.go(next);
+    } else if (next.kind === 'wave' || next.kind === 'catchup' || next.kind === 'early') params = screen.go(next, life.fiveMin);
+    else if (next.kind === 'new') params = screen.go(next);
     else throw new Error(`Home offered "${next.kind}", which the simulator can't do yet`);
     if (!params) break;
+    const shortAt = Date.now();
     const r = await reviewScreen(params, decide, opts);
     answers.push(...r.answers);
+    // Only 5 minutes (Batch 5): she has 5 minutes tonight, so that's the night
+    if (params.short) {
+      shortLog.push({ date, kind: next.kind, minutes: (Date.now() - shortAt) / 60_000, answers: r.answers.length, ended: !!r.shortEnded, hwLeft: r.hwLeft, streak: streak().todayDone });
+      if (r.shortEnded || streak().todayDone) day.done = true; // the app counts a short night for the streak
+      note('five-min', `Only 5 minutes: ${r.answers.length} cards of ${next.kind}${r.hwLeft ? `, ${r.hwLeft} homework words left for tomorrow` : ''}.`);
+      break;
+    }
     for (const m of r.moments) {
       if (m.stageUp) note('growth', `Stage ${m.stage} after a wave.`);
       if (m.exam) note('exam-gain', `${m.exam.exam.name} ready went ${pct(m.exam.before)} → ${pct(m.exam.after)} tonight${m.exam.earned.length ? ` (${m.exam.earned.join(', ')})` : ''}.`);
@@ -716,7 +737,7 @@ function recordDay(date, life) {
       // the extra minutes as they were at any point tonight (they may have switched off since)
       boostMin: Math.max(w.limits?.boostMin ?? 0, day.boostSeen),
       limitMin: w.limits ? { ...w.limits.limitMin, exam: w.limits.limitMin.exam + Math.max(0, day.boostSeen - w.limits.boostMin) } : null, secPerCard: w.budget.secPerCard,
-      spentMin: { exam: spent[0] / 60, tricky: spent[1] / 60, check: spent[2] / 60, fresh: spent[3] / 60, catchup: catchupSpentMin() },
+      spentMin: { exam: spent[0] / 60, tricky: spent[1] / 60, check: spent[2] / 60, fresh: spent[3] / 60, catchup: catchupSpentMin(), early: earlySpentSec() / 60 },
       closed: [...closedWaves()],
       asked: cramLog.some((c) => c.date === date) || examYesDates.has(date) || day.boostSeen > 0,
       trickyWait: waits.length ? Math.max(...waits) : 0,
@@ -774,7 +795,7 @@ function reportData(left, sync) {
     limits: { newPerDay: getNewPerDay(), reviewsPerDay: getReviewsPerDay(), byDate: limits },
     streakKeys: keys, timings, homeOffers, sets,
     batch6: {
-      examMoves, homeworkStarts: screen.homeworkStarts, makeups: makeupLog, crams: cramLog.map(({ words, measured, ...c }) => c), cramFollowUp: cramFollowUp(), boostNights, weekLines,
+      examMoves, homeworkStarts: screen.homeworkStarts, makeups: makeupLog, shorts: shortLog, trip: tripLog.map(({ dueIds, ...x }) => ({ ...x, dueDuring: dueIds.length })), crams: cramLog.map(({ words, measured, ...c }) => c), cramFollowUp: cramFollowUp(), boostNights, weekLines,
       madeUp: db.getAllSync('SELECT day FROM streak_days WHERE made_up = 1 ORDER BY day').map((r) => new Date(r.day).toISOString().slice(0, 10)),
     },
     errors, syncQueueLeft: left, sync,
@@ -993,6 +1014,18 @@ async function main() {
       note('away', `Added away days in the app: Sick, ${date} to ${last}.`);
     }
 
+    // Rosa's trip (Batch 5 variant): put in the app on the Monday before, so the nights before it get Early words
+    if (TRIP && date === cal.dateOf(TRIP.week, TRIP.addOn)) {
+      const from = cal.dateOf(TRIP.week, TRIP.from);
+      const last = cal.addDays(from, TRIP.days - 1);
+      screen.addAwayEvent(ensureGroup(), { name: 'Trip', from: localAt(from, '00:00'), to: localAt(last, '00:00') });
+      const end = localAt(cal.addDays(last, 2), '00:00');
+      const due = db.getAllSync(`SELECT c.word_id AS id FROM cards c LEFT JOIN user_words u ON u.id = c.word_id
+        WHERE c.due >= ? AND c.due < ? AND (u.id IS NULL OR u.track IS NULL OR u.track = 'keep')`, [localAt(from, '00:00'), end]).map((r) => r.id);
+      tripLog.push({ added: date, from, to: last, dueIds: due, early: [], backPile: null });
+      note('away', `Added a trip in the app: ${from} to ${last} (${due.length} words come due then).`);
+    }
+
     const steps = [{ at: testAt, what: 'test' }, { at: studyAt, what: 'study' }].sort((a, b) => a.at - b.at);
     for (const step of steps) {
       if (step.at > Date.now()) await advanceTo(step.at);
@@ -1014,6 +1047,21 @@ async function main() {
     week.minutes += day.minutes;
     week.maxPile = Math.max(week.maxPile, day.pile);
     recordDay(date, life);
+    // The trip (Batch 5 variant): Early words each night before it, and the pile on the first night back
+    const trip = tripLog[0];
+    if (trip && date >= trip.added && date < trip.from) {
+      const rows = db.getAllSync(`SELECT word_id FROM review_log WHERE mode = 'early' AND reviewed_at >= ?`, [studyDay()]);
+      const night = days.at(-1)?.night;
+      trip.early.push({ date, studied: day.studied, words: new Set(rows.map((r) => r.word_id)).size, spentMin: night?.spentMin.early ?? 0, limitMin: night?.limitMin?.early ?? 0 });
+    }
+    if (trip && date > trip.to && day.studied && trip.backPile === null) {
+      trip.backPile = day.pile;
+      trip.backDate = date;
+      const ids = trip.dueIds;
+      const early = ids.length ? db.getAllSync(`SELECT DISTINCT word_id FROM review_log WHERE word_id IN (${ids.map(() => '?').join(',')}) AND reviewed_at >= ? AND reviewed_at < ?`,
+        [...ids, localAt(trip.added, '00:00'), localAt(trip.from, '04:00')]).length : 0;
+      trip.reviewedEarly = early;
+    }
     if (SAVE_PHONES.includes(date)) savePhone(date);
     // To the end of the day
     await advanceTo(localAt(cal.addDays(date, 1), '00:00') + (persona.time >= '23:00' ? 60 * 60_000 : 0));

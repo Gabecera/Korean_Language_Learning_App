@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { typography, useTheme } from '../../constants/colors';
@@ -21,8 +21,8 @@ import { getCompanionChosen, getUserName, getUserNameKo } from '../../lib/settin
 import { streak } from '../../lib/streak';
 import { ExamPill, StreakPill } from '../../components/home/header-pills';
 import { trophyToShow } from '../../lib/trophy';
-import { MakeupCard } from '../../components/home/makeup-card';
-import { homeMakeup, settleMakeups } from '../../lib/makeup';
+import { MakeupLine } from '../../components/home/makeup-card';
+import { homeMakeupLine, settleMakeups } from '../../lib/makeup';
 import { noteGain } from '../../lib/daily-goal';
 import { cramBelow, cramChip, cramToday, cramWords, settleCrams } from '../../lib/cram';
 import { SymbolView } from 'expo-symbols';
@@ -43,13 +43,13 @@ export default function HomeScreen() {
   const [st, setSt] = useState(() => streak()); // after today(), which marks a finished day
   const [name, setName] = useState(() => ({ en: getUserName(), ko: getUserNameKo() }));
   const [back, setBack] = useState(() => !!welcomeBack()); // the first day after away days
-  const [makeup, setMakeup] = useState(() => homeMakeup()); // a missed day this week (Batch 6)
+  const [makeup, setMakeup] = useState(() => homeMakeupLine()); // a missed day spread over 3 nights (study schedule Batch 5)
 
   // Fresh numbers every time Home appears (e.g. after a review, or a name typed in Settings)
   const refresh = useCallback(() => {
-    settleMakeups(); // a finished make-up fills its day in, before the streak is read
+    settleMakeups(); // a lone missed day is spread; a finished make-up fills its day in, before the streak is read
     settleCrams(); // words crammed for an exam that's over come back within 3 days
-    setG(growth()); setT(today()); setExam(examStatus()); setSt(streak()); setBack(!!welcomeBack()); setMakeup(homeMakeup());
+    setG(growth()); setT(today()); setExam(examStatus()); setSt(streak()); setBack(!!welcomeBack()); setMakeup(homeMakeupLine());
     setName({ en: getUserName(), ko: getUserNameKo() });
   }, []);
   useFocusEffect(useCallback(() => {
@@ -71,18 +71,16 @@ export default function HomeScreen() {
   const cramSub = cram ? (cramBelow(cram) ? tr(`${cramN} shaky ${cramN === 1 ? 'word' : 'words'} to study`, `공부할 불안한 단어 ${cramN}개`) : tr(`${cramN} ${cramN === 1 ? 'word' : 'words'} to go over`, `복습할 단어 ${cramN}개`)) : '';
   const hello = greeting(name.en, name.ko, next.kind === 'done', g.companion, back);
 
-  function go() {
+  // short = Only 5 minutes (study schedule Batch 5): the same session, stopped after 5 minutes
+  function go(short = false) {
     if (next.kind === 'done') return;
-    if (next.kind === 'homework') {
-      const href = startHomeworkHref();
-      if (href) nav.push(href);
-    } else if (next.kind === 'warmup') {
-      const href = startWarmupHref(next.examId);
-      if (href) nav.push(href);
-    } else if (next.kind === 'catchup') {
-      const href = startCatchupHref();
-      if (href) nav.push(href);
-    } else nav.push(next.href);
+    const href = next.kind === 'homework' ? startHomeworkHref()
+      : next.kind === 'warmup' ? startWarmupHref(next.examId)
+      : next.kind === 'catchup' ? startCatchupHref()
+      : next.href;
+    if (!href) return;
+    if (!short) nav.push(href);
+    else if (typeof href === 'object' && 'params' in href) nav.push({ ...href, params: { ...(href.params as Record<string, string>), short: '1' } } as Href);
   }
   function skip() {
     if (next.kind === 'quiz') skipQuizMisses(next.examId);
@@ -139,12 +137,12 @@ export default function HomeScreen() {
             </Glass>
           )}
           {next.kind === 'done' ? (
-            <DoneCard optional={t.optional} onOpen={(o) => nav.push(o.href)} note={t.note} backlog={t.backlog} comeback={t.comeback}
+            <DoneCard optional={t.optional} onOpen={(o) => nav.push(o.href)} note={t.note} backlog={t.backlog} comeback={t.comeback} shortNight={t.shortNight}
               goOverAgain={t.goOverAgain ? () => nav.push(t.goOverAgain!) : null} />
           ) : (
-            <NextCard step={next} onGo={go} onSkip={skip} note={t.note} comeback={t.comeback} night={t.night} />
+            <NextCard step={next} onGo={() => go()} onSkip={skip} onShort={() => go(true)} note={t.note} comeback={t.comeback} night={t.night} />
           )}
-          {makeup && <MakeupCard m={makeup} onChange={refresh} />}
+          {makeup && <MakeupLine m={makeup} onChange={refresh} />}
         </View>
       </ScrollView>
       <UndoToast onUndo={refresh} aboveTabBar />

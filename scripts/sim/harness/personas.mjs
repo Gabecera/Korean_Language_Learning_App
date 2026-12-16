@@ -56,7 +56,9 @@ export const PERSONAS = {
 //    pretend-short test switch (Developer tools) from 10 days before the midterm until its day.
 export const SCENARIOS = {
   danny: { makeup: 'now', skip: [{ week: 7, days: ['Tue', 'Thu'] }], study: [{ week: 7, days: ['Mon', 'Wed', 'Fri', 'Sat', 'Sun'] }] },
-  tom: { makeup: 'spread', skip: [{ week: 7, days: ['Sun'] }, { week: 8, days: ['Mon'] }], study: [{ week: 8, days: ['Tue', 'Wed', 'Thu', 'Fri'] }] },
+  // Study schedule Batch 5: a lone missed day is spread by itself. Tom skips Tue (the week's free rest day) and
+  // Thu (a lone missed day), and leaves Thursday spread
+  tom: { makeup: 'spread', skip: [{ week: 8, days: ['Tue', 'Thu'] }], study: [{ week: 8, days: ['Mon', 'Wed', 'Fri'] }] },
   priya: { boost: { minutes: 10, examType: 'midterm', daysBefore: 10 } },
   // Study schedule Batch 3: the teacher moves Quiz 3A-7 two days earlier, the day after it's in the app
   ava: { moveExam: { id: 'ava-ex8', earlier: 2 } },

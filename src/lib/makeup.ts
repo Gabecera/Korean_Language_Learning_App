@@ -1,6 +1,6 @@
 import { isKept } from '../data/words';
 import { db, loadSavedCards } from './db';
-import { dayStart, studyDay } from './day';
+import { dayStart, studyDay, studyDayEnd } from './day';
 import { addEvent } from './events';
 import { getGroups } from './groups';
 import { recallChance } from './scheduler';
@@ -12,13 +12,19 @@ import { isKo } from './i18n';
 // Make-up for missed days (Batch 6, docs/plans/progress-minutes-cram.md §2).
 // A study day this week that was missed (not away, not the free rest day) can be made up:
 //   - now: /review?mode=makeup&day= (answers logged mode 'makeup': real study, but outside the review limit)
-//   - spread: a third of the cards a night join Wave 3 for 3 nights (lib/waves.ts `extra`, never cut by the limit)
+//   - spread: nothing held back; the cards are due anyway and the night's blocks take them (Batch 5, below)
 //   - or the day is marked away (an away event, lib/events.ts) and needs nothing.
 // The day's list is frozen the first time it's looked at: the Keep cards that were due that day and still
-// are, shakiest first. Once you choose to make it up, those cards are held out of Today's waves (so tonight's
+// are, shakiest first. Once you choose to make it up now, those cards are held out of Today's waves (so tonight's
 // waves don't quietly do it). Finished = every card answered since; then the day counts for the streak, but
 // only inside the same Mon–Sun week (streak.ts markMadeUp). Rows from earlier weeks are dropped (the cards go
 // back to the normal waves), so a make-up never turns into old debt. SQLite makeup_days, phone only.
+// Study schedule Batch 5: a missed day that stands alone (studied the day before, and the day after or it's
+// yesterday) is spread over 3 nights by itself (`autoSpread`, Home focus); Home shows one line
+// ("Tuesday is spread over 3 nights · +4 min", tap = make it up now / mark as away). Spread holds nothing back:
+// the cards are due anyway, so the night's blocks take them most-at-risk first within their limits, and the
+// row only tracks when they're all answered (the streak). Two or more days in a row are the comeback limit's
+// job (comeback.ts).
 
 const DAY = 86_400_000;
 export const SPREAD_NIGHTS = 3;
@@ -47,8 +53,6 @@ export type Makeup = {
 };
 
 const weekdayName = (day: number) => new Date(day).toLocaleDateString(isKo() ? 'ko-KR' : 'en-US', { weekday: 'long' });
-const DISMISS_KEY = 'makeup.notNow';
-const NIGHT_KEY = 'makeup.night'; // spread: tonight's cards, fixed for the night { [day]: { night, ids } }
 
 function rows(): Row[] {
   return db.getAllSync<Row>('SELECT * FROM makeup_days ORDER BY day');
@@ -115,20 +119,6 @@ function missedDays(includeRest: boolean): WeekDay[] {
   return weekDays().filter((d) => d.kind === 'missed' || (includeRest && d.kind === 'rest'));
 }
 
-// Home's card: the newest missed day this week with cards to make up and no choice made yet (or "now" chosen
-// and not finished). Not now = hidden for today.
-export function homeMakeup(): Makeup | null {
-  dropOldWeeks();
-  if (Number(localStorage.getItem(DISMISS_KEY) ?? 0) === studyDay()) return null;
-  for (const d of missedDays(false).reverse()) {
-    const r = ensureRow(d.day);
-    if (r.done_at !== null || r.plan === 'spread') continue;
-    const m = toMakeup(r);
-    if (m.left.length) return m;
-  }
-  return null;
-}
-
 // For a missed column on Progress (null = nothing left to make up)
 export function makeupFor(day: number): Makeup | null {
   dropOldWeeks();
@@ -139,8 +129,34 @@ export function makeupFor(day: number): Makeup | null {
   return m.left.length ? m : null;
 }
 
-export function notNowMakeup() {
-  localStorage.setItem(DISMISS_KEY, String(studyDay()));
+// Any answer on that study day (4 AM to 4 AM)
+function studiedOn(day: number): boolean {
+  const from = studyDayEnd(day + DAY / 2) - DAY; // 4 AM that day
+  return !!db.getFirstSync<{ n: number }>('SELECT 1 AS n FROM review_log WHERE reviewed_at >= ? AND reviewed_at < ? LIMIT 1', [from, from + DAY]);
+}
+
+// Home focus (Batch 5): every missed day this week that stands alone, with cards, is spread over 3 nights
+export function autoSpread() {
+  dropOldWeeks();
+  const today = studyDay();
+  for (const d of missedDays(false)) {
+    const r = ensureRow(d.day);
+    if (r.plan !== null || r.done_at !== null) continue;
+    const prev = dayStart(d.day - DAY / 2);
+    const next = dayStart(d.day + DAY * 1.5);
+    if (!studiedOn(prev) || (next !== today && !studiedOn(next))) continue;
+    if (toMakeup(r).left.length) chooseMakeup(d.day, 'spread');
+  }
+}
+
+// Home's line: the newest spread make-up still running
+export function homeMakeupLine(): Makeup | null {
+  for (const r of rows().reverse()) {
+    if (r.plan !== 'spread' || r.done_at !== null || r.day < mondayOfThisWeek()) continue;
+    const m = toMakeup(r);
+    if (m.left.length) return m;
+  }
+  return null;
 }
 
 export function chooseMakeup(day: number, plan: MakeupPlan) {
@@ -161,47 +177,23 @@ export function makeupLeft(day: number): string[] {
   return r ? toMakeup(r).left : [];
 }
 
-// Cards held out of Today's waves: the cards of a make-up you chose (now or spread) not answered yet, so
-// tonight's waves don't quietly do them. A spread one's share for tonight comes back in through `spreadTonight()`.
-// A make-up not chosen yet holds nothing (ignoring the card changes nothing).
+// Cards held out of Today's waves: the cards of a "make it up now" session not answered yet, so tonight's
+// waves don't quietly do them. A spread one holds nothing (study schedule Batch 5): its cards are due anyway,
+// and the night's blocks take them most-at-risk first; what doesn't fit comes back the next night. Holding
+// them back made a student with time do fewer reviews (Marcus's final in the simulator).
 export function heldForMakeup(): Set<string> {
   const out = new Set<string>();
   for (const r of rows()) {
-    if (r.done_at !== null || r.plan === null || r.day < mondayOfThisWeek()) continue;
+    if (r.done_at !== null || r.plan !== 'now' || r.day < mondayOfThisWeek()) continue;
     for (const id of toMakeup(r).left) out.add(id);
   }
   return out;
 }
 
-// Spread make-ups: tonight's share (a third of the list the first night, then what's left ÷ nights left),
-// fixed for the night
-export function spreadTonight(): string[] {
-  const today = studyDay();
-  let saved: Record<string, { night: number; ids: string[] }> = {};
-  try {
-    saved = JSON.parse(localStorage.getItem(NIGHT_KEY) ?? '{}');
-  } catch {}
-  const out: string[] = [];
-  const next: typeof saved = {};
-  for (const r of rows()) {
-    if (r.plan !== 'spread' || r.done_at !== null || r.day < mondayOfThisWeek()) continue;
-    const m = toMakeup(r);
-    let ids = saved[r.day]?.night === today ? saved[r.day].ids : null;
-    if (!ids) {
-      const night = Math.min(SPREAD_NIGHTS - 1, Math.round((today - (r.from_day ?? today)) / DAY));
-      ids = m.left.slice(0, Math.ceil(m.left.length / (SPREAD_NIGHTS - night)));
-    }
-    next[r.day] = { night: today, ids };
-    const left = new Set(m.left);
-    out.push(...ids.filter((id) => left.has(id)));
-  }
-  localStorage.setItem(NIGHT_KEY, JSON.stringify(next));
-  return out;
-}
-
-// Home focus: a make-up whose cards are all answered is done → that day counts for the streak (same week only)
+// Home focus: a lone missed day is spread by itself (Batch 5), and a make-up whose cards are all answered is
+// done → that day counts for the streak (same week only)
 export function settleMakeups(): number[] {
-  dropOldWeeks();
+  autoSpread();
   const filled: number[] = [];
   for (const r of rows()) {
     if (r.done_at !== null || r.plan === null) continue;

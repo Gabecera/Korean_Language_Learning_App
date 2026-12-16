@@ -26,7 +26,8 @@ import { examPrep, forecastLine, prepExams, prepLeftToday, readiness } from '../
 import { ReadinessBar } from '../components/readiness-bar';
 import { todaysWaves } from '../lib/budget';
 import { buildWaves, newWordsSession, requiredReviewedToday, wavesToday, WAVE_NAMES, type RequiredWave, type Wave, type WaveCard } from '../lib/waves';
-import { blockSpentSec, closeBlock } from '../lib/night';
+import { blockSpentSec, closeBlock, markShortNight, SHORT_MIN } from '../lib/night';
+import { AHEAD_MIN, aheadIds, earlyLeft } from '../lib/early';
 import { RELEARN_WINDOW_MS, SUPPORT_EMAIL } from '../lib/settings';
 import { cachedSource, prefetchAll } from '../lib/audio-cache';
 import { typography, useTheme } from '../constants/colors';
@@ -40,7 +41,8 @@ import { PlayButton } from '../components/glass/play-button';
 import { useReduceMotion } from '../components/glass/accessibility';
 import { WaveMoment, type WaveMomentInfo } from '../components/wave-moment';
 import { growth, rememberedCount } from '../lib/growth';
-import { reviewSecondsPerCard } from '../lib/timing';
+import { homeworkSecondsPerWord, reviewSecondsPerCard } from '../lib/timing';
+import { markStreakDay } from '../lib/streak';
 import { homeworkPart, type MeterPart } from '../lib/today';
 import { catchupOverLimit } from '../lib/catchup';
 import { HomeworkMoment } from '../components/homework-moment';
@@ -86,10 +88,14 @@ export default function ReviewScreen() {
   // normal review loop, logged mode 'makeup' (outside the review limit).
   // Cram (&mode=cram&exam=<id>&min=<10|20|30>, Batch 6): the exam's studied words, shakiest on exam day first;
   // a miss comes back 3 cards later until it's right; stops when the time is up (lib/cram.ts). Logged mode 'cram'.
+  // Early words (&mode=early, study schedule Batch 5): tonight's share of the words due during a trip
+  // (lib/early.ts), normal loop, logged mode 'early', stops at the block's limit.
+  // &short=1 (Only 5 minutes, Batch 5): the session stops after 5 minutes; homework stays open.
+  // &ahead=1 with start=bonus (Get ahead, Batch 5): the easy words, then words due in the next 2 days, 5 minutes.
   // Test waves (&mode=test-waves, development only, Settings → Developer tools): today's waves again with the
   // end-of-wave moments (up to 3 words a wave), but nothing is saved, like practice
-  const { mode, group: groupId, unit: unitId, extraNew, session: sessionId, exam: examId, ids: idsParam, start: startAt, catchup, day: dayParam, min: minParam } =
-    useLocalSearchParams<{ mode?: string; group?: string; unit?: string; extraNew?: string; session?: string; exam?: string; ids?: string; start?: string; catchup?: string; day?: string; min?: string }>();
+  const { mode, group: groupId, unit: unitId, extraNew, session: sessionId, exam: examId, ids: idsParam, start: startAt, catchup, day: dayParam, min: minParam, ahead, short: shortParam } =
+    useLocalSearchParams<{ mode?: string; group?: string; unit?: string; extraNew?: string; session?: string; exam?: string; ids?: string; start?: string; catchup?: string; day?: string; min?: string; ahead?: string; short?: string }>();
   const practice = mode === 'practice';
   const testWaves = isDev() && mode === 'test-waves';
   const homework = mode === 'homework';
@@ -98,6 +104,18 @@ export default function ReviewScreen() {
   const newMode = mode === 'new';
   const makeupMode = mode === 'makeup';
   const cramMode = mode === 'cram';
+  const earlyMode = mode === 'early';
+  const short = shortParam === '1';
+  const [shortEnd] = useState(() => Date.now() + SHORT_MIN * 60_000);
+  const [shortEnded, setShortEnded] = useState(false);
+  // The night counts for the streak once the 5 minutes are done; the rest moves to the next nights
+  useEffect(() => {
+    if (!shortEnded) return;
+    markShortNight();
+    markStreakDay();
+  }, [shortEnded]);
+  const [early] = useState(() => (earlyMode ? earlyLeft() : { ids: [], minutesLeft: 0 }));
+  const [earlyEnd] = useState(() => Date.now() + early.minutesLeft * 60_000);
   const [cramExam] = useState(() => (cramMode && examId ? getExam(examId) : null));
   const [cramEnd] = useState(() => Date.now() + Math.max(1, Number(minParam ?? 20)) * 60_000);
   const [cramBefore] = useState(() => (cramExam ? projection(cramExam, loadSavedCards(), true) : null));
@@ -109,7 +127,7 @@ export default function ReviewScreen() {
     return () => clearInterval(t);
   }, [cramMode]);
   const [makeupIds] = useState(() => new Set(makeupMode && dayParam ? makeupLeft(Number(dayParam)) : []));
-  const logMode = prepMode ? 'prep' : cramMode ? 'cram' : makeupMode ? 'makeup' : 'review';
+  const logMode = prepMode ? 'prep' : cramMode ? 'cram' : makeupMode ? 'makeup' : earlyMode ? 'early' : 'review';
   // Exam prep: today's words left, and which exam each one is for (logged with the answer)
   const [prepFor] = useState(() => new Map(prepMode ? prepLeftToday().map((i) => [i.id, i.exam] as const) : []));
   const pile = homework || examMode; // a saved pile of words, each done after N right in a row
@@ -132,6 +150,8 @@ export default function ReviewScreen() {
     ? { id: 'all', name: tr('Exam prep', '시험 준비'), words: wholeGroup.words.filter((w) => prepFor.has(w.id)) }
     : makeupMode
     ? { id: 'all', name: `${tr('Make-up', '보충')} · ${dayParam ? new Date(Number(dayParam)).toLocaleDateString(isKo() ? 'ko-KR' : 'en-US', { weekday: 'long' }) : ''}`, words: wholeGroup.words.filter((w) => makeupIds.has(w.id)) }
+    : earlyMode
+    ? { id: 'all', name: tr('Early words', '미리 할 단어'), words: wholeGroup.words.filter((w) => early.ids.includes(w.id)) }
     : cramMode
     ? { id: cramExam?.groupId ?? 'all', name: `${tr('Cram', '벼락치기')} · ${cramExam?.name ?? tr('Exam', '시험')}`, words: cramExam ? cramWords(cramExam) : [] }
     : examName
@@ -147,7 +167,7 @@ export default function ReviewScreen() {
   const words = group.words;
 
   // Today's review in waves
-  const wavesMode = !practice && !pile && !prepMode && !newMode && !makeupMode && !cramMode;
+  const wavesMode = !practice && !pile && !prepMode && !newMode && !makeupMode && !cramMode && !earlyMode;
   const noSave = practice || testWaves; // ratings, tricky history: nothing saved
   const catchUp = catchup === '1';
   // Home's review (every group) uses tonight's vocab budget (lib/budget.ts): required words that
@@ -158,6 +178,20 @@ export default function ReviewScreen() {
     let bonus = [...w.bonus.slice(0, w.examExtra), ...w.leftover, ...w.bonus.slice(w.examExtra)];
     // Weekend Catch-up (Part 5): the bonus, up to the course's catch-up time
     if (catchUp && w.budget) bonus = bonus.slice(0, Math.max(1, Math.floor((w.budget.catchUpMin * 60) / Math.max(1, w.budget.secPerCard))));
+    // Get ahead (Batch 5): then the words due in the next 2 days, up to 5 minutes
+    if (ahead === '1' && w.budget) {
+      const cap = Math.max(1, Math.floor((AHEAD_MIN * 60) / Math.max(1, w.budget.secPerCard)));
+      if (bonus.length < cap) {
+        const have = new Set([...bonus, ...w.required].map((c) => c.word.id));
+        const byId = new Map(words.map((x) => [x.id, x] as const));
+        for (const id of aheadIds()) {
+          const word = byId.get(id);
+          if (word && !have.has(id)) bonus.push({ word, wave: 4, recall: 0 });
+          if (bonus.length >= cap) break;
+        }
+      }
+      bonus = bonus.slice(0, cap);
+    }
     return { required: w.required, bonus, leftover: w.leftover.length, budget: w.budget, limits: 'limits' in w ? w.limits : null, exam: new Set(w.bonus.slice(0, w.examExtra).map((c) => c.word.id)) };
   };
   const [waves] = useState(() => {
@@ -204,6 +238,10 @@ export default function ReviewScreen() {
     if (makeupMode) {
       const byId = new Map(wholeGroup.words.map((w) => [w.id, w] as const));
       return [...makeupIds].map((id) => byId.get(id)).filter((w): w is Word => !!w);
+    }
+    if (earlyMode) {
+      const byId = new Map(wholeGroup.words.map((w) => [w.id, w] as const));
+      return early.ids.map((id) => byId.get(id)).filter((w): w is Word => !!w);
     }
     if (cramMode) return group.words;
     if (waves) return (startAt === 'bonus' ? waves.bonus : waves.required).map((w) => w.word);
@@ -532,6 +570,12 @@ export default function ReviewScreen() {
       if (wordDone && homework) markHomeworkDone(card.id);
       saveSession(hw.id, state);
       setHw({ ...hw, state });
+      // Only 5 minutes (Batch 5): time's up = stop here; the homework stays open
+      if (short && now >= shortEnd && state.queue.length > 0) {
+        stopAll();
+        setShortEnded(true);
+        return;
+      }
       const byId = new Map(queue.map((w) => [w.id, w] as const));
       setQueue(state.queue.map((id) => byId.get(id)).filter((w): w is Word => !!w));
       setSide('audio');
@@ -570,6 +614,14 @@ export default function ReviewScreen() {
     } else {
       setDoneCount((n) => n + 1);
       if (wave !== null) setDoneByWave((d) => ({ ...d, [wave]: (d[wave] ?? 0) + 1 }));
+    }
+    // Early words (Batch 5) stop at the block's limit tonight
+    if (earlyMode && Date.now() >= earlyEnd) nextQueue = [];
+    // Only 5 minutes (Batch 5): time's up = stop after this card
+    if (short && Date.now() >= shortEnd && nextQueue.length > 0) {
+      stopAll();
+      setShortEnded(true);
+      return;
     }
     // A review block's limit is real (night.ts, study schedule Batch 2): once its time tonight reaches the
     // limit, it closes after this card and the rest of its cards wait for tomorrow
@@ -809,6 +861,48 @@ export default function ReviewScreen() {
           )}
           <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>{tr('A little every day: come back tomorrow for the next few.', '매일 조금씩 해요. 내일 다음 단어들을 하러 오세요.')}</Text>
           {r && <View style={{ alignSelf: 'stretch', marginTop: 8 }}><ReadinessBar r={r} /></View>}
+        </View>
+        <GlowButton label={tr('Back to home', '홈으로')} onPress={() => nav.back()} />
+      </View>
+      </AuroraBackground>
+    );
+  }
+
+  // ---------- Only 5 minutes done (Batch 5): homework left stays open; the reviews move to the next nights ----------
+  if (shortEnded) {
+    const hwLeft = hw ? new Set(hw.state.queue).size : 0;
+    const hwMin = hwLeft ? Math.max(1, Math.round((hwLeft * homeworkSecondsPerWord(hwSettings.secondsPerWord)) / 60)) : 0;
+    return (
+      <AuroraBackground variant="session">
+      <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={styles.center}>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink, fontSize: 40 }]}>수고했어요!</Text>
+          <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>{tr(`${SHORT_MIN} minutes done ✓`, `${SHORT_MIN}분 끝 ✓`)}</Text>
+          <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
+            {hwMin
+              ? tr(`${hwMin} min of homework left, due tomorrow.`, `숙제 ${hwMin}분 남았어요. 내일까지예요.`)
+              : tr('The rest moves to the next 2 nights. Today counts for your streak.', '나머지는 이틀에 나눠서 해요. 오늘도 연속 기록에 들어가요.')}
+          </Text>
+        </View>
+        <GlowButton label={tr('Back to home', '홈으로')} onPress={() => nav.back()} />
+      </View>
+      </AuroraBackground>
+    );
+  }
+
+  // ---------- Early words finished (Batch 5) ----------
+  if (!card && earlyMode) {
+    return (
+      <AuroraBackground variant="session">
+      <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={styles.center}>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink, fontSize: 40 }]}>수고했어요!</Text>
+          <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>{tr('Early words done ✓', '미리 할 단어 끝 ✓')}</Text>
+          <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
+            {tr(`${doneCount} ${doneCount === 1 ? 'word' : 'words'} that would have come up while you're away.`, `자리 비울 때 나올 단어 ${doneCount}개를 미리 했어요.`)}
+          </Text>
         </View>
         <GlowButton label={tr('Back to home', '홈으로')} onPress={() => nav.back()} />
       </View>

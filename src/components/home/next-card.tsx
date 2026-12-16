@@ -15,15 +15,17 @@ import { t } from '../../lib/i18n';
 // small glass pills, a quiet link.
 // Study schedule Batch 2: when the next thing is tonight's homework or a review block, the card lists
 // tonight's blocks with their minutes ("TONIGHT · 14 min"; done = ✓ + the real minutes) above the button.
-export function NextCard({ step, onGo, onSkip, note, comeback = null, night = null }: { step: Exclude<NextStep, { kind: 'done' }>; onGo: () => void; onSkip: () => void; note: string | null; comeback?: string | null; night?: NightPlan | null }) {
+export function NextCard({ step, onGo, onSkip, onShort, note, comeback = null, night = null }: { step: Exclude<NextStep, { kind: 'done' }>; onGo: () => void; onSkip: () => void; onShort?: () => void; note: string | null; comeback?: string | null; night?: NightPlan | null }) {
   const c = useTheme();
-  const list = night && (step.kind === 'homework' || step.kind === 'wave' || step.kind === 'catchup') && night.blocks.some((b) => !b.done) ? night : null;
+  const block = step.kind === 'homework' || step.kind === 'wave' || step.kind === 'catchup' || step.kind === 'early';
+  const list = night && block && night.blocks.some((b) => !b.done) ? night : null;
   // The row the button opens: homework when the next step is homework (another set can wait after one is
   // done tonight), else the first block not done
   const current = !list ? null
     : step.kind === 'homework' ? (list.blocks.find((b) => b.kind === 'homework') ?? null)
     : step.kind === 'catchup' ? (list.blocks.find((b) => b.kind === 'catchup') ?? null)
-    : (list.blocks.find((b) => !b.done && b.kind !== 'homework' && b.kind !== 'catchup') ?? null);
+    : step.kind === 'early' ? (list.blocks.find((b) => b.kind === 'early') ?? null)
+    : (list.blocks.find((b) => !b.done && b.kind !== 'homework' && b.kind !== 'catchup' && b.kind !== 'early') ?? null);
   return (
     <Glass style={{ padding: 18, gap: 4 }}>
       {list ? (
@@ -59,6 +61,12 @@ export function NextCard({ step, onGo, onSkip, note, comeback = null, night = nu
       )}
       <GlowButton label={list ? t(`Continue: ${current?.name ?? BLOCK_NAMES.homework}`, `계속하기: ${current?.name ?? BLOCK_NAMES.homework}`) : step.button}
         icon={step.kind === 'quiz' ? undefined : step.kind === 'start' ? 'plus' : 'play.fill'} onPress={onGo} />
+      {/* Only 5 minutes (study schedule Batch 5): 5 minutes of the block the button opens */}
+      {block && onShort && (
+        <Pressable onPress={onShort} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', marginTop: 10 }}>
+          <Text maxFontSizeMultiplier={1.5} style={{ fontSize: 14, color: c.textSecondary }}>{t('Only 5 minutes', '5분만 하기')}</Text>
+        </Pressable>
+      )}
       {/* Homework first, with tonight's waiting wave as a quiet second choice */}
       {'also' in step && step.also && <AlsoLine {...step.also} />}
       {(step.kind === 'quiz' || step.kind === 'warmup') && (
@@ -103,7 +111,7 @@ function NoteLine({ text, icon = 'calendar' }: { text: string; icon?: 'calendar'
   );
 }
 
-export function DoneCard({ optional, onOpen, goOverAgain, note, backlog, comeback = null }: { optional: Optional[]; onOpen: (o: Optional) => void; goOverAgain: (() => void) | null; note: string | null; backlog?: string | null; comeback?: string | null }) {
+export function DoneCard({ optional, onOpen, goOverAgain, note, backlog, comeback = null, shortNight = null }: { optional: Optional[]; onOpen: (o: Optional) => void; goOverAgain: (() => void) | null; note: string | null; backlog?: string | null; comeback?: string | null; shortNight?: string | null }) {
   const c = useTheme();
   return (
     <Glass style={{ padding: 18, gap: 12 }}>
@@ -131,6 +139,7 @@ export function DoneCard({ optional, onOpen, goOverAgain, note, backlog, comebac
           <Text style={{ fontSize: 15, color: c.textSecondary }}>{t('Go over today’s again', '오늘 단어 다시 보기')}</Text>
         </Pressable>
       )}
+      {shortNight && <NoteLine text={shortNight} />}
       {comeback && <NoteLine text={comeback} icon="arrow.uturn.backward" />}
       {note && <NoteLine text={note} />}
       {/* New words piling up faster than you learn them: a quiet line, tap = Settings (New words a day) */}

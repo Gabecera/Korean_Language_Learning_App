@@ -5,8 +5,9 @@ import { getGroups } from './groups';
 import { todaysWaves } from './budget';
 import { newWordBacklog } from './stats';
 import { newWordsSession, requiredReviewedToday, type RequiredWave, type Wave } from './waves';
-import { nightPlan, type NightPlan } from './night';
+import { nightPlan, shortNightToday, type NightPlan } from './night';
 import { catchupTonight } from './catchup';
+import { AHEAD_MIN, aheadIds, earlyTonight } from './early';
 import { homeworkDoneToday, startSession, tonight, unitWords } from './homework';
 import { daysUntil, examHappenedAt, examWords, getExam, listExams, scopeLabel, type Exam } from './exams';
 import { forgetProjections } from './exam-projection';
@@ -75,7 +76,7 @@ export function startHomeworkHref(): Href | null {
 // Both have a quiet skip link (`skip`).
 export type NextStep =
   | { kind: 'quiz' | 'warmup'; title: string; detail: string; button: string; href: Href; examId: string; skip: string }
-  | { kind: 'homework' | 'wave' | 'catchup' | 'new' | 'start'; title: string; detail: string; button: string; href: Href; also?: { label: string; href: Href } }
+  | { kind: 'homework' | 'wave' | 'catchup' | 'early' | 'new' | 'start'; title: string; detail: string; button: string; href: Href; also?: { label: string; href: Href } }
   | { kind: 'done' };
 
 // question: shown after the minutes ("12 exam words left · 3 min · do them tonight?")
@@ -94,6 +95,7 @@ export type Today = {
   note: string | null;       // small line, e.g. "Quiz tomorrow · 3과–5과" (quizzes get no pill)
   backlog: string | null;    // Done card: "adding faster than learning" (lib/stats.ts newWordBacklog), else null
   comeback: string | null;   // after 2+ days off with no review limit: "Welcome back · catching up over a few nights"
+  shortNight: string | null; // after Only 5 minutes (Batch 5): "Short night ✓ · the rest moves to the next 2 nights"
   night: NightPlan;          // tonight's blocks with minutes (night.ts): Home's Next card and the Review tab
 };
 
@@ -114,7 +116,7 @@ function previewDone(t: Today): Today {
     : [{ wave: 1, cards: 14, left: 0, minutes: 4, done: true }, { wave: 2, cards: 9, left: 0, minutes: 3, done: true }, { wave: 3, cards: 6, left: 0, minutes: 2, done: true }];
   const review: Href = { pathname: '/review', params: { group: 'all', start: 'bonus' } };
   const optional: Optional[] = t.optional.length ? t.optional : [
-    { label: 'Easy words', minutes: 1, icon: 'bolt.fill', href: review },
+    { label: 'Get ahead', minutes: 5, icon: 'bolt.fill', href: review },
     { label: 'Real-speech check', minutes: 12, icon: 'headphones', href: review },
   ];
   const hw: MeterPart = { wave: 1, homework: true, cards: 12, left: 0, minutes: 8, done: true };
@@ -234,12 +236,17 @@ export function today(): Today {
   const hwPart0 = homeworkPart();
   // Late homework's few words tonight (Batch 4): sized by the Catch-up block's limit
   const cu = waves.limits ? catchupTonight(waves.limits.limitMin.catchup) : null;
+  // The nights before a trip (Batch 5): words due while you're away, early
+  const ea = waves.limits ? earlyTonight(waves.limits.limitMin.early) : null;
+  const short = shortNightToday(); // Only 5 minutes was used tonight (Batch 5)
   const night = nightPlan({
     limits: waves.limits, left, answered, secPerCard: sec,
     homework: hwPart0 ? { cards: hwPart0.cards, left: hwPart0.left, minutes: hwPart0.minutes, done: hwPart0.done } : null,
     catchup: cu,
+    early: ea,
   });
   const cuBlock = night.blocks.find((b) => b.kind === 'catchup') ?? null;
+  const eaBlock = night.blocks.find((b) => b.kind === 'early') ?? null;
   const meter: MeterPart[] = night.blocks
     .filter((b) => b.wave !== null)
     .map((b) => ({ wave: b.wave as RequiredWave, cards: b.cards, left: b.left, minutes: b.minutes, done: b.done }));
@@ -287,6 +294,10 @@ export function today(): Today {
   // Tonight's blocks in order: the first one not done. Homework waiting is offered at its place even when
   // another set was finished today (a second course)
   const blockStep = (): NextStep | null => {
+    // After Only 5 minutes: homework left stays (due tomorrow), the reviews moved to the next nights
+    if (short) {
+      return hw ? Object.assign(hwStep(hw), { detail: t(`${hw.minutes} min of homework left, due tomorrow`, `숙제 ${hw.minutes}분 남았어요. 내일까지예요.`) }) : null;
+    }
     for (const b of night.blocks) {
       if (b.kind === 'homework') {
         if (hw) return hwStep(hw);
@@ -297,6 +308,15 @@ export function today(): Today {
             detail: t(`${b.left} ${b.left === 1 ? 'word' : 'words'} from late homework · about ${b.minutes} min`,
               `밀린 숙제 단어 ${b.left}개 · 약 ${b.minutes}분`),
             button: t('Continue', '계속하기'), href: '/', // replaced on tap by startCatchupHref()
+          };
+        }
+      } else if (b.kind === 'early') {
+        if (!b.done && ea) {
+          return {
+            kind: 'early', title: t('Next: early words', '미리 할 단어'),
+            detail: t(`${b.left} ${b.left === 1 ? 'word' : 'words'} due while you're away · about ${b.minutes} min`,
+              `자리 비울 때 나올 단어 ${b.left}개 · 약 ${b.minutes}분`),
+            button: t('Continue', '계속하기'), href: { pathname: '/review', params: { group: 'all', mode: 'early' } },
           };
         }
       } else if (!b.done) {
@@ -326,7 +346,7 @@ export function today(): Today {
     };
   } else if (block) {
     next = block;
-  } else if (fresh > 0) {
+  } else if (fresh > 0 && !short) {
     next = {
       kind: 'new', title: t('Next: new words', '새 단어'),
       detail: t(`${fresh} ${fresh === 1 ? 'word' : 'words'} · about ${mins((fresh * SHOWINGS_PER_NEW * sec) / SHOWINGS_PER_REVIEW)} min`,
@@ -342,7 +362,7 @@ export function today(): Today {
     };
   }
 
-  // Optional extras: easy words (the bonus wave) and a real-speech check, if any. Home shows them on
+  // Optional extras: Get ahead (easy words, then the next 2 days' words) and a real-speech check, if any. Home shows them on
   // the Done card only; the Review tab lists them any time
   const optional: Optional[] = [];
   const bonus = waves.leftover.length + waves.bonus.length;
@@ -358,9 +378,11 @@ export function today(): Today {
       // Weekend after a busy week (lib/events.ts catchUpDay): the bonus wave, capped at the course's catch-up minutes
       const n = Math.min(bonus, Math.max(1, Math.floor((waves.budget.catchUpMin * 60) / Math.max(1, sec))));
       optional.push({ label: t('Weekend catch-up', '주말 따라잡기'), minutes: mins(n * sec), icon: 'calendar', href: { pathname: '/review', params: { group: 'all', start: 'bonus', catchup: '1' } } });
-    } else if (bonus > 0) {
-      const n = Math.min(bonus, Math.max(3, Math.round(60 / Math.max(1, sec)))); // about a minute's worth to start
-      optional.push({ label: t('Easy words', '쉬운 단어'), minutes: mins(n * sec), icon: 'bolt.fill', href: { pathname: '/review', params: { group: 'all', start: 'bonus' } } });
+    } else {
+      // Get ahead (Batch 5): the easy words, then words due in the next 2 days, up to 5 minutes
+      const cap = Math.floor((AHEAD_MIN * 60) / Math.max(1, sec));
+      const n = bonus >= cap ? cap : Math.min(bonus + aheadIds().length, cap); // (looked up only when needed: Home's first look stays fast)
+      if (n > 0) optional.push({ label: t('Get ahead', '미리 하기'), minutes: mins(n * sec), icon: 'bolt.fill', href: { pathname: '/review', params: { group: 'all', start: 'bonus', ahead: '1' } } });
     }
     const m = masteryOffer();
     if (m) optional.push({ label: t('Real-speech check', '실제 말하기 듣기'), minutes: m.minutes, icon: 'headphones', href: { pathname: '/mastery', params: { ids: m.ids.join(','), from: 'queue' } } });
@@ -376,14 +398,15 @@ export function today(): Today {
   const hwToday = !!homeworkDoneToday();
   const hwPart = hwPart0;
   // (no words at all = nothing to study yet: no streak day)
-  if (all.length > 0 && ((meter.length > 0 && wavesDone === meter.length) || hwToday || (meter.length === 0 && !hwPart))) markStreakDay();
+  if (all.length > 0 && ((meter.length > 0 && wavesDone === meter.length) || hwToday || short || (meter.length === 0 && !hwPart))) markStreakDay();
 
-  const finished = wavesDone === meter.length && (next.kind !== 'homework' || hwToday) && !(cuBlock && !cuBlock.done)
+  const finished = wavesDone === meter.length && (next.kind !== 'homework' || hwToday) && !(cuBlock && !cuBlock.done) && !(eaBlock && !eaBlock.done)
     && (meter.length > 0 || hwToday || next.kind === 'done');
   const scene = hwPart ? [hwPart, ...meter] : meter;
   const sceneDone = wavesDone + (hwPart?.done ? 1 : 0);
   const backlog = next.kind === 'done' ? newWordBacklog().message : null;
   const comeback = comebackToday() ? t('Welcome back · catching up over a few nights', '다시 오셨네요 · 며칠에 걸쳐 따라잡아요') : null;
-  const result: Today = { meter, wavesDone, scene, sceneDone, next, optional, goOverAgain, finished, note: quizTomorrow(), backlog, comeback, night };
+  const shortNight = short && next.kind === 'done' ? t('Short night ✓ · the rest moves to the next 2 nights', '짧게 끝낸 날 ✓ · 나머지는 이틀에 나눠서 해요') : null;
+  const result: Today = { meter, wavesDone, scene, sceneDone, next, optional, goOverAgain, finished, note: quizTomorrow(), backlog, comeback, shortNight, night };
   return getPreviewDone() ? previewDone(result) : result;
 }

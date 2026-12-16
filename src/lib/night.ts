@@ -19,24 +19,25 @@ import type { RequiredWave } from './waves';
 // A review block's limit is real: review.tsx closes a block once its time tonight reaches the limit
 // (closeBlock), and the cards left wait for tomorrow.
 
-export type BlockKind = 'homework' | 'catchup' | 'exam' | 'tricky' | 'check' | 'fresh';
+export type BlockKind = 'homework' | 'catchup' | 'early' | 'exam' | 'tricky' | 'check' | 'fresh';
 type ReviewKind = Exclude<BlockKind, 'homework'>;
 
 // Limits in minutes for a 45-minute night; they scale with the course's Vocab time
 const NIGHT = 45;
-const BASE: Record<ReviewKind, number> = { exam: 10, tricky: 10, check: 3, fresh: 7, catchup: 5 };
+const BASE: Record<ReviewKind, number> = { exam: 10, tricky: 10, check: 3, fresh: 7, catchup: 5, early: 5 };
 const TRICKY_MAX = 10;                 // Tricky never goes over this, even with minutes passed on
 const TEST_TOMORROW_EXAM_MIN = 5;      // homework fills the night but there's a test tomorrow
 const CATCHUP_TEST_MIN = 10;           // Catch-up's limit when a test within 3 days needs its words (Batch 4)
 // When homework is long, the reviews give up their minutes in this order
-const GIVE_UP: ReviewKind[] = ['fresh', 'check', 'catchup', 'tricky', 'exam'];
+const GIVE_UP: ReviewKind[] = ['fresh', 'check', 'early', 'catchup', 'tricky', 'exam'];
 
-export const WAVE_OF: Record<ReviewKind, RequiredWave | null> = { exam: 0, tricky: 1, check: 2, fresh: 3, catchup: null };
+export const WAVE_OF: Record<ReviewKind, RequiredWave | null> = { exam: 0, tricky: 1, check: 2, fresh: 3, catchup: null, early: null };
 const KIND_OF: Record<RequiredWave, ReviewKind> = { 0: 'exam', 1: 'tricky', 2: 'check', 3: 'fresh' };
 
 export const BLOCK_NAMES: Record<BlockKind, string> = {
   homework: t('Homework', '숙제'),
   catchup: t('Catch-up', '밀린 단어'),
+  early: t('Early words', '미리 할 단어'),
   exam: t('Exam words', '시험 단어'),
   tricky: t('Tricky', '어려운 단어'),
   check: t('Quick check', '빠른 확인'),
@@ -76,6 +77,19 @@ export function closeBlock(wave: RequiredWave) {
   const waves = closedWaves();
   waves.add(wave);
   localStorage.setItem(CLOSED_KEY, JSON.stringify({ day: studyDay(), waves: [...waves] }));
+}
+
+// ---------- Only 5 minutes (study schedule Batch 5) ----------
+// Home's "Only 5 minutes" link runs 5 minutes of the top block (review.tsx &short=1). After it the night is
+// short: the day counts for the streak, homework left stays open (it's due tomorrow), and the reviews not
+// done stay due: tomorrow's block limits take them, most at-risk first. localStorage night.short = the day.
+const SHORT_KEY = 'night.short';
+export const SHORT_MIN = 5;
+export function markShortNight() {
+  localStorage.setItem(SHORT_KEY, String(studyDay()));
+}
+export function shortNightToday(): boolean {
+  return Number(localStorage.getItem(SHORT_KEY) ?? 0) === studyDay();
 }
 
 // ---------- Limits ----------
@@ -125,11 +139,12 @@ export function planLimits(o: {
   const scale = o.vocabMin / NIGHT;
   const hasExam = o.demandSec.exam > 0;
   // Normal: Catch-up after Tricky (a short night still gets its most-missed words). Busy night: homework, exam
-  // words, Tricky, then stop. Back after 2+ days: Catch-up first (Batch 4)
+  // words, Tricky, then stop. Back after 2+ days: Catch-up first (Batch 4). Early words before a trip (Batch 5):
+  // after Tricky on a normal night only
   const order: ReviewKind[] = o.kind === 'normal'
-    ? [...(hasExam ? ['exam' as const] : []), 'tricky', 'catchup', 'check', 'fresh']
+    ? [...(hasExam ? ['exam' as const] : []), 'tricky', 'early', 'catchup', 'check', 'fresh']
     : o.kind === 'comeback' ? ['catchup', 'exam', 'tricky'] : ['exam', 'tricky'];
-  const lim: Record<ReviewKind, number> = { exam: 0, tricky: 0, check: 0, fresh: 0, catchup: 0 };
+  const lim: Record<ReviewKind, number> = { exam: 0, tricky: 0, check: 0, fresh: 0, catchup: 0, early: 0 };
   for (const k of order) lim[k] = (k === 'catchup' && o.catchupTest ? CATCHUP_TEST_MIN : BASE[k]) * scale;
   let avail = Math.max(0, o.nightMin - o.homeworkMin);
   if (avail <= 0) {
@@ -148,7 +163,7 @@ export function planLimits(o: {
   }
   // Minutes a block doesn't need pass to the next one (Tricky never over its maximum)
   const limitMin = { ...lim };
-  const plannedMin: Record<ReviewKind, number> = { exam: 0, tricky: 0, check: 0, fresh: 0, catchup: 0 };
+  const plannedMin: Record<ReviewKind, number> = { exam: 0, tricky: 0, check: 0, fresh: 0, catchup: 0, early: 0 };
   let carry = 0;
   for (const k of order) {
     const room = lim[k] + carry;
@@ -171,15 +186,17 @@ export function planLimits(o: {
 export function capsFor(o: {
   nightMin: number; vocabMin: number; homeworkMin: number; kind: () => NightKind; secPerCard: number;
   catchup?: () => { sec: number; testSoon: boolean };
+  early?: () => number;
 }, out: { limits: Limits | null }) {
   return (demand: Record<RequiredWave, number>): Partial<Record<RequiredWave, number>> => {
     const spent = blockSpentSec();
     const closed = closedWaves();
     const sec = Math.max(1, o.secPerCard);
-    const demandSec: Record<ReviewKind, number> = { exam: 0, tricky: 0, check: 0, fresh: 0, catchup: 0 };
+    const demandSec: Record<ReviewKind, number> = { exam: 0, tricky: 0, check: 0, fresh: 0, catchup: 0, early: 0 };
     for (const w of [0, 1, 2, 3] as const) demandSec[KIND_OF[w]] = spent[w] + demand[w] * sec;
     const cu = o.catchup?.() ?? { sec: 0, testSoon: false };
     demandSec.catchup = cu.sec;
+    demandSec.early = o.early?.() ?? 0;
     const limits = planLimits({
       nightMin: o.nightMin, vocabMin: o.vocabMin, homeworkMin: o.homeworkMin, kind: o.kind(), demandSec,
       boostMin: boostMinutes(), testTomorrow: testTomorrow(), catchupTest: cu.testSoon,
@@ -197,7 +214,7 @@ export function capsFor(o: {
 // ---------- Tonight's blocks ----------
 export type Block = {
   kind: BlockKind;
-  wave: RequiredWave | null;   // the review wave (null = homework / catch-up)
+  wave: RequiredWave | null;   // the review wave (null = homework / catch-up / early words)
   name: string;
   cards: number;               // done tonight + still to do
   left: number;
@@ -218,6 +235,7 @@ export function nightPlan(o: {
   limits: Limits | null; left: Map<number, number>; answered: Map<number, number>; secPerCard: number;
   homework: { cards: number; left: number; minutes: number; done: boolean } | null;
   catchup?: { cards: number; left: number; minutes: number; spentSec: number; done: boolean } | null;
+  early?: { cards: number; left: number; minutes: number; spentSec: number; done: boolean } | null;
 }): NightPlan {
   const spent = blockSpentSec();
   const closed = closedWaves();
@@ -226,12 +244,13 @@ export function nightPlan(o: {
   for (const k of order) {
     const w = WAVE_OF[k];
     if (w === null) {
-      // Catch-up (Batch 4, lib/catchup.ts): a homework-style pile, its time from the session
-      const cu = o.catchup;
-      if (cu && cu.cards > 0) {
+      // Catch-up (Batch 4, lib/catchup.ts): a homework-style pile, its time from the session. Early words
+      // (Batch 5, lib/early.ts): tonight's share of the words due during a trip
+      const p = k === 'catchup' ? o.catchup : k === 'early' ? o.early : null;
+      if (p && p.cards > 0) {
         reviews.push({
-          kind: 'catchup', wave: null, name: BLOCK_NAMES.catchup, cards: cu.cards, left: cu.left, minutes: cu.minutes,
-          spentMin: Math.round(cu.spentSec / 60), limitMin: o.limits ? Math.round(o.limits.limitMin.catchup) : null, done: cu.done, closed: false,
+          kind: k, wave: null, name: BLOCK_NAMES[k], cards: p.cards, left: p.left, minutes: p.minutes,
+          spentMin: Math.round(p.spentSec / 60), limitMin: o.limits ? Math.round(o.limits.limitMin[k]) : null, done: p.done, closed: false,
         });
       }
       continue;

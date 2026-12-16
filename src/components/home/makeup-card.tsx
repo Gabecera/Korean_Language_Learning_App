@@ -1,15 +1,14 @@
-import { ActionSheetIOS, Pressable, Text, View } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { ActionSheetIOS, Pressable, Text } from 'react-native';
 
 import { useTheme } from '../../constants/colors';
-import { chooseMakeup, markDayAway, notNowMakeup, SPREAD_NIGHTS, type Makeup } from '../../lib/makeup';
+import { chooseMakeup, markDayAway, SPREAD_NIGHTS, type Makeup } from '../../lib/makeup';
 import { nav } from '../../lib/nav';
 import { t } from '../../lib/i18n';
-import { capsule } from '../glass/form';
-import { Glass } from '../glass/glass';
 
-// "You missed Tuesday. Make it up?" (Batch 6, lib/makeup.ts): a quiet card under Home's Next card.
-// Make up now · Spread over 3 nights · Mark as away · Not now. Progress's missed column opens the same
-// choices as an action sheet (makeupSheet).
+// Make-ups (Batch 6, lib/makeup.ts). Home: one line for a missed day spread over 3 nights (study schedule
+// Batch 5; the old "Make it up?" card is gone). Progress's missed column opens the choices as an action sheet
+// (makeupSheet).
 
 export function startMakeup(m: Makeup) {
   chooseMakeup(m.day, 'now');
@@ -34,36 +33,26 @@ export function makeupSheet(m: Makeup, after: () => void) {
   });
 }
 
-export function MakeupCard({ m, onChange }: { m: Makeup; onChange: () => void }) {
+// Home's one line (study schedule Batch 5): a lone missed day is spread over 3 nights by itself.
+// Tap = make it up now, or mark the day as away.
+export function MakeupLine({ m, onChange }: { m: Makeup; onChange: () => void }) {
   const c = useTheme();
-  const cap = capsule(c);
+  const open = () => ActionSheetIOS.showActionSheetWithOptions({
+    title: t(`${m.name} is spread over ${SPREAD_NIGHTS} nights`, `${m.name}을 ${SPREAD_NIGHTS}일에 나눠서 해요`),
+    message: t(`${m.left.length} ${m.left.length === 1 ? 'card' : 'cards'} left from that day, inside tonight's review time.`, `그날 카드 ${m.left.length}장 남았어요. 오늘 복습 시간 안에서 해요.`),
+    options: [t(`Make it up now · ${m.minutes} min`, `지금 보충 · ${m.minutes}분`), t('Mark as away (sick or traveling)', '자리 비움으로 표시 (아프거나 여행)'), t('Cancel', '취소')],
+    cancelButtonIndex: 2,
+  }, (i) => {
+    if (i === 0) startMakeup(m);
+    else if (i === 1) markDayAway(m.day);
+    onChange();
+  });
   return (
-    <Glass style={{ padding: 16, gap: 10 }}>
-      <Text style={{ fontSize: 17, fontWeight: '700', color: c.ink }}>
-        {m.plan === 'now' ? t(`Finish making up ${m.name}?`, `${m.name} 보충을 마칠까요?`) : t(`You missed ${m.name}. Make it up?`, `${m.name}을 빠졌어요. 보충할까요?`)}
+    <Pressable onPress={open} accessibilityRole="button" hitSlop={6} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 6 }}>
+      <SymbolView name="calendar" size={14} tintColor={c.textSecondary} />
+      <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 13, color: c.textSecondary }}>
+        {t(`${m.name} is spread over ${SPREAD_NIGHTS} nights · +${m.perNight} min`, `${m.name}을 ${SPREAD_NIGHTS}일에 나눠서 해요 · +${m.perNight}분`)}
       </Text>
-      <Text style={{ fontSize: 13, color: c.textSecondary }}>
-        {t(`${m.left.length} ${m.left.length === 1 ? 'card' : 'cards'} that were due that day, shakiest first. It counts for your streak this week.`,
-          `그날 복습할 카드 ${m.left.length}장, 불안한 단어부터. 이번 주 연속 기록에 포함돼요.`)}
-      </Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <Pressable onPress={() => startMakeup(m)} accessibilityRole="button" style={(s) => ({ ...cap(s), minHeight: 44, flexGrow: 1 })}>
-          <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{t(`Make up ${m.name} · ${m.minutes} min`, `${m.name} 보충 · ${m.minutes}분`)}</Text>
-        </Pressable>
-        {m.plan === null && (
-          <Pressable onPress={() => { spreadMakeup(m); onChange(); }} accessibilityRole="button" style={(s) => ({ ...cap(s), minHeight: 44, flexGrow: 1 })}>
-            <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{t(`Spread over ${SPREAD_NIGHTS} nights · ${m.perNight} min each`, `${SPREAD_NIGHTS}일에 나눠서 · 하루 ${m.perNight}분`)}</Text>
-          </Pressable>
-        )}
-      </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-        <Pressable onPress={() => { markDayAway(m.day); onChange(); }} accessibilityRole="button" hitSlop={8}>
-          <Text style={{ fontSize: 13, color: c.textSecondary }}>{t('Was sick or traveling? ', '아팠거나 여행 중이었나요? ')}<Text style={{ fontWeight: '700', color: c.ink }}>{t('Mark as away', '자리 비움 표시')}</Text></Text>
-        </Pressable>
-        <Pressable onPress={() => { notNowMakeup(); onChange(); }} accessibilityRole="button" hitSlop={8}>
-          <Text style={{ fontSize: 13, color: c.textSecondary }}>{t('Not now', '나중에')}</Text>
-        </Pressable>
-      </View>
-    </Glass>
+    </Pressable>
   );
 }

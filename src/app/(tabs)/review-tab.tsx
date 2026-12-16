@@ -10,6 +10,7 @@ import { GlowButton } from '../../components/glass/glow-button';
 import { nav } from '../../lib/nav';
 import { today } from '../../lib/today';
 import { startCatchupHref } from '../../lib/catchup';
+import { shortNightToday } from '../../lib/night';
 import { t } from '../../lib/i18n';
 
 // The Review tab (screen 18 of docs/plans/simple-home-and-add.md; glass Part 4a; study schedule Batch 2):
@@ -24,7 +25,7 @@ export default function ReviewTab() {
   useFocusEffect(useCallback(() => setT(today()), []));
 
   const blocks = td.night.blocks;
-  // The review blocks (waves and Catch-up, Batch 4); homework has its own tab
+  // The review blocks (waves, Catch-up (Batch 4), Early words (Batch 5)); homework has its own tab
   const now = blocks.find((b) => !b.done && b.kind !== 'homework');
   const most = Math.max(1, ...blocks.map((b) => b.minutes));
   const allDone = blocks.some((b) => b.kind !== 'homework') && !now;
@@ -83,6 +84,7 @@ export default function ReviewTab() {
       {now ? (
         <GlowButton label={t(`Continue: ${now.name}`, `계속하기: ${now.name}`)} icon="play.fill" size="lg"
           onPress={() => {
+            if (now.kind === 'early') return nav.push({ pathname: '/review', params: { group: 'all', mode: 'early' } });
             if (now.kind !== 'catchup') return nav.push({ pathname: '/review', params: { group: 'all' } });
             const href = startCatchupHref();
             if (href) nav.push(href);
@@ -90,6 +92,10 @@ export default function ReviewTab() {
       ) : allDone ? (
         <Text style={{ fontSize: 17, fontWeight: '700', color: c.goodText, textAlign: 'center' }}>{t('Done for today ✓', '오늘 할 일 끝 ✓')}</Text>
       ) : null}
+
+      {shortNightToday() && (
+        <Text style={{ fontSize: 14, color: c.textSecondary, textAlign: 'center' }}>{t('Short night ✓ · the rest moves to the next 2 nights', '짧게 끝낸 날 ✓ · 나머지는 이틀에 나눠서 해요')}</Text>
+      )}
 
       {td.optional.length > 0 && (
         <View style={{ gap: 10, marginTop: 8 }}>

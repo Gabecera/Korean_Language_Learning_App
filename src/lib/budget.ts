@@ -9,8 +9,9 @@ import { reviewSecondsPerCard, spentTodaySec } from './timing';
 import { isUserGroup } from './user-words';
 import { buildWaves } from './waves';
 import { prepLeftToday } from './prep';
-import { heldForMakeup, spreadTonight } from './makeup';
+import { heldForMakeup } from './makeup';
 import { catchupDemand } from './catchup';
+import { earlyDemand } from './early';
 import { capsFor, homeworkMinutes, type Limits } from './night';
 import { firstNightBack } from './comeback';
 
@@ -75,22 +76,21 @@ export function tonightBudget(): TonightBudget {
 // wave 0 · Exam words, their own block with its own limit (busy and comeback nights keep them). They're
 // inside the review limit (bot findings Batch 3): the ones past it are offered as the optional bonus
 // (`examExtra`), unless a "+N min a night" is on, which counts as yes.
-// Make-ups (Batch 6, lib/makeup.ts): cards waiting for a make-up are held out; a make-up spread over 3 nights
-// adds tonight's share to wave 3 (busy nights too: it was your choice).
+// Make-ups (Batch 6, lib/makeup.ts): the cards of a "make it up now" session are held out. A spread one holds
+// nothing (study schedule Batch 5): its cards are due anyway, so the blocks take them most-at-risk first.
 export function todaysWaves(allWords: Word[]) {
   const b = tonightBudget();
   const hold = heldForMakeup();
-  const extra = spreadTonight();
   const night: { limits: Limits | null } = { limits: null };
   const caps = capsFor({
     nightMin: b.budgetMin, vocabMin: b.vocabMin, homeworkMin: homeworkMinutes(), secPerCard: b.secPerCard,
     kind: () => (b.busy ? 'busy' : firstNightBack() ? 'comeback' : 'normal'),
     catchup: catchupDemand, // late homework's words (Batch 4)
+    early: earlyDemand, // words due during a trip, the nights before it (Batch 5)
   }, night);
   const w = buildWaves(allWords, null, b.secPerCard, false, {
     wholePile: true,
     hold,
-    extra,
     caps,
     exam: (dueIds) => {
       const prep = prepLeftToday().map((i) => i.id);

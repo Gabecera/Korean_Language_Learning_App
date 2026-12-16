@@ -736,7 +736,7 @@ export function boostLeftToday(exclude: Set<string>): { id: string; exam: string
     }
   }
   const answered = new Set(db.getAllSync<{ word_id: string }>(
-    `SELECT DISTINCT word_id FROM review_log WHERE mode IN ('review', 'prep', 'cram', 'makeup') AND reviewed_at >= ?`, [today],
+    `SELECT DISTINCT word_id FROM review_log WHERE mode IN ('review', 'prep', 'cram', 'makeup', 'early') AND reviewed_at >= ?`, [today],
   ).map((r) => r.word_id));
   return out.filter((i) => !answered.has(i.id));
 }

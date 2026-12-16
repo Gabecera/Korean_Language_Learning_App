@@ -54,7 +54,7 @@ function applyAnswer(
     : mode === 'quiz' || mode === 'writing' ? true
     : choice === 'repeat' && !learning; // review, prep, mastery: a lapse
   if (miss) {
-    const source: Source = mode === 'cram' || mode === 'makeup' ? 'review' : mode; // (never passed: review.tsx notes these as 'review')
+    const source: Source = mode === 'cram' || mode === 'makeup' || mode === 'early' ? 'review' : mode; // (never passed: review.tsx notes these as 'review')
     return row
       ? { ...row, status: 'tricky', source, miss_count: row.miss_count + 1, last_missed_at: at, correct_days: 0, last_seen_at: at }
       : {

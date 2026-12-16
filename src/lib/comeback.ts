@@ -11,6 +11,8 @@ import { getReviewsPerDay } from './settings';
 // Only the first night back is a short night (night.ts: Catch-up, Exam words, Tricky, then stop); the nights
 // after it keep the cap but run in the normal order, so Quick check and Keep fresh get done and the pile can
 // shrink (study schedule Batch 4: Marcus stayed on Tricky-only nights for two months).
+// It also ends after 3 study nights (Batch 5): a cap under what comes due each night could otherwise grow the
+// pile forever (Danny, 2,290 words: 22 nights and ~370 cards waiting in the simulator).
 
 const KEY = 'review.comeback';
 const DAY_MS = 86_400_000;
@@ -18,6 +20,7 @@ const MIN_CAP = 30;
 const FACTOR = 1.5;
 const USUAL_DAYS = 14;
 const GAP_DAYS = 2; // study days with no studying in between
+const MAX_NIGHTS = 3; // study nights it lasts at most (study schedule Batch 5)
 
 type State = { day: number; cap: number; active: boolean; start?: number }; // start = the night back
 
@@ -32,6 +35,12 @@ function read(): State | null {
 
 // Days between two study days (local midnights), safe across daylight-saving changes
 const daysBetween = (a: number, b: number) => Math.round((b - a) / DAY_MS);
+
+// Study nights with any answer from `start` up to (not including) `today`
+function nightsStudiedSince(start: number, today: number): number {
+  const rows = db.getAllSync<{ t: number }>('SELECT reviewed_at AS t FROM review_log WHERE reviewed_at >= ? AND reviewed_at < ?', [start, today]);
+  return new Set(rows.map((r) => studyDay(r.t))).size;
+}
 
 // Your usual day: Today's review answers (not new words) per studied day, over the 14 study days up to `last`
 function usualDay(last: number): number {
@@ -72,7 +81,11 @@ export function comebackCap(dueReviews: number): number | null {
 
   let cap: number | null = saved?.active ? saved.cap : null;
   let start = saved?.active ? saved.start : undefined;
-  if (cap === null) {
+  if (cap !== null && start !== undefined && nightsStudiedSince(start, today) >= MAX_NIGHTS) {
+    cap = null;
+    start = undefined;
+  }
+  if (cap === null && !saved?.active) {
     // The last answer before today (any mode: homework and exams are studying too)
     const last = db.getFirstSync<{ t: number | null }>('SELECT MAX(reviewed_at) AS t FROM review_log WHERE reviewed_at < ?', [today]);
     if (last?.t) {

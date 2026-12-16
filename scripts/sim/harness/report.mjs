@@ -222,7 +222,9 @@ export function checkMakeup(reports) {
   for (const r of rs.filter((x) => x.scenario?.makeup)) {
     const mine = r.batch6.makeups.filter((m) => m.how === r.scenario.makeup);
     if (!mine.length) problems.push(`${r.bot}: the scenario skipped a day, but no "${r.scenario.makeup}" make-up was offered or chosen`);
-    else if (!mine.some((m) => m.filled)) problems.push(`${r.bot}: the ${r.scenario.makeup} make-up (${mine[0].day}) was never finished inside its week`);
+    // Study schedule Batch 5: a spread make-up stays inside the nightly limits and can run past the week's end
+    // (a Thursday spread over Fri–Sun for a weekday student); then the cards just go back to the waves
+    else if (!mine.some((m) => m.filled) && r.scenario.makeup !== 'spread') problems.push(`${r.bot}: the ${r.scenario.makeup} make-up (${mine[0].day}) was never finished inside its week`);
   }
   if (!n && !problems.length) return rs.some((x) => x.scenario?.makeup) ? bad('No make-up happened.', notes) : skip('No make-up scenario bot in this run.', notes);
   return problems.length ? bad(problems[0], [...problems, ...notes]) : ok(`${n} make-up(s), ${filled} counted for the streak, all inside their week; none offered for an away day.`, notes);
@@ -255,7 +257,7 @@ export function checkNights(reports) {
   const overBlock = [];
   const overNight = [];
   for (const n of rows) {
-    for (const k of ['exam', 'tricky', 'check', 'fresh', 'catchup']) {
+    for (const k of ['exam', 'tricky', 'check', 'fresh', 'catchup', 'early']) {
       if (n.spentMin[k] === undefined) continue;
       if (n.spentMin[k] > n.limitMin[k] + BLOCK_SLACK_MIN) overBlock.push(`${n.bot} ${n.date} ${k}: ${n.spentMin[k].toFixed(1)} min (limit ${n.limitMin[k].toFixed(1)})`);
     }
@@ -275,6 +277,34 @@ export function checkNights(reports) {
   const wait = worst ? ` Longest Tricky wait ${worst.trickyWait} ${worst.trickyWait === 1 ? 'day' : 'days'} (${worst.bot} ${worst.date}).` : '';
   if (overBlock.length || overNight.length) return bad(`${overBlock.length} block(s) over their limit, ${overNight.length} night(s) over 45 min without asking.${wait}`, detail);
   return ok(`${rows.length} nights: every review block within its limit, no night over its limit unless asked or homework needed it.${wait}`, detail);
+}
+
+// 20 (study schedule Batch 5): life gets in the way. Only 5 minutes stops near 5 minutes (one card over at
+// most), the day counts for the streak and homework left stays open (--ava-five-min). A trip planned ahead
+// gets Early words on the nights before it, inside the block's limit (--rosa-trip).
+const SHORT_SLACK_MIN = 1;
+export function checkLife(reports) {
+  const shorts = reports.flatMap((r) => (r.batch6?.shorts ?? []).map((s) => ({ bot: r.bot, ...s })));
+  const trips = reports.flatMap((r) => (r.batch6?.trip ?? []).map((t) => ({ bot: r.bot, ...t })));
+  if (!shorts.length && !trips.length) return skip('No Only 5 minutes or trip in this run (--ava-five-min, --rosa-trip).');
+  const problems = [];
+  const notes = [];
+  for (const s of shorts) {
+    if (s.minutes > 5 + SHORT_SLACK_MIN) problems.push(`${s.bot} ${s.date}: Only 5 minutes ran ${s.minutes.toFixed(1)} min`);
+    if (s.ended && !s.streak) problems.push(`${s.bot} ${s.date}: 5 minutes done, but the day didn't count for the streak`);
+  }
+  if (shorts.length) {
+    const hw = shorts.filter((s) => s.hwLeft > 0);
+    notes.push(`Only 5 minutes: ${shorts.length} nights (${shorts.filter((s) => s.ended).length} stopped at 5 min), ${shorts.reduce((a, s) => a + s.answers, 0)} cards; homework left open on ${hw.length} (${hw.map((s) => `${s.date}: ${s.hwLeft} words`).join(', ') || 'none'})`);
+  }
+  for (const t of trips) {
+    const nights = t.early.filter((e) => e.studied);
+    const withEarly = nights.filter((e) => e.words > 0);
+    for (const e of nights) if (e.spentMin > e.limitMin + 0.5) problems.push(`${t.bot} ${e.date}: Early words ${e.spentMin.toFixed(1)} min (limit ${e.limitMin.toFixed(1)})`);
+    if (nights.length && !withEarly.length && t.dueDuring > 0) problems.push(`${t.bot}: trip ${t.from}–${t.to} with ${t.dueDuring} words due, but no Early words on the ${nights.length} night(s) before`);
+    notes.push(`${t.bot} trip ${t.from}–${t.to} (added ${t.added}): ${t.dueDuring} words due then, ${t.reviewedEarly ?? 0} reviewed early; nights before: ${t.early.map((e) => `${e.date} ${e.studied ? `${e.words} words, ${e.spentMin.toFixed(1)} of ${e.limitMin.toFixed(1)} min` : 'no study'}`).join('; ')}; first night back ${t.backDate ?? '–'}: ${t.backPile ?? '–'} cards waiting`);
+  }
+  return problems.length ? bad(problems[0], [...problems, ...notes]) : ok(`${shorts.length} Only 5 minutes night(s), ${trips.length} trip(s): all within their limits.`, notes);
 }
 
 // 18 (study schedule Batch 3): every studied word of a test comes up at least once in its prep window.
@@ -535,7 +565,7 @@ export const CHECKS = [
   ['7', '7. Danny: limits + speed'], ['8', '8. Rosa: hospital homework'], ['9', '9. Same seed, same summary'],
   ['10', '10. Make-up days'], ['11', '11. Extra minutes: words a night'], ['12', '12. Cram'], ['13', '13. THIS WEEK points add up'], ['14', '14. Crammed words come back after the exam'],
   ['15', '15. Exam chart past days rebuilt'], ['16', '16. Forecast correction from real results'], ['17', '17. Time per block'],
-  ['18', '18. Every exam word once'], ['19', '19. Homework whole, late words'],
+  ['18', '18. Every exam word once'], ['19', '19. Homework whole, late words'], ['20', '20. Life gets in the way'],
 ];
 
 // Checks 2 and 4–8 come only from the run's data, so they make the hash for check 9
@@ -544,7 +574,7 @@ export function dataChecks(reports, { maskTimings = false } = {}) {
     2: checkSync(reports), 4: checkLimits(reports), 5: checkStreak(reports), '6a': checkForecastRecall(reports), '6b': checkExams(reports),
     7: checkDanny(reports, { maskTimings }), 8: checkRosa(reports),
     10: checkMakeup(reports), 11: checkBoostNights(reports), 12: checkCram(reports), 13: checkCatchUp(reports), 14: checkCramFollowUp(reports), 15: checkReplay(reports),
-    16: checkBias(reports), 17: checkNights(reports), 18: checkCoverage(reports), 19: checkHomework(reports),
+    16: checkBias(reports), 17: checkNights(reports), 18: checkCoverage(reports), 19: checkHomework(reports), 20: checkLife(reports),
   };
 }
 export function hashOf(reports) {

@@ -114,6 +114,14 @@ function awayEvents(): CourseEvent[] {
   return db.getAllSync<Row>("SELECT * FROM course_events WHERE kind = 'away' ORDER BY event_date, created_at").map(toEvent);
 }
 
+// The nearest away stretch starting 1–3 days after tonight (study schedule Batch 5: Early words before a
+// trip). None on the day it starts, or while you're away.
+export function tripAhead(): CourseEvent | null {
+  const today = studyDay();
+  if (awayDays().has(today)) return null;
+  return awayEvents().find((e) => e.date > today && e.date <= dayStart(today + 3.5 * DAY)) ?? null;
+}
+
 // Every away day (local midnight), across all courses
 export function awayDays(): Set<number> {
   const out = new Set<number>();
