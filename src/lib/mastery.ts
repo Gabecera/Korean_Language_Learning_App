@@ -5,7 +5,7 @@ import { clipFiles, clipsForWord, retireClip, saveNewClip, type Clip } from './c
 import { getCourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
 import { trickyInExam } from './exams';
-import { getGroups } from './groups';
+import { allWords, getGroups } from './groups';
 import { containsWord, entryExamples, examplesWith, searchWord, type EntryExample, type Sense } from './krdict';
 import { prepExams } from './prep';
 import { applyRating, cardFor, logAnswer, startOfToday, stillLearning, type Choice } from './scheduler';
@@ -187,7 +187,7 @@ export function recordCheck(wordId: string, clip: Clip, gist: string, result: Ma
 }
 
 function applyResult(wordId: string, choice: Choice) {
-  const word = getGroups().flatMap((g) => g.words).find((w) => w.id === wordId);
+  const word = allWords().find((w) => w.id === wordId);
   const { card, isNew } = cardFor(wordId);
   if (word && isKept(word) && !isNew && !stillLearning(card)) {
     applyRating(wordId, card, false, choice, null, null, 'mastery');
@@ -257,7 +257,7 @@ export function masteryDue(now = Date.now()): DueCheck[] {
   const groupOf = new Map<string, string>();
   const byId = new Map<string, Word>();
   for (const g of getGroups()) for (const w of g.words) {
-    if (w.track === 'known') continue;
+    if (w.track === 'known' || w.homeGroupId) continue; // a linked copy: the word counts at home
     byId.set(w.id, w);
     groupOf.set(w.id, g.id);
   }
@@ -339,7 +339,7 @@ function testQueue(): { id: string; at: number }[] {
 export function queueTestWords(n = 3): number {
   const checked = new Set(db.getAllSync<{ word_id: string }>('SELECT DISTINCT word_id FROM mastery_checks').map((r) => r.word_id));
   const studied = new Set(loadSavedCards().keys());
-  const picks = getGroups().flatMap((g) => g.words)
+  const picks = allWords()
     .filter((w) => studied.has(w.id) && isKept(w) && !checked.has(w.id))
     .sort(() => Math.random() - 0.5)
     .slice(0, n);

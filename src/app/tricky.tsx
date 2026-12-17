@@ -9,7 +9,7 @@ import { Glass } from '../components/glass/glass';
 import { GlowButton } from '../components/glass/glow-button';
 import { chipStyle, chipText as glassChipText, CloseButton, glassCard } from '../components/glass/form';
 import type { Word } from '../data/words';
-import { getGroups } from '../lib/groups';
+import { getGroups, inNoUnit, inUnit, placesOf } from '../lib/groups';
 import { listUnits } from '../lib/user-words';
 import { startSession } from '../lib/homework';
 import { relativeDay } from '../lib/exams';
@@ -53,9 +53,9 @@ export default function TrickyScreen() {
     const bookUnits = scope.startsWith('book:') ? new Set(units.filter((u) => u.book === scope.slice(5)).map((u) => u.id)) : null;
     const take = (w: Word) =>
       scope === 'course' ? true
-      : bookUnits ? !!w.unitId && bookUnits.has(w.unitId)
-      : scope === 'unit:none' ? !w.unitId || !known.has(w.unitId)
-      : w.unitId === scope.slice(5);
+      : bookUnits ? placesOf(w).some((p) => !!p.unitId && bookUnits.has(p.unitId))
+      : scope === 'unit:none' ? inNoUnit(w, known)
+      : inUnit(w, scope.slice(5));
     return group.words.filter((w) => rows.has(w.id) && take(w));
   }, [group, units, rows, scope]);
 

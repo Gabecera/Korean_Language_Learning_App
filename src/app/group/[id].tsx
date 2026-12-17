@@ -16,7 +16,7 @@ import { OfflineLine, useOfflineSnapshot, wordsOffline } from '../../components/
 import { WordsScreen } from '../../components/course/words-screen';
 import { BookNode, CourseTile, ExamFlag, FlagNode, PathPill, PathRow, Ring, SetCard } from '../../components/course/course-path';
 import { nav } from '../../lib/nav';
-import { getGroups } from '../../lib/groups';
+import { getGroups, inNoUnit, inSet, inUnit } from '../../lib/groups';
 import { canMarkMisses, markedMisses } from '../../lib/quiz-misses';
 import { EVENT_KINDS, awayRange, hasEndDate, eventLabel, listEvents } from '../../lib/events';
 import { getCourseSettings } from '../../lib/course-settings';
@@ -97,10 +97,10 @@ export default function GroupScreen() {
     const hw = words.filter((w) => w.track !== 'known');
     return hw.length ? hw.filter((w) => finished.has(w.id)).length / hw.length : 0;
   };
-  const setWords = (x: HomeworkSet) => group.words.filter((w) => w.setId === x.id);
+  const setWords = (x: HomeworkSet) => group.words.filter((w) => inSet(w, x.id));
   const setDone = (x: HomeworkSet) => { const all = setWords(x); return all.length > 0 && homeworkShare(all) >= 1; };
-  const unitWordsOf = (u: Unit) => group.words.filter((w) => w.unitId === u.id);
-  const noUnitWords = group.words.filter((w) => !w.unitId || !units.some((u) => u.id === w.unitId));
+  const unitWordsOf = (u: Unit) => group.words.filter((w) => inUnit(w, u.id));
+  const noUnitWords = group.words.filter((w) => inNoUnit(w, new Set(units.map((u) => u.id))));
 
   // The current unit: the one with the next homework, else the first unfinished one with words, else the newest
   const nextUnitId = next ? (sets.find((x) => x.id === next.key)?.unitId ?? (units.some((u) => u.id === next.key) ? next.key : null)) : null;
@@ -119,7 +119,7 @@ export default function GroupScreen() {
   // ---------- Actions ----------
 
   function startHomework(key: string, sessionId: string | null) {
-    const session = sessionId ?? startSession(group!.id, key, group!.words.filter((w) => (w.setId === key || (key === 'none' && noUnitWords.includes(w))) && w.track !== 'known').map((w) => w.id));
+    const session = sessionId ?? startSession(group!.id, key, group!.words.filter((w) => (inSet(w, key) || (key === 'none' && noUnitWords.includes(w))) && w.track !== 'known').map((w) => w.id));
     nav.push({ pathname: '/review', params: { mode: 'homework', group: group!.id, unit: key, session } });
   }
 

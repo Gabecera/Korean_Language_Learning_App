@@ -1,7 +1,7 @@
 import { db, loadSavedCards, voiceStats } from './db';
 import { STUDY_DAY_SQL_SHIFT, studyDay } from './day';
 import { dayStart, getExam } from './exams';
-import { getGroups } from './groups';
+import { allWords } from './groups';
 import { masteredWords } from './mastery';
 import { readiness, type Readiness } from './prep';
 import { getTargetRecall } from './settings';
@@ -59,7 +59,7 @@ export function wordCounts() {
     else solid++;
   }
   // Only words the app shows (hidden starter words keep their cards, but don't count)
-  const shown = new Set(getGroups().flatMap((g) => g.words.map((w) => w.id)));
+  const shown = new Set(allWords().map((w) => w.id));
   let learning = 0;
   for (const id of loadSavedCards().keys()) if (shown.has(id)) learning++;
   return { learning, mastered: masteredWords().size, tricky, improving, solid };

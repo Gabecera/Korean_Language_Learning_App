@@ -2,6 +2,7 @@ import { ActionSheetIOS, Alert } from 'react-native';
 
 import type { Group, Track } from '../data/words';
 import { TRACKS } from '../components/track-picker';
+import { inSet } from './groups';
 import { keepCost } from './stats';
 import { nav } from './nav';
 import { offerUndo } from './undo';
@@ -147,7 +148,7 @@ export function setMenu(ctx: CourseCtx, x: HomeworkSet, onDeleted?: () => void) 
           } },
         ]);
       } else if (n === 4) {
-        trackMenu(ctx, group.words.filter((w) => w.setId === x.id).map((w) => w.id), tr(`Mark all of ${x.name} as…`, `${x.name} 전체를 다음으로 표시…`));
+        trackMenu(ctx, group.words.filter((w) => inSet(w, x.id)).map((w) => w.id), tr(`Mark all of ${x.name} as…`, `${x.name} 전체를 다음으로 표시…`));
       } else if (n === 5) {
         nav.push({ pathname: '/write', params: { group: group.id, set: x.id } });
       }

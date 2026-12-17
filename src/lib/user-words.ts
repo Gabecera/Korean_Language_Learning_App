@@ -104,6 +104,54 @@ db.execSync(`
   );
 `);
 
+// One word in two units (docs/plans/word-in-two-units.md): each extra place of a word you added.
+// The word's home (group, unit, set in user_words) never changes when it's linked; a link only adds a place.
+// unit_id null = the group's "No unit". One link per word per unit.
+db.execSync(`
+  CREATE TABLE IF NOT EXISTS word_links (
+    id TEXT PRIMARY KEY NOT NULL,
+    word_id TEXT NOT NULL,
+    group_id TEXT NOT NULL,
+    unit_id TEXT,
+    set_id TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_links_word ON word_links(word_id);
+  CREATE INDEX IF NOT EXISTS idx_links_group ON word_links(group_id);
+`);
+
+export type WordLink = { id: string; wordId: string; groupId: string; unitId: string | null; setId: string | null; createdAt: number };
+type LinkRow = { id: string; word_id: string; group_id: string; unit_id: string | null; set_id: string | null; created_at: number };
+
+// Every link, oldest first
+export function listWordLinks(): WordLink[] {
+  return db.getAllSync<LinkRow>('SELECT * FROM word_links ORDER BY created_at, id')
+    .map((r) => ({ id: r.id, wordId: r.word_id, groupId: r.group_id, unitId: r.unit_id, setId: r.set_id, createdAt: r.created_at }));
+}
+
+// Puts a word you added in one more unit (set: default = the unit's set made today). Returns the link's
+// id and an Undo, or null when the word is already there (its home or a link) or isn't yours.
+// (Backup to Supabase comes in Part 3 of the plan.)
+export function linkWord(wordId: string, groupId: string, unitId: string | null, setId?: string): { id: string; undo: () => void } | null {
+  const home = db.getFirstSync<{ group_id: string; unit_id: string | null }>('SELECT group_id, unit_id FROM user_words WHERE id = ?', [wordId]);
+  if (!home) return null;
+  if (home.group_id === groupId && home.unit_id === unitId) return null;
+  const there = db.getFirstSync('SELECT 1 FROM word_links WHERE word_id = ? AND group_id = ? AND unit_id IS ?', [wordId, groupId, unitId]);
+  if (there) return null;
+  const id = newId('wl');
+  const set = unitId ? (setId ?? todaysSet(unitId).id) : null;
+  db.runSync('INSERT INTO word_links (id, word_id, group_id, unit_id, set_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    [id, wordId, groupId, unitId, set, Date.now()]);
+  dataChanged();
+  return { id, undo: () => unlinkWord(id) };
+}
+
+// Takes a word out of one linked place (the word itself and its home stay)
+export function unlinkWord(linkId: string) {
+  db.runSync('DELETE FROM word_links WHERE id = ?', [linkId]);
+  dataChanged();
+}
+
 type Row = {
   id: string; group_id: string; word: string; meaning: string;
   sentence_ko: string; sentence_en: string; sentence_en_auto: string | null; unit_id: string | null; set_id: string | null; track: Track;
@@ -308,9 +356,11 @@ export function deleteUnit(id: string) {
     db.runSync('DELETE FROM homework_sessions WHERE unit_id = ?', [set.id]);
     queueChange('set', set.id, 'delete');
   }
+  db.runSync('DELETE FROM word_links WHERE unit_id = ?', [id]); // linked words stay at home
   db.runSync('DELETE FROM units WHERE id = ?', [id]);
   db.runSync('DELETE FROM homework_sessions WHERE unit_id = ?', [id]);
   queueChange('unit', id, 'delete');
+  dataChanged();
 }
 
 export function parseList(text: string): string[] {
@@ -329,6 +379,8 @@ export function moveWordsToUnit(wordIds: string[], unitId: string | null, setId?
   db.withTransactionSync(() => {
     for (const wordId of wordIds) {
       db.runSync('UPDATE user_words SET unit_id = ?, set_id = ? WHERE id = ?', [unitId, set, wordId]);
+      // Moved onto one of its linked places: that link isn't needed any more
+      db.runSync('DELETE FROM word_links WHERE word_id = ? AND unit_id IS ? AND group_id = (SELECT group_id FROM user_words WHERE id = ?)', [wordId, unitId, wordId]);
       queueChange('word', wordId, 'upsert');
     }
   });
@@ -444,6 +496,7 @@ export function deleteSet(id: string): (() => void) | null {
   const wordIds = db.getAllSync<{ id: string }>('SELECT id FROM user_words WHERE set_id = ?', [id]).map((r) => r.id);
   const sessions = db.getAllSync<Record<string, string | number | null>>('SELECT * FROM homework_sessions WHERE unit_id = ?', [id]);
   moveWordsToUnit(wordIds, row.unit_id, into.id);
+  db.runSync('UPDATE word_links SET set_id = ? WHERE set_id = ?', [into.id, id]); // linked words join it too
   db.runSync('DELETE FROM homework_sets WHERE id = ?', [id]);
   db.runSync('DELETE FROM homework_sessions WHERE unit_id = ?', [id]);
   queueChange('set', id, 'delete');
@@ -608,6 +661,7 @@ function finishDeletes(all = false) {
 export function deleteWord(id: string) {
   if (isUserWord(id)) {
     db.runSync('DELETE FROM user_words WHERE id = ?', [id]);
+    db.runSync('DELETE FROM word_links WHERE word_id = ?', [id]); // every place goes with it
     forgetAudio(id);
     queueChange('word', id, 'delete');
   } else {
@@ -626,6 +680,8 @@ export function deleteUserGroup(id: string) {
   const setIds = db.getAllSync<{ id: string }>('SELECT id FROM homework_sets WHERE group_id = ?', [id]).map((r) => r.id);
   const eventIds = db.getAllSync<{ id: string }>('SELECT id FROM course_events WHERE group_id = ?', [id]).map((r) => r.id);
   db.runSync('DELETE FROM user_words WHERE group_id = ?', [id]);
+  // Links into this group, and the links of its words (Part 2 of the plan: move a linked word's home instead)
+  db.runSync('DELETE FROM word_links WHERE group_id = ? OR word_id NOT IN (SELECT id FROM user_words)', [id]);
   db.runSync('DELETE FROM homework_sets WHERE group_id = ?', [id]);
   db.runSync('DELETE FROM units WHERE group_id = ?', [id]);
   db.runSync('DELETE FROM exams WHERE group_id = ?', [id]);

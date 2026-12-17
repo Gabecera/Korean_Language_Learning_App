@@ -2,7 +2,7 @@ import type { Word } from '../data/words';
 import { todaysWaves } from './budget';
 import { db } from './db';
 import { studyDay, studyDayEnd } from './day';
-import { getGroups } from './groups';
+import { allWords } from './groups';
 import { t } from './i18n';
 import { blockSpentSec, closedWaves } from './night';
 import { partOn } from './sched-parts';
@@ -68,7 +68,7 @@ export function reasonOrder(wordId: string): typeof REASONS {
 // (Today's review), else it's worked out from tonight's waves.
 export function trickyRoomSec(limitMin?: number): number {
   if (closedWaves().has(1)) return 0;
-  const limit = limitMin ?? todaysWaves(getGroups().flatMap((g) => g.words)).limits?.limitMin.tricky ?? 0;
+  const limit = limitMin ?? todaysWaves(allWords()).limits?.limitMin.tricky ?? 0;
   return Math.max(0, limit * 60 - blockSpentSec()[1]);
 }
 

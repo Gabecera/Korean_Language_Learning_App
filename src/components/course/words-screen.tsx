@@ -12,7 +12,7 @@ import { GlowButton } from '../glass/glow-button';
 import { TRACKS } from '../track-picker';
 import { UndoToast } from '../undo-toast';
 import { OfflineLine, useOfflineSnapshot, wordsOffline } from '../offline-status';
-import { getGroups, originalWord } from '../../lib/groups';
+import { getGroups, inNoUnit, inSet, originalWord } from '../../lib/groups';
 import { variantsFor } from '../../lib/server-audio';
 import { finishedHomework, openSession, startSession } from '../../lib/homework';
 import { masteredWords } from '../../lib/mastery';
@@ -80,8 +80,8 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
   const userGroup = isUserGroup(group.id);
   const ctx: CourseCtx = { group, units, sets, refresh };
   const unit = set ? units.find((u) => u.id === set.unitId) ?? null : null;
-  const words: Word[] = set ? group.words.filter((w) => w.setId === set.id)
-    : scope === 'none' ? group.words.filter((w) => !w.unitId || !units.some((u) => u.id === w.unitId))
+  const words: Word[] = set ? group.words.filter((w) => inSet(w, set.id))
+    : scope === 'none' ? group.words.filter((w) => inNoUnit(w, new Set(units.map((u) => u.id))))
     : group.words;
   const homeworkWords = words.filter((w) => w.track !== 'known');
   // The memory strip counts Keep words only (quiz-only and already-known words aren't scheduled)

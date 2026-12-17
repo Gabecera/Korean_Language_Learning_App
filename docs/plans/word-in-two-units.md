@@ -1,6 +1,6 @@
 # One word in two units ("Add to Unit 5 too")
 
-Status: plan written Dec 17, 2026. Nothing built yet. Was "Later: words that already exist (problem 10)" in
+Status: plan written Dec 17, 2026. Part 1 built Dec 17 (data and reading; links only from Developer tools). Was "Later: words that already exist (problem 10)" in
 `bot-findings-fixes.md`.
 
 **The problem:** textbooks repeat words. 식당 is in Unit 2, then comes back in Unit 5's word list. Today the Add
@@ -85,7 +85,15 @@ another one). Each extra place is a **link**.
 word and a unit) to test. Check: a linked word shows in both units' sets, a midterm covering both counts it once,
 tonight's waves show it once, homework done in one = ✓ in the other.
 
+Built as planned, plus: `inPile(w, key)` (set or old whole-unit key), the course-state / course-plan /
+mastery / edit-word / existingWord loops use the home entry (`!w.homeGroupId`), a word linked into a course that's
+still active keeps coming when its home course rests, library cards count a linked word in each of its units.
+`linkWord` / `unlinkWord` / `listWordLinks` in user-words.ts; `deleteWord`, `deleteUnit`, `deleteSet`,
+`moveWordsToUnit` and `deleteUserGroup` keep links tidy. Not backed up yet (Part 3).
+
 ### Part 2: the buttons
+Careful (found in Part 1): course-menus.ts `move` and the select bar's Move change the word's **home**, also when
+the row is a linked place in another course. Part 2 must move the link instead (`places` with a `linkId`).
 Add words box, Paste a list, Remove from here, Move, Delete word, delete set / unit / course rules, Edit word
 line, row tags. Korean for every string (`t()`).
 

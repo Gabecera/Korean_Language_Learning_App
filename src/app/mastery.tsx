@@ -14,7 +14,7 @@ import { CloseButton, capsule, chipStyle, chipText, glassCard, glassInput } from
 import type { Word } from '../data/words';
 import { clipFiles, clipsForWord, type Clip } from '../lib/clip-audio';
 import { addReport } from '../lib/db';
-import { getGroups } from '../lib/groups';
+import { allWords } from '../lib/groups';
 import { checkLater, currentClip, recordCheck, requestClip, skipClip, splitOnWord, type MasteryResult } from '../lib/mastery';
 import { getMasteryReplays } from '../lib/settings';
 import { nav } from '../lib/nav';
@@ -81,7 +81,7 @@ function WordCheck({ id, fromCard, queued, step, onDone }: {
 }) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
-  const [word] = useState<Word | null>(() => getGroups().flatMap((g) => g.words).find((w) => w.id === id) ?? null);
+  const [word] = useState<Word | null>(() => allWords().find((w) => w.id === id) ?? null);
   // The clip in progress for this word, if any; otherwise start by finding one
   const [start] = useState(() => {
     const have = word ? currentClip(word.id) : null;

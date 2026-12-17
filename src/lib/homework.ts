@@ -3,7 +3,7 @@ import { homeworkSecondsPerWord } from './timing';
 import { getCourseSettings, type CourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
 import { coversUnit, dayStart, examWhen, studyDay, listExams, nextExamFor, type Exam } from './exams';
-import { getGroups } from './groups';
+import { getGroups, inNoUnit, inPile, inSet, placesOf } from './groups';
 import type { Choice } from './scheduler';
 import { getSet, isUserGroup, listSets, listUnits, listUserGroups, type Unit } from './user-words';
 import { newId } from './new-id';
@@ -69,9 +69,9 @@ export function unitWords(groupId: string, key: string): Word[] {
   const words = group.words.filter((w) => w.track !== 'known');
   if (key === 'none') {
     const unitIds = new Set(listUnits(groupId).map((u) => u.id));
-    return words.filter((w) => !w.unitId || !unitIds.has(w.unitId));
+    return words.filter((w) => inNoUnit(w, unitIds));
   }
-  return words.filter((w) => w.setId === key || w.unitId === key);
+  return words.filter((w) => inPile(w, key)); // its home or a link (one word in two units)
 }
 
 // What a homework pile is called: "Set 2 · Unit 3", "Unit 3", "No unit", "Tricky words"
@@ -295,7 +295,7 @@ function candidates(only?: string): Candidate[] {
       if (!only && s.tonightCard === 'quiz' && !nextExamFor(groupId, unit)) continue;
       for (const set of listSets(unit.id)) {
         if (startedKeys.has(set.id)) continue;
-        const words = group.words.filter((w) => w.setId === set.id && w.track !== 'known');
+        const words = group.words.filter((w) => inSet(w, set.id) && w.track !== 'known');
         const todo = words.some((w) => !studied.has(w.id) && !finished.has(w.id));
         if (!todo) continue;
         const ex = setExam(exams(groupId), unit, set.day);
@@ -316,7 +316,7 @@ function candidates(only?: string): Candidate[] {
   const newest = new Map<string, number>();
   for (const [gid, group] of groups) {
     if (!isUserGroup(gid)) continue;
-    const withWords = new Set(group.words.map((w) => w.setId).filter(Boolean));
+    const withWords = new Set(group.words.flatMap((w) => placesOf(w).map((x) => x.setId)).filter(Boolean));
     let m = -1;
     for (const unit of listUnits(gid)) for (const set of listSets(unit.id)) if (withWords.has(set.id)) m = Math.max(m, unit.position * 10_000 + set.position);
     newest.set(gid, m);

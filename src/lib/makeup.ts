@@ -2,7 +2,7 @@ import { isKept } from '../data/words';
 import { db, loadSavedCards } from './db';
 import { dayStart, studyDay, studyDayEnd } from './day';
 import { addEvent } from './events';
-import { getGroups } from './groups';
+import { allWords } from './groups';
 import { recallChance } from './scheduler';
 import { markMadeUp, weekDays, type WeekDay } from './streak';
 import { reviewSecondsPerCard } from './timing';
@@ -77,7 +77,7 @@ function answeredSince(ids: string[], since: number): Set<string> {
 
 // The cards due during `day` that still are: due then and not answered since (so the due date didn't move)
 function dueThatDay(day: number): string[] {
-  const kept = new Set(getGroups().flatMap((g) => g.words.filter(isKept).map((w) => w.id)));
+  const kept = new Set(allWords().filter(isKept).map((w) => w.id));
   const saved = loadSavedCards();
   const now = Date.now();
   const end = dayStart(day + DAY + DAY / 2);

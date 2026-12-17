@@ -29,7 +29,7 @@ export default function EditWordScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [found] = useState(() => {
     for (const g of getGroups()) {
-      const w = g.words.find((x) => x.id === id);
+      const w = g.words.find((x) => x.id === id && !x.homeGroupId); // its home
       if (w) return { w, groupName: g.name };
     }
     return null;

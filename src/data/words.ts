@@ -19,7 +19,16 @@ export type Word = {
   unitId?: string | null; // words added in the app: which unit of the group (null = "No unit")
   setId?: string | null; // and which homework set of that unit (null only for "No unit" words)
   track?: Track; // words added in the app; missing = 'keep'
+  // One word in two units (docs/plans/word-in-two-units.md): only set when the word has a link.
+  // Every place of the word inside THIS group, the first one = unitId / setId above. Read it with the
+  // helpers in lib/groups.ts (placesOf, inUnit, inSet, inNoUnit), never directly.
+  places?: Place[];
+  // Set only on the copy of a word shown in a group it's linked into (not its home group)
+  homeGroupId?: string;
 };
+
+// Where a word sits: a unit (null = the group's "No unit") and a set; linkId = this place is a link
+export type Place = { unitId: string | null; setId: string | null; linkId?: string };
 
 export type Group = {
   id: string;

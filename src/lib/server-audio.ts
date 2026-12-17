@@ -153,8 +153,10 @@ function homeworkWordsSoon(): string[] {
   const rows = db.getAllSync<{ id: string; set_id: string; group_id: string; pos: number; todo: number }>(
     `SELECT w.id, w.set_id, s.group_id, u.position * 10000 + s.position AS pos,
             (w.id NOT IN (SELECT word_id FROM cards) AND w.id NOT IN (SELECT word_id FROM homework_done)) AS todo
-     FROM user_words w JOIN homework_sets s ON s.id = w.set_id JOIN units u ON u.id = s.unit_id
-     WHERE w.track != 'known'`,
+     FROM (SELECT id, set_id, track FROM user_words
+           UNION ALL SELECT l.word_id, l.set_id, x.track FROM word_links l JOIN user_words x ON x.id = l.word_id) w
+     JOIN homework_sets s ON s.id = w.set_id JOIN units u ON u.id = s.unit_id
+     WHERE w.track != 'known'`, // a word linked into a set (one word in two units) is in it too
   );
   const best = new Map<string, { set: string; pos: number }>(); // group → its Tonight set
   for (const r of rows) {
@@ -242,7 +244,9 @@ function examWordsSoon(): string[] {
     for (const u of db.getAllSync<{ id: string; book: string | null }>('SELECT id, book FROM units WHERE group_id = ?', [e.group_id])) {
       if (u.book && books.includes(u.book)) units.add(u.id);
     }
-    for (const w of db.getAllSync<{ id: string; unit_id: string | null }>('SELECT id, unit_id FROM user_words WHERE group_id = ?', [e.group_id])) {
+    for (const w of db.getAllSync<{ id: string; unit_id: string | null }>(
+      'SELECT id, unit_id FROM user_words WHERE group_id = ? UNION ALL SELECT word_id, unit_id FROM word_links WHERE group_id = ?', [e.group_id, e.group_id],
+    )) {
       if (all || (w.unit_id && units.has(w.unit_id))) out.add(w.id);
     }
   }

@@ -2,7 +2,7 @@ import { isKept, type Word } from '../data/words';
 import { getCourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
 import { COUNTDOWN_DAYS, dayStart, daysUntil, studyDay, examWords, getExam, type Exam } from './exams';
-import { getGroups } from './groups';
+import { allWords } from './groups';
 import { examBlockCards } from './night';
 import { examDayRecall } from './scheduler';
 import { reviewSecondsPerCard } from './timing';
@@ -214,7 +214,7 @@ export function todaysPrep(): PrepItem[] {
     try {
       const saved = JSON.parse(stored.items) as { exams: string; items: PrepItem[] };
       if (saved.exams === key) {
-        const exists = new Set(getGroups().flatMap((g) => g.words.map((w) => w.id)));
+        const exists = new Set(allWords().map((w) => w.id));
         return saved.items.filter((i) => exists.has(i.id) && getExam(i.exam));
       }
     } catch {}

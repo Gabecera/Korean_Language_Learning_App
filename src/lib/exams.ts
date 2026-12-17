@@ -1,4 +1,4 @@
-import type { Word } from '../data/words';
+import type { Place, Word } from '../data/words';
 import { getCourseSettings } from './course-settings';
 import { dayStart } from './day';
 import { db, loadSavedCards } from './db';
@@ -134,12 +134,24 @@ export function examWords(e: Exam): Word[] {
   const units = listUnits(e.groupId);
   const order = new Map(examUnits(e, units).map((u, i) => [u.id, i] as const));
   const known = new Set(units.map((u) => u.id));
-  const rank = (w: Word) => {
-    if (w.unitId && known.has(w.unitId)) return order.get(w.unitId) ?? -1;
+  const rankOf = (p: Place) => {
+    if (p.unitId && known.has(p.unitId)) return order.get(p.unitId) ?? -1;
     return coversAll(e) ? units.length : -1; // no unit
   };
+  // A word in two units (a link) counts once, under the earliest of its units this exam covers; the word
+  // comes back with that unit as its unitId / setId, so per-unit sums (milestones) use it
+  const pick = (w: Word): { w: Word; r: number } => {
+    if (!w.places) return { w, r: rankOf({ unitId: w.unitId ?? null, setId: w.setId ?? null }) };
+    let best: Place | null = null;
+    let r = -1;
+    for (const p of w.places) {
+      const x = rankOf(p);
+      if (x >= 0 && (r < 0 || x < r)) { r = x; best = p; }
+    }
+    return { w: best && best !== w.places[0] ? { ...w, unitId: best.unitId, setId: best.setId } : w, r };
+  };
   return group.words
-    .map((w, i) => ({ w, r: rank(w), i }))
+    .map((w, i) => ({ ...pick(w), i }))
     .filter((x) => x.r >= 0)
     .sort((a, b) => a.r - b.r || a.i - b.i)
     .map((x) => x.w);
@@ -239,7 +251,8 @@ export function suggestQuiz(groupId: string): ExamInput {
   const today = dayStart(Date.now());
   const last = Math.max(0, ...quizzes.map((e) => e.date ?? 0).filter((d) => d <= today));
   const since = db.getAllSync<{ unit_id: string }>(
-    'SELECT DISTINCT unit_id FROM user_words WHERE group_id = ? AND unit_id IS NOT NULL AND created_at > ?', [groupId, last],
+    `SELECT DISTINCT unit_id FROM user_words WHERE group_id = ? AND unit_id IS NOT NULL AND created_at > ?
+     UNION SELECT DISTINCT unit_id FROM word_links WHERE group_id = ? AND unit_id IS NOT NULL AND created_at > ?`, [groupId, last, groupId, last],
   ).map((r) => r.unit_id);
   const known = new Set(listUnits(groupId).map((u) => u.id));
   const newest = latestUnitId(groupId);

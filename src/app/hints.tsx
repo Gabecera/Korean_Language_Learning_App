@@ -6,7 +6,7 @@ import { typography, useTheme } from '../constants/colors';
 import { AuroraBackground } from '../components/glass/aurora-background';
 import { CloseButton, glassCard } from '../components/glass/form';
 import type { Word } from '../data/words';
-import { getGroups } from '../lib/groups';
+import { allWords } from '../lib/groups';
 import { hintsFor, loadHints, type Hint } from '../lib/hanja';
 import { t } from '../lib/i18n';
 import { Text } from '@/components/ui/text';
@@ -20,7 +20,7 @@ export default function HintsScreen() {
   const c = useTheme();
   const { ids } = useLocalSearchParams<{ ids?: string }>();
   const [words] = useState<Word[]>(() => {
-    const byId = new Map(getGroups().flatMap((g) => g.words).map((w) => [w.id, w] as const));
+    const byId = new Map(allWords().map((w) => [w.id, w] as const));
     return (ids ?? '').split(',').map((id) => byId.get(id)).filter((w): w is Word => !!w);
   });
   const [hints, setHints] = useState<Hint[]>(() => hintsFor(words));

@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native';
 
 import { useTheme } from '../../constants/colors';
 import type { Word } from '../../data/words';
-import { getGroups } from '../../lib/groups';
+import { allWords } from '../../lib/groups';
 import { josa, t } from '../../lib/i18n';
 import { allTricky } from '../../lib/tricky';
 import { chipStyle } from '../glass/form';
@@ -30,7 +30,7 @@ export function QuickRounds({ word, onDone }: { word: Word; onDone: (result: Res
   // Other words: your tricky ones first (the ones worth telling apart), then any with a different meaning
   const [plan] = useState(() => {
     const seen = new Set<string>([word.id]);
-    const all = getGroups().flatMap((g) => g.words).filter((w) => w.meaning && w.meaning !== word.meaning && !seen.has(w.id) && !!seen.add(w.id));
+    const all = allWords().filter((w) => w.meaning && w.meaning !== word.meaning && !seen.has(w.id) && !!seen.add(w.id));
     const tricky = allTricky();
     const others = [...shuffle(all.filter((w) => tricky.has(w.id))), ...shuffle(all.filter((w) => !tricky.has(w.id)))];
     const played = shuffle([...Array(TARGET_ROUNDS).fill(word), ...others.slice(0, ROUNDS - TARGET_ROUNDS)]) as Word[];

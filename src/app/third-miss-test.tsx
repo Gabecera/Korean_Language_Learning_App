@@ -7,7 +7,7 @@ import { AuroraBackground } from '../components/glass/aurora-background';
 import { chipStyle, chipText, CloseButton } from '../components/glass/form';
 import { TrickyActivity } from '../components/third-miss/activity';
 import { ThirdMissQuestion } from '../components/third-miss/question';
-import { getGroups } from '../lib/groups';
+import { allWords } from '../lib/groups';
 import { nav } from '../lib/nav';
 import { allTricky, type Reason } from '../lib/tricky';
 import { Text } from '@/components/ui/text';
@@ -19,7 +19,7 @@ export default function ThirdMissTest() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const [word] = useState(() => {
-    const words = getGroups().flatMap((g) => g.words);
+    const words = allWords();
     const tricky = [...allTricky().values()].sort((a, b) => b.miss_count - a.miss_count);
     return tricky.map((r) => words.find((w) => w.id === r.word_id)).find((w) => !!w) ?? words[0] ?? null;
   });

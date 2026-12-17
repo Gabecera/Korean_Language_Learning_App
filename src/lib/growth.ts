@@ -1,7 +1,7 @@
 import { State } from 'ts-fsrs';
 
 import { loadSavedCards } from './db';
-import { getGroups } from './groups';
+import { allWords } from './groups';
 import { studyDay } from './day';
 import { getCompanion, getGrowthBaseline, getMaxStage, setGrowthBaseline, setMaxStage, type Companion } from './settings';
 import { isDev } from './dev';
@@ -57,7 +57,7 @@ export const PLACEHOLDER: Record<Companion, string[]> = {
 };
 
 export function rememberedCount(): number {
-  const exists = new Set(getGroups().flatMap((g) => g.words.map((w) => w.id)));
+  const exists = new Set(allWords().map((w) => w.id));
   let n = 0;
   for (const [id, saved] of loadSavedCards()) {
     if (!exists.has(id)) continue;

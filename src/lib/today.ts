@@ -1,7 +1,7 @@
 import type { Href } from 'expo-router';
 
 import { db } from './db';
-import { getGroups } from './groups';
+import { allWords } from './groups';
 import { todaysWaves } from './budget';
 import { newWordBacklog } from './stats';
 import { newWordsSession, requiredReviewedToday, type RequiredWave, type Wave } from './waves';
@@ -232,7 +232,7 @@ function quizTomorrow(): string | null {
 }
 
 export function today(): Today {
-  const all = getGroups().flatMap((g) => g.words);
+  const all = allWords();
   const waves = todaysWaves(all); // with tonight's vocab time (lib/budget.ts)
   const sec = waves.budget.secPerCard;
 

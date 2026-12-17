@@ -14,14 +14,14 @@ import { UndoToast } from '../components/undo-toast';
 import type { Word } from '../data/words';
 import { cachedSource } from '../lib/audio-cache';
 import { getCourseSettings } from '../lib/course-settings';
-import { getGroups } from '../lib/groups';
+import { allWords } from '../lib/groups';
 import { pileName, unitWords } from '../lib/homework';
 import { usesWord } from '../lib/korean-match';
 import { nav } from '../lib/nav';
 import { variantsFor } from '../lib/server-audio';
 import { pushQueue } from '../lib/sync';
 import { offerUndo } from '../lib/undo';
-import { isUserWord } from '../lib/user-words';
+import { getSet, isUserWord } from '../lib/user-words';
 import {
   addSuggestedWord, alreadyHave, checkError, compareWithLast, exampleFromWriting, feedbackFor, markCorrections, requestCheck, sentenceWith, trickyFromCheck, type Feedback, type SuggestedWord,
 } from '../lib/writing-ai';
@@ -51,13 +51,13 @@ function openEntry(p: { group?: string; unit?: string; set?: string; scope?: str
   if (p.entry) return getEntry(p.entry);
   if (!p.group) return null;
   const key = p.set ?? p.unit ?? 'none';
-  const all = getGroups().flatMap((g) => g.words);
+  const all = allWords();
   const pool: Word[] = p.ids
     ? p.ids.split(',').map((id) => all.find((w) => w.id === id)).filter((w): w is Word => !!w)
     : unitWords(p.group, key);
   const chips: ChipWord[] = pool.map((w) => ({ id: w.id, word: w.word }));
   if (!chips.length) return null;
-  const unitId = p.unit && p.unit !== 'none' ? p.unit : p.set ? (pool[0]?.unitId ?? null) : null;
+  const unitId = p.unit && p.unit !== 'none' ? p.unit : p.set ? (getSet(p.set)?.unitId ?? null) : null;
   return startOrResume({ groupId: p.group, unitId, setId: p.set ?? null, scope: p.scope ?? key }, chips);
 }
 
@@ -100,7 +100,7 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
   const [seconds, setSeconds] = useState(start.secondsSpent);
   const [title] = useState(() => pileName(start.groupId, start.scope) ?? tr('Writing', '글쓰기'));
   const loadWords = () => {
-    const all = new Map(getGroups().flatMap((g) => g.words).map((w) => [w.id, w] as const));
+    const all = new Map(allWords().map((w) => [w.id, w] as const));
     return start.words.map((chip) => ({ chip, word: all.get(chip.id) ?? null }));
   };
   const [words, setWords] = useState(loadWords);

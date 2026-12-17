@@ -2,7 +2,7 @@ import { AppState } from 'react-native';
 
 import type { Word } from '../data/words';
 import { db, wordsInOpenHomework } from './db';
-import { getGroups } from './groups';
+import { allWords } from './groups';
 import { tonight, unitWords } from './homework';
 import { searchWord, type Sense } from './krdict';
 
@@ -82,7 +82,7 @@ async function lookUp(w: Word): Promise<string> {
 export function hintsFor(ws: Word[]): Hint[] {
   // Read once for all the words: every saved origin, and your words by id
   const saved = db.getAllSync<{ word_id: string; word: string; origin: string }>('SELECT word_id, word, origin FROM word_hanja');
-  const byId = new Map(getGroups().flatMap((g) => g.words).map((x) => [x.id, x] as const));
+  const byId = new Map(allWords().map((x) => [x.id, x] as const));
   const originOf = new Map(saved.map((r) => [r.word_id, r] as const));
   const withHanja = saved.filter((r) => r.origin);
 
@@ -161,7 +161,7 @@ export async function prefetchHanja() {
       db.getAllSync<{ id: string; created_at: number }>('SELECT id, created_at FROM user_words').map((r) => [r.id, r.created_at] as const),
     );
     const wanted = wantedSoon();
-    const todo = getGroups().flatMap((g) => g.words)
+    const todo = allWords()
       .filter((w) => wanted.has(w.id) && savedOrigin(w) === null)
       .sort((a, b) => (added.get(b.id) ?? 0) - (added.get(a.id) ?? 0));
     let done = 0;

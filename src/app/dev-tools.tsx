@@ -10,13 +10,14 @@ import { tonightBudget } from '../lib/budget';
 import { testCaptcha } from '../lib/captcha';
 import { isDev } from '../lib/dev';
 import { getPretendShort, getPreviewGain, setPretendShort, setPreviewGain } from '../lib/exam-projection';
-import { getGroups } from '../lib/groups';
+import { allWords } from '../lib/groups';
 import { setMissCountForTest } from '../lib/third-miss';
 import { getPreviewStage, setPreviewStage, STAGES } from '../lib/growth';
 import { clearTestWords, clipState, masteryDue, masteryReady, masteryToday, prepareMasteryClips, queueTestWords } from '../lib/mastery';
 import { nav } from '../lib/nav';
 import { getCompanion } from '../lib/settings';
 import { addTestGroups, removeTestGroups, testGroupCount } from '../lib/test-data';
+import { isUserWord, linkWord, listUnits, listUserGroups, listWordLinks, unlinkWord } from '../lib/user-words';
 import { getPreviewAlso, getPreviewDone, getPreviewWarmup, setPreviewAlso, setPreviewDone, setPreviewWarmup } from '../lib/today';
 import { atRiskLine, waveSummary } from '../lib/waves';
 import { Text } from '@/components/ui/text';
@@ -148,7 +149,7 @@ export default function DevTools() {
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
         <Pressable accessibilityRole="button" onPress={() => {
           const id = setMissCountForTest();
-          const w = id ? getGroups().flatMap((g) => g.words).find((x) => x.id === id) : null;
+          const w = id ? allWords().find((x) => x.id === id) : null;
           Alert.alert(
             id ? `Third miss: ${w?.word ?? id} is at 2` : 'No tricky words yet',
             id ? 'Open Today’s review and press Repeat on it: the question comes after the card. (It has to be due tonight to show up.)' : 'Miss a word first (Repeat on a learned word).',
@@ -157,6 +158,37 @@ export default function DevTools() {
           <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Third miss: set a word’s count to 2</Text>
           <Text style={{ ...textStyle.caption, color: c.textSecondary, marginTop: 2 }}>Your most-missed tricky word that’s due tonight. One more miss asks “What’s going on with this word?”. Also clears tonight’s question.</Text>
         </Pressable>
+        <Pressable accessibilityRole="button" onPress={() => {
+          // One word in two units, Part 1 (docs/plans/word-in-two-units.md): until Add words has the button
+          Alert.prompt('Link a word', 'Type a word you added (e.g. 식당). Then pick the unit it should also be in.', (typed?: string) => {
+            const w = allWords().find((x) => x.word === (typed ?? '').trim() && isUserWord(x.id));
+            if (!w) { Alert.alert('Not found', 'Only words you added in the app can be linked.'); return; }
+            const places = listUserGroups().flatMap((g) => [
+              ...listUnits(g.id).map((u) => ({ groupId: g.id, unitId: u.id as string | null, label: `${g.name} · ${u.name}` })),
+              { groupId: g.id, unitId: null as string | null, label: `${g.name} · No unit` },
+            ]);
+            const options = [...places.map((x) => x.label), 'Cancel'];
+            ActionSheetIOS.showActionSheetWithOptions({ title: `Also put ${w.word} in…`, options, cancelButtonIndex: places.length }, (i) => {
+              const to = places[i];
+              if (!to) return;
+              const r = linkWord(w.id, to.groupId, to.unitId);
+              Alert.alert(r ? `${w.word} is now also in ${to.label}` : 'Not linked', r ? 'Open that course: the word is in today’s set there, with the same card and progress.' : 'It’s already there (its home or a link).');
+            });
+          }, 'plain-text');
+        }}>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Link a word into another unit</Text>
+          <Text style={{ ...textStyle.caption, color: c.textSecondary, marginTop: 2 }}>One word in two units, Part 1: puts a word you added in one more unit, same card. {listWordLinks().length} link{listWordLinks().length === 1 ? '' : 's'} now.</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={() => {
+          const links = listWordLinks();
+          Alert.alert(`Remove all ${links.length} links?`, 'The words stay in their home units.', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Remove', style: 'destructive', onPress: () => { for (const l of links) unlinkWord(l.id); redrawQueue((n) => n + 1); } },
+          ]);
+        }}>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Remove all word links</Text>
+        </Pressable>
+        <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
         <Pressable onPress={() => nav.push('/third-miss-test' as Href)} accessibilityRole="button">
           <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Third miss: try the activities</Text>
           <Text style={{ ...textStyle.caption, color: c.textSecondary, marginTop: 2 }}>The question and the 4 activities on one of your words. Nothing is saved.</Text>
@@ -208,7 +240,7 @@ export default function DevTools() {
           {(() => {
             const b = tonightBudget();
             return `Vocab budget: ${b.budgetMin} min (${b.courseName ?? 'default'}) · spent today ${b.spentMin} min · homework left ${b.homeworkLeftMin} min · left for review ${Math.round(b.leftSec / 60)} min · ${Math.round(b.secPerCard)} s a card\n`
-              + `Today’s review waves (at risk under ${Math.round(atRiskLine() * 100)}%): ${waveSummary(getGroups().flatMap((g) => g.words), b.leftSec, b.secPerCard, !!b.busy)}${b.busy ? ` · busy night (${b.busy.name})` : ''}${b.catchUp ? ' · catch-up day' : ''}`;
+              + `Today’s review waves (at risk under ${Math.round(atRiskLine() * 100)}%): ${waveSummary(allWords(), b.leftSec, b.secPerCard, !!b.busy)}${b.busy ? ` · busy night (${b.busy.name})` : ''}${b.catchUp ? ' · catch-up day' : ''}`;
           })()}
         </Text>
         <Pressable onPress={() => nav.push('/youglish-test')}>

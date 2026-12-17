@@ -3,13 +3,13 @@ import { letterOf, nextGrade, shareOf } from './grades';
 import { partOn } from './sched-parts';
 import { db, loadSavedCards } from './db';
 import { MAX_BOOST_MIN, allBoosts, getBoost, putBoost, removeBoost, wordsPerNight } from './exam-boost';
-import { KNOWN_RECALL } from '../data/words';
+import { KNOWN_RECALL, type Word } from '../data/words';
 import { coversAll, dayStart, daysUntil, examHappenedAt, examMoment, examUnits, examWords, getExam, listExams, relativeDay, scopeLabel, studyDay, type Exam } from './exams';
 import { examBlockCards } from './night';
 import { PREP, examPrep, prepWindowDays, todaysPrep, type PrepWord } from './prep';
 import { examDayRecall, recallChance, replayEarned } from './scheduler';
 import { studyDayEnd } from './day';
-import { listUnits, listUserGroups } from './user-words';
+import { listUnits, listUserGroups, listWordLinks } from './user-words';
 import { isDev } from './dev';
 import { isKo, locale, shortDate, t } from './i18n';
 
@@ -243,7 +243,17 @@ export function realScore(e: Exam): number | null {
 export function quizWordsAt(e: Exam) {
   const over = examHappenedAt(e) ?? Infinity;
   const added = new Map(db.getAllSync<{ id: string; created_at: number }>('SELECT id, created_at FROM user_words').map((r) => [r.id, r.created_at] as const));
-  return examWords(e).filter((w) => (added.get(w.id) ?? 0) <= over);
+  // A word linked into one of the quiz's units joined it on the day it was linked (one word in two units)
+  const scope = new Set(examUnits(e, listUnits(e.groupId)).map((u) => u.id));
+  const linkAt = new Map(listWordLinks().map((l) => [l.id, l.createdAt] as const));
+  const joined = (w: Word) => {
+    if (!w.places) return added.get(w.id) ?? 0;
+    const at = w.places
+      .filter((p) => (p.unitId ? scope.has(p.unitId) : coversAll(e)))
+      .map((p) => (p.linkId ? linkAt.get(p.linkId) ?? 0 : added.get(w.id) ?? 0));
+    return at.length ? Math.min(...at) : 0;
+  };
+  return examWords(e).filter((w) => joined(w) <= over);
 }
 // 0.85 → "85%": a real result, shown as it is (not capped at 99% like predictions)
 export const realPct = (x: number) => `${Math.round(x * 100)}%`;

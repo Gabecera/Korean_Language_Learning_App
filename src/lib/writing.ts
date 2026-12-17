@@ -1,6 +1,6 @@
 import { db } from './db';
 import { getCourseSettings } from './course-settings';
-import { getGroups } from './groups';
+import { getGroups, inSet, inUnit, placesOf } from './groups';
 import { nowTricky } from './tricky';
 import { getSet, isUserGroup } from './user-words';
 import { queueChange } from './sync';
@@ -215,8 +215,8 @@ export function writeHref(groupId: string, key: string): string | null {
     const ids = group.words.filter((w) => tricky.has(w.id)).map((w) => w.id);
     if (ids.length >= 3) return `/write?group=${groupId}&scope=tricky:course&ids=${ids.join(',')}`;
   }
-  if (set && from === 'set' && group.words.some((w) => w.setId === set.id)) return `/write?group=${groupId}&set=${set.id}`;
-  if (group.words.some((w) => (unitId === 'none' ? !w.unitId : w.unitId === unitId))) return `/write?group=${groupId}&unit=${unitId}`;
+  if (set && from === 'set' && group.words.some((w) => inSet(w, set.id))) return `/write?group=${groupId}&set=${set.id}`;
+  if (group.words.some((w) => (unitId === 'none' ? placesOf(w).some((p) => !p.unitId) : inUnit(w, unitId)))) return `/write?group=${groupId}&unit=${unitId}`;
   return null;
 }
 

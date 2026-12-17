@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native';
 
 import { typography, useTheme } from '../../constants/colors';
 import type { Word } from '../../data/words';
-import { getGroups } from '../../lib/groups';
+import { allWords } from '../../lib/groups';
 import { josa, t } from '../../lib/i18n';
 import { mixupSuggestions } from '../../lib/third-miss';
 import { chipStyle, chipText, glassInput } from '../glass/form';
@@ -26,7 +26,7 @@ export function MixupStep({ word, onDone }: { word: Word; onDone: (result: Resul
   const audio = useWordAudio();
   const all = useMemo(() => {
     const seen = new Set<string>();
-    return getGroups().flatMap((g) => g.words).filter((w) => !seen.has(w.id) && !!seen.add(w.id));
+    return allWords().filter((w) => !seen.has(w.id) && !!seen.add(w.id));
   }, []);
   const [query, setQuery] = useState('');
   const [other, setOther] = useState<Word | null>(null);

@@ -60,7 +60,7 @@ let owner: { v: number; map: Map<string, string> } | null = null;
 function courseOfWord(wordId: string): string | null {
   if (owner?.v !== dataVersion()) {
     const map = new Map<string, string>();
-    for (const g of getGroups()) for (const w of g.words) map.set(w.id, g.id);
+    for (const g of getGroups()) for (const w of g.words) if (!w.homeGroupId) map.set(w.id, g.id); // its home course
     owner = { v: dataVersion(), map };
   }
   return owner.map.get(wordId) ?? null;

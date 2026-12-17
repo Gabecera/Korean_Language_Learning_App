@@ -15,7 +15,7 @@ import { nav } from '../lib/nav';
 import { today, type MeterPart } from '../lib/today';
 import { todaysWaves } from '../lib/budget';
 import { catchUpDay, catchUpSkipped } from '../lib/events';
-import { getGroups } from '../lib/groups';
+import { allWords } from '../lib/groups';
 import { Text } from '@/components/ui/text';
 import { textStyle, font } from '@/constants/typography';
 
@@ -42,7 +42,7 @@ export default function TrainingTest() {
   const [real, setReal] = useState<string>('');
   useFocusEffect(useCallback(() => {
     const t = today();
-    const w = todaysWaves(getGroups().flatMap((g) => g.words));
+    const w = todaysWaves(allWords());
     const bonusLeft = w.leftover.length + w.bonus.length;
     const hw = homeworkDoneToday();
     setReal([

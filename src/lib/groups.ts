@@ -1,7 +1,7 @@
-import { groups as builtIn, type Group, type Word } from '../data/words';
+import { groups as builtIn, type Group, type Place, type Word } from '../data/words';
 import { dataVersion } from './data-version';
 import { getStarterWords } from './settings';
-import { listOverrides, listUserGroups, listUserWords, pendingDeletes } from './user-words';
+import { listOverrides, listUserGroups, listUserWords, listWordLinks, pendingDeletes } from './user-words';
 
 const originals = new Map(builtIn.flatMap((g) => g.words.map((w) => [w.id, w])));
 
@@ -16,13 +16,38 @@ export function originalWord(id: string): Word | null {
 // Toggling the setting calls dataChanged(), so the cache below rebuilds.
 // The result is kept until a word or group changes (data-version.ts), so screens can call this
 // often. Don't change the returned arrays: make a copy first (filter/map/slice do).
-let cached: { version: number; groups: Group[] } | null = null;
+let cached: { version: number; groups: Group[]; all: Word[] } | null = null;
 export function getGroups(): Group[] {
-  if (cached?.version === dataVersion()) return cached.groups;
-  const groups = buildGroups();
-  cached = { version: dataVersion(), groups };
-  return groups;
+  return built().groups;
 }
+
+// Every word once, in group order (a word linked into a second unit or group is still one word: its home
+// entry). Use this, not getGroups().flatMap((g) => g.words), whenever words from all groups are needed.
+export function allWords(): Word[] {
+  return built().all;
+}
+
+function built() {
+  if (cached?.version === dataVersion()) return cached;
+  const groups = buildGroups();
+  const seen = new Set<string>();
+  const all: Word[] = [];
+  for (const g of groups) for (const w of g.words) if (!w.homeGroupId && !seen.has(w.id)) { seen.add(w.id); all.push(w); }
+  cached = { version: dataVersion(), groups, all };
+  return cached;
+}
+
+// ---------- Where a word sits (one word in two units, docs/plans/word-in-two-units.md) ----------
+
+// Every place of the word in the group it was read from, its first one first
+export const placesOf = (w: Word): Place[] => w.places ?? [{ unitId: w.unitId ?? null, setId: w.setId ?? null }];
+// Is the word in this unit / set (its home or a link)?
+export const inUnit = (w: Word, unitId: string) => placesOf(w).some((p) => p.unitId === unitId);
+export const inSet = (w: Word, setId: string) => placesOf(w).some((p) => p.setId === setId);
+// Is the word in this group's "No unit" (no unit, or a unit that isn't one of the group's)?
+export const inNoUnit = (w: Word, unitIds: Set<string>) => placesOf(w).some((p) => !p.unitId || !unitIds.has(p.unitId));
+// Is it in this set, or (key = a unit id, older homework) this unit?
+export const inPile = (w: Word, key: string) => inSet(w, key) || inUnit(w, key);
 
 function buildGroups(): Group[] {
   const waiting = pendingDeletes(); // deleted, but Undo is still possible: hidden
@@ -49,6 +74,29 @@ function buildGroups(): Group[] {
       sentenceEn: o.sentence_en ?? w.sentenceEn,
     };
   };
+  // Links: each linked word also goes into the group it's linked into (once per group, with every place there)
+  const linksOf = new Map<string, Map<string, Place[]>>(); // word id → group id → places
+  for (const l of listWordLinks()) {
+    const byG = linksOf.get(l.wordId) ?? new Map<string, Place[]>();
+    linksOf.set(l.wordId, byG);
+    byG.set(l.groupId, [...(byG.get(l.groupId) ?? []), { unitId: l.unitId, setId: l.setId, linkId: l.id }]);
+  }
+  if (linksOf.size) {
+    const linkedIn = new Map<string, Word[]>();
+    for (const [gid, list] of [...byGroup]) {
+      byGroup.set(gid, list.map((w) => {
+        const byG = linksOf.get(w.id);
+        if (!byG) return w;
+        for (const [other, places] of byG) {
+          if (other === gid) continue;
+          linkedIn.set(other, [...(linkedIn.get(other) ?? []), { ...w, unitId: places[0].unitId, setId: places[0].setId, places, homeGroupId: gid }]);
+        }
+        const here = byG.get(gid);
+        return here ? { ...w, places: [{ unitId: w.unitId ?? null, setId: w.setId ?? null }, ...here] } : w;
+      }));
+    }
+    for (const [gid, list] of linkedIn) byGroup.set(gid, [...(byGroup.get(gid) ?? []), ...list]);
+  }
   const starter = getStarterWords();
   const merged: Group[] = builtIn
     .map((g) => ({
@@ -71,7 +119,7 @@ export type ExistingWord = { word: Word; groupId: string; groupName: string };
 export function existingWord(word: string): ExistingWord | null {
   const target = word.trim();
   for (const g of getGroups()) {
-    const w = g.words.find((x) => x.word === target);
+    const w = g.words.find((x) => x.word === target && !x.homeGroupId); // where it lives
     if (w) return { word: w, groupId: g.id, groupName: g.name };
   }
   return null;
@@ -79,6 +127,6 @@ export function existingWord(word: string): ExistingWord | null {
 
 export function findWord(word: string): string | null {
   const target = word.trim();
-  for (const g of getGroups()) if (g.words.some((w) => w.word === target)) return g.name;
+  for (const g of getGroups()) if (g.words.some((w) => w.word === target && !w.homeGroupId)) return g.name;
   return null;
 }

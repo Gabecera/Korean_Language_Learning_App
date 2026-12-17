@@ -10,7 +10,7 @@ import * as Speech from 'expo-speech';
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import { audioModeReady } from '../lib/audio-mode';
 import { isKept, type Group, type Word } from '../data/words';
-import { getGroups, originalWord } from '../lib/groups';
+import { allWords, getGroups, inPile, originalWord, placesOf } from '../lib/groups';
 import { dictionaryWordFor, holdAudio, variantsFor } from '../lib/server-audio';
 import { fetchAudioFor } from '../lib/sync';
 import { pickVariant, type AudioVariant } from '../lib/voice-picker';
@@ -153,7 +153,7 @@ export default function ReviewScreen() {
   const wholeGroup: Group =
     groupId && groupId !== 'all'
       ? groups.find((g) => g.id === groupId) ?? groups[0]
-      : { id: 'all', name: tr('All folders', '모든 폴더'), words: groups.flatMap((g) => g.words) };
+      : { id: 'all', name: tr('All folders', '모든 폴더'), words: allWords() };
   const [unitName] = useState(() =>
     !unitId ? null
       : unitId === 'none' ? tr('No unit', '단원 없음')
@@ -175,7 +175,7 @@ export default function ReviewScreen() {
     ? {
         id: wholeGroup.id,
         name: `${unitName} · ${wholeGroup.name}`,
-        words: wholeGroup.words.filter((w) => (unitId === 'none' ? !w.unitId : w.unitId === unitId || w.setId === unitId)),
+        words: wholeGroup.words.filter((w) => (unitId === 'none' ? placesOf(w).some((p) => !p.unitId) : inPile(w, unitId))),
       }
     : wholeGroup;
   const unitParam = unitId ? { unit: unitId } : {}; // keeps the unit when the done screen restarts
@@ -444,7 +444,7 @@ export default function ReviewScreen() {
   const removedRef = useRef<Word[]>([]);
   // Undo a delete made from this session: the card comes back as the next card
   function undoneDelete() {
-    const latest = new Map(getGroups().flatMap((g) => g.words.map((w) => [w.id, w] as const)));
+    const latest = new Map(allWords().map((w) => [w.id, w] as const));
     const back = removedRef.current.map((w) => latest.get(w.id)).filter((w): w is Word => !!w);
     removedRef.current = [];
     if (!back.length) return;
@@ -455,7 +455,7 @@ export default function ReviewScreen() {
   }
   useFocusEffect(
     useCallback(() => {
-      const latest = new Map(getGroups().flatMap((g) => g.words.map((w) => [w.id, w] as const)));
+      const latest = new Map(allWords().map((w) => [w.id, w] as const));
       const before = queueRef.current;
       const next = before.map((w) => latest.get(w.id)).filter((w): w is Word => !!w);
       removedRef.current = before.filter((w) => !latest.has(w.id)); // for Undo

@@ -1,6 +1,6 @@
 import { isKept, type Word } from '../data/words';
 import { finishedHomework } from './homework';
-import { getGroups } from './groups';
+import { allWords, getGroups, inUnit } from './groups';
 import { db, loadSavedCards } from './db';
 import { examWhen, listExams, dayStart } from './exams';
 import { isUserGroup, listUnits } from './user-words';
@@ -66,12 +66,12 @@ function courseInfo(groupId: string, words: Word[], finished: Set<string>): Cour
     if (!u.book) continue;
     let b = books.find((x) => x.name === u.book);
     if (!b) books.push((b = { name: u.book, words: 0 }));
-    b.words += words.filter((w) => w.unitId === u.id).length;
+    b.words += words.filter((w) => inUnit(w, u.id)).length;
   }
   const today = dayStart(Date.now());
   const next = exams.find((e) => e.date !== null && e.date >= today);
   const unitShares = units.map((u) => {
-    const hw = words.filter((w) => w.unitId === u.id && w.track !== 'known');
+    const hw = words.filter((w) => inUnit(w, u.id) && w.track !== 'known');
     return hw.length ? hw.filter((w) => finished.has(w.id)).length / hw.length : 0;
   });
   return { books, units: units.length, nextExam: next ? examWhen(next) : null, unitShares };
@@ -80,7 +80,7 @@ function courseInfo(groupId: string, words: Word[], finished: Set<string>): Cour
 // Are words being added faster than they're learned? Shown on Home and Add words.
 export function newWordBacklog() {
   const saved = loadSavedCards();
-  const waiting = getGroups().flatMap((g) => g.words).filter((w) => isKept(w) && !saved.has(w.id)).length;
+  const waiting = allWords().filter((w) => isKept(w) && !saved.has(w.id)).length;
   const perDay = getNewPerDay();
   const addedThisWeek =
     db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM user_words WHERE created_at >= ?', [Date.now() - 7 * DAY_MS])?.n ?? 0;

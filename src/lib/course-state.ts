@@ -80,7 +80,10 @@ export function tonightWords(all: Word[]): Word[] {
   const resting = new Set(listUserGroups().map((g) => g.id).filter((id) => courseState(id) !== 'active'));
   if (!resting.size) return all;
   const groupOf = new Map<string, string>();
-  for (const g of getGroups()) if (resting.has(g.id)) for (const w of g.words) groupOf.set(w.id, g.id);
+  // A word linked into a course that's still active keeps coming (one word in two units)
+  const active = new Set<string>();
+  for (const g of getGroups()) if (!resting.has(g.id)) for (const w of g.words) active.add(w.id);
+  for (const g of getGroups()) if (resting.has(g.id)) for (const w of g.words) if (!active.has(w.id) && !w.homeGroupId) groupOf.set(w.id, g.id);
   const cards = loadSavedCards();
   const light = lightDay();
   return all.filter((w) => {

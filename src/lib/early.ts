@@ -2,7 +2,7 @@ import { isKept } from '../data/words';
 import { db, loadSavedCards } from './db';
 import { dayStart, studyDay, studyDayEnd } from './day';
 import { tripAhead, type CourseEvent } from './events';
-import { getGroups } from './groups';
+import { allWords } from './groups';
 import { recallChance, startOfToday } from './scheduler';
 import { reviewSecondsPerCard } from './timing';
 import { tonightWords } from './course-state';
@@ -31,7 +31,7 @@ function stored(): Stored | null {
 
 // Keep words due from the trip's first day to the day after it ends, not due tonight, shakiest first
 function wordsFor(trip: CourseEvent): string[] {
-  const kept = new Set(getGroups().flatMap((g) => g.words.filter(isKept).map((w) => w.id)));
+  const kept = new Set(allWords().filter(isKept).map((w) => w.id));
   const saved = loadSavedCards();
   const tonightEnd = studyDayEnd();
   const from = trip.date;
@@ -121,7 +121,7 @@ export function earlyLeft(): { ids: string[]; minutesLeft: number } {
 export const AHEAD_MIN = 5;
 export function aheadIds(): string[] {
   // Batch 8: stopped courses (and light ones off their days) left out
-  const kept = new Set(tonightWords(getGroups().flatMap((g) => g.words)).filter(isKept).map((w) => w.id));
+  const kept = new Set(tonightWords(allWords()).filter(isKept).map((w) => w.id));
   const saved = loadSavedCards();
   const from = studyDayEnd();
   const to = from + 2 * DAY;
