@@ -8,9 +8,9 @@ import { startSync, pushQueue, backupState, fetchAudioFor } from '../../../src/l
 import { startHanjaPrefetch, prefetchHanja } from '../../../src/lib/hanja';
 import { startDevCheck } from '../../../src/lib/dev';
 import { startMasteryPrep, prepareMasteryClips } from '../../../src/lib/mastery';
-import { addUserGroup, addUnit, addUserWord, moveWordHere } from '../../../src/lib/user-words';
+import { addUserGroup, addUnit, addUserWord, linkCheck, linkWord, moveWordHere } from '../../../src/lib/user-words';
 import { setCourseSetting, getCourseSettings, examSessionSettings } from '../../../src/lib/course-settings';
-import { existingWord, getGroups } from '../../../src/lib/groups';
+import { allWords, existingWord, getGroups } from '../../../src/lib/groups';
 import { searchWord, examplesFor } from '../../../src/lib/krdict';
 import { growth, rememberedCount } from '../../../src/lib/growth';
 import { today, homeworkPart, startHomeworkHref, startWarmupHref, skipQuizMisses, skipWarmup } from '../../../src/lib/today';
@@ -104,6 +104,14 @@ export async function addOneWord(groupId, unitId, built) {
   const q = built.word.trim();
   const ex = existingWord(q);
   if (ex) {
+    // "Already in …" (components/already-in.tsx, Dec 17): already in this unit = nothing to do; else the main
+    // choice "Add to <unit> too" (one word, two units); Move it here only when it can't be linked (a starter word)
+    const check = linkCheck(ex.word.id, { groupId, unitId });
+    if (check === 'here') return { word: ex.word, here: true };
+    if (check === 'yes') {
+      linkWord(ex.word.id, groupId, unitId);
+      return { word: ex.word, linked: ex.where };
+    }
     const m = moveWordHere(ex.word, groupId, unitId, undefined);
     const w = getGroups().find((g) => g.id === groupId)?.words.find((x) => x.id === m.id);
     return { word: w ?? { ...ex.word, id: m.id }, moved: ex.groupName };
@@ -135,6 +143,14 @@ export async function pasteList(groupId, unitId, builtWords) {
   for (const b of builtWords) {
     const ex = existingWord(b.word);
     if (ex) {
+      // Same choices as one word (Add to … too first)
+      const check = linkCheck(ex.word.id, { groupId, unitId });
+      if (check === 'here') continue;
+      if (check === 'yes') {
+        linkWord(ex.word.id, groupId, unitId);
+        moved.push({ word: b.word, where: ex.where, id: ex.word.id, linked: true });
+        continue;
+      }
       const m = moveWordHere(ex.word, groupId, unitId, undefined);
       moved.push({ word: b.word, where: ex.groupName, id: m.id });
       continue;
@@ -180,7 +196,7 @@ export function markMisses(examId, ids) {
   const { added } = saveMisses(examId, ids);
   void pushQueue();
   // Check 21 (Batch 6): no missed word stays "I know it"
-  const track = new Map(getGroups().flatMap((g) => g.words).map((w) => [w.id, w.track]));
+  const track = new Map(allWords().map((w) => [w.id, w.track]));
   return { added, knownLeft: ids.filter((id) => track.get(id) === 'known').length };
 }
 
@@ -228,7 +244,7 @@ export function cramStart(examId, minutes) {
 // wave 1–3 cards, N × 60 ÷ 20 of them)
 export function boostNight() {
   const today = studyDay();
-  const all = getGroups().flatMap((g) => g.words);
+  const all = allWords();
   const w = buildWaves(all, null, 0, false, { hold: heldForMakeup() });
   const taken = new Set([...w.required, ...w.leftover].map((c) => c.word.id));
   for (const i of todaysPrep()) taken.add(i.id);
@@ -391,7 +407,7 @@ export async function review(p, decide, opts = {}) {
   const wholeGroup =
     groupId && groupId !== 'all'
       ? (groups.find((g) => g.id === groupId) ?? groups[0])
-      : { id: 'all', name: 'All groups', words: groups.flatMap((g) => g.words) };
+      : { id: 'all', name: 'All groups', words: allWords() };
   if (unitId && unitId !== 'none') pileName(wholeGroup.id, unitId);
   const makeupIds = new Set(makeupMode && dayParam ? makeupLeft(Number(dayParam)) : []);
   const group = makeupMode

@@ -128,6 +128,7 @@ const REMOTE: [string, string[]][] = [
   ['user_units', ['id']],
   ['user_homework_sets', ['id']],
   ['user_words', ['id']],
+  ['user_word_links', ['id']],
   ['word_edits', ['word_id']],
   ['user_course_settings', ['group_id']],
   ['user_exams', ['id']],
@@ -177,7 +178,7 @@ async function download(userId: string, sameAccount: boolean): Promise<Backup> {
 
 // Every table the backup fills (also what Undo puts back)
 const LOCAL_TABLES = [
-  'user_groups', 'units', 'homework_sets', 'user_words', 'word_overrides', 'course_settings', 'exams', 'course_events',
+  'user_groups', 'units', 'homework_sets', 'user_words', 'word_links', 'word_overrides', 'course_settings', 'exams', 'course_events',
   'tricky_words', 'mastery_checks', 'writing_entries', 'cards', 'review_log', 'homework_sessions', 'homework_done', 'app_settings',
 ] as const;
 // Phone-only tables that point at the replaced data: emptied (rebuilt or no longer meaningful)
@@ -258,6 +259,8 @@ function insertAll(b: Backup) {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.user_words,
     (r) => [text(r.id), text(r.group_id), text(r.unit_id), text(r.set_id), text(r.track) ?? 'keep', text(r.word), text(r.meaning) ?? '',
       text(r.sentence_ko) ?? '', text(r.sentence_en) ?? '', text(r.sentence_en_auto), text(r.level), ms(r.created_at)]);
+  run('INSERT INTO word_links (id, word_id, group_id, unit_id, set_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', t.user_word_links,
+    (r) => [text(r.id), text(r.word_id), text(r.group_id), text(r.unit_id), text(r.set_id), ms(r.created_at) ?? now]);
   run('INSERT INTO word_overrides (word_id, word, meaning, sentence_ko, sentence_en, deleted) VALUES (?, ?, ?, ?, ?, ?)', t.word_edits,
     (r) => [text(r.word_id), text(r.word), text(r.meaning), text(r.sentence_ko), text(r.sentence_en), r.deleted ? 1 : 0]);
   run('INSERT INTO course_settings (group_id, settings, updated_at) VALUES (?, ?, ?)', t.user_course_settings,

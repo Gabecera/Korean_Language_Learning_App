@@ -162,14 +162,15 @@ function examTable(oldReports, newReports) {
 // "moved here" = it was already in another group (the starter words) and the bot tapped Move it here
 function wordsTable(reports) {
   const pad = (s, n) => String(s).padEnd(n);
-  const L = [`${pad('Words (new run)', 16)}${pad('taught', 8)}${pad('in the app', 12)}${pad('moved here', 12)}${pad('refused', 9)}${pad('not explained', 15)}moved / refused words`];
+  const L = [`${pad('Words (new run)', 16)}${pad('taught', 8)}${pad('in the app', 12)}${pad('moved here', 12)}${pad('linked', 8)}${pad('refused', 9)}${pad('not explained', 15)}moved / linked / refused words`];
   for (const r of reports) {
     const w = r.words;
     if (w?.taught == null) continue;
     const moved = w.moved ?? [];
     const gap = w.taught - w.courseInApp - w.refused.length;
-    const names = [...moved.map((x) => `${x.word} (${x.unit}, from ${x.where})`), ...w.refused.map((x) => `${x.word} (${x.unit}) refused`)];
-    L.push(`${pad(r.bot, 16)}${pad(w.taught, 8)}${pad(w.courseInApp, 12)}${pad(moved.length, 12)}${pad(w.refused.length, 9)}${pad(gap, 15)}${names.join(', ') || '–'}`);
+    const linked = w.linked ?? [];
+    const names = [...moved.map((x) => `${x.word} (${x.unit}, from ${x.where})`), ...linked.map((x) => `${x.word} (also ${x.unit})`), ...w.refused.map((x) => `${x.word} (${x.unit}) refused`)];
+    L.push(`${pad(r.bot, 16)}${pad(w.taught, 8)}${pad(w.courseInApp, 12)}${pad(moved.length, 12)}${pad(linked.length, 8)}${pad(w.refused.length, 9)}${pad(gap, 15)}${names.join(', ') || '–'}`);
   }
   L.push('Taught = words of every class held by the end of the run. In the app includes words moved here.');
   return L.join('\n');

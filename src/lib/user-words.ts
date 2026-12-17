@@ -123,6 +123,15 @@ db.execSync(`
 export type WordLink = { id: string; wordId: string; groupId: string; unitId: string | null; setId: string | null; createdAt: number };
 type LinkRow = { id: string; word_id: string; group_id: string; unit_id: string | null; set_id: string | null; created_at: number };
 
+// Deletes the links that match (and queues their deletion for the backup, outbox kind 'link')
+function dropLinks(where: string, params: (string | number | null)[]) {
+  const ids = db.getAllSync<{ id: string }>(`SELECT id FROM word_links WHERE ${where}`, params).map((r) => r.id);
+  for (const id of ids) {
+    db.runSync('DELETE FROM word_links WHERE id = ?', [id]);
+    queueChange('link', id, 'delete');
+  }
+}
+
 // Every link, oldest first
 export function listWordLinks(): WordLink[] {
   return db.getAllSync<LinkRow>('SELECT * FROM word_links ORDER BY created_at, id')
@@ -142,7 +151,7 @@ export function linkWord(wordId: string, groupId: string, unitId: string | null,
   const set = unitId ? (setId ?? todaysSet(unitId).id) : null;
   db.runSync('INSERT INTO word_links (id, word_id, group_id, unit_id, set_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
     [id, wordId, groupId, unitId, set, Date.now()]);
-  dataChanged();
+  queueChange('link', id, 'upsert');
   return { id, undo: () => unlinkWord(id) };
 }
 
@@ -176,9 +185,11 @@ export function moveLink(linkId: string, unitId: string | null, setId?: string):
   if (!row) return () => {};
   const set = unitId ? (setId ?? newestSet(unitId)?.id ?? addSet(unitId).id) : null;
   const taken = wordPlaces(row.word_id).some((p) => p.linkId !== linkId && p.groupId === row.group_id && p.unitId === unitId);
-  if (taken) db.runSync('DELETE FROM word_links WHERE id = ?', [linkId]);
-  else db.runSync('UPDATE word_links SET unit_id = ?, set_id = ? WHERE id = ?', [unitId, set, linkId]);
-  dataChanged();
+  if (taken) dropLinks('id = ?', [linkId]);
+  else {
+    db.runSync('UPDATE word_links SET unit_id = ?, set_id = ? WHERE id = ?', [unitId, set, linkId]);
+    queueChange('link', linkId, 'upsert');
+  }
   return () => putLinkBack(row);
 }
 
@@ -196,7 +207,7 @@ function putLinkBack(row: LinkRow) {
   if (!db.getFirstSync('SELECT 1 FROM user_words WHERE id = ?', [row.word_id])) return; // the word is gone
   db.runSync('INSERT OR REPLACE INTO word_links (id, word_id, group_id, unit_id, set_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
     [row.id, row.word_id, row.group_id, row.unit_id, row.set_id, row.created_at]);
-  dataChanged();
+  queueChange('link', row.id, 'upsert');
 }
 
 // Takes a word out of one of its places, when it has another ("Remove from Unit 5"): a link just goes;
@@ -217,6 +228,7 @@ export function removePlace(wordId: string, linkId?: string): (() => void) | nul
     db.runSync('UPDATE user_words SET group_id = ?, unit_id = ?, set_id = ? WHERE id = ?', [next.group_id, next.unit_id, next.set_id, wordId]);
     db.runSync('DELETE FROM word_links WHERE id = ?', [next.id]);
   });
+  queueChange('link', next.id, 'delete');
   queueChange('word', wordId, 'upsert');
   return () => {
     db.withTransactionSync(() => {
@@ -229,8 +241,7 @@ export function removePlace(wordId: string, linkId?: string): (() => void) | nul
 
 // Takes a word out of one linked place (the word itself and its home stay)
 export function unlinkWord(linkId: string) {
-  db.runSync('DELETE FROM word_links WHERE id = ?', [linkId]);
-  dataChanged();
+  dropLinks('id = ?', [linkId]);
 }
 
 type Row = {
@@ -437,7 +448,7 @@ export function deleteUnit(id: string) {
     db.runSync('DELETE FROM homework_sessions WHERE unit_id = ?', [set.id]);
     queueChange('set', set.id, 'delete');
   }
-  db.runSync('DELETE FROM word_links WHERE unit_id = ?', [id]); // linked words stay at home
+  dropLinks('unit_id = ?', [id]); // linked words stay at home
   db.runSync('DELETE FROM units WHERE id = ?', [id]);
   db.runSync('DELETE FROM homework_sessions WHERE unit_id = ?', [id]);
   queueChange('unit', id, 'delete');
@@ -461,7 +472,7 @@ export function moveWordsToUnit(wordIds: string[], unitId: string | null, setId?
     for (const wordId of wordIds) {
       db.runSync('UPDATE user_words SET unit_id = ?, set_id = ? WHERE id = ?', [unitId, set, wordId]);
       // Moved onto one of its linked places: that link isn't needed any more
-      db.runSync('DELETE FROM word_links WHERE word_id = ? AND unit_id IS ? AND group_id = (SELECT group_id FROM user_words WHERE id = ?)', [wordId, unitId, wordId]);
+      dropLinks('word_id = ? AND unit_id IS ? AND group_id = (SELECT group_id FROM user_words WHERE id = ?)', [wordId, unitId, wordId]);
       queueChange('word', wordId, 'upsert');
     }
   });
@@ -577,7 +588,10 @@ export function deleteSet(id: string): (() => void) | null {
   const wordIds = db.getAllSync<{ id: string }>('SELECT id FROM user_words WHERE set_id = ?', [id]).map((r) => r.id);
   const sessions = db.getAllSync<Record<string, string | number | null>>('SELECT * FROM homework_sessions WHERE unit_id = ?', [id]);
   moveWordsToUnit(wordIds, row.unit_id, into.id);
-  db.runSync('UPDATE word_links SET set_id = ? WHERE set_id = ?', [into.id, id]); // linked words join it too
+  for (const { id: lid } of db.getAllSync<{ id: string }>('SELECT id FROM word_links WHERE set_id = ?', [id])) { // linked words join it too
+    db.runSync('UPDATE word_links SET set_id = ? WHERE id = ?', [into.id, lid]);
+    queueChange('link', lid, 'upsert');
+  }
   db.runSync('DELETE FROM homework_sets WHERE id = ?', [id]);
   db.runSync('DELETE FROM homework_sessions WHERE unit_id = ?', [id]);
   queueChange('set', id, 'delete');
@@ -742,7 +756,7 @@ function finishDeletes(all = false) {
 export function deleteWord(id: string) {
   if (isUserWord(id)) {
     db.runSync('DELETE FROM user_words WHERE id = ?', [id]);
-    db.runSync('DELETE FROM word_links WHERE word_id = ?', [id]); // every place goes with it
+    dropLinks('word_id = ?', [id]); // every place goes with it
     forgetAudio(id);
     queueChange('word', id, 'delete');
   } else {
@@ -765,6 +779,7 @@ export function deleteUserGroup(id: string) {
     moved.add(l.word_id);
     db.runSync('UPDATE user_words SET group_id = ?, unit_id = ?, set_id = ? WHERE id = ?', [l.group_id, l.unit_id, l.set_id, l.word_id]);
     db.runSync('DELETE FROM word_links WHERE id = ?', [l.id]);
+    queueChange('link', l.id, 'delete');
     queueChange('word', l.word_id, 'upsert');
   }
   const ids = db.getAllSync<{ id: string }>('SELECT id FROM user_words WHERE group_id = ?', [id]).map((r) => r.id);
@@ -774,8 +789,7 @@ export function deleteUserGroup(id: string) {
   const eventIds = db.getAllSync<{ id: string }>('SELECT id FROM course_events WHERE group_id = ?', [id]).map((r) => r.id);
   db.runSync('DELETE FROM user_words WHERE group_id = ?', [id]);
   // Links into this group, and the links of its deleted words
-  db.runSync('DELETE FROM word_links WHERE group_id = ? OR word_id NOT IN (SELECT id FROM user_words)', [id]);
-  if (moved.size) dataChanged();
+  dropLinks('group_id = ? OR word_id NOT IN (SELECT id FROM user_words)', [id]);
   db.runSync('DELETE FROM homework_sets WHERE group_id = ?', [id]);
   db.runSync('DELETE FROM units WHERE group_id = ?', [id]);
   db.runSync('DELETE FROM exams WHERE group_id = ?', [id]);

@@ -14,7 +14,7 @@ import { newId } from './new-id';
 // what was accepted. Offline or on errors the lines just wait for the next try
 // (next change, app back in the foreground, or next launch).
 
-export type SyncKind = 'group' | 'unit' | 'set' | 'word' | 'edit' | 'course' | 'exam' | 'tricky' | 'clip' | 'mastery' | 'writing' | 'event'
+export type SyncKind = 'group' | 'unit' | 'set' | 'word' | 'link' | 'edit' | 'course' | 'exam' | 'tricky' | 'clip' | 'mastery' | 'writing' | 'event'
   | 'card' | 'log' | 'hwsession' | 'hwdone' | 'setting'; // study progress: queued by the triggers below
 type Op = 'upsert' | 'delete';
 type Line = { kind: SyncKind; row_id: string; op: Op; queued_at: number };
@@ -210,6 +210,18 @@ const TABLES = {
       db
         .getAllSync<{ id: string; group_id: string; unit_id: string; name: string; position: number; created_at: number }>(
           `SELECT id, group_id, unit_id, name, position, created_at FROM homework_sets WHERE id IN (${marks(ids)})`,
+          ids,
+        )
+        .map((r) => ({ key: r.id, row: { ...r, created_at: iso(r.created_at) } })),
+  },
+  // One word in two units: each extra place of a word you added (SQL 29)
+  link: {
+    table: 'user_word_links',
+    key: 'id',
+    read: (ids: string[]) =>
+      db
+        .getAllSync<{ id: string; word_id: string; group_id: string; unit_id: string | null; set_id: string | null; created_at: number }>(
+          `SELECT id, word_id, group_id, unit_id, set_id, created_at FROM word_links WHERE id IN (${marks(ids)})`,
           ids,
         )
         .map((r) => ({ key: r.id, row: { ...r, created_at: iso(r.created_at) } })),
@@ -449,6 +461,12 @@ async function pushOnce() {
     localStorage.setItem('sync.progressFor', userId);
   }
 
+  // Word links (added later, Dec 17): queued once for accounts that uploaded before they existed
+  if (localStorage.getItem('sync.linksFor') !== userId) {
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'link', id, 'upsert', ? FROM word_links WHERE word_id NOT LIKE 'utest%'`, [stamp()]);
+    localStorage.setItem('sync.linksFor', userId);
+  }
+
   await pushLines(client, userId);
   // Everything sent: Settings shows this as "last backup"
   if (!db.getFirstSync('SELECT 1 FROM sync_queue LIMIT 1')) localStorage.setItem('sync.lastBackupAt', String(Date.now()));
@@ -561,6 +579,7 @@ async function pushLines(client: NonNullable<typeof supabase>, userId: string) {
     ['exam', 'upsert'],
     ['event', 'upsert'],
     ['word', 'upsert'],
+    ['link', 'upsert'],
     ['edit', 'upsert'],
     ['tricky', 'upsert'],
     ['clip', 'upsert'],
@@ -578,6 +597,7 @@ async function pushLines(client: NonNullable<typeof supabase>, userId: string) {
     ['card', 'delete'],
     ['writing', 'delete'],
     ['tricky', 'delete'],
+    ['link', 'delete'],
     ['word', 'delete'],
     ['exam', 'delete'],
     ['event', 'delete'],
@@ -633,6 +653,7 @@ function queueEverything() {
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'exam', id, 'upsert', ? FROM exams WHERE group_id NOT LIKE 'ugtest%'`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'event', id, 'upsert', ? FROM course_events WHERE group_id NOT LIKE 'ugtest%'`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'word', id, 'upsert', ? FROM user_words WHERE id NOT LIKE 'utest%'`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'link', id, 'upsert', ? FROM word_links WHERE word_id NOT LIKE 'utest%'`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'edit', word_id, 'upsert', ? FROM word_overrides`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'tricky', word_id, 'upsert', ? FROM tricky_words WHERE word_id NOT LIKE 'utest%'`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'clip', id, 'upsert', ? FROM mastery_clips WHERE status = 'waiting'`, [t]);

@@ -17,7 +17,7 @@ const canon = (json) => {
     return String(json);
   }
 };
-const COUNT_TABLES = ['user_groups', 'units', 'homework_sets', 'user_words', 'exams', 'tricky_words', 'review_log', 'homework_sessions', 'homework_done'];
+const COUNT_TABLES = ['user_groups', 'units', 'homework_sets', 'user_words', 'word_links', 'exams', 'tricky_words', 'review_log', 'homework_sessions', 'homework_done'];
 
 export async function restoreCheck() {
   const orig = new Database(join(process.env.SIM_ORIG_DB_DIR, 'flashcards.db'), { readonly: true });

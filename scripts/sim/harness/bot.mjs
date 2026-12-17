@@ -17,7 +17,7 @@ import { lateHomework, tonight, unitWords, upcomingHomework } from '../../../src
 import { catchupIds } from '../../../src/lib/catchup';
 import { earlySpentSec } from '../../../src/lib/early';
 import { homeworkPart } from '../../../src/lib/today';
-import { getExam, dayStart, examHappenedAt, examMoment, examWords } from '../../../src/lib/exams';
+import { getExam, dayStart, examHappenedAt, examMoment, examUnits, examWords, listExams } from '../../../src/lib/exams';
 import { isKept } from '../../../src/data/words';
 import { projection } from '../../../src/lib/exam-projection';
 import { CRAM_BACK_DAYS, settleCrams } from '../../../src/lib/cram';
@@ -31,13 +31,13 @@ import { blockSpentSec, boostMinutes, closedWaves, homeworkMinutes } from '../..
 import { examPrep, prepWindowDays, todaysPrep } from '../../../src/lib/prep';
 import { todaysWaves } from '../../../src/lib/budget';
 import { coursePlan } from '../../../src/lib/course-plan';
-import { getGroups } from '../../../src/lib/groups';
+import { allWords, getGroups } from '../../../src/lib/groups';
 import { loadSavedCards } from '../../../src/lib/db';
 import { rememberedCount } from '../../../src/lib/growth';
 import { restoreCheck } from './restore-check.mjs';
 import { courseState } from '../../../src/lib/course-state';
 import { goalReviews } from '../../../src/lib/goal-review';
-import { listUserGroups } from '../../../src/lib/user-words';
+import { listUnits, listUserGroups, listWordLinks } from '../../../src/lib/user-words';
 
 const BOT = process.env.SIM_BOT;
 const DAYS = Number(process.env.SIM_DAYS || 1);
@@ -55,13 +55,16 @@ const plan = JSON.parse(readFileSync(process.env.SIM_PLAN, 'utf8'));
 // Variant runs (--marcus-no-cram, --rosa-skips-…) leave the Batch 6 scenarios out, so they stay paired with --all
 // Study schedule Batch 5's variants keep the bot's scenario, so they compare with the main run day for day
 const FIVE_MIN = VARIANT === 'ava-five-min'; // Ava taps Only 5 minutes every Wednesday
+// One word in two units (Dec 17): Ava's book repeats words. The first set of units 3, 5 and 7 (in teaching order)
+// lists 4 words of an earlier unit again; she types them in and taps "Add to <unit> too"
+const REPEATS = VARIANT === 'ava-repeats';
 const APLUS = VARIANT === 'priya-aplus'; // Batch 6: Priya's course aims at A+ and she says Yes to the target question
 const TRIP = VARIANT === 'rosa-trip' ? { week: 10, addOn: 'Mon', from: 'Fri', days: 3 } : null; // a trip planned in advance
 // Batch 8: a one-week school break in week 6, put in the app on its Monday morning (--rosa-break)
 const BREAK = VARIANT === 'rosa-break' ? { week: 6, from: 'Mon', days: 7 } : null;
 // Batch 8: the answer on Home's course-end card after the final (--after-final light|stop); none = leave it
 const AFTER_FINAL = process.env.SIM_AFTER_FINAL || null;
-const scenario = VARIANT && !FIVE_MIN && !TRIP && !APLUS && !BREAK ? null : SCENARIOS[BOT] ?? null;
+const scenario = VARIANT && !FIVE_MIN && !TRIP && !APLUS && !BREAK && !REPEATS ? null : SCENARIOS[BOT] ?? null;
 const persona = { ...PERSONAS[BOT], ...(scenario?.makeup ? { makeup: scenario.makeup } : {}) };
 const events = EVENTS[BOT] ?? [];
 if (!persona) throw new Error(`No persona for ${BOT} in harness/personas.mjs`);
@@ -100,7 +103,7 @@ const event = (id) => events.find((e) => e.id === id);
 const REMOTE_TABLES = [
   'user_review_log', 'user_cards', 'user_homework_done', 'user_homework_sessions', 'user_app_settings',
   'user_tricky_words', 'user_mastery_checks', 'user_mastery_clips', 'user_writing', 'user_course_events',
-  'user_exams', 'user_course_settings', 'word_edits', 'user_words', 'user_homework_sets', 'user_units', 'user_groups',
+  'user_exams', 'user_course_settings', 'word_edits', 'user_word_links', 'user_words', 'user_homework_sets', 'user_units', 'user_groups',
 ];
 
 // ---------- Diary ----------
@@ -119,6 +122,7 @@ const appWordOf = new Map(); // built word id → app word id
 const addedSets = new Set();
 const refusals = [];
 const movedHere = []; // "Already in <group>" → Move it here (Dec 13)
+const linkedHere = []; // "Already in <group>" → Add to <unit> too (Dec 17)
 const examIds = new Map(); // built exam id → app exam id
 const results = new Map(); // app exam id → { score, missed (app ids) }
 const examLog = [];
@@ -142,6 +146,20 @@ function ensureGroup() {
   return groupId;
 }
 
+// --ava-repeats: the extra (repeated) built word ids a set lists, by set id
+const repeatsOf = (() => {
+  const out = new Map();
+  if (!REPEATS) return out;
+  const units = [...new Set(cal.sets.map((s) => s.unit))];
+  for (const k of [2, 4, 6]) {
+    const unit = units[k];
+    const first = cal.sets.find((s) => s.unit === unit);
+    const earlier = cal.sets.filter((s) => s.unit === units[k - 2]);
+    if (first && earlier.length) out.set(first.id, earlier.flatMap((s) => s.word_ids).slice(0, 4));
+  }
+  return out;
+})();
+
 // Words taught up to today that aren't in the app yet go in now, in the week the course teaches them
 async function addDueWords(date) {
   const byId = new Map(built.words.map((w) => [w.id, w]));
@@ -153,9 +171,15 @@ async function addDueWords(date) {
     ensureGroup();
     if (!unitIds.has(set.unit)) unitIds.set(set.unit, screen.newUnit(groupId, set.unit));
     const taught = joinDate && set.date < joinDate ? Date.now() : localAt(set.date, cal.classTime); // a late joiner never heard the early classes
-    for (const id of set.word_ids) {
+    for (const id of [...set.word_ids, ...(repeatsOf.get(set.id) ?? [])]) {
       const w = byId.get(id);
       const r = await screen.addOneWord(groupId, unitIds.get(set.unit), w);
+      if (r.here) continue; // already in this unit
+      if (r.linked) {
+        linkedHere.push({ word: w.word, unit: set.unit, where: r.linked, id: r.word.id });
+        note('already-have', `${w.word} (${set.unit}) was already in ${r.linked}: Add to ${set.unit} too.`);
+        continue; // the same word and card: nothing new to learn
+      }
       if (r.refused) {
         refusals.push({ word: w.word, unit: set.unit, where: r.refused, day: dayNo });
         note('already-have', `The Add screen said ${w.word} (${set.unit}) is already in ${r.refused}.`);
@@ -766,7 +790,7 @@ function recordDay(date, life) {
   // any due Tricky word has waited (its due date, in study days)
   let night = null;
   if (day.studied) {
-    const w = todaysWaves(getGroups().flatMap((g) => g.words));
+    const w = todaysWaves(allWords());
     const spent = blockSpentSec();
     const saved = loadSavedCards();
     const today = studyDay();
@@ -805,6 +829,7 @@ function recordDay(date, life) {
   days.push({
     night,
     course,
+    links: linkedHere.length ? linkStats(gid) : null, // check 24
     solid,
     date, tz: process.env.TZ, away: life.away, studied: day.studied, done: day.done,
     minutes: Math.round(day.minutes), new: newWords.size, reviews,
@@ -813,6 +838,32 @@ function recordDay(date, life) {
     nextExam: e?.name ?? null, forecast: p ? p.score : null,
     stage: getMaxStage(), remembered: rememberedCount(),
   });
+}
+
+// Check 24 (one word in two units): tonight's waves and every exam hold each word once, a linked word is in every
+// exam that covers one of its units, and no word was added a second time as a new word
+function linkStats(gid) {
+  const links = listWordLinks();
+  const w = todaysWaves(allWords());
+  const ids = [...w.required, ...w.leftover].map((c) => c.word.id);
+  let dupExam = 0;
+  let missingExam = 0;
+  const units = gid ? listUnits(gid) : [];
+  for (const e of gid ? listExams(gid) : []) {
+    const inExam = examWords(e).map((x) => x.id);
+    dupExam += inExam.length - new Set(inExam).size;
+    const scope = new Set(examUnits(e, units).map((u) => u.id));
+    const has = new Set(inExam);
+    missingExam += links.filter((l) => l.groupId === e.groupId && l.unitId && scope.has(l.unitId) && !has.has(l.wordId)).length;
+  }
+  return {
+    links: links.length,
+    dupWaves: ids.length - new Set(ids).size,
+    dupExam,
+    missingExam,
+    twice: db.getFirstSync('SELECT COUNT(*) AS n FROM (SELECT 1 FROM user_words GROUP BY group_id, word HAVING COUNT(*) > 1)')?.n ?? 0,
+    cards: db.getFirstSync(`SELECT COUNT(*) AS n FROM cards WHERE word_id IN (${links.map(() => '?').join(', ') || "''"})`, links.map((l) => l.wordId))?.n ?? 0,
+  };
 }
 
 // Everything the report card needs from this run (sim.mjs writes days.csv and summary.md from it)
@@ -864,6 +915,7 @@ function reportData(left, sync) {
       courseInApp: appWordOf.size,
       refused: refusals.filter((r) => r.unit !== 'import').map((r) => ({ word: r.word, unit: r.unit, where: r.where })),
       moved: movedHere.filter((r) => r.unit !== 'import'),
+      linked: linkedHere,
     },
   };
 }
@@ -887,6 +939,7 @@ const SYNC_PAIRS = [
   ['units', 'id', 'user_units', 'id'],
   ['homework_sets', 'id', 'user_homework_sets', 'id'],
   ['user_words', 'id', 'user_words', 'id'],
+  ['word_links', 'id', 'user_word_links', 'id'],
   ['exams', 'id', 'user_exams', 'id'],
   ['course_settings', 'group_id', 'user_course_settings', 'group_id'],
   ['tricky_words', 'word_id', 'user_tricky_words', 'word_id'],

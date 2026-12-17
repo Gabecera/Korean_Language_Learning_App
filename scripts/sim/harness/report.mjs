@@ -649,6 +649,30 @@ export function checkBreaks(reports) {
   return ok('Resting days had no new words or homework, light review kept to Mon/Wed/Fri, stopped meant stopped, and the streak counted.', notes);
 }
 
+// Check 24 (one word in two units, Dec 17): a word added to a second unit stays one word with one card, comes up
+// once a night, counts once in each exam, and is in every exam that covers either of its units (--ava-repeats)
+export function checkLinks(reports) {
+  const problems = [];
+  const notes = [];
+  let any = false;
+  for (const r of reports) {
+    const linked = r.words?.linked ?? [];
+    if (!linked.length) continue;
+    any = true;
+    const ds = r.days.filter((d) => d.links);
+    const what = { dupWaves: 'a word twice in tonight\'s waves', dupExam: 'a word twice in an exam', missingExam: 'a linked word missing from an exam covering its unit', twice: 'the same word added twice as a new word' };
+    for (const [k, label] of Object.entries(what)) {
+      const hit = ds.filter((d) => d.links[k] > 0);
+      if (hit.length) problems.push(`${r.bot}: ${label} on ${hit.length} days (first ${hit[0].date}: ${hit[0].links[k]})`);
+    }
+    const last = ds.at(-1)?.links;
+    notes.push(`${r.bot}: ${linked.length} words added to a second unit (${linked.map((x) => `${x.word} → ${x.unit}`).join(', ')}); ${last?.links ?? 0} links at the end, ${last?.cards ?? 0} of their words studied (one card each)`);
+  }
+  if (!any) return skip('No word was added to a second unit in this run (--ava-repeats).');
+  if (problems.length) return bad(problems[0], [...problems, ...notes]);
+  return ok('Words added to a second unit stayed one word with one card: once a night, once per exam, in every exam that covers either unit.', notes);
+}
+
 // ---------- summary.md ----------
 export const mark = (c) => (c.pass === true ? 'PASS' : c.pass === false ? 'FAIL' : c.info ? 'INFO' : 'SKIP');
 // Check 6 was split in bot findings Batch 4: 6a must pass, 6b is reported only
@@ -659,7 +683,7 @@ export const CHECKS = [
   ['10', '10. Make-up days'], ['11', '11. Extra minutes: words a night'], ['12', '12. Cram'], ['13', '13. THIS WEEK points add up'], ['14', '14. Crammed words come back after the exam'],
   ['15', '15. Exam chart past days rebuilt'], ['16', '16. Forecast correction from real results'], ['17', '17. Time per block'],
   ['18', '18. Every exam word once'], ['19', '19. Homework whole, late words'], ['20', '20. Life gets in the way'], ['21', '21. How she\'s doing'],
-  ['22', '22. The third miss'], ['23', '23. Breaks and the end of a course'],
+  ['22', '22. The third miss'], ['23', '23. Breaks and the end of a course'], ['24', '24. One word in two units'],
 ];
 
 // Checks 2 and 4–8 come only from the run's data, so they make the hash for check 9
@@ -668,7 +692,7 @@ export function dataChecks(reports, { maskTimings = false } = {}) {
     2: checkSync(reports), 4: checkLimits(reports), 5: checkStreak(reports), '6a': checkForecastRecall(reports), '6b': checkExams(reports),
     7: checkDanny(reports, { maskTimings }), 8: checkRosa(reports),
     10: checkMakeup(reports), 11: checkBoostNights(reports), 12: checkCram(reports), 13: checkCatchUp(reports), 14: checkCramFollowUp(reports), 15: checkReplay(reports),
-    16: checkBias(reports), 17: checkNights(reports), 18: checkCoverage(reports), 19: checkHomework(reports), 20: checkLife(reports), 21: checkDoing(reports), 22: checkThirdMiss(reports), 23: checkBreaks(reports),
+    16: checkBias(reports), 17: checkNights(reports), 18: checkCoverage(reports), 19: checkHomework(reports), 20: checkLife(reports), 21: checkDoing(reports), 22: checkThirdMiss(reports), 23: checkBreaks(reports), 24: checkLinks(reports),
   };
 }
 export function hashOf(reports) {

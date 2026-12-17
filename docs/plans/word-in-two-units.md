@@ -1,6 +1,6 @@
 # One word in two units ("Add to Unit 5 too")
 
-Status: plan written Dec 17, 2026. Part 1 built Dec 17 (data and reading). Part 2 built Dec 17 (the buttons). Was "Later: words that already exist (problem 10)" in
+Status: plan written Dec 17, 2026. Part 1 built Dec 17 (data and reading). Part 2 built Dec 17 (the buttons). Part 3 built Dec 17 (backup + simulator; SQL 29 to run in both projects). Was "Later: words that already exist (problem 10)" in
 `bot-findings-fixes.md`.
 
 **The problem:** textbooks repeat words. 식당 is in Unit 2, then comes back in Unit 5's word list. Today the Add
@@ -111,6 +111,13 @@ The homework ✓ needed no change (done is per word). Not done: the "Done in Uni
 SQL 29 + sync + restore. Simulator: a scenario where a course repeats words (e.g. `--ava-repeats`: 10 Unit 1
 words come back in later units; the bot taps Add to … too), a "linked" column in compare.md's words table, and
 check 24: a linked word is one card (one FSRS history), counted once in each exam, and never shown twice a night.
+
+Built: `supabase/sql/29-word-links.sql` (+ appended to `_test-project-all.sql`); sync.ts outbox kind `link`
+(table `user_word_links`, after words, deleted before them; queued once for older accounts via localStorage
+`sync.linksFor`); every write in user-words.ts queues it (`dropLinks` for bulk deletes); restore.ts downloads and
+restores it (`word_links` in LOCAL_TABLES). Simulator: bots tap "Add to … too" on an existing word (Move it here
+only when it can't be linked), `--ava-repeats` (first set of the 3rd, 5th and 7th units lists 4 words of the unit
+two before), daily `links` stats, check 24, a "linked" column in compare.md, `user_word_links` in checks 2 and 3.
 
 ## Not in this plan
 - Linking starter words.
