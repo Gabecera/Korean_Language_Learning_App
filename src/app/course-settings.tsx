@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Switch, View } from 'react-native';
 import { useLocalSearchParams, useNavigation, usePreventRemove } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { nav } from '../lib/nav';
@@ -18,6 +18,8 @@ import { UndoToast } from '../components/undo-toast';
 import { offerUndo } from '../lib/undo';
 import { shareOf } from '../lib/grades';
 import { t as tr } from '../lib/i18n';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // Course settings for one group you made (⋯ on the group page → Course settings).
 // Phase 2: the homework rules. Every value has a default; only changed ones are saved.
@@ -103,7 +105,7 @@ export default function CourseSettingsScreen() {
           return (
             <Pressable key={String(t.value)} onPress={() => change(key, t.value)} accessibilityState={{ selected: on }}
               style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 38, ...chipStyle(c, on) }}>
-              <Text style={{ ...chipText(c, on), fontSize: 13 }}>{t.label}</Text>
+              <Text style={{ ...chipText(c, on), ...textStyle.label, fontFamily: font.semibold }}>{t.label}</Text>
             </Pressable>
           );
         })}
@@ -129,7 +131,7 @@ export default function CourseSettingsScreen() {
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         {stepButton('minus', () => change(key, value - step), value <= min, tr(`Less: ${name}`, `줄이기: ${name}`))}
-        <Text style={{ minWidth: 44, textAlign: 'center', fontSize: 17, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'] }}>
+        <Text style={{ ...textStyle.body, fontFamily: font.semibold, minWidth: 44, textAlign: 'center', color: c.ink, fontVariant: ['tabular-nums'] }}>
           {show ? show(value) : `${value}${unit}`}
         </Text>
         {stepButton('plus', () => change(key, value + step), value >= max, tr(`More: ${name}`, `늘리기: ${name}`))}
@@ -140,8 +142,8 @@ export default function CourseSettingsScreen() {
   const row = { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 } as const;
   const label = { ...typography.label, color: c.muted } as const;
   const card = glassCard(c);
-  const name = { fontSize: 16, color: c.ink, flexShrink: 1 } as const;
-  const note = { fontSize: 13, color: c.textSecondary } as const;
+  const name = { ...textStyle.small, color: c.ink, flexShrink: 1 } as const;
+  const note = { ...textStyle.note, color: c.textSecondary } as const;
   const line = <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 2 }} />;
 
   return (
@@ -150,8 +152,8 @@ export default function CourseSettingsScreen() {
       contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 120 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }}>{tr('Course settings', '과정 설정')}</Text>
-          <Text style={{ fontSize: 15, color: c.textSecondary }} numberOfLines={1}>{groupName}</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{tr('Course settings', '과정 설정')}</Text>
+          <Text style={{ ...textStyle.small, color: c.textSecondary }} numberOfLines={1}>{groupName}</Text>
         </View>
         <CloseButton c={c} onPress={() => nav.back()} />
       </View>
@@ -195,7 +197,7 @@ export default function CourseSettingsScreen() {
             return (
               <Pressable key={g} onPress={() => change('goalGrade', g)} accessibilityState={{ selected: on }} accessibilityLabel={tr(`Target grade ${g}`, `목표 성적 ${g}`)}
                 style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 38, ...chipStyle(c, on) }}>
-                <Text style={{ ...chipText(c, on), fontSize: 15, fontWeight: '700' }}>{g}</Text>
+                <Text style={{ ...chipText(c, on) }}>{g}</Text>
               </Pressable>
             );
           })}
@@ -216,7 +218,7 @@ export default function CourseSettingsScreen() {
             return (
               <Pressable key={lv} onPress={() => change('courseLevel', lv)} accessibilityState={{ selected: on }}
                 style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 38, ...chipStyle(c, on) }}>
-                <Text style={{ ...chipText(c, on), fontSize: 13 }}>{lv}</Text>
+                <Text style={{ ...chipText(c, on), ...textStyle.label, fontFamily: font.semibold }}>{lv}</Text>
               </Pressable>
             );
           })}
@@ -265,7 +267,7 @@ export default function CourseSettingsScreen() {
             return (
               <Pressable key={t.value} onPress={() => change('tonightCard', t.value)} accessibilityState={{ selected: on }}
                 style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 38, ...chipStyle(c, on) }}>
-                <Text style={{ ...chipText(c, on), fontSize: 13 }}>{t.label}</Text>
+                <Text style={{ ...chipText(c, on), ...textStyle.label, fontFamily: font.semibold }}>{t.label}</Text>
               </Pressable>
             );
           })}
@@ -288,7 +290,7 @@ export default function CourseSettingsScreen() {
             return (
               <Pressable key={t.value} onPress={() => change('finalCovers', t.value)} accessibilityState={{ selected: on }}
                 style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 38, ...chipStyle(c, on) }}>
-                <Text style={{ ...chipText(c, on), fontSize: 13 }}>{t.label}</Text>
+                <Text style={{ ...chipText(c, on), ...textStyle.label, fontFamily: font.semibold }}>{t.label}</Text>
               </Pressable>
             );
           })}
@@ -436,7 +438,7 @@ export default function CourseSettingsScreen() {
           { text: tr('Cancel', '취소'), style: 'cancel' },
           { text: tr('Reset', '되돌리기'), style: 'destructive', onPress: () => setS((prev) => ({ ...COURSE_DEFAULTS, afterEnd: prev.afterEnd, afterEndExam: prev.afterEndExam })) },
         ])}>
-        <Text style={{ fontSize: 15, fontWeight: '600', color: c.amberText }}>{tr('Reset to defaults', '기본값으로 되돌리기')}</Text>
+        <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.amberText }}>{tr('Reset to defaults', '기본값으로 되돌리기')}</Text>
       </Pressable>
     </ScrollView>
 
@@ -445,7 +447,7 @@ export default function CourseSettingsScreen() {
       {dirty && (
         <Pressable onPress={() => setS(saved)} accessibilityLabel={tr('Discard changes', '변경 취소')} accessibilityRole="button"
           style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'center', height: 54, borderRadius: 27, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
-          <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{tr('Discard', '취소')}</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{tr('Discard', '취소')}</Text>
         </Pressable>
       )}
       <View style={{ flex: dirty ? 1.4 : 1 }}>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { useTheme } from '../../constants/colors';
 import type { Word } from '../../data/words';
@@ -11,6 +11,8 @@ import { GlowButton } from '../glass/glow-button';
 import { PlayButton } from '../glass/play-button';
 import { ActivityHeader, Capsule } from './parts';
 import { useWordAudio, voicesFor } from './use-word-audio';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // "I know it, I'm just slow" (study schedule Batch 7): 5 quick rounds. A word plays (this word in 3 of them, other
 // words of yours in 2), tap its meaning out of 4 as fast as you can. Shows the seconds each time and the average.
@@ -76,7 +78,7 @@ export function QuickRounds({ word, onDone }: { word: Word; onDone: (result: Res
   return (
     <View style={{ gap: 16 }}>
       <ActivityHeader title={t('Quick rounds', '빠르게')} step={t(`${round + 1} of ${ROUNDS}`, `${round + 1}/${ROUNDS}`)} onSkip={() => { audio.stop(); onDone(null); }} />
-      <Text style={{ color: c.textSecondary, fontSize: 16, textAlign: 'center' }} lineBreakStrategyIOS="hangul-word">
+      <Text style={{ ...textStyle.small, color: c.textSecondary, textAlign: 'center' }} lineBreakStrategyIOS="hangul-word">
         {t('Tap the meaning as fast as you can.', '최대한 빨리 뜻을 고르세요.')}
       </Text>
       <View style={{ alignItems: 'center' }}>
@@ -91,7 +93,7 @@ export function QuickRounds({ word, onDone }: { word: Word; onDone: (result: Res
             <Pressable key={o.id} onPress={() => tap(o.id)}
               style={[chipStyle(c, isRight), { borderRadius: 20, paddingHorizontal: 18, paddingVertical: 14, minHeight: 54, justifyContent: 'center' }, isWrong && { borderColor: c.amberEdge, backgroundColor: c.amberBg }]}
               accessibilityRole="button" accessibilityLabel={o.meaning}>
-              <Text style={{ color: c.ink, fontSize: 16, fontWeight: isRight ? '700' : '500' }}>
+              <Text style={{ ...textStyle.small, fontFamily: isRight ? font.semibold : font.medium, color: c.ink }}>
                 {o.meaning}{answer && (isRight || isWrong) ? `  ·  ${o.word}` : ''}
               </Text>
             </Pressable>
@@ -100,7 +102,7 @@ export function QuickRounds({ word, onDone }: { word: Word; onDone: (result: Res
       </View>
       {answer && (
         <>
-          <Text style={{ color: answer === r.word.id ? c.accent : c.amberText, fontSize: 16, fontWeight: '600', textAlign: 'center' }}>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: answer === r.word.id ? c.accent : c.amberText, textAlign: 'center' }}>
             {answer === r.word.id ? t(`${lastSec.toFixed(1)} s ✓`, `${lastSec.toFixed(1)}초 ✓`) : t(`It was ${r.word.word}`, josa(r.word.word, '이에요', '예요'))}
             {times.length > 1 ? t(` · average ${avg.toFixed(1)} s`, ` · 평균 ${avg.toFixed(1)}초`) : ''}
           </Text>

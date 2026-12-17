@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Text, View, useColorScheme } from 'react-native';
+import { AccessibilityInfo, Animated, View, useColorScheme } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import Svg, { Circle, Ellipse, Line, Path, Rect } from 'react-native-svg';
 
@@ -11,6 +11,8 @@ import type { MeterPart } from '../../lib/today';
 import { GearIcon } from '../exam-gear';
 import { FoeBar } from '../foe-meter';
 import { WarriorFigure } from './warrior-figure';
+import { Text, AnimatedText } from '@/components/ui/text';
+import { font, textStyle, display } from '@/constants/typography';
 
 // The Warrior's daily scene (docs/plans/warrior-companion.md §2–4): the drawn warrior (warrior-figure.tsx) on
 // the left, a training dummy on the right whose health is tonight's waves: one red segment per required
@@ -54,7 +56,7 @@ export function TrainingLabel({ parts, done, boss, finished }: { parts: MeterPar
   const c = useTheme();
   const all = finished ?? (parts.length > 0 && done >= parts.length);
   return (
-    <Text style={{ fontSize: 14, fontWeight: all ? '600' : '400', color: all ? c.goodText : c.textSecondary }}>
+    <Text style={{ ...textStyle.small, fontFamily: all ? font.semibold : font.regular, color: all ? c.goodText : c.textSecondary }}>
       {trainingLine(parts, done, boss, all)}
     </Text>
   );
@@ -234,16 +236,16 @@ export function Training({ parts, done, stage, pop, scale = 1, from, skip = fals
       </Animated.View>
 
       {/* Spark and "-1" on the foe */}
-      <Animated.Text style={{
-        position: 'absolute', left: FOE.x + 18, top: H - 18 - FOE.h + 40, fontSize: 30,
+      <AnimatedText allowFontScaling={false} style={{
+        position: 'absolute', left: FOE.x + 18, top: H - 18 - FOE.h + 40, ...display(30),
         opacity: spark.interpolate({ inputRange: [0, 1, 2], outputRange: [0, 1, 0] }),
         transform: [{ scale: spark.interpolate({ inputRange: [0, 1, 2], outputRange: [0.3, 1.1, 1.3] }) }],
-      }}>💥</Animated.Text>
-      <Animated.Text style={{
-        position: 'absolute', left: FOE.x + 54, top: H - 18 - FOE.h + 20, fontSize: 18, fontWeight: '800', color: c.foe,
+      }}>💥</AnimatedText>
+      <AnimatedText style={{
+        position: 'absolute', left: FOE.x + 54, top: H - 18 - FOE.h + 20, ...textStyle.body, fontFamily: font.bold, color: c.foe,
         opacity: spark.interpolate({ inputRange: [0, 1, 1.6, 2], outputRange: [0, 1, 1, 0] }),
         transform: [{ translateY: spark.interpolate({ inputRange: [0, 2], outputRange: [8, -18] }) }],
-      }}>-1</Animated.Text>
+      }}>-1</AnimatedText>
 
       {/* Health, like a game's (FoeBar, foe-meter.tsx; the end-of-wave screen's big bar shares it) */}
       {parts.length > 0 && (

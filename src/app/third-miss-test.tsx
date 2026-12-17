@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '../constants/colors';
@@ -10,6 +10,8 @@ import { ThirdMissQuestion } from '../components/third-miss/question';
 import { getGroups } from '../lib/groups';
 import { nav } from '../lib/nav';
 import { allTricky, type Reason } from '../lib/tricky';
+import { Text } from '@/components/ui/text';
+import { textStyle } from '@/constants/typography';
 
 // Dev only (Settings → Developer tools → Third miss: try the activities): the question and each activity on one
 // of your words (your most-missed tricky word, else the first word). Nothing is saved (`test`).
@@ -27,7 +29,7 @@ export default function ThirdMissTest() {
     <AuroraBackground variant="session">
       <View style={{ flex: 1, paddingTop: insets.top + 8, paddingBottom: insets.bottom, paddingHorizontal: 20 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text style={{ flex: 1, color: c.textSecondary, fontSize: 13 }}>Third miss test · nothing is saved</Text>
+          <Text style={{ ...textStyle.note, flex: 1, color: c.textSecondary }}>Third miss test · nothing is saved</Text>
           <CloseButton c={c} onPress={() => nav.back()} />
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 10 }}>

@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +14,8 @@ import { shortNightToday } from '../../lib/night';
 import { t } from '../../lib/i18n';
 import { goalReviews } from '../../lib/goal-review';
 import { GoalSection } from '../../components/review/goal-section';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // The Review tab (screen 18 of docs/plans/simple-home-and-add.md; glass Part 4a; study schedule Batch 2):
 // tonight's blocks (night.ts: homework, exam words, tricky, quick check, keep fresh) in order with a status
@@ -37,13 +39,13 @@ export default function ReviewTab() {
     <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: 24, gap: 16 }}>
       <View style={{ gap: 2 }}>
         <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{t('Review', '복습')}</Text>
-        <Text style={{ fontSize: 15, color: c.textSecondary }}>{blocks.length ? t(`Tonight · ${td.night.totalMin} min`, `오늘 밤 · ${td.night.totalMin}분`) : t('Tonight', '오늘 밤')}</Text>
+        <Text style={{ ...textStyle.small, color: c.textSecondary }}>{blocks.length ? t(`Tonight · ${td.night.totalMin} min`, `오늘 밤 · ${td.night.totalMin}분`) : t('Tonight', '오늘 밤')}</Text>
       </View>
 
       {blocks.length === 0 ? (
         <Glass style={{ padding: 20, alignItems: 'center', gap: 6 }}>
           <SymbolView name="checkmark.circle.fill" size={30} tintColor={c.good} />
-          <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{t('Nothing due tonight ✓', '오늘 밤 복습할 카드 없음 ✓')}</Text>
+          <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{t('Nothing due tonight ✓', '오늘 밤 복습할 카드 없음 ✓')}</Text>
         </Glass>
       ) : (
         <Glass style={{ padding: 8, gap: 4 }}>
@@ -64,10 +66,10 @@ export default function ReviewTab() {
                 }}>
                   {w.done
                     ? <SymbolView name="checkmark" size={14} weight="bold" tintColor={c.onGood} />
-                    : <Text style={{ fontSize: 14, fontWeight: '700', color: isNow ? c.good : c.muted }}>{i + 1}</Text>}
+                    : <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: isNow ? c.good : c.muted }}>{i + 1}</Text>}
                 </View>
                 <View style={{ flex: 1, gap: 6 }}>
-                  <Text style={{ fontSize: 16, fontWeight: '600', color: w.done ? c.textSecondary : c.ink }}>
+                  <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: w.done ? c.textSecondary : c.ink }}>
                     {w.name}
                   </Text>
                   {/* effort bar: width by minutes */}
@@ -75,7 +77,7 @@ export default function ReviewTab() {
                     <View style={{ width: `${(w.minutes / most) * 100}%`, height: 4, borderRadius: 2, backgroundColor: w.done ? c.good : isNow ? c.drop : c.waveIdle }} />
                   </View>
                 </View>
-                <Text style={{ fontSize: 13, color: w.done ? c.goodText : c.textSecondary, fontVariant: ['tabular-nums'] }}>
+                <Text style={{ ...textStyle.note, color: w.done ? c.goodText : c.textSecondary, fontVariant: ['tabular-nums'] }}>
                   {w.done ? t(`Done · ${w.minutes} min`, `완료 · ${w.minutes}분`) : t(`${w.left} ${unit} · ${w.minutes} min`, `${unit} ${w.left}개 · ${w.minutes}분`)}
                 </Text>
               </View>
@@ -93,11 +95,11 @@ export default function ReviewTab() {
             if (href) nav.push(href);
           }} />
       ) : allDone ? (
-        <Text style={{ fontSize: 17, fontWeight: '700', color: c.goodText, textAlign: 'center' }}>{t('Done for today ✓', '오늘 할 일 끝 ✓')}</Text>
+        <Text style={{ ...textStyle.button, color: c.goodText, textAlign: 'center' }}>{t('Done for today ✓', '오늘 할 일 끝 ✓')}</Text>
       ) : null}
 
       {shortNightToday() && (
-        <Text style={{ fontSize: 14, color: c.textSecondary, textAlign: 'center' }}>{t('Short night ✓ · the rest moves to the next 2 nights', '짧게 끝낸 날 ✓ · 나머지는 이틀에 나눠서 해요')}</Text>
+        <Text style={{ ...textStyle.small, color: c.textSecondary, textAlign: 'center' }}>{t('Short night ✓ · the rest moves to the next 2 nights', '짧게 끝낸 날 ✓ · 나머지는 이틀에 나눠서 해요')}</Text>
       )}
 
       {td.optional.length > 0 && (
@@ -108,7 +110,7 @@ export default function ReviewTab() {
               <Glass key={o.label} radius={20} blur={false} onPress={() => nav.push(o.href)} accessibilityRole="button"
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 40 }}>
                 <SymbolView name={o.icon} size={13} tintColor={c.ink} />
-                <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>{o.label} · {t(`${o.minutes} min`, `${o.minutes}분`)}{o.question ? ` · ${o.question}` : ''}</Text>
+                <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{o.label} · {t(`${o.minutes} min`, `${o.minutes}분`)}{o.question ? ` · ${o.question}` : ''}</Text>
               </Glass>
             ))}
           </View>

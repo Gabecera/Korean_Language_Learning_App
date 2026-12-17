@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import type { BottomTabBarProps } from 'expo-router/tabs';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import type { EdgeInsets } from 'react-native-safe-area-context';
@@ -8,6 +8,8 @@ import { useTheme } from '../constants/colors';
 import { Glass } from './glass/glass';
 import { PlusMenu } from './plus-menu';
 import { t, t as tr } from '../lib/i18n';
+import { Text } from '@/components/ui/text';
+import { font, textStyle } from '@/constants/typography';
 
 // The tab bar (glass redesign Part 2, docs/design/glass/YourHome2.dc.html): a frosted glass pill with
 // Home · Review · Homework · Exams · Groups, and a separate round glass + that opens the Add menu (plus-menu.tsx).
@@ -44,7 +46,7 @@ export function TabPill({ focused, onPress, solid = false }: { focused: string; 
                 backgroundColor: on ? c.glassChip : 'transparent',
               }}>
               <SymbolView name={on ? t.selected : t.icon} size={22} tintColor={on ? c.ink : c.textSecondary} />
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.2} style={{ fontSize: 10, fontWeight: on ? '600' : '500', color: on ? c.ink : c.textSecondary }}>{t.label}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.2} style={{ ...textStyle.caption, fontFamily: on ? font.semibold : font.medium, color: on ? c.ink : c.textSecondary }}>{t.label}</Text>
             </Pressable>
           );
         })}

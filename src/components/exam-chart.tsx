@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import Animated, { useAnimatedProps, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Stop } from 'react-native-svg';
@@ -9,6 +9,8 @@ import { shortDate, t as tr, weekday } from '../lib/i18n';
 import { useReduceMotion } from './glass/accessibility';
 import { gradeColor, gradeOf } from '../lib/grades';
 import { minutesNeeded, nextMilestone, pct, pctNum, realPct, realScore, statusText, type BoostView, type Milestone, type Point, type Projection } from '../lib/exam-projection';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -276,19 +278,19 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height }}>
             {ticks.map((v) => (
               <Text key={`t${v}`} maxFontSizeMultiplier={1.2} numberOfLines={1}
-                style={{ position: 'absolute', left: 0, width: GUTTER - 4, textAlign: 'right', top: y(v) - 7, fontSize: 10, color: c.muted, fontVariant: ['tabular-nums'] }}>
+                style={{ ...textStyle.caption, position: 'absolute', left: 0, width: GUTTER - 4, textAlign: 'right', top: y(v) - 7, color: c.muted, fontVariant: ['tabular-nums'] }}>
                 {Math.round(v * 100)}%
               </Text>
             ))}
             {labeled.map((pt) => (
               <Text key={`v${pt.day}`} maxFontSizeMultiplier={1.2} numberOfLines={1}
-                style={{ position: 'absolute', left: x(pt.day) - 20, width: 40, textAlign: 'center', top: Math.max(0, y(pt.value) - 17), fontSize: 10, fontWeight: '600', color: c.textSecondary, fontVariant: ['tabular-nums'] }}>
+                style={{ ...textStyle.caption, fontFamily: font.semibold, position: 'absolute', left: x(pt.day) - 20, width: 40, textAlign: 'center', top: Math.max(0, y(pt.value) - 17), color: c.textSecondary, fontVariant: ['tabular-nums'] }}>
                 {pct(pt.value)}
               </Text>
             ))}
             {prev && change !== 0 && (
               <Text maxFontSizeMultiplier={1.2} numberOfLines={1}
-                style={{ position: 'absolute', left: Math.min(width - 44, x(last.day) - 22), width: 44, textAlign: 'center', top: changeBelow ? Math.min(height - 16, y(last.value) + 9) : Math.max(0, y(last.value) - 22), fontSize: 11, fontWeight: '700', color: change > 0 ? c.goodText : c.amberText, fontVariant: ['tabular-nums'] }}>
+                style={{ ...textStyle.caption, fontFamily: font.semibold, position: 'absolute', left: Math.min(width - 44, x(last.day) - 22), width: 44, textAlign: 'center', top: changeBelow ? Math.min(height - 16, y(last.value) + 9) : Math.max(0, y(last.value) - 22), color: change > 0 ? c.goodText : c.amberText, fontVariant: ['tabular-nums'] }}>
                 {change > 0 ? '+' : ''}{change}%
               </Text>
             )}
@@ -302,7 +304,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
               const crowded = marks.some((m) => Math.abs(x(m.day) - cx) < 14 && cy - y(xOf(m)) > 0 && cy - y(xOf(m)) < 26) || cy < 18;
               return (
                 <Text key={`bl${s.day}`} maxFontSizeMultiplier={1.2} numberOfLines={1}
-                  style={{ position: 'absolute', left: Math.min(width - 40, Math.max(GUTTER - 4, cx - 20)), width: 40, textAlign: 'center', top: crowded ? Math.min(height - 16, cy + 7) : cy - 19, fontSize: 11, fontWeight: '800', color: c.boostText, fontVariant: ['tabular-nums'] }}>
+                  style={{ ...textStyle.caption, fontFamily: font.semibold, position: 'absolute', left: Math.min(width - 40, Math.max(GUTTER - 4, cx - 20)), width: 40, textAlign: 'center', top: crowded ? Math.min(height - 16, cy + 7) : cy - 19, color: c.boostText, fontVariant: ['tabular-nums'] }}>
                   {pct(s.value)}
                 </Text>
               );
@@ -318,7 +320,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
                 <View key={`p${m.exam.id}`} style={{ position: 'absolute', left: Math.min(width - 44, Math.max(GUTTER - 4, at - 22)), width: 44, alignItems: 'center', top: height - 20 }}>
                   <Text maxFontSizeMultiplier={1.2} numberOfLines={1}
                     style={{
-                      fontSize: 11, fontWeight: '800', color: m.ok ? c.milestoneText : c.missText, overflow: 'hidden', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1,
+                      ...textStyle.caption, fontFamily: font.semibold, color: m.ok ? c.milestoneText : c.missText, overflow: 'hidden', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1,
                       ...(isNext ? { backgroundColor: m.ok ? c.milestoneBg : c.missBg, borderWidth: 1, borderColor: m.ok ? c.milestoneEdge : c.missEdge } : {}),
                     }}>
                     {m.short}{m.past && m.ok ? ' ✓' : ''}
@@ -358,13 +360,13 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
                 <View pointerEvents="none"
                   style={{ position: 'absolute', left, top, width: W, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12,
                     backgroundColor: c.glassSolid, borderWidth: 1, borderColor: d.kind === 'r' ? (m.ok ? c.milestoneEdge : c.missEdge) : c.glassEdge }}>
-                  <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontSize: 11, color: c.textSecondary }}>
+                  <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ ...textStyle.caption, color: c.textSecondary }}>
                     {m.exam.name} · {m.past ? shortDate(m.day) : weekday(m.day)}
                   </Text>
-                  <Text maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 13, fontWeight: '700', color: fg, fontVariant: ['tabular-nums'] }}>
+                  <Text maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit style={{ ...textStyle.label, fontFamily: font.semibold, color: fg, fontVariant: ['tabular-nums'] }}>
                     {d.text}
                   </Text>
-                  {d.sub && <Text maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 11, color: c.textSecondary, fontVariant: ['tabular-nums'] }}>{d.sub}</Text>}
+                  {d.sub && <Text maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit style={{ ...textStyle.caption, color: c.textSecondary, fontVariant: ['tabular-nums'] }}>{d.sub}</Text>}
                 </View>
               );
             })()}
@@ -378,19 +380,19 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
         )}
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', height: 14 }}>
-        <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontSize: 11, color: c.muted }}>{p.days > 0 && you.length === 1 ? tr('Today', '오늘') : fmt(p.start)}</Text>
-        <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontSize: 11, color: c.muted }}>{tr('Exam', '시험')} · {fmt(end)}</Text>
+        <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ ...textStyle.caption, color: c.muted }}>{p.days > 0 && you.length === 1 ? tr('Today', '오늘') : fmt(p.start)}</Text>
+        <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ ...textStyle.caption, color: c.muted }}>{tr('Exam', '시험')} · {fmt(end)}</Text>
         {/* Compact chart: "Q3" under each milestone's guide, when it doesn't crowd the end labels (the full chart has tags at the foot of each guide) */}
         {width > 0 && compact && marks.map((m) => {
           const at = x(m.day);
           if (at < 46 || at > width - 96) return null;
           return (
-            <Text key={`l${m.exam.id}`} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ position: 'absolute', left: at - 16, width: 32, textAlign: 'center', fontSize: 11, fontWeight: '800', color: m.ok ? c.milestoneText : c.missText }}>{m.short}</Text>
+            <Text key={`l${m.exam.id}`} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ ...textStyle.caption, fontFamily: font.semibold, position: 'absolute', left: at - 16, width: 32, textAlign: 'center', color: m.ok ? c.milestoneText : c.missText }}>{m.short}</Text>
           );
         })}
         {/* "Today" under the dot, when there's room between the two end labels */}
         {width > 0 && p.days > 0 && you.length > 1 && x(last.day) > 70 && x(last.day) < width - 110 && (
-          <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ position: 'absolute', left: x(last.day) - 30, width: 60, textAlign: 'center', fontSize: 11, fontWeight: '600', color: c.textSecondary }}>{tr('Today', '오늘')}</Text>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ ...textStyle.caption, fontFamily: font.semibold, position: 'absolute', left: x(last.day) - 30, width: 60, textAlign: 'center', color: c.textSecondary }}>{tr('Today', '오늘')}</Text>
         )}
       </View>
     </View>
@@ -402,7 +404,7 @@ function Tag({ left, top, text, reached }: { left: number; top: number; text: st
   return (
     <View style={{ position: 'absolute', left: Math.max(0, left - 30), top: Math.max(0, top - 26), width: 60, alignItems: 'center' }}>
       <Text maxFontSizeMultiplier={1.2} numberOfLines={1}
-        style={{ fontSize: 11, fontWeight: '700', color: reached ? c.goodText : c.amberText, backgroundColor: reached ? c.goodBg : c.amberBg, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, overflow: 'hidden' }}>
+        style={{ ...textStyle.caption, fontFamily: font.semibold, color: reached ? c.goodText : c.amberText, backgroundColor: reached ? c.goodBg : c.amberBg, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, overflow: 'hidden' }}>
         {text}
       </Text>
     </View>
@@ -440,7 +442,7 @@ function Legend({ color, kind, text }: { color: string; kind: 'solid' | 'dotted'
         : kind === 'solid'
         ? <View style={{ width: 14, height: 3, borderRadius: 2, backgroundColor: color }} />
         : <View style={{ width: 14, borderTopWidth: 2, borderStyle: kind, borderColor: color }} />}
-      <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontSize: 11, color: c.textSecondary }}>{text}</Text>
+      <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ ...textStyle.caption, color: c.textSecondary }}>{text}</Text>
     </View>
   );
 }
@@ -471,7 +473,7 @@ export function ExamStatusLine({ p }: { p: Projection }) {
   return (
     <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 13, backgroundColor: t.bg }}>
       <SymbolView name={p.amber ? 'arrow.up.right' : 'checkmark'} size={12} weight="bold" tintColor={t.icon} />
-      <Text style={{ fontSize: 13, fontWeight: '600', color: t.fg }}>{statusText(p).title}</Text>
+      <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: t.fg }}>{statusText(p).title}</Text>
     </View>
   );
 }
@@ -490,8 +492,8 @@ export function ExamStatusCard({ p }: { p: Projection }) {
     }}>
       <SymbolView name={p.amber ? 'arrow.up.right' : 'chart.line.uptrend.xyaxis'} size={24} weight="semibold" tintColor={t.icon} />
       <View style={{ flex: 1 }}>
-        <Text style={{ fontSize: 16, fontWeight: '700', color: t.fg }}>{title}</Text>
-        {held && <Text style={{ fontSize: 13, color: t.fg, opacity: 0.8, marginTop: 1 }}>{detail}</Text>}
+        <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: t.fg }}>{title}</Text>
+        {held && <Text style={{ ...textStyle.note, color: t.fg, opacity: 0.8, marginTop: 1 }}>{detail}</Text>}
       </View>
       {(
         <Pressable onPressIn={() => setHeld(true)} onPressOut={() => setHeld(false)} hitSlop={12} accessibilityElementsHidden>

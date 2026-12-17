@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Switch, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { DatePicker, Host } from '@expo/ui/swift-ui';
@@ -19,6 +19,8 @@ import {
   EXAM_KINDS, addExam, coversAll, dayStart, deleteExam, examWords, getExam, scopeLabel, setExamScore, suggestExam, updateExam,
   type ExamInput, type ExamKind,
 } from '../lib/exams';
+import { Text, TextInput } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // Add or edit an exam (quiz, midterm, final…): /exam?group=<id>&kind=midterm (new) or /exam?group=<id>&id=<exam id>.
 // Units can be picked one by one or a whole book at a time; picking nothing = all units.
@@ -94,7 +96,7 @@ export default function ExamScreen() {
 
   const label = { ...typography.label, color: c.muted } as const;
   const card = glassCard(c);
-  const note = { fontSize: 13, color: c.textSecondary } as const;
+  const note = { ...textStyle.note, color: c.textSecondary } as const;
   const chip = (on: boolean) => ({ paddingHorizontal: 14, minHeight: 38, justifyContent: 'center' as const, ...chipStyle(c, on) });
   const chipText = (on: boolean) => glassChipText(c, on);
 
@@ -104,7 +106,7 @@ export default function ExamScreen() {
       <Pressable key={u.id} onPress={() => toggleUnit(u)} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, opacity: pressed ? 0.6 : 1 })}>
         <SymbolView name={on ? 'checkmark.circle.fill' : 'circle'} size={22} tintColor={on ? c.good : c.muted} />
-        <Text style={{ fontSize: 16, color: c.ink, flex: 1 }} numberOfLines={1}>{u.name}</Text>
+        <Text style={{ ...textStyle.small, color: c.ink, flex: 1 }} numberOfLines={1}>{u.name}</Text>
       </Pressable>
     );
   };
@@ -114,7 +116,7 @@ export default function ExamScreen() {
     <ScrollView style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ flex: 1, ...typography.title, fontSize: 28, color: c.ink }}>{existing ? t('Edit exam', '시험 수정') : t('New exam', '새 시험')}</Text>
+        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ flex: 1, ...typography.title, color: c.ink }}>{existing ? t('Edit exam', '시험 수정') : t('New exam', '새 시험')}</Text>
         <CloseButton c={c} onPress={() => nav.back()} label={t('Close without saving', '저장하지 않고 닫기')} />
       </View>
 
@@ -138,7 +140,7 @@ export default function ExamScreen() {
       <Text style={label}>{t('DATE', '날짜')}</Text>
       <View style={card}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-          <Text style={{ fontSize: 16, color: c.ink }}>{t('Has a date', '날짜 지정')}</Text>
+          <Text style={{ ...textStyle.small, color: c.ink }}>{t('Has a date', '날짜 지정')}</Text>
           <Switch value={draft.date !== null} accessibilityLabel={t('Has a date', '날짜 지정')}
             onValueChange={(on) => set({ date: on ? dayStart(Date.now() + 7 * 86_400_000) : null })} />
         </View>
@@ -160,7 +162,7 @@ export default function ExamScreen() {
               <TextInput value={score} onChangeText={(v) => setScore(v.replace(/[^0-9]/g, '').slice(0, 3))} placeholder={t('Optional', '선택')}
                 placeholderTextColor={c.muted} keyboardType="number-pad" returnKeyType="done" accessibilityLabel={t('Your Grade in percent', '내 성적 (퍼센트)')}
                 style={[glassInput(c), { flex: 1 }]} />
-              <Text style={{ fontSize: 17, color: c.textSecondary }}>%</Text>
+              <Text style={{ ...textStyle.body, color: c.textSecondary }}>%</Text>
             </View>
             <Text style={note}>{t('Your real Grade picks the trophy. Without one, the trophy uses the expected Grade on exam day.', '실제 점수로 트로피가 정해져요. 점수가 없으면 시험 날 예상 성적을 써요.')}</Text>
           </View>
@@ -203,14 +205,14 @@ export default function ExamScreen() {
       {existing && canMarkMisses(existing) && (
         <Pressable onPress={() => nav.push({ pathname: '/quiz-misses', params: { exam: existing.id } })}
           style={capsule(c)}>
-          <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>
             {t('Mark missed words', '틀린 단어 표시')}{markedMisses(existing.id).size ? ` (${markedMisses(existing.id).size})` : ''}
           </Text>
         </Pressable>
       )}
       {existing && (
         <Pressable onPress={remove} style={{ alignItems: 'center', paddingVertical: 12 }}>
-          <Text style={{ fontSize: 15, fontWeight: '600', color: c.amberText }}>{t('Delete exam', '시험 삭제')}</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.amberText }}>{t('Delete exam', '시험 삭제')}</Text>
         </Pressable>
       )}
     </ScrollView>

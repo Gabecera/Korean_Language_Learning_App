@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, Switch, Text, View } from 'react-native';
+import { ScrollView, Switch, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,6 +10,8 @@ import { Glass } from '../components/glass/glass';
 import { GlowButton } from '../components/glass/glow-button';
 import { PlayButton } from '../components/glass/play-button';
 import { nav } from '../lib/nav';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // Development only (Settings → Developer tools → Glass components): the glass redesign's shared pieces
 // (Part 1 of docs/plans/futuristic-glass-redesign.md), to check them on the phone before any screen uses them.
@@ -31,7 +33,7 @@ export default function GlassTest() {
               <SymbolView name="xmark" size={16} weight="semibold" tintColor={c.ink} />
             </Glass>
             <Glass radius={16} style={{ paddingHorizontal: 14, paddingVertical: 7 }}>
-              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Glass components</Text>
+              <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Glass components</Text>
             </Glass>
             <View style={{ width: 40 }} />
           </View>
@@ -42,7 +44,7 @@ export default function GlassTest() {
           <Glass style={{ padding: 18, gap: 4 }}>
             <Text style={{ ...typography.label, color: c.muted }}>Up next · Wave 2</Text>
             <Text style={{ ...typography.bigNumber, color: c.ink }}>82%</Text>
-            <Text style={{ fontSize: 15, color: c.textSecondary }}>Frosted card: light edge, top highlight, soft shadow.</Text>
+            <Text style={{ ...textStyle.small, color: c.textSecondary }}>Frosted card: light edge, top highlight, soft shadow.</Text>
           </Glass>
 
           {/* Pills (one selected) and round buttons */}
@@ -50,12 +52,12 @@ export default function GlassTest() {
             {['1×', '0.75×'].map((p) => (
               <Glass key={p} radius={16} selected={pill === p} onPress={() => setPill(p)} style={{ paddingHorizontal: 16, paddingVertical: 8 }}
                 accessibilityState={{ selected: pill === p }}>
-                <Text style={{ fontSize: 13, fontWeight: pill === p ? '700' : '600', color: c.ink }}>{p}</Text>
+                <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{p}</Text>
               </Glass>
             ))}
             <Glass radius={20} style={{ height: 40, paddingLeft: 10, paddingRight: 14, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <SymbolView name="flame.fill" size={18} tintColor={c.flame} />
-              <Text style={{ fontSize: 16, fontWeight: '700', color: c.ink }}>12</Text>
+              <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>12</Text>
             </Glass>
             <View style={{ flex: 1 }} />
             <Glass radius={32} style={{ width: 64, height: 64, alignItems: 'center', justifyContent: 'center' }}
@@ -66,7 +68,7 @@ export default function GlassTest() {
 
           {/* A list row: no blur (blur={false}), as in long lists */}
           <Glass blur={false} radius={22} style={{ padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <Text style={{ flex: 1, fontSize: 16, color: c.ink }}>List row (no blur, solid glass)</Text>
+            <Text style={{ ...textStyle.small, flex: 1, color: c.ink }}>List row (no blur, solid glass)</Text>
             <SymbolView name="chevron.right" size={14} tintColor={c.muted} />
           </Glass>
 
@@ -77,11 +79,11 @@ export default function GlassTest() {
           <Glass style={{ padding: 24, alignItems: 'center', gap: 14 }}>
             <PlayButton size={104} playing={playing} onPress={() => setPlaying((p) => !p)}
               accessibilityLabel={playing ? 'Stop the ripples' : 'Start the ripples'} />
-            <Text style={{ fontSize: 14, color: c.textSecondary }}>{playing ? 'Playing (tap to stop)' : 'Tap the play button'}</Text>
+            <Text style={{ ...textStyle.small, color: c.textSecondary }}>{playing ? 'Playing (tap to stop)' : 'Tap the play button'}</Text>
           </Glass>
 
           <Glass style={{ padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <Text style={{ flex: 1, fontSize: 15, color: c.ink }}>Pretend Reduce Transparency is on</Text>
+            <Text style={{ ...textStyle.small, flex: 1, color: c.ink }}>Pretend Reduce Transparency is on</Text>
             <Switch value={solid} onValueChange={setSolid} accessibilityLabel="Pretend Reduce Transparency is on" />
           </Glass>
         </ScrollView>

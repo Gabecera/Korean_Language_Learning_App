@@ -1,9 +1,11 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 
 import { useTheme } from '../constants/colors';
 import type { ReportStatus } from '../lib/db';
 import { STATUS_LABEL } from '../lib/reports';
 import { t } from '../lib/i18n';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // A problem report's status as a small pill: Waiting to send · Sent · Looking into it (amber) ·
 // Fixed ✓ (green) · Won't fix (gray). No red.
@@ -16,9 +18,9 @@ export function ReportStatusPill({ status, sent = true, isNew = false }: { statu
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
       <View style={{ backgroundColor: look.bg, borderWidth: 1, borderColor: look.edge, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 }}>
-        <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={{ fontSize: 12, fontWeight: '700', color: look.text }}>{look.label}</Text>
+        <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={{ ...textStyle.caption, fontFamily: font.semibold, color: look.text }}>{look.label}</Text>
       </View>
-      {isNew && <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 12, fontWeight: '700', color: c.drop }}>{t('New', '새 소식')}</Text>}
+      {isNew && <Text maxFontSizeMultiplier={1.3} style={{ ...textStyle.caption, fontFamily: font.semibold, color: c.drop }}>{t('New', '새 소식')}</Text>}
     </View>
   );
 }

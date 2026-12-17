@@ -1,4 +1,4 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import type { Theme } from '../constants/colors';
 import { nav } from '../lib/nav';
@@ -8,6 +8,8 @@ import type { GroupSummary } from '../lib/stats';
 import { Glass } from './glass/glass';
 import { OfflineLine } from './offline-status';
 import { Ring } from './course/course-path';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 const DOTS = 12; // unit rings shown on a course card
 
@@ -34,15 +36,15 @@ export function GroupCard({ g, c, offline }: { g: GroupSummary; c: Theme; offlin
         }}>
           <SymbolView name={course ? 'graduationcap.fill' : 'folder.fill'} size={16} tintColor={course ? c.goodText : c.textSecondary} />
         </View>
-        <Text style={{ flex: 1, fontSize: 18, fontWeight: '700', color: c.ink }} numberOfLines={2}>{g.name}</Text>
+        <Text style={{ ...textStyle.body, fontFamily: font.semibold, flex: 1, color: c.ink }} numberOfLines={2}>{g.name}</Text>
         {g.due > 0 && (
           <View style={{ backgroundColor: c.drop, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}>
-            <Text style={{ fontSize: 12, fontWeight: '700', color: '#06121F', fontVariant: ['tabular-nums'] }}>{t(`${g.due} due`, `복습 ${g.due}`)}</Text>
+            <Text style={{ ...textStyle.caption, fontFamily: font.semibold, color: '#06121F', fontVariant: ['tabular-nums'] }}>{t(`${g.due} due`, `복습 ${g.due}`)}</Text>
           </View>
         )}
         <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
       </View>
-      <Text style={{ fontSize: 13, color: c.textSecondary, marginTop: -4 }} numberOfLines={1}>{detail}</Text>
+      <Text style={{ ...textStyle.note, color: c.textSecondary, marginTop: -4 }} numberOfLines={1}>{detail}</Text>
       {course && course.unitShares.length > 0 && (
         <View accessible accessibilityLabel={t(`${course.unitShares.filter((s) => s >= 1).length} of ${course.unitShares.length} units through homework`, `단원 ${course.unitShares.length}개 중 ${course.unitShares.filter((s) => s >= 1).length}개 숙제 완료`)}
           style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -53,7 +55,7 @@ export function GroupCard({ g, c, offline }: { g: GroupSummary; c: Theme; offlin
             </View>
           ))}
           {course.unitShares.length > DOTS && (
-            <Text style={{ marginLeft: 6, fontSize: 12, color: c.textSecondary }}>+{course.unitShares.length - DOTS}</Text>
+            <Text style={{ ...textStyle.caption, marginLeft: 6, color: c.textSecondary }}>+{course.unitShares.length - DOTS}</Text>
           )}
         </View>
       )}
@@ -62,7 +64,7 @@ export function GroupCard({ g, c, offline }: { g: GroupSummary; c: Theme; offlin
         <View style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: c.chartGrid, overflow: 'hidden' }}>
           <View style={{ height: 5, width: `${(g.learned / Math.max(1, g.total)) * 100}%`, backgroundColor: c.good }} />
         </View>
-        <Text style={{ fontSize: 12, color: c.textSecondary, fontVariant: ['tabular-nums'] }}>{g.learned} / {g.total}</Text>
+        <Text style={{ ...textStyle.caption, color: c.textSecondary, fontVariant: ['tabular-nums'] }}>{g.learned} / {g.total}</Text>
       </View>
     </Glass>
   );

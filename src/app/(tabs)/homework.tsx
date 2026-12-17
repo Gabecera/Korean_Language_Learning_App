@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,6 +11,8 @@ import { lateHomework, startSession, tonight, unitWords, upcomingHomework, type 
 import { getSet } from '../../lib/user-words';
 import { nav } from '../../lib/nav';
 import { t } from '../../lib/i18n';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // The Homework tab (screen 3 of docs/plans/simple-home-and-add.md; glass Part 4a): tonight's homework in a
 // glass card (exam badge, set name, words and minutes, progress when resuming, one GlowButton), then
@@ -43,11 +45,11 @@ export default function HomeworkTab() {
           <>
             {hw.examLabel && (
               <View style={{ alignSelf: 'flex-start', backgroundColor: c.goodBg, borderWidth: 1, borderColor: c.goodEdge, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4, marginTop: 2 }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: c.goodText }}>{hw.examLabel}</Text>
+                <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.goodText }}>{hw.examLabel}</Text>
               </View>
             )}
-            <Text style={{ fontSize: 22, fontWeight: '700', color: c.ink }}>{hw.title}</Text>
-            <Text style={{ fontSize: 15, color: c.textSecondary }}>
+            <Text style={{ ...textStyle.heading, color: c.ink }}>{hw.title}</Text>
+            <Text style={{ ...textStyle.small, color: c.textSecondary }}>
               {hw.sessionId ? t(`${hw.words} words left`, `남은 단어 ${hw.words}개`) : t(`${hw.words} new words`, `새 단어 ${hw.words}개`)} · {t(`about ${hw.minutes} min`, `약 ${hw.minutes}분`)}
             </Text>
             {hw.sessionId && total > 0 && (
@@ -55,7 +57,7 @@ export default function HomeworkTab() {
                 <View style={{ height: 6, borderRadius: 3, backgroundColor: c.chartGrid, overflow: 'hidden' }}>
                   <View style={{ height: 6, width: `${(hw.doneCount / total) * 100}%`, backgroundColor: c.good }} />
                 </View>
-                <Text style={{ fontSize: 13, color: c.textSecondary, fontVariant: ['tabular-nums'] }}>{t(`${hw.doneCount} of ${total} done`, `${total}개 중 ${hw.doneCount}개 완료`)}</Text>
+                <Text style={{ ...textStyle.note, color: c.textSecondary, fontVariant: ['tabular-nums'] }}>{t(`${hw.doneCount} of ${total} done`, `${total}개 중 ${hw.doneCount}개 완료`)}</Text>
               </View>
             )}
             <View style={{ height: 10 }} />
@@ -63,11 +65,11 @@ export default function HomeworkTab() {
           </>
         ) : (
           <>
-            <Text style={{ fontSize: 18, fontWeight: '600', color: c.ink }}>{t('No homework tonight ✓', '오늘 밤 숙제 없음 ✓')}</Text>
+            <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{t('No homework tonight ✓', '오늘 밤 숙제 없음 ✓')}</Text>
             <Glass radius={20} blur={false} onPress={() => nav.push('/add-words')} accessibilityRole="button"
-              style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 40, marginTop: 8 }}>
+              style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, minHeight: 40, marginTop: 8 }}>
               <SymbolView name="plus" size={13} weight="semibold" tintColor={c.ink} />
-              <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>{t('Add words', '단어 추가')}</Text>
+              <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{t('Add words', '단어 추가')}</Text>
             </Glass>
           </>
         )}
@@ -99,8 +101,8 @@ function HomeworkList({ title, items }: { title: string; items: Tonight[] }) {
               borderTopWidth: i ? 1 : 0, borderTopColor: c.glassEdge,
             })}>
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }} numberOfLines={1}>{n.title}</Text>
-              <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={1}>
+              <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }} numberOfLines={1}>{n.title}</Text>
+              <Text style={{ ...textStyle.note, color: c.textSecondary }} numberOfLines={1}>
                 {n.sessionId ? t(`${n.words} left`, `${n.words}개 남음`) : t(`${n.words} words`, `단어 ${n.words}개`)} · {t(`about ${n.minutes} min`, `약 ${n.minutes}분`)}{n.examLabel ? ` · ${n.examLabel}` : ''}
               </Text>
             </View>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Pressable, ScrollView, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Pressable, ScrollView, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import type { Href } from 'expo-router';
@@ -24,6 +24,8 @@ import { GlowButton } from './glass/glow-button';
 import { Flame } from './home/header-pills';
 import { Training } from './home/training';
 import { PlantWatering } from './home/watering';
+import { Text, AnimatedText } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // The homework done screen (a real homework set, not a tricky-words or exam session):
 // 1. the homework hit: the warrior lands it on the dummy's gold segment (or the gold drop falls into
@@ -111,7 +113,7 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
       paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, borderWidth: 1,
       backgroundColor: good ? c.goodBg : c.glassFill, borderColor: good ? c.goodEdge : c.glassEdge,
     }}>
-      <Text style={{ fontSize: 13, fontWeight: '600', color: good ? c.goodText : c.textSecondary }}>{text}</Text>
+      <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: good ? c.goodText : c.textSecondary }}>{text}</Text>
     </View>
   );
 
@@ -119,10 +121,10 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
     <AuroraBackground variant="session">
       <View style={{ flex: 1, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 12, paddingHorizontal: 20 }}>
         <ScrollView contentContainerStyle={{ alignItems: 'center', gap: 8, paddingBottom: 16 }}>
-          <Animated.Text accessibilityRole="header" style={{
-            fontSize: 32, fontWeight: '700', letterSpacing: -0.5, color: c.ink, textAlign: 'center', transform: [{ scale: titleIn }],
-          }}>{tr('Homework done ✓', '숙제 끝 ✓')}</Animated.Text>
-          <Text style={{ fontSize: 16, color: c.textSecondary, textAlign: 'center' }}>
+          <AnimatedText accessibilityRole="header" style={{
+            ...textStyle.title, letterSpacing: -0.5, color: c.ink, textAlign: 'center', transform: [{ scale: titleIn }],
+          }}>{tr('Homework done ✓', '숙제 끝 ✓')}</AnimatedText>
+          <Text style={{ ...textStyle.small, color: c.textSecondary, textAlign: 'center' }}>
             {title} · {allDone
               ? (warrior ? tr('that was the last hit tonight.', '오늘 밤 마지막 한 방이었어요.') : tr('the sun is out and everything’s watered.', '해가 뜨고 물도 다 줬어요.'))
               : (warrior ? tr('a big hit landed.', '큰 한 방이 들어갔어요.') : tr('the sun came out for your plant.', '식물에 해가 떴어요.'))}
@@ -153,7 +155,7 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
               opacity: flame, transform: [{ scale: flame.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }],
             }}>
               <Flame size={18} />
-              <Text style={{ fontSize: 14, fontWeight: '700', color: c.ink }}>{tr(`${data.streakDays}-day streak`, `${data.streakDays}일 연속`)}</Text>
+              <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{tr(`${data.streakDays}-day streak`, `${data.streakDays}일 연속`)}</Text>
             </Animated.View>
           )}
 
@@ -164,12 +166,12 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
               {tricky.map((w) => (
                 <Pressable key={w.id} onPress={() => nav.push({ pathname: '/hints', params: { ids: w.id } })}
                   style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                  <Text style={{ color: c.ink, fontSize: 17, fontWeight: '600' }}>{w.word}</Text>
-                  <Text style={{ color: c.textSecondary, fontSize: 15, flexShrink: 1, textAlign: 'right' }} numberOfLines={2}>{w.meaning}</Text>
+                  <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{w.word}</Text>
+                  <Text style={{ ...textStyle.small, color: c.textSecondary, flexShrink: 1, textAlign: 'right' }} numberOfLines={2}>{w.meaning}</Text>
                   <SymbolView name="lightbulb" size={15} tintColor={c.textSecondary} />
                 </Pressable>
               ))}
-              <Text style={{ color: c.textSecondary, fontSize: 13 }}>{tr('You pressed Repeat or Hard on these at least twice.', '이 단어들에서 다시나 어려움을 두 번 이상 눌렀어요.')}</Text>
+              <Text style={{ ...textStyle.note, color: c.textSecondary }}>{tr('You pressed Repeat or Hard on these at least twice.', '이 단어들에서 다시나 어려움을 두 번 이상 눌렀어요.')}</Text>
             </Glass>
           )}
         </ScrollView>
@@ -180,7 +182,7 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
           {tricky.length > 0 && (
             <Pressable onPress={onAgain} accessibilityRole="button"
               style={({ pressed }) => ({ alignItems: 'center', justifyContent: 'center', minHeight: 48, borderRadius: 24, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
-              <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{tr('Go through tricky words again', '어려운 단어 다시 하기')}</Text>
+              <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{tr('Go through tricky words again', '어려운 단어 다시 하기')}</Text>
             </Pressable>
           )}
           {/* Write a few sentences with tonight's words (course setting Write words from) */}
@@ -188,12 +190,12 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
             <Pressable onPress={() => nav.replace(writeLink as Href)} accessibilityRole="button" hitSlop={8}
               style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 4 }}>
               <SymbolView name="pencil" size={13} tintColor={c.textSecondary} />
-              <Text style={{ fontSize: 15, color: c.textSecondary }}>{tr('Write with these words', '이 단어로 글쓰기')}</Text>
+              <Text style={{ ...textStyle.small, color: c.textSecondary }}>{tr('Write with these words', '이 단어로 글쓰기')}</Text>
             </Pressable>
           )}
           {next.kind !== 'done' && (
             <Pressable onPress={() => nav.back()} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 4 }}>
-              <Text style={{ fontSize: 15, color: c.textSecondary }}>{tr('Done for now', '여기까지 할게요')}</Text>
+              <Text style={{ ...textStyle.small, color: c.textSecondary }}>{tr('Done for now', '여기까지 할게요')}</Text>
             </Pressable>
           )}
         </View>

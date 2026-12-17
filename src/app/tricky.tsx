@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { nav } from '../lib/nav';
@@ -16,6 +16,8 @@ import { relativeDay } from '../lib/exams';
 import { allTricky, type TrickyStatus } from '../lib/tricky';
 import { masteredWords } from '../lib/mastery';
 import { isKo, t } from '../lib/i18n';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // Tricky words of a course: /tricky?group=<id> (whole course) or &unit=<id|none> (one unit).
 // Scope chips switch between the whole course, each book and that unit; the filter shows words
@@ -70,7 +72,7 @@ export default function TrickyScreen() {
     return (
       <AuroraBackground>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-          <Text style={{ color: c.ink, fontSize: 17 }}>{t('This folder no longer exists.', '이 폴더는 더 이상 없어요.')}</Text>
+          <Text style={{ ...textStyle.body, color: c.ink }}>{t('This folder no longer exists.', '이 폴더는 더 이상 없어요.')}</Text>
           <Pressable onPress={() => nav.back()}><Text style={{ color: c.ink, fontWeight: '600' }}>{t('Back', '뒤로')}</Text></Pressable>
         </View>
       </AuroraBackground>
@@ -101,8 +103,8 @@ export default function TrickyScreen() {
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 24 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }}>{t('Tricky words', '어려운 단어')}</Text>
-            <Text style={{ fontSize: 15, color: c.textSecondary }} numberOfLines={1}>{group.name}</Text>
+            <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{t('Tricky words', '어려운 단어')}</Text>
+            <Text style={{ ...textStyle.small, color: c.textSecondary }} numberOfLines={1}>{group.name}</Text>
           </View>
           <CloseButton c={c} onPress={() => nav.back()} />
         </View>
@@ -127,7 +129,7 @@ export default function TrickyScreen() {
         </View>
 
         {shown.length === 0 ? (
-          <Text style={{ fontSize: 15, color: c.textSecondary }}>
+          <Text style={{ ...textStyle.small, color: c.textSecondary }}>
             {filter === 'now'
               ? inScope.length > 0 ? t('Nothing tricky right now. 잘했어요! See “Was ever tricky” for the full history.', '지금은 어려운 단어가 없어요. 잘했어요! 전체 기록은 “어려웠던 단어”에서 보세요.') : t('No tricky words here yet.', '아직 어려운 단어가 없어요.')
               : t('No tricky words here yet. Words you miss in homework, Today’s review or an exam review show up here.', '아직 어려운 단어가 없어요. 숙제, 오늘의 복습, 시험 복습에서 틀린 단어가 여기에 나와요.')}
@@ -142,12 +144,12 @@ export default function TrickyScreen() {
                   style={({ pressed }) => ({ ...glassCard(c), padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.7 : 1 })}>
                   <View style={{ flex: 1, gap: 2 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-                      <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{w.word}</Text>
-                      <Text style={{ fontSize: 12, fontWeight: '700', ...badge(r.status) }}>{isKo() ? STATUS[r.status] : STATUS[r.status].toUpperCase()}</Text>
-                      {mastered.has(w.id) && <Text style={{ fontSize: 12, fontWeight: '700', color: c.goodText }}>{t('MASTERED ✓', '마스터 ✓')}</Text>}
+                      <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{w.word}</Text>
+                      <Text style={{ ...textStyle.caption, fontFamily: font.semibold, ...badge(r.status) }}>{isKo() ? STATUS[r.status] : STATUS[r.status].toUpperCase()}</Text>
+                      {mastered.has(w.id) && <Text style={{ ...textStyle.caption, fontFamily: font.semibold, color: c.goodText }}>{t('MASTERED ✓', '마스터 ✓')}</Text>}
                     </View>
-                    <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={1}>{w.meaning}</Text>
-                    <Text style={{ fontSize: 12, color: c.textSecondary }}>
+                    <Text style={{ ...textStyle.note, color: c.textSecondary }} numberOfLines={1}>{w.meaning}</Text>
+                    <Text style={{ ...textStyle.caption, color: c.textSecondary }}>
                       {t(`Missed ${r.miss_count}× · last ${relativeDay(r.last_missed_at)} in ${SOURCE[r.source] ?? r.source}`,
                         `${r.miss_count}번 틀림 · 마지막: ${relativeDay(r.last_missed_at)}, ${SOURCE[r.source] ?? r.source}`)}
                       {r.status === 'tricky' && r.correct_days > 0 ? t(` · right ${r.correct_days} day${r.correct_days === 1 ? '' : 's'} since`, ` · 그 뒤 ${r.correct_days}일 맞힘`) : ''}
@@ -164,7 +166,7 @@ export default function TrickyScreen() {
             })}
           </View>
         )}
-        <Text style={{ fontSize: 12, color: c.textSecondary }}>
+        <Text style={{ ...textStyle.caption, color: c.textSecondary }}>
           {t('Tricky: missed twice in one homework, a Repeat in Today’s review, or a miss in an exam review. Improving: right on 3 different days in a row. Solid: right again after 3+ weeks.',
             '어려움: 숙제 한 번에 두 번 틀림, 오늘의 복습에서 ‘다시’, 또는 시험 복습에서 틀림. 나아지는 중: 서로 다른 3일 연속 맞힘. 확실: 3주 넘게 지나서 다시 맞힘.')}
         </Text>
@@ -175,13 +177,13 @@ export default function TrickyScreen() {
           <Pressable onPress={() => nav.push({ pathname: '/hints', params: { ids: shown.map((w) => w.id).join(',') } })} accessibilityRole="button"
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 48, borderRadius: 24, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
             <SymbolView name="lightbulb" size={14} tintColor={c.ink} />
-            <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{t('Hints', '힌트')}</Text>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{t('Hints', '힌트')}</Text>
           </Pressable>
           <Pressable onPress={() => nav.push({ pathname: '/write', params: { group: group.id, scope: `tricky:${scope}`, ids: shown.map((w) => w.id).join(',') } })}
             accessibilityLabel={t('Write with these words', '이 단어로 글쓰기')}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 48, borderRadius: 24, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
             <SymbolView name="pencil" size={14} tintColor={c.ink} />
-            <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{t('Write', '글쓰기')}</Text>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{t('Write', '글쓰기')}</Text>
           </Pressable>
           <View style={{ flex: 1 }}>
             <GlowButton label={t(`Study ${shown.length}`, `${shown.length}개 공부`)} onPress={study} />

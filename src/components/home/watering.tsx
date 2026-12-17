@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Text, View, useColorScheme } from 'react-native';
+import { AccessibilityInfo, Animated, View, useColorScheme } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 
@@ -8,6 +8,8 @@ import { t } from '../../lib/i18n';
 import { studyDay } from '../../lib/day';
 import type { MeterPart } from '../../lib/today';
 import { BlossomTree, TREE } from './blossom-tree';
+import { Text, AnimatedText } from '@/components/ui/text';
+import { font, textStyle, display } from '@/constants/typography';
 
 // Home's daily meter for the Plant: waves water the plant (docs/plans/simple-home-and-add.md, Home §3).
 // A watering can above the plant holds tonight's drops (one per required wave, bigger = more minutes).
@@ -245,9 +247,9 @@ export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale 
           <BlossomTree />
         </Animated.View>
       ) : (
-        <Animated.Text style={{ position: 'absolute', left: 0, right: 0, bottom: POT.h - 14, textAlign: 'center', fontSize: 78, transform: [{ scale: pop }] }}>
+        <AnimatedText allowFontScaling={false} style={{ position: 'absolute', left: 0, right: 0, bottom: POT.h - 14, textAlign: 'center', ...display(78), transform: [{ scale: pop }] }}>
           {art}
-        </Animated.Text>
+        </AnimatedText>
       )}
 
       {/* Homework's sun (only when there's homework tonight): warm light on the plant once it's out */}
@@ -311,7 +313,7 @@ export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale 
                 boxShadow: open ? `0 0 10px ${c.drop}` : undefined,
               }} />
             : open
-              ? <Text style={{ fontSize: 18 }}>🌸</Text>
+              ? <Text style={{ ...textStyle.body }}>🌸</Text>
               : <View style={{ width: 10, height: 12, borderRadius: 6, backgroundColor: '#F2A5C0', borderWidth: 1.5, borderColor: '#D9709A' }} />}
         </View>
       ))}
@@ -355,7 +357,7 @@ export function WateringLabel({ parts, done }: { parts: MeterPart[]; done: numbe
   const c = useTheme();
   const all = parts.length > 0 && done >= parts.length;
   return (
-    <Text style={{ fontSize: 14, fontWeight: all ? '600' : '400', color: all ? c.goodText : c.textSecondary }}>
+    <Text style={{ ...textStyle.small, fontFamily: all ? font.semibold : font.regular, color: all ? c.goodText : c.textSecondary }}>
       {wateredLine(parts, done)}
     </Text>
   );

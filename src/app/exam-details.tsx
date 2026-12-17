@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Host, Slider } from '@expo/ui/swift-ui';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,6 +25,8 @@ import { today } from '../lib/today';
 import { markedMisses, missedLinkOpen } from '../lib/quiz-misses';
 import { offerUndo } from '../lib/undo';
 import { shortDate, t } from '../lib/i18n';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // Exam details (docs/design/glass/YourExam.dc.html, screens 25/26): status, the goal-vs-you chart,
 // ready now and the still-shaky words. Opened from the Exams tab and Home's exam pill.
@@ -119,7 +121,7 @@ export default function ExamDetails() {
       <AuroraBackground>
         <View style={{ paddingTop: insets.top + 12, paddingHorizontal: 20, gap: 16 }}>
           {top}
-          <Text style={{ fontSize: 17, color: c.textSecondary }}>{t('This exam was deleted.', '삭제된 시험이에요.')}</Text>
+          <Text style={{ ...textStyle.body, color: c.textSecondary }}>{t('This exam was deleted.', '삭제된 시험이에요.')}</Text>
         </View>
       </AuroraBackground>
     );
@@ -136,14 +138,14 @@ export default function ExamDetails() {
         {top}
         <View>
           <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{examHeading(exam)}</Text>
-          <Text style={{ fontSize: 14, color: c.textSecondary, marginTop: 3 }}>{examSubtitle(exam)}</Text>
+          <Text style={{ ...textStyle.small, color: c.textSecondary, marginTop: 3 }}>{examSubtitle(exam)}</Text>
         </View>
 
         {p === undefined ? (
           <ActivityIndicator color={c.muted} style={{ marginTop: 40 }} />
         ) : p === null ? (
           <Glass style={{ padding: 18 }}>
-            <Text style={{ fontSize: 15, color: c.textSecondary }}>
+            <Text style={{ ...textStyle.small, color: c.textSecondary }}>
               {exam.date === null
                 ? t('Give this exam a date to see a forecast.', '날짜를 정하면 예상 성적을 볼 수 있어요.')
                 : t('The forecast starts when you study its words (homework).', '시험 단어를 공부하면(숙제) 예상이 시작돼요.')}
@@ -171,19 +173,19 @@ export default function ExamDetails() {
                 const gain = v ? pctNum(v.forecast) - pctNum(p.score) : 0;
                 return (
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                    <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>
-                      {t('Expected Grade ', '예상 성적 ')}<Text style={{ fontSize: 22, fontWeight: '800', color: gradeColor(gradeOf(shown), c) }}>{letterOf(shown)}</Text>
-                      <Text style={{ fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] }}> · {pct(shown)}</Text>
+                    <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>
+                      {t('Expected Grade ', '예상 성적 ')}<Text style={{ ...textStyle.heading, color: gradeColor(gradeOf(shown), c) }}>{letterOf(shown)}</Text>
+                      <Text style={{ ...textStyle.heading, fontVariant: ['tabular-nums'] }}> · {pct(shown)}</Text>
                       {gain > 0 ? <Text style={{ color: c.goodText }}>{t(` (+${gain} from your minutes)`, ` (추가 시간으로 +${gain})`)}</Text> : null}
                     </Text>
-                    <Text style={{ fontSize: 13, color: c.muted }}>{t(`Goal ${pct(p.goal)}`, `목표 ${pct(p.goal)}`)}</Text>
+                    <Text style={{ ...textStyle.note, color: c.muted }}>{t(`Goal ${pct(p.goal)}`, `목표 ${pct(p.goal)}`)}</Text>
                   </View>
                 );
               })()}
               <ExamChart p={p} flash={flash}
                 view={p.boost && (minutes !== null || p.boost.on) ? boostAt(p, minutes ?? p.boost.minutes) : null} />
               {/* The old count, as a detail: words at the prep target or more on exam day */}
-              <Text style={{ fontSize: 12, color: c.textSecondary }}>
+              <Text style={{ ...textStyle.caption, color: c.textSecondary }}>
                 {t(`${p.ready} of ${p.words} words solid${p.days < 0 ? ' on exam day' : ''}${p.notStudied > 0 ? ` · ${p.notStudied} not studied yet` : ''}`,
                   `${p.days < 0 ? '시험 날 ' : ''}단어 ${p.words}개 중 ${p.ready}개 확실${p.notStudied > 0 ? ` · 아직 안 배운 단어 ${p.notStudied}개` : ''}`)}
               </Text>
@@ -201,20 +203,20 @@ export default function ExamDetails() {
               return (
                 <Glass radius={24} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 10 }}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                    <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{t('Extra minutes a night', '매일 밤 추가 시간')}</Text>
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{m === 0 ? t('None', '없음') : t(`+${m} min`, `+${m}분`)}</Text>
+                    <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{t('Extra minutes a night', '매일 밤 추가 시간')}</Text>
+                    <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink, fontVariant: ['tabular-nums'] }}>{m === 0 ? t('None', '없음') : t(`+${m} min`, `+${m}분`)}</Text>
                   </View>
-                  {ask && <Text style={{ fontSize: 14, color: c.ink }}>{ask.text}</Text>}
+                  {ask && <Text style={{ ...textStyle.small, color: c.ink }}>{ask.text}</Text>}
                   {fit && fitWith(fit, m) < fit.studied && (
-                    <Text style={{ fontSize: 13, color: c.ink }}>
+                    <Text style={{ ...textStyle.note, color: c.ink }}>
                       {t(`${fitWith(fit, m)} of ${fit.studied} words fit before the ${exam.kind === 'quiz' ? 'quiz' : 'exam'}`, `${exam.kind === 'quiz' ? '퀴즈' : '시험'} 전까지 단어 ${fit.studied}개 중 ${fitWith(fit, m)}개를 볼 수 있어요`)}
                     </Text>
                   )}
                   <Host matchContents={{ vertical: true }} style={{ alignSelf: 'stretch' }}>
                     <Slider value={m} min={0} max={MAX_BOOST_MIN} step={1} onValueChange={(x) => setMinutes(Math.round(x))} />
                   </Host>
-                  {line && <Text style={{ fontSize: 13, fontWeight: '600', color: p.short ? c.amberText : c.goodText }}>{line}</Text>}
-                  <Text style={{ fontSize: 12, color: c.textSecondary }}>
+                  {line && <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: p.short ? c.amberText : c.goodText }}>{line}</Text>}
+                  <Text style={{ ...textStyle.caption, color: c.textSecondary }}>
                     {t(`${Math.round((m * 60) / 20)} of your shakiest ${exam.kind === 'quiz' ? 'quiz' : 'exam'} words a night join tonight’s Exam words, until you’re back on track. This raises the forecast; Earned so far climbs as you do them.`,
                       `다시 순조로워질 때까지 매일 밤 가장 불안한 ${exam.kind === 'quiz' ? '퀴즈' : '시험'} 단어 ${Math.round((m * 60) / 20)}개가 시험 단어에 추가돼요. 예상 성적이 올라가고, 단어를 할수록 지금까지 얻은 점수도 올라가요.`)}
                   </Text>
@@ -244,8 +246,8 @@ export default function ExamDetails() {
               return (
                 <Glass radius={24} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 12 }}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                    <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{p.days < 0 ? t('On exam day', '시험 날') : t('Earned so far', '지금까지 얻은 점수')}</Text>
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>
+                    <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{p.days < 0 ? t('On exam day', '시험 날') : t('Earned so far', '지금까지 얻은 점수')}</Text>
+                    <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink, fontVariant: ['tabular-nums'] }}>
                       {sg ? <Text style={{ color: gradeColor(sg, c), fontWeight: '800' }}>{sg} · </Text> : null}{pct(s)}
                     </Text>
                   </View>
@@ -258,7 +260,7 @@ export default function ExamDetails() {
                     ))}
                   </View>
                   <GearRow share={s} plant={plant} />
-                  <Text style={{ fontSize: 12, color: c.textSecondary }}>
+                  <Text style={{ ...textStyle.caption, color: c.textSecondary }}>
                     {parts.join(' · ')}
                     {t('. Solid = earned so far (today’s memory carried to exam day); light = expected with your reviews.', '. 진한 색 = 지금까지 얻은 점수(지금 기억 그대로 시험 날), 연한 색 = 복습을 하면 예상되는 점수.')}
                     {p.notStudied > 0 ? t(` ${p.notStudied} not studied yet (homework).`, ` 아직 안 배운 단어 ${p.notStudied}개 (숙제).`) : ''}
@@ -283,7 +285,7 @@ export default function ExamDetails() {
                       <SymbolView name="info.circle" size={13} tintColor={c.muted} />
                     </Pressable>
                     {done.length > 0 && (
-                      <Text style={{ fontSize: 13, fontWeight: '700', color: reached === done.length ? c.milestoneText : c.textSecondary }}>
+                      <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: reached === done.length ? c.milestoneText : c.textSecondary }}>
                         {t(`${reached} of ${done.length} reached`, `${done.length}개 중 ${reached}개 달성`)}{reached === done.length ? ' ✓' : ''}
                       </Text>
                     )}
@@ -316,11 +318,11 @@ export default function ExamDetails() {
                           <View style={{ width: 12, height: 12, backgroundColor: color, transform: [{ rotate: '45deg' }] }} />
                         </View>
                         <View style={{ flex: 1, gap: 2 }}>
-                          {isNext && <Text style={{ fontSize: 11, fontWeight: '800', letterSpacing: 0.6, color: m.ok ? c.milestoneText : c.missText }}>{t('NEXT', '다음')}</Text>}
-                          <Text style={{ fontSize: isNext ? 16 : 15, fontWeight: isNext ? '700' : '600', color: c.ink }} numberOfLines={1}>
+                          {isNext && <Text style={{ ...textStyle.caption, fontFamily: font.semibold, letterSpacing: 0.6, color: m.ok ? c.milestoneText : c.missText }}>{t('NEXT', '다음')}</Text>}
+                          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }} numberOfLines={1}>
                             {m.exam.name} · <Text style={{ fontWeight: '400', color: c.textSecondary }}>{m.past ? shortDate(m.day) : relativeDay(m.day)} · {m.scope}</Text>
                           </Text>
-                          <Text style={{ fontSize: 13, fontWeight: '600', color: m.ok ? c.milestoneText : c.missText }}>{line}</Text>
+                          <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: m.ok ? c.milestoneText : c.missText }}>{line}</Text>
                         </View>
                         <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
                       </Pressable>
@@ -334,19 +336,19 @@ export default function ExamDetails() {
             {shaky.length > 0 && (
               <Glass radius={24} style={{ overflow: 'hidden' }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 13, paddingBottom: 8 }}>
-                  <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{t('Still shaky', '아직 불안한 단어')}</Text>
-                  <Text style={{ fontSize: 13, color: c.muted }}>{t(`${shaky.length} ${shaky.length === 1 ? 'word' : 'words'}`, `${shaky.length}개`)}{shakyNote ? ` · ${shakyNote}` : ''}</Text>
+                  <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{t('Still shaky', '아직 불안한 단어')}</Text>
+                  <Text style={{ ...textStyle.note, color: c.muted }}>{t(`${shaky.length} ${shaky.length === 1 ? 'word' : 'words'}`, `${shaky.length}개`)}{shakyNote ? ` · ${shakyNote}` : ''}</Text>
                 </View>
                 {(allShaky ? shaky : shaky.slice(0, SHAKY_SHOWN)).map((w) => (
                   <View key={w.word.id} style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10, paddingHorizontal: 16, paddingVertical: 11, borderTopWidth: 1, borderTopColor: c.chartGrid }}>
-                    <Text style={{ fontSize: 18, fontWeight: '700', color: c.ink }}>{w.word.word}</Text>
-                    <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, color: c.textSecondary }}>{w.word.meaning}</Text>
+                    <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{w.word.word}</Text>
+                    <Text numberOfLines={1} style={{ ...textStyle.note, flex: 1, color: c.textSecondary }}>{w.word.meaning}</Text>
                   </View>
                 ))}
                 {shaky.length > SHAKY_SHOWN && (
                   <Pressable onPress={() => setAllShaky((v) => !v)} accessibilityRole="button"
                     style={{ paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: c.chartGrid }}>
-                    <Text style={{ fontSize: 14, fontWeight: '600', color: c.textSecondary }}>{allShaky ? t('Show fewer', '접기') : t(`Show all ${shaky.length}`, `${shaky.length}개 모두 보기`)}</Text>
+                    <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.textSecondary }}>{allShaky ? t('Show fewer', '접기') : t(`Show all ${shaky.length}`, `${shaky.length}개 모두 보기`)}</Text>
                   </Pressable>
                 )}
               </Glass>
@@ -403,7 +405,7 @@ function Pill({ icon, label, onPress }: { icon: SFSymbol; label: string; onPress
     <Glass radius={20} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
       style={{ height: 40, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 7 }}>
       <SymbolView name={icon} size={14} tintColor={c.ink} />
-      <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{label}</Text>
+      <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{label}</Text>
     </Glass>
   );
 }
@@ -425,7 +427,7 @@ function BiasLine({ p }: { p: Projection }) {
     <Pressable onPress={explain} accessibilityRole="button" accessibilityHint={t('Explains the adjustment', '조정 설명')}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 6, marginTop: -4 }}>
       <SymbolView name="slider.horizontal.3" size={13} tintColor={c.textSecondary} />
-      <Text style={{ fontSize: 13, color: c.textSecondary, flexShrink: 1 }}>
+      <Text style={{ ...textStyle.note, color: c.textSecondary, flexShrink: 1 }}>
         {t(`Adjusted ${sign}${Math.abs(points)} points from ${from}`, `최근 결과 ${p.biasFrom}개로 ${sign}${Math.abs(points)}점 조정`)}
       </Text>
       <SymbolView name="info.circle" size={13} tintColor={c.textSecondary} />

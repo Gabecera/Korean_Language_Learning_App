@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { G, Line, Rect } from 'react-native-svg';
 
@@ -7,6 +7,8 @@ import { useTheme } from '../../constants/colors';
 import { useReduceMotion } from '../glass/accessibility';
 import { ACTIONS, ACTION_LABEL, columnDetail, fmtWords, wordsLabel, type Action, type Week, type WeekColumn } from '../../lib/daily-goal';
 import { locale, t as tr } from '../../lib/i18n';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // THIS WEEK (Batch 6c, docs/plans/progress-minutes-cram.md §1): Mon–Sun, the words each day made ready for
 // the chosen exam (words you'd remember on exam day = its Earned so far in words), stacked by action (Homework, Reviews, Cram, Extra; muted colors, today at full
@@ -70,7 +72,7 @@ export function WeekChart({ week, flash, onMissed }: { week: Week; flash: boolea
       <View style={{ width: AXIS, height: H }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {ticks.map((v, i) => (
           <Text key={v} maxFontSizeMultiplier={1.2} numberOfLines={1}
-            style={{ position: 'absolute', right: 6, top: y(v) - 7, fontSize: 10, color: c.muted, fontVariant: ['tabular-nums'] }}>
+            style={{ ...textStyle.caption, position: 'absolute', right: 6, top: y(v) - 7, color: c.muted, fontVariant: ['tabular-nums'] }}>
             {i === ticks.length - 1 && v > 0 ? tr(`${fmtWords(v)} words`, `${fmtWords(v)}단어`) : fmtWords(v)}
           </Text>
         ))}
@@ -78,8 +80,8 @@ export function WeekChart({ week, flash, onMissed }: { week: Week; flash: boolea
           <>
             {/* Label above the line, the dashed mark right on it */}
             <View style={{ position: 'absolute', right: 2, top: y(axisGoal) - 26, height: 24, justifyContent: 'flex-end', alignItems: 'flex-end' }}>
-              <Text maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ fontSize: 9, lineHeight: 11, fontWeight: '600', color: c.textSecondary }}>{tr('goal', '목표')}</Text>
-              <Text maxFontSizeMultiplier={1.1} numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 11, lineHeight: 13, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'], maxWidth: AXIS - 2 }}>{wordsLabel(axisGoal)}</Text>
+              <Text maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ ...textStyle.caption, fontFamily: font.semibold, color: c.textSecondary }}>{tr('goal', '목표')}</Text>
+              <Text maxFontSizeMultiplier={1.1} numberOfLines={1} adjustsFontSizeToFit style={{ ...textStyle.caption, fontFamily: font.semibold, color: c.ink, fontVariant: ['tabular-nums'], maxWidth: AXIS - 2 }}>{wordsLabel(axisGoal)}</Text>
             </View>
             <View style={{ position: 'absolute', right: 0, top: y(axisGoal) - 1, width: 14, borderTopWidth: 2, borderStyle: 'dashed', borderColor: c.goalLine }} />
           </>
@@ -141,13 +143,13 @@ export function WeekChart({ week, flash, onMissed }: { week: Week; flash: boolea
         )}
         {/* Today's words above its column */}
         {width > 0 && todayIdx >= 0 && t.total > 0 && (
-          <Text maxFontSizeMultiplier={1.2} style={{ position: 'absolute', left: bx(todayIdx) - 12, width: bw + 24, top: Math.max(0, y(t.total) - 17), textAlign: 'center', fontSize: 12, fontWeight: '700', color: c.ink }}>
+          <Text maxFontSizeMultiplier={1.2} style={{ ...textStyle.caption, fontFamily: font.semibold, position: 'absolute', left: bx(todayIdx) - 12, width: bw + 24, top: Math.max(0, y(t.total) - 17), textAlign: 'center', color: c.ink }}>
             +{fmtWords(t.total)}
           </Text>
         )}
         {/* Away days: a gray label instead of a column */}
         {width > 0 && week.columns.map((col, i) => col.kind === 'away' ? (
-          <Text key={`a${col.day}`} maxFontSizeMultiplier={1.2} style={{ position: 'absolute', left: i * slot, width: slot, bottom: 8, textAlign: 'center', fontSize: 11, color: c.muted }}>{tr('Away', '비움')}</Text>
+          <Text key={`a${col.day}`} maxFontSizeMultiplier={1.2} style={{ ...textStyle.caption, position: 'absolute', left: i * slot, width: slot, bottom: 8, textAlign: 'center', color: c.muted }}>{tr('Away', '비움')}</Text>
         ) : null)}
         {/* Tap a day: its breakdown (a missed day: make it up) */}
         {width > 0 && week.columns.map((col, i) => (
@@ -164,12 +166,12 @@ export function WeekChart({ week, flash, onMissed }: { week: Week; flash: boolea
       <View style={{ flexDirection: 'row', marginLeft: AXIS }}>
         {week.columns.map((col, i) => (
           <Text key={col.day} maxFontSizeMultiplier={1.2} numberOfLines={1}
-            style={{ width: slot || undefined, flex: slot ? undefined : 1, textAlign: 'center', fontSize: 11, fontWeight: i === todayIdx || picked === col.day ? '700' : '400', color: i === todayIdx || picked === col.day ? c.ink : c.muted }}>
+            style={{ ...textStyle.caption, fontFamily: i === todayIdx || picked === col.day ? font.semibold : font.regular, width: slot || undefined, flex: slot ? undefined : 1, textAlign: 'center', color: i === todayIdx || picked === col.day ? c.ink : c.muted }}>
             {new Date(col.day).toLocaleDateString(locale(), { weekday: 'narrow' })}
           </Text>
         ))}
       </View>
-      {shown && <Text style={{ fontSize: 13, color: c.ink }}>{columnDetail(shown, week.exam)}</Text>}
+      {shown && <Text style={{ ...textStyle.note, color: c.ink }}>{columnDetail(shown, week.exam)}</Text>}
       <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
         {ACTIONS.map((a) => <Key key={a} color={color[a]} text={ACTION_LABEL[a]} />)}
         <Key color={c.goalLine} dashed text={tr('Goal for the day', '하루 목표')} />
@@ -185,7 +187,7 @@ function Key({ color, text, dashed = false }: { color: string; text: string; das
       {dashed
         ? <View style={{ width: 14, borderTopWidth: 2, borderStyle: 'dashed', borderColor: color }} />
         : <View style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: color }} />}
-      <Text maxFontSizeMultiplier={1.2} style={{ fontSize: 11, color: c.textSecondary }}>{text}</Text>
+      <Text maxFontSizeMultiplier={1.2} style={{ ...textStyle.caption, color: c.textSecondary }}>{text}</Text>
     </View>
   );
 }

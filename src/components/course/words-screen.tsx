@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, FlatList, Pressable, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SymbolView } from 'expo-symbols';
@@ -24,6 +24,8 @@ import { locale, t } from '../../lib/i18n';
 import { isKept } from '../../data/words';
 import { memoryStages, type MemoryStage } from '../../lib/growth';
 import { MemoryStrip, stageLabel, stageMeaning } from './memory-strip';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // The words of one homework set, of "No unit", or of the whole group (docs/plans/course-path.md).
 // The editing that used to crowd the course page lives here: tap a word to edit it, hold to move it,
@@ -68,7 +70,7 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
     return (
       <AuroraBackground>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-          <Text style={{ color: c.ink, fontSize: 17 }}>{t('This list no longer exists.', '이 목록은 더 이상 없어요.')}</Text>
+          <Text style={{ ...textStyle.body, color: c.ink }}>{t('This list no longer exists.', '이 목록은 더 이상 없어요.')}</Text>
           <Pressable onPress={() => nav.back()}><Text style={{ color: c.ink, fontWeight: '600' }}>{t('Back', '뒤로')}</Text></Pressable>
         </View>
       </AuroraBackground>
@@ -160,17 +162,17 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
         {selecting && <SymbolView name={on ? 'checkmark.circle.fill' : 'circle'} size={22} tintColor={on ? c.good : c.muted} />}
         <View style={{ flex: 1, gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-            <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{w.word}</Text>
+            <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{w.word}</Text>
             {w.track && w.track !== 'keep' && (
               <View style={{ borderRadius: 6, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, paddingHorizontal: 6, paddingVertical: 1 }}>
-                <Text style={{ fontSize: 10, fontWeight: '700', color: c.textSecondary }}>{TRACKS.find((t) => t.value === w.track)?.short}</Text>
+                <Text style={{ ...textStyle.caption, fontFamily: font.semibold, color: c.textSecondary }}>{TRACKS.find((t) => t.value === w.track)?.short}</Text>
               </View>
             )}
             {finished.has(w.id) && set && <SymbolView name="checkmark" size={11} weight="bold" tintColor={c.good} accessibilityLabel={t('Through homework', '숙제 완료')} />}
-            {mastered.has(w.id) && <Text style={{ fontSize: 11, fontWeight: '700', color: c.goodText }}>{t('MASTERED ✓', '마스터 ✓')}</Text>}
+            {mastered.has(w.id) && <Text style={{ ...textStyle.caption, fontFamily: font.semibold, color: c.goodText }}>{t('MASTERED ✓', '마스터 ✓')}</Text>}
           </View>
-          <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={1}>{w.meaning}</Text>
-          <Text style={{ fontSize: 11, color: c.textSecondary }}>{place ? `${place} · ` : ''}{voiceLabel(w)}</Text>
+          <Text style={{ ...textStyle.note, color: c.textSecondary }} numberOfLines={1}>{w.meaning}</Text>
+          <Text style={{ ...textStyle.caption, color: c.textSecondary }}>{place ? `${place} · ` : ''}{voiceLabel(w)}</Text>
         </View>
         {!selecting && <SymbolView name="pencil" size={15} tintColor={c.muted} />}
       </Pressable>
@@ -184,9 +186,9 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
         <Glass radius={20} onPress={() => nav.back()} accessibilityRole="button" accessibilityLabel={t(`Back to ${back}`, `${back}(으)로 돌아가기`)} hitSlop={8}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingLeft: 12, paddingRight: 14, maxWidth: 200 }}>
           <SymbolView name="chevron.left" size={15} weight="semibold" tintColor={c.ink} />
-          <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ flexShrink: 1, fontSize: 15, fontWeight: '600', color: c.ink }}>{back}</Text>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ ...textStyle.small, fontFamily: font.semibold, flexShrink: 1, color: c.ink }}>{back}</Text>
         </Glass>
-        <Text numberOfLines={1} pointerEvents="none" style={{ flex: 1, textAlign: 'center', fontSize: 16, fontWeight: '600', color: c.ink, opacity: pastTitle ? 1 : 0 }}>
+        <Text numberOfLines={1} pointerEvents="none" style={{ ...textStyle.small, fontFamily: font.semibold, flex: 1, textAlign: 'center', color: c.ink, opacity: pastTitle ? 1 : 0 }}>
           {title}
         </Text>
         {set && userGroup ? (
@@ -215,7 +217,7 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
           <View style={{ gap: 14, marginBottom: 14 }}>
             <View style={{ gap: 3 }}>
               <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{title}</Text>
-              <Text style={{ fontSize: 14, color: c.textSecondary }}>{subtitle}</Text>
+              <Text style={{ ...textStyle.small, color: c.textSecondary }}>{subtitle}</Text>
               {!selecting && <OfflineLine status={wordsOffline(words.map((w) => w.id), offline)} c={c} />}
             </View>
             {!selecting && main}
@@ -223,7 +225,7 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
               <View style={{ gap: 6 }}>
                 <MemoryStrip counts={counts} total={kept.length} picked={filter} onPick={setFilter} />
                 {filter && (
-                  <Text style={{ fontSize: 13, color: c.textSecondary }}>
+                  <Text style={{ ...textStyle.note, color: c.textSecondary }}>
                     {stageMeaning(filter)}
                     {notCounted > 0 ? t(` Quiz-only and already-known words aren’t counted (${notCounted}).`, ` 퀴즈만·이미 아는 단어는 세지 않아요 (${notCounted}개).`) : ''}{' '}
                     <Text onPress={() => setFilter(null)} accessibilityRole="button" style={{ fontWeight: '600', color: c.ink }}>{t('Show all', '모두 보기')}</Text>
@@ -239,7 +241,7 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
                 }} hitSlop={8} accessibilityRole="button"
                   style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, minHeight: 34, borderRadius: 17, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
                   <SymbolView name="checkmark.circle" size={13} tintColor={c.ink} />
-                  <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>
+                  <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>
                     {!selecting ? t('Select', '선택') : allTicked ? t('Deselect all', '모두 해제') : t(`Select all ${shown.length}`, `${shown.length}개 모두 선택`)}
                   </Text>
                 </Pressable>
@@ -248,7 +250,7 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
           </View>
         }
         renderItem={({ item }) => wordRow(item)}
-        ListEmptyComponent={<Text style={{ color: c.textSecondary, fontSize: 15 }}>{filter ? t(`No ${stageLabel(filter).toLowerCase()} words in this list.`, `이 목록에 ${stageLabel(filter)}에 해당하는 단어가 없어요.`) : t('No words here yet. Tap + to add some.', '아직 단어가 없어요. +를 눌러 추가하세요.')}</Text>}
+        ListEmptyComponent={<Text style={{ ...textStyle.small, color: c.textSecondary }}>{filter ? t(`No ${stageLabel(filter).toLowerCase()} words in this list.`, `이 목록에 ${stageLabel(filter)}에 해당하는 단어가 없어요.`) : t('No words here yet. Tap + to add some.', '아직 단어가 없어요. +를 눌러 추가하세요.')}</Text>}
       />
 
       <UndoToast onUndo={refresh} hidden={selecting} />
@@ -258,12 +260,12 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
         <Glass radius={30} style={{ position: 'absolute', left: 12, right: 12, bottom: insets.bottom + 8, padding: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Pressable onPress={stopSelecting} accessibilityRole="button"
             style={({ pressed }) => ({ paddingHorizontal: 16, height: 48, justifyContent: 'center', borderRadius: 24, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
-            <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{t('Cancel', '취소')}</Text>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{t('Cancel', '취소')}</Text>
           </Pressable>
           <Pressable disabled={selected.size === 0} accessibilityRole="button"
             onPress={() => trackMenu(ctx, [...selected], t(`${selected.size} word${selected.size === 1 ? '' : 's'}: which track?`, `단어 ${selected.size}개: 어떻게 할까요?`), stopSelecting)}
             style={({ pressed }) => ({ paddingHorizontal: 16, height: 48, justifyContent: 'center', borderRadius: 24, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: selected.size === 0 ? 0.4 : pressed ? 0.6 : 1 })}>
-            <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{t('Track…', '분류…')}</Text>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{t('Track…', '분류…')}</Text>
           </Pressable>
           <View style={{ flex: 1 }}>
             <GlowButton label={selected.size === 0 ? t('Tick words', '단어를 고르세요') : t(`Move ${selected.size} to…`, `${selected.size}개 옮기기…`)} disabled={selected.size === 0}

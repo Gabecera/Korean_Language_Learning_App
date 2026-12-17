@@ -1,6 +1,6 @@
 import { askDetails } from '../lib/report-prompt';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { nav } from '../lib/nav';
 import { SymbolView } from 'expo-symbols';
@@ -19,6 +19,8 @@ import { SUPPORT_EMAIL } from '../lib/settings';
 import { examplesFor, searchWord, senseMeaning, sentencesWith, type Sense } from '../lib/krdict';
 import { pastChecks, type MasteryCheck } from '../lib/mastery';
 import { josa, locale, t as tr } from '../lib/i18n';
+import { Text, TextInput } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 const RESULT = { got: tr('Got it', '이해함'), partly: tr('Partly', '일부 이해'), missed: tr('Missed', '놓침') } as const;
 
@@ -110,7 +112,7 @@ export default function EditWordScreen() {
 
   const recorded = (audio[found.w.id]?.length ?? 0) > 0;
   const original = originalWord(found.w.id);
-  const input = { ...glassInput(c), fontSize: 16 };
+  const input = { ...glassInput(c), ...textStyle.small };
   const label = { ...typography.label, color: c.muted } as const;
 
   // Report a problem with this word (saved on the phone; optionally emailed)
@@ -165,7 +167,7 @@ export default function EditWordScreen() {
         } },
       ])}
       style={{ padding: 10, borderRadius: 12, backgroundColor: ex === sentenceKo.trim() ? c.glassChip : c.glassFill, borderWidth: 1, borderColor: ex === sentenceKo.trim() ? c.goodEdge : c.glassEdge }}>
-      <Text style={{ fontSize: 14, color: c.ink }}>{ex}</Text>
+      <Text style={{ ...textStyle.small, color: c.ink }}>{ex}</Text>
     </Pressable>
   );
   const otherSentences = usedIn.filter((ex) => !examples.includes(ex));
@@ -185,54 +187,54 @@ export default function EditWordScreen() {
         <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{tr('Edit word', '단어 편집')}</Text>
         <CloseButton c={c} onPress={() => nav.back()} />
       </View>
-      <Text style={{ fontSize: 14, color: c.textSecondary }}>
+      <Text style={{ ...textStyle.small, color: c.textSecondary }}>
         {tr(`In ${found.groupName}`, found.groupName)}
-        {checks[0]?.result === 'got' && <Text style={{ color: c.goodText, fontWeight: '700' }}>  ·  {tr('MASTERED ✓', '마스터 ✓')}</Text>}
+        {checks[0]?.result === 'got' && <Text style={{ color: c.goodText, fontFamily: font.semibold }}>  ·  {tr('MASTERED ✓', '마스터 ✓')}</Text>}
       </Text>
 
       <Text style={label}>{tr('WORD', '단어')}</Text>
       <TextInput value={word} onChangeText={setWord} onSubmitEditing={() => lookUp()} returnKeyType="search"
-        autoCorrect={false} autoCapitalize="none" style={[input, { fontSize: 20, fontWeight: '600' }]} />
+        autoCorrect={false} autoCapitalize="none" style={[input, { ...textStyle.heading, fontFamily: font.semibold }]} />
       <Text style={label}>{tr('MEANING', '뜻')}</Text>
       <TextInput value={meaning} onChangeText={setMeaning} style={input} />
       <Text style={label}>{tr('EXAMPLE SENTENCE (해요체)', '예문 (해요체)')}</Text>
-      <TextInput value={sentenceKo} onChangeText={setSentenceKo} multiline style={[input, { minHeight: 60 }]} />
+      <TextInput value={sentenceKo} onChangeText={setSentenceKo} multiline style={[input, textStyle.sentenceSmall, { minHeight: 60 }]} />
 
       {/* Dictionary suggestions */}
       <View style={[glassCard(c), { gap: 8, padding: 12 }]}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <Text style={label}>{tr('SUGGESTIONS · 한국어기초사전', '추천 · 한국어기초사전')}</Text>
           <Pressable onPress={() => lookUp()} hitSlop={8} disabled={busy}>
-            {busy ? <ActivityIndicator /> : <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{tr('Look up again', '다시 찾기')}</Text>}
+            {busy ? <ActivityIndicator /> : <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{tr('Look up again', '다시 찾기')}</Text>}
           </Pressable>
         </View>
-        {lookupNote && <Text style={{ fontSize: 13, color: c.textSecondary }}>{lookupNote}</Text>}
+        {lookupNote && <Text style={{ ...textStyle.note, color: c.textSecondary }}>{lookupNote}</Text>}
         {senses.length > 0 && (
           <>
-            <Text style={{ fontSize: 12, color: c.textSecondary }}>{tr('Meanings (tap one to use it and see its examples):', '뜻 (누르면 그 뜻을 쓰고 예문을 볼 수 있어요):')}</Text>
+            <Text style={{ ...textStyle.caption, color: c.textSecondary }}>{tr('Meanings (tap one to use it and see its examples):', '뜻 (누르면 그 뜻을 쓰고 예문을 볼 수 있어요):')}</Text>
             {(showAll ? senses : senses.slice(0, 3)).map((s) => (
               <Pressable key={`${s.code}-${s.order}`} onPress={() => applyMeaning(s)}
                 style={{ paddingVertical: 6, flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                 <SymbolView name={s === picked ? 'largecircle.fill.circle' : 'circle'} size={16} tintColor={s === picked ? c.ink : c.textSecondary} />
-                <Text style={{ flex: 1, fontSize: 14, color: c.ink }}>{senseMeaning(s)} <Text style={{ color: c.textSecondary }}>· {s.ko}</Text></Text>
+                <Text style={{ ...textStyle.small, flex: 1, color: c.ink }}>{senseMeaning(s)} <Text style={{ color: c.textSecondary }}>· {s.ko}</Text></Text>
               </Pressable>
             ))}
             {senses.length > 3 && (
               <Pressable onPress={() => setShowAll((v) => !v)}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{showAll ? tr('Show fewer', '접기') : tr(`Show ${senses.length - 3} more meanings`, `뜻 ${senses.length - 3}개 더 보기`)}</Text>
+                <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{showAll ? tr('Show fewer', '접기') : tr(`Show ${senses.length - 3} more meanings`, `뜻 ${senses.length - 3}개 더 보기`)}</Text>
               </Pressable>
             )}
           </>
         )}
         {examples.length > 0 && (
           <>
-            <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 4 }}>{tr(`Examples${picked?.en ? ` for “${picked.en}”` : ''} (tap to use, long-press to report):`, `예문${picked?.en ? ` (“${picked.en}”)` : ''} (누르면 사용, 길게 누르면 신고):`)}</Text>
+            <Text style={{ ...textStyle.caption, color: c.textSecondary, marginTop: 4 }}>{tr(`Examples${picked?.en ? ` for “${picked.en}”` : ''} (tap to use, long-press to report):`, `예문${picked?.en ? ` (“${picked.en}”)` : ''} (누르면 사용, 길게 누르면 신고):`)}</Text>
             {examples.slice(0, 6).map((ex) => sentenceChip(ex, setExamples))}
           </>
         )}
         {otherSentences.length > 0 && (
           <>
-            <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 4 }}>{tr(`Dictionary sentences that use “${word.trim()}” (any meaning):`, `${josa(word.trim(), '이', '가')} 들어간 사전 예문 (모든 뜻):`)}</Text>
+            <Text style={{ ...textStyle.caption, color: c.textSecondary, marginTop: 4 }}>{tr(`Dictionary sentences that use “${word.trim()}” (any meaning):`, `${josa(word.trim(), '이', '가')} 들어간 사전 예문 (모든 뜻):`)}</Text>
             {otherSentences.slice(0, 6).map((ex) => sentenceChip(ex, setUsedIn))}
           </>
         )}
@@ -244,16 +246,16 @@ export default function EditWordScreen() {
         <>
           <Text style={label}>{tr('TRACK', '분류')}</Text>
           <TrackPicker value={track} onChange={setTrackChoice} />
-          <Text style={{ fontSize: 13, color: c.textSecondary }}>{TRACKS.find((t) => t.value === track)!.help}</Text>
+          <Text style={{ ...textStyle.note, color: c.textSecondary }}>{TRACKS.find((t) => t.value === track)!.help}</Text>
         </>
       )}
 
       {changesAudio && (
-        <Text style={{ fontSize: 13, color: c.textSecondary }}>
+        <Text style={{ ...textStyle.note, color: c.textSecondary }}>
           {tr('The recorded voices say the original word and sentence, so the parts you change will use the iPhone voice.', '녹음된 목소리는 원래 단어와 문장을 읽어요. 바꾼 부분은 iPhone 목소리로 나와요.')}
         </Text>
       )}
-      {problem && <Text style={{ fontSize: 14, color: c.amberText }}>{problem}</Text>}
+      {problem && <Text style={{ ...textStyle.small, color: c.amberText }}>{problem}</Text>}
 
       <GlowButton label={tr('Save changes', '변경 사항 저장')} onPress={save} style={{ marginTop: 4 }} />
       {checks.length > 0 && (
@@ -261,23 +263,23 @@ export default function EditWordScreen() {
           <Text style={label}>{tr('PAST MASTERY CHECKS', '지난 실제 말하기 확인')}</Text>
           {checks.map((k) => (
             <View key={k.id} style={[glassCard(c), { gap: 2, padding: 12 }]}>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: k.result === 'got' ? c.goodText : k.result === 'missed' ? c.amberText : c.ink }}>
+              <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: k.result === 'got' ? c.goodText : k.result === 'missed' ? c.amberText : c.ink }}>
                 {RESULT[k.result]} · {new Date(k.at).toLocaleDateString(locale(), { year: 'numeric', month: 'short', day: 'numeric' })}
               </Text>
-              <Text selectable style={{ fontSize: 15, color: k.gist ? c.ink : c.textSecondary }}>{k.gist || tr('Didn’t catch it', '못 알아들음')}</Text>
+              <Text selectable style={{ ...textStyle.small, color: k.gist ? c.ink : c.textSecondary }}>{k.gist || tr('Didn’t catch it', '못 알아들음')}</Text>
             </View>
           ))}
         </>
       )}
       <Pressable onPress={() => nav.push({ pathname: '/mastery', params: { id: found!.w.id } })}
         accessibilityRole="button" style={capsule(c)}>
-        <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }}>🎧 {tr('Test me in real speech', '실제 말하기로 확인하기')}</Text>
+        <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>🎧 {tr('Test me in real speech', '실제 말하기로 확인하기')}</Text>
       </Pressable>
       <Pressable onPress={report} style={{ alignItems: 'center', paddingVertical: 10 }}>
-        <Text style={{ color: c.textSecondary, fontSize: 15, fontWeight: '600' }}>⚑ {tr('Report a problem', '문제 신고')}</Text>
+        <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.textSecondary }}>⚑ {tr('Report a problem', '문제 신고')}</Text>
       </Pressable>
       <Pressable onPress={remove} style={{ alignItems: 'center', paddingVertical: 14 }}>
-        <Text style={{ color: c.amberText, fontSize: 16, fontWeight: '600' }}>{tr('Delete word', '단어 삭제')}</Text>
+        <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.amberText }}>{tr('Delete word', '단어 삭제')}</Text>
       </Pressable>
     </ScrollView>
     </AuroraBackground>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { nav } from '../lib/nav';
@@ -14,6 +14,8 @@ import { openSession, startSession } from '../lib/homework';
 import {
   coversAll, examProgress, examUnits, examWhen, examWords, getExam, pickBatch, scopeLabel, shakyForExam, trickyInExam, type BatchSize,
 } from '../lib/exams';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // Start an exam review: /exam-start?exam=<id> (&size=today to pick today's batch).
 // The exam's units can be unticked for this session only; the exam itself doesn't change.
@@ -88,7 +90,7 @@ export default function ExamStartScreen() {
     return (
       <AuroraBackground>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-          <Text style={{ color: c.ink, fontSize: 17 }}>{t('This exam no longer exists.', '이 시험은 더 이상 없어요.')}</Text>
+          <Text style={{ ...textStyle.body, color: c.ink }}>{t('This exam no longer exists.', '이 시험은 더 이상 없어요.')}</Text>
           <Pressable onPress={() => nav.back()}><Text style={{ color: c.ink, fontWeight: '600' }}>{t('Back', '뒤로')}</Text></Pressable>
         </View>
       </AuroraBackground>
@@ -110,14 +112,14 @@ export default function ExamStartScreen() {
 
   const label = { ...typography.label, color: c.muted } as const;
   const card = { ...glassCard(c), gap: 6 };
-  const note = { fontSize: 13, color: c.textSecondary } as const;
+  const note = { ...textStyle.note, color: c.textSecondary } as const;
   const check = (key: string, name: string, count: number) => {
     const on = chosen.has(key);
     return (
       <Pressable key={key} onPress={() => toggle(key)} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, opacity: pressed ? 0.6 : 1 })}>
         <SymbolView name={on ? 'checkmark.circle.fill' : 'circle'} size={22} tintColor={on ? c.good : c.muted} />
-        <Text style={{ flex: 1, fontSize: 16, color: c.ink }} numberOfLines={1}>{name}</Text>
+        <Text style={{ ...textStyle.small, flex: 1, color: c.ink }} numberOfLines={1}>{name}</Text>
         <Text style={note}>{count}</Text>
       </Pressable>
     );
@@ -129,8 +131,8 @@ export default function ExamStartScreen() {
       contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }} numberOfLines={2}>{t(`Review ${exam.name}`, `${exam.name} 복습`)}</Text>
-          <Text style={{ fontSize: 15, color: c.textSecondary }}>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }} numberOfLines={2}>{t(`Review ${exam.name}`, `${exam.name} 복습`)}</Text>
+          <Text style={{ ...textStyle.small, color: c.textSecondary }}>
             {exam.date !== null ? `${examWhen(exam)} · ` : ''}{scopeLabel(exam, listUnits(exam.groupId))}
           </Text>
         </View>
@@ -139,13 +141,13 @@ export default function ExamStartScreen() {
 
       {open && (
         <View style={[card, { borderColor: c.goodEdge, gap: 10 }]}>
-          <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>
             {t(`${open.kind === 'exam-shaky' ? 'Shaky words' : 'Review'} in progress: ${open.state.done.length} of ${open.state.words.length} done`,
               `${open.kind === 'exam-shaky' ? '불안한 단어' : '복습'} 진행 중: ${open.state.words.length}개 중 ${open.state.done.length}개 완료`)}
           </Text>
           <Pressable onPress={() => go(open.id)} accessibilityRole="button"
             style={({ pressed }) => ({ minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: c.goodEdge, backgroundColor: c.goodBg, opacity: pressed ? 0.7 : 1 })}>
-            <Text style={{ fontSize: 16, fontWeight: '700', color: c.goodText }}>{t('Resume', '이어서 하기')}</Text>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.goodText }}>{t('Resume', '이어서 하기')}</Text>
           </Pressable>
           <Text style={note}>{t('Starting a new review below replaces it.', '아래에서 새 복습을 시작하면 이 복습은 바뀌어요.')}</Text>
         </View>
@@ -168,7 +170,7 @@ export default function ExamStartScreen() {
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, opacity: pressed ? 0.6 : 1 })}>
               <SymbolView name={on ? 'largecircle.fill.circle' : 'circle'} size={22} tintColor={on ? c.good : c.muted} />
               <View style={{ flex: 1, gap: 2 }}>
-                <Text style={{ fontSize: 16, color: c.ink, fontWeight: on ? '600' : '400' }}>{s.label}</Text>
+                <Text style={{ ...textStyle.small, fontFamily: on ? font.semibold : font.regular, color: c.ink }}>{s.label}</Text>
                 {!!s.note && <Text style={note}>{s.note}</Text>}
               </View>
             </Pressable>

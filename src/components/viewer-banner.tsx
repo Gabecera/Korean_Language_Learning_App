@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { Alert, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, Pressable, View, useWindowDimensions } from 'react-native';
 import { FullWindowOverlay } from 'react-native-screens';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../constants/colors';
 import { closeBotPhone, phoneDay, viewerInfo } from '../lib/viewer';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // While a simulator bot's phone is open (Developer tools → Open bot's phone, lib/viewer), on every screen:
 // an amber frame round the screen + a small "Rosa · Nov 15" pill in the home-indicator strip at the very
@@ -32,7 +34,7 @@ export function ViewerBanner() {
           flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7, borderRadius: 11,
           backgroundColor: c.amberBg, borderWidth: 1, borderColor: c.amberEdge,
         }}>
-        <Text maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ fontSize: 11, fontWeight: '700', color: c.amberText }}>
+        <Text maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ ...textStyle.caption, fontFamily: font.semibold, color: c.amberText }}>
           {closing ? 'Closing…' : `${v.name} · ${day}`}
         </Text>
       </Pressable>

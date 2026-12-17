@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 
 import { typography, useTheme } from '../constants/colors';
@@ -18,6 +18,8 @@ import { makeupSheet } from '../components/home/makeup-card';
 import { WeekChart } from '../components/progress/week-chart';
 import { locale, t as tr, voiceName } from '../lib/i18n';
 import { studyDay } from '../lib/day';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // Progress (a modal, opened from the avatar on Home): last 14 days, how well you remember, your words, each voice, exam readiness.
 // Worked out each time it opens (all on the phone).
@@ -60,8 +62,8 @@ export default function ProgressScreen() {
   const card = glassCard(c);
   const label = { ...typography.label, color: c.muted } as const;
   const tile = { flexGrow: 1, flexBasis: '30%', padding: 12, gap: 2, borderRadius: 18, borderCurve: 'continuous', backgroundColor: c.glassChip, borderWidth: 1, borderColor: c.glassEdge } as const;
-  const big = { fontSize: 26, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] } as const;
-  const small = { fontSize: 13, color: c.textSecondary } as const;
+  const big = { ...textStyle.title, color: c.ink, fontVariant: ['tabular-nums'] } as const;
+  const small = { ...textStyle.note, color: c.textSecondary } as const;
 
   const max = Math.max(1, ...p.days.map((d) => d.answers));
   const total = p.days.reduce((n, d) => n + d.answers, 0);
@@ -97,7 +99,7 @@ export default function ProgressScreen() {
         )}
         {p.week.exam && (
           <View style={{ gap: 2 }}>
-            <Text style={{ fontSize: 13, color: c.textSecondary }}>{p.week.chain}</Text>
+            <Text style={{ ...textStyle.note, color: c.textSecondary }}>{p.week.chain}</Text>
             {p.week.earnedWords !== null && (
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
                 {[
@@ -106,14 +108,14 @@ export default function ProgressScreen() {
                   [tr('A day', '하루'), p.week.needPerDay ? wordsLabel(p.week.needPerDay) : tr('Reached ✓', '달성 ✓')],
                 ].map(([k, v]) => (
                   <View key={k} style={{ flex: 1, borderRadius: 14, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassFill, paddingVertical: 8, paddingHorizontal: 10 }}>
-                    <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 11, color: c.textSecondary }}>{k}</Text>
-                    <Text maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 20, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{v}</Text>
+                    <Text maxFontSizeMultiplier={1.3} style={{ ...textStyle.caption, color: c.textSecondary }}>{k}</Text>
+                    <Text maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit style={{ ...textStyle.heading, color: c.ink, fontVariant: ['tabular-nums'] }}>{v}</Text>
                   </View>
                 ))}
               </View>
             )}
             {p.week.earnedWords !== null && p.week.needPerDay !== null && p.week.needPerDay > 0 && p.week.daysLeft !== null && (
-              <Text style={{ fontSize: 13, color: c.textSecondary }}>
+              <Text style={{ ...textStyle.note, color: c.textSecondary }}>
                 {tr(`${wordsLabel(Math.max(0, p.week.goalWords - p.week.earnedWords))} to go over ${p.week.daysLeft} study ${p.week.daysLeft === 1 ? 'day' : 'days'} before ${p.week.exam.name}.`, `${p.week.exam.name}까지 공부하는 날 ${p.week.daysLeft}일 동안 ${wordsLabel(Math.max(0, p.week.goalWords - p.week.earnedWords))} 남았어요.`)}
               </Text>
             )}
@@ -125,10 +127,10 @@ export default function ProgressScreen() {
             if (m) makeupSheet(m, () => setP(load()));
           }} />
         )}
-        <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{p.week.todayLine}</Text>
-        {p.week.behindLine && <Text style={{ fontSize: 13, color: c.amberText }}>{p.week.behindLine}</Text>}
+        <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{p.week.todayLine}</Text>
+        {p.week.behindLine && <Text style={{ ...textStyle.note, color: c.amberText }}>{p.week.behindLine}</Text>}
         {p.week.exam && (
-          <Text style={{ fontSize: 13, fontWeight: '600', color: c.textSecondary }}>{tr('Two words you’re 50% sure of count as one.', '50% 확실한 단어 두 개는 한 단어로 쳐요.')}</Text>
+          <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.textSecondary }}>{tr('Two words you’re 50% sure of count as one.', '50% 확실한 단어 두 개는 한 단어로 쳐요.')}</Text>
         )}
         {p.week.exam && (
           <Text style={small}>
@@ -162,7 +164,7 @@ export default function ProgressScreen() {
                 height: `${(d.answers / max) * 75}%`,
                 backgroundColor: i === p.days.length - 1 ? c.drop : d.answers ? c.good : c.glassEdge,
               }} />
-              <Text style={{ fontSize: 10, color: c.muted }}>{weekday(d.day)}</Text>
+              <Text style={{ ...textStyle.caption, color: c.muted }}>{weekday(d.day)}</Text>
             </View>
           ))}
         </View>
@@ -204,7 +206,7 @@ export default function ProgressScreen() {
           [p.words.solid, tr('Solid again', '다시 탄탄')],
         ] as const).map(([n, name]) => (
           <View key={name} style={tile}>
-            <Text style={[big, { fontSize: 22 }]}>{n}</Text>
+            <Text style={[big, textStyle.heading]}>{n}</Text>
             <Text style={small}>{name}</Text>
           </View>
         ))}
@@ -219,7 +221,7 @@ export default function ProgressScreen() {
           return (
             <View key={v.name} style={[card, { gap: 6, padding: 14 }]}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-                <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{voiceName(v.label)}</Text>
+                <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{voiceName(v.label)}</Text>
                 <Text style={[small, { fontVariant: ['tabular-nums'] }]}>
                   {v.heard ? tr(`${v.heard} heard${exact !== null ? ` · ${pct(exact)} exact` : ''} · ${pct(repeat ?? 0)} Repeat`, `${v.heard}번 들음${exact !== null ? ` · 정확 ${pct(exact)}` : ''} · 다시 ${pct(repeat ?? 0)}`) : tr('Not heard yet', '아직 안 들음')}
                 </Text>
@@ -244,7 +246,7 @@ export default function ProgressScreen() {
                 <Pressable key={r.exam.id} onPress={() => nav.push({ pathname: '/exam-details', params: { id: r.exam.id } })} accessibilityRole="button"
                   style={({ pressed }) => ({ gap: 6, opacity: pressed ? 0.7 : 1 })}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-                    <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink, flexShrink: 1 }} numberOfLines={1}>{r.exam.name}</Text>
+                    <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink, flexShrink: 1 }} numberOfLines={1}>{r.exam.name}</Text>
                     <Text style={small}>{r.days === 0 ? tr('today', '오늘') : r.days === 1 ? tr('tomorrow', '내일') : tr(`in ${r.days} days`, `${r.days}일 후`)}</Text>
                   </View>
                   {pr ? <ExamStatusLine p={pr} /> : <Text style={small}>{tr('Its words aren’t studied yet', '아직 이 시험의 단어를 공부하지 않았어요')}</Text>}
@@ -266,7 +268,7 @@ export default function ProgressScreen() {
                   accessibilityLabel={`${TIER_LABEL[t.tier]}, ${t.exam.name}, ${trophyBasisLine(t)}`}
                   style={({ pressed }) => ({ width: 92, alignItems: 'center', gap: 4, opacity: pressed ? 0.7 : 1 })}>
                   <TrophyCup tier={t.tier} size={72} />
-                  <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{t.exam.name}</Text>
+                  <Text numberOfLines={1} style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{t.exam.name}</Text>
                   <Text numberOfLines={1} style={small}>
                     {new Date(t.exam.date!).toLocaleDateString(locale(), { month: 'short', year: 'numeric' })} · {t.basis === 'score' ? `${Math.round(t.value * 100)}%` : examPct(t.value)}
                   </Text>

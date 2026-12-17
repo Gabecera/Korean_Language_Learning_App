@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Animated, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Animated, Pressable, ScrollView, Switch, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -16,6 +16,8 @@ import { today, type MeterPart } from '../lib/today';
 import { todaysWaves } from '../lib/budget';
 import { catchUpDay, catchUpSkipped } from '../lib/events';
 import { getGroups } from '../lib/groups';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // Dev only (Settings → Developer tools → Test the warrior and plant): the Home scene with pretend waves and
 // homework, so you can watch each hit and the dummy (or exam boss) fall, or each drop pour and the
@@ -82,7 +84,7 @@ export default function TrainingTest() {
     <AuroraBackground>
       <ScrollView contentContainerStyle={{ padding: 20, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32, gap: 16 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, fontSize: 28, color: c.ink }}>Growth test</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>Growth test</Text>
           <CloseButton c={c} onPress={() => nav.back()} />
         </View>
 
@@ -108,12 +110,12 @@ export default function TrainingTest() {
             disabled={done >= waves} onPress={() => setDone((n) => Math.min(waves, n + 1))} />
           <Pressable onPress={() => setHomework('done')} disabled={homework !== 'left'} accessibilityRole="button"
             style={(st) => [capsule(c)(st), { opacity: homework === 'left' ? 1 : 0.45 }]}>
-            <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>
               {homework === 'left' ? 'Finish homework' : homework === 'done' ? 'Homework done ✓' : 'No homework tonight'}
             </Text>
           </Pressable>
           <Pressable onPress={reset} accessibilityRole="button" style={capsule(c)}>
-            <Text style={{ fontSize: 16, fontWeight: '600', color: c.textSecondary }}>{plant ? 'Reset (dry soil, sun hidden)' : 'Reset (dummy stands up)'}</Text>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.textSecondary }}>{plant ? 'Reset (dry soil, sun hidden)' : 'Reset (dummy stands up)'}</Text>
           </Pressable>
         </View>
 
@@ -137,14 +139,14 @@ export default function TrainingTest() {
             {STAGES.map((s, i) => chip(plant ? s.plant[0] : s.warrior[0], stage === i + 1, () => setStage(i + 1)))}
           </View>
           {!plant && <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>Exam boss instead of the dummy</Text>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Exam boss instead of the dummy</Text>
             <Switch value={boss} onValueChange={(on) => { setBoss(on); setRun((r) => r + 1); setDone(0); }} accessibilityLabel="Exam boss" />
           </View>}
         </View>
 
         <View style={[glassCard(c), { gap: 6 }]}>
           <Text style={label}>HOME RIGHT NOW (REAL)</Text>
-          <Text selectable style={{ fontSize: 14, lineHeight: 21, color: c.textSecondary }}>{real}</Text>
+          <Text selectable style={{ ...textStyle.small, color: c.textSecondary }}>{real}</Text>
         </View>
       </ScrollView>
     </AuroraBackground>

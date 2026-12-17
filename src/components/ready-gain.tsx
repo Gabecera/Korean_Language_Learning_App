@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, View } from 'react-native';
 
 import { useTheme } from '../constants/colors';
 import { CHECKPOINTS, pctNum, type TonightGain } from '../lib/exam-projection';
 import { t } from '../lib/i18n';
+import { Text, AnimatedText } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // Once a night on "Watered today ✓" during an exam window (Part 3c-4, screen 23): "Midterm expected grade" (the expected score with what's scheduled, bot findings Batch 4),
 // the bar with tonight's gain in light green, "+6% tonight" popping above it, "78% → 84%" counting up.
@@ -56,12 +58,12 @@ function ReadyBar({ g }: { g: TonightGain }) {
       accessibilityLabel={t(`${name} expected Grade: ${from}% to ${to}%, plus ${to - from}% tonight`, `${name} 예상 성적: ${from}%에서 ${to}%로, 오늘 밤 +${to - from}%`)}>
       {/* "+6% tonight" pops above the gain */}
       <View style={{ height: 18 }}>
-        <Animated.Text style={{
-          position: 'absolute', left: `${Math.min(80, g.before * 100)}%`, fontSize: 14, fontWeight: '700', color: c.good,
+        <AnimatedText style={{
+          position: 'absolute', left: `${Math.min(80, g.before * 100)}%`, ...textStyle.small, fontFamily: font.semibold, color: c.good,
           opacity: pop, transform: [{ translateY: pop.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }],
         }}>
           {t(`+${to - from}% tonight`, `오늘 밤 +${to - from}%`)}
-        </Animated.Text>
+        </AnimatedText>
       </View>
       <View style={{ height: 10, borderRadius: 5, backgroundColor: c.chartGrid, overflow: 'hidden' }}>
         <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: gainLeft, backgroundColor: c.good }} />
@@ -71,8 +73,8 @@ function ReadyBar({ g }: { g: TonightGain }) {
         ))}
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text style={{ fontSize: 13, color: c.textSecondary }}>{t(`${name} expected Grade`, `${name} 예상 성적`)}</Text>
-        <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'] }}>{from}% → {shown}%</Text>
+        <Text style={{ ...textStyle.note, color: c.textSecondary }}>{t(`${name} expected Grade`, `${name} 예상 성적`)}</Text>
+        <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink, fontVariant: ['tabular-nums'] }}>{from}% → {shown}%</Text>
       </View>
     </View>
   );
@@ -117,12 +119,12 @@ function BossHealth({ g }: { g: TonightGain }) {
     <View style={{ alignSelf: 'stretch', gap: 6, marginTop: 14 }} accessible
       accessibilityLabel={t(`${name} boss health: ${from}% to ${to}%, minus ${from - to}% tonight`, `${name} 보스 체력: ${from}%에서 ${to}%로, 오늘 밤 -${from - to}%`)}>
       <View style={{ height: 18 }}>
-        <Animated.Text style={{
-          position: 'absolute', left: `${Math.min(75, (1 - g.before) * 100)}%`, fontSize: 14, fontWeight: '700', color: c.foe,
+        <AnimatedText style={{
+          position: 'absolute', left: `${Math.min(75, (1 - g.before) * 100)}%`, ...textStyle.small, fontFamily: font.semibold, color: c.foe,
           opacity: pop, transform: [{ translateY: pop.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }],
         }}>
           {t(`-${from - to}% tonight`, `오늘 밤 -${from - to}%`)}
-        </Animated.Text>
+        </AnimatedText>
       </View>
       <View style={{ height: 10, borderRadius: 5, backgroundColor: c.chartGrid, overflow: 'hidden' }}>
         {/* damage trail (white) behind the health (red) */}
@@ -130,8 +132,8 @@ function BossHealth({ g }: { g: TonightGain }) {
         <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${(1 - g.after) * 100}%`, backgroundColor: c.foe }} />
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text style={{ fontSize: 13, color: c.textSecondary }}>{t(`${name} boss`, `${name} 보스`)}</Text>
-        <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'] }}>{from}% → {shown}%</Text>
+        <Text style={{ ...textStyle.note, color: c.textSecondary }}>{t(`${name} boss`, `${name} 보스`)}</Text>
+        <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink, fontVariant: ['tabular-nums'] }}>{from}% → {shown}%</Text>
       </View>
     </View>
   );

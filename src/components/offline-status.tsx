@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import type { Theme } from '../constants/colors';
@@ -7,6 +7,8 @@ import { getGroups } from '../lib/groups';
 import { offlineSnapshot, offlineStatus, onAudioChange, type OfflineSnapshot, type OfflineStatus } from '../lib/server-audio';
 import { downloadVoices } from '../lib/sync';
 import { t } from '../lib/i18n';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // "Ready offline ✓" (offline rule 4): does the phone have recorded voices for every word you'll
 // study soon from this group or unit? Worked out after the screen appears (not in its first
@@ -50,8 +52,8 @@ export function OfflineLine({ status, c, compact = false }: { status: OfflineSta
   const [busy, setBusy] = useState(false);
   if (!status || status.soon === 0) return null;
   const { missing, waiting } = status;
-  const size = compact ? 12 : 13;
-  const text = { fontSize: size, color: c.textSecondary } as const;
+  const text = { ...(compact ? textStyle.caption : textStyle.note), color: c.textSecondary } as const;
+  const size = compact ? 12 : 13; // icon size, matching the text
   const plural = (n: number, one: string, many: string, ko: string) => t(`${n} ${n === 1 ? one : many}`, `${ko} ${n}개`);
 
   if (missing.length === 0 && waiting === 0) {
@@ -90,7 +92,7 @@ export function OfflineLine({ status, c, compact = false }: { status: OfflineSta
         <Pressable onPress={download} disabled={busy} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('Download voices now', '지금 목소리 내려받기')}
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 32, borderRadius: 999, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
           {busy && <ActivityIndicator size="small" color={c.ink} />}
-          <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{busy ? t('Downloading…', '내려받는 중…') : t('Download now', '지금 내려받기')}</Text>
+          <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{busy ? t('Downloading…', '내려받는 중…') : t('Download now', '지금 내려받기')}</Text>
         </Pressable>
       )}
     </View>

@@ -35,7 +35,18 @@
       ],
       "expo-audio",
       "expo-sqlite",
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/pretendard/Pretendard-Regular.otf",
+            "./assets/fonts/pretendard/Pretendard-Medium.otf",
+            "./assets/fonts/pretendard/Pretendard-SemiBold.otf",
+            "./assets/fonts/pretendard/Pretendard-Bold.otf"
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

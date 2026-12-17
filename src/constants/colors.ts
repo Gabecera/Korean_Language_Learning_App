@@ -191,10 +191,5 @@ export function useTheme(): Theme {
 // Corner radii from the design (glass: cards 30, capsule buttons 27, round 40pt buttons 20)
 export const radius = { button: 18, card: 24, pill: 34, glassCard: 30, capsule: 27, round: 20 } as const;
 
-// Type scale (redesign): system font (SF Pro; Korean in Apple SD Gothic Neo)
-export const typography = {
-  title: { fontSize: 34, fontWeight: '700', letterSpacing: -0.5 },
-  greeting: { fontSize: 30, fontWeight: '700', letterSpacing: -0.5 },
-  label: { fontSize: 12, fontWeight: '600', letterSpacing: 0.4, textTransform: 'uppercase' }, // + color: c.muted
-  bigNumber: { fontSize: 46, fontWeight: '700', letterSpacing: -1 },
-} as const;
+// Type scale: Pretendard, in constants/typography.ts (kept importable from here)
+export { typography } from './typography';

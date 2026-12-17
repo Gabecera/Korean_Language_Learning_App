@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Keyboard, Pressable, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Animated, Keyboard, Pressable, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
@@ -23,6 +23,8 @@ import { nav } from '../lib/nav';
 import { t as tr } from '../lib/i18n';
 import type { MeterPart } from '../lib/today';
 import { markTrophySeen, saveExamScore, tierFor, trophyBasisLine, trophyFor, type Trophy, type TrophyTier } from '../lib/trophy';
+import { Text, TextInput } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // The exam trophy moment (docs/plans/warrior-trophy.md), opened once from Home after a midterm, final
 // or other exam: the trophy springs in with sparkles, the warrior stands over the fallen boss (plant:
@@ -97,7 +99,7 @@ export default function TrophyScreen() {
     return (
       <AuroraBackground>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 }}>
-          <Text style={{ fontSize: 17, color: c.ink }}>{tr('This trophy isn’t available.', '이 트로피는 볼 수 없어요.')}</Text>
+          <Text style={{ ...textStyle.body, color: c.ink }}>{tr('This trophy isn’t available.', '이 트로피는 볼 수 없어요.')}</Text>
           <GlowButton label={tr('Close', '닫기')} onPress={() => nav.back()} />
         </View>
       </AuroraBackground>
@@ -110,23 +112,23 @@ export default function TrophyScreen() {
         <View style={{ flex: 1, paddingTop: insets.top + 28, paddingBottom: insets.bottom + 12, paddingHorizontal: 20, gap: 16 }}>
           <View style={{ flex: 1, justifyContent: 'center', gap: 16 }}>
             <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word"
-              style={{ fontSize: 30, fontWeight: '700', letterSpacing: -0.5, color: c.ink, textAlign: 'center' }}>{tr(`${t.name} done. How did it go?`, `${t.name} 끝! 어땠어요?`)}</Text>
+              style={{ ...textStyle.title, letterSpacing: -0.5, color: c.ink, textAlign: 'center' }}>{tr(`${t.name} done. How did it go?`, `${t.name} 끝! 어땠어요?`)}</Text>
             <Glass radius={26} style={{ padding: 18, gap: 12 }}>
-              <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{tr('Enter your Grade (optional)', '점수 입력 (선택)')}</Text>
+              <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{tr('Enter your Grade (optional)', '점수 입력 (선택)')}</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <TextInput value={score} onChangeText={(x) => setScore(x.replace(/[^0-9]/g, '').slice(0, 3))} placeholder="82"
                   placeholderTextColor={c.muted} keyboardType="number-pad" autoFocus accessibilityLabel={tr('Your Grade in percent', '내 성적 (퍼센트)')}
-                  returnKeyType="done" onSubmitEditing={() => finishAsking(true)} style={[glassInput(c), { flex: 1, fontSize: 22 }]} />
-                <Text style={{ fontSize: 20, color: c.textSecondary }}>%</Text>
+                  returnKeyType="done" onSubmitEditing={() => finishAsking(true)} style={[glassInput(c), { flex: 1, ...textStyle.heading, fontFamily: font.regular }]} />
+                <Text style={{ ...textStyle.heading, fontFamily: font.regular, color: c.textSecondary }}>%</Text>
               </View>
-              <Text style={{ fontSize: 13, color: c.textSecondary }}>
+              <Text style={{ ...textStyle.note, color: c.textSecondary }}>
                 {tr(`Your trophy uses it. Without it, the trophy uses your expected Grade: ${pct(t.expected)}.`, `트로피에 쓰여요. 없으면 예상 성적(${pct(t.expected)})로 정해져요.`)}
               </Text>
             </Glass>
           </View>
           <GlowButton label={tr('Save Grade', '점수 저장')} size="lg" disabled={scoreValue === null} onPress={() => finishAsking(true)} />
           <Pressable onPress={() => finishAsking(false)} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', padding: 8 }}>
-            <Text style={{ fontSize: 16, fontWeight: '600', color: c.textSecondary }}>{tr('Skip', '건너뛰기')}</Text>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.textSecondary }}>{tr('Skip', '건너뛰기')}</Text>
           </Pressable>
         </View>
       </AuroraBackground>
@@ -151,8 +153,8 @@ export default function TrophyScreen() {
       <View style={{ flex: 1, paddingTop: insets.top + 28, paddingBottom: insets.bottom + 12, paddingHorizontal: 20 }}>
         <View style={{ flex: 1, alignItems: 'center', gap: 6 }}>
           <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word"
-            style={{ fontSize: 32, fontWeight: '700', letterSpacing: -0.5, color: c.ink, textAlign: 'center' }}>{title}</Text>
-          <Text style={{ fontSize: 16, color: c.textSecondary, textAlign: 'center' }}>{sub}</Text>
+            style={{ ...textStyle.title, letterSpacing: -0.5, color: c.ink, textAlign: 'center' }}>{title}</Text>
+          <Text style={{ ...textStyle.small, color: c.textSecondary, textAlign: 'center' }}>{sub}</Text>
 
           {/* The trophy, springing in, with a few sparkles around it */}
           <View accessible accessibilityLabel={`${sub} ${line}`} style={{ marginTop: 16, alignItems: 'center', justifyContent: 'center', height: 150 }}>
@@ -165,8 +167,8 @@ export default function TrophyScreen() {
               <TrophyCup tier={t.tier} size={140} />
             </Animated.View>
           </View>
-          <Text style={{ marginTop: 6, fontSize: 17, fontWeight: '700', color: won ? c.goodText : c.textSecondary }}>{line}</Text>
-          <Text style={{ fontSize: 13, color: c.textSecondary }}>{solid}</Text>
+          <Text style={{ ...textStyle.button, marginTop: 6, color: won ? c.goodText : c.textSecondary }}>{line}</Text>
+          <Text style={{ ...textStyle.note, color: c.textSecondary }}>{solid}</Text>
 
           {/* The scene: the warrior over the fallen boss, or the plant watered in the sun */}
           <Glass radius={32} style={{ marginTop: 14, width: 300, height: 210, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>

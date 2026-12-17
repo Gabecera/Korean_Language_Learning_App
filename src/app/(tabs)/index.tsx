@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useFocusEffect, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -31,6 +31,8 @@ import { SymbolView } from 'expo-symbols';
 import { daysUntil } from '../../lib/exams';
 import { Glass } from '../../components/glass/glass';
 import { isKo, t as tr } from '../../lib/i18n';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // Home (screen 14, docs/plans/simple-home-and-add.md): progress and what to do, nothing else.
 // Date + avatar, the growing companion, today's waves as water drops, and the one Next thing.
@@ -103,11 +105,11 @@ export default function HomeScreen() {
               {cramChip(exam.exam) && !cram && (
                 <Glass radius={14} onPress={() => nav.push({ pathname: '/cram', params: { exam: exam.exam.id } })} accessibilityRole="button"
                   accessibilityLabel={tr(`Cram for ${exam.exam.name}`, `${exam.exam.name} 벼락치기`)} style={{ height: 28, paddingHorizontal: 10, justifyContent: 'center' }}>
-                  <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontSize: 13, fontWeight: '700', color: c.ink }}>{tr('Cram', '벼락치기')}</Text>
+                  <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{tr('Cram', '벼락치기')}</Text>
                 </Glass>
               )}
             </View>
-          ) : <Text style={{ fontSize: 14, fontWeight: '600', color: c.textSecondary }}>{date}</Text>}
+          ) : <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={{ ...textStyle.small, fontFamily: font.semibold, color: c.textSecondary, flexShrink: 1 }}>{date}</Text>}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <StreakPill s={st} />
             <AvatarButton name={name.en} />
@@ -117,7 +119,7 @@ export default function HomeScreen() {
         {/* Greeting by time of day: "좋은 저녁이에요, 게이브" + "Good evening, Gabe. Your garden is waiting." */}
         <View style={{ marginTop: 6 }}>
           <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.greeting, color: c.ink }}>{hello.ko}</Text>
-          <Text style={{ fontSize: 15, color: c.textSecondary, marginTop: 2 }}>{hello.en}</Text>
+          <Text style={{ ...textStyle.small, color: c.textSecondary, marginTop: 2 }}>{hello.en}</Text>
         </View>
 
         <GrowthSection g={g} meter={t.scene} wavesDone={t.sceneDone} finished={t.finished}
@@ -132,8 +134,8 @@ export default function HomeScreen() {
               accessibilityLabel={`${cramLabel}. ${cramSub}`} style={{ minHeight: 56, paddingHorizontal: 18, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <SymbolView name="bolt.fill" size={18} tintColor={c.goalLine} />
               <View style={{ flex: 1 }}>
-                <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={{ fontSize: 16, fontWeight: '700', color: c.ink }}>{cramLabel}</Text>
-                <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={{ fontSize: 13, color: c.textSecondary }}>{cramSub}</Text>
+                <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{cramLabel}</Text>
+                <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={{ ...textStyle.note, color: c.textSecondary }}>{cramSub}</Text>
               </View>
               <SymbolView name="chevron.right" size={14} tintColor={c.muted} />
             </Glass>
@@ -147,7 +149,7 @@ export default function HomeScreen() {
           {makeup && <MakeupLine m={makeup} onChange={refresh} />}
           {t.goalAsk && <GoalQuestion q={t.goalAsk} onChange={refresh} />}
           {t.courseEnd && <CourseEndCard q={t.courseEnd} onChange={refresh} />}
-          {t.restLine && <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 13, color: c.textSecondary, textAlign: 'center' }}>{t.restLine}</Text>}
+          {t.restLine && <Text maxFontSizeMultiplier={1.3} style={{ ...textStyle.note, color: c.textSecondary, textAlign: 'center' }}>{t.restLine}</Text>}
         </View>
       </ScrollView>
       <UndoToast onUndo={refresh} aboveTabBar />

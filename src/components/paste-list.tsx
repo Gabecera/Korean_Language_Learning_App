@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { typography, useTheme } from '../constants/colors';
 import { GlowButton } from './glass/glow-button';
@@ -15,6 +15,8 @@ import { keepCost } from '../lib/stats';
 import { examplesFor, searchWord, senseMeaning, type Sense } from '../lib/krdict';
 
 import { josa, t as tr } from '../lib/i18n';
+import { Text, TextInput } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 type Status = 'loading' | 'ready' | 'exists' | 'moved' | 'missing' | 'error';
 type Row = {
   key: string;
@@ -140,7 +142,7 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  const input = { ...glassInput(c), borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 };
+  const input = { ...glassInput(c), ...textStyle.small, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 };
   const label = { ...typography.label, color: c.muted } as const;
   const lines = parse(text);
 
@@ -279,7 +281,7 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
         autoCapitalize="none"
         placeholder={tr('One word per line, with your English after it (it\u2019s kept as the meaning):\n드시다, to eat\n진지 - meal\n성함', '한 줄에 한 단어, 뒤에 영어 뜻을 쓰면 그대로 뜻이 돼요:\n드시다, to eat\n진지 - meal\n성함')}
         placeholderTextColor={c.muted}
-        style={[input, { minHeight: 140, textAlignVertical: 'top', fontSize: 16, borderRadius: 18 }]}
+        style={[input, { minHeight: 140, textAlignVertical: 'top', ...textStyle.sentenceSmall, borderRadius: 18 }]}
       />
       {/* Look up: the main button until there are results, then a quiet capsule (Add is the main one) */}
       {busy ? (
@@ -289,7 +291,7 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
           icon="magnifyingglass" disabled={!lines.length} onPress={lookUpAll} />
       ) : lines.length > 0 ? (
         <Pressable onPress={lookUpAll} accessibilityRole="button" style={capsule(c)}>
-          <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{tr(`Look up ${lines.length} more`, `${lines.length}개 더 찾기`)}</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{tr(`Look up ${lines.length} more`, `${lines.length}개 더 찾기`)}</Text>
         </Pressable>
       ) : null}
 
@@ -303,7 +305,7 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
               <Pressable key={t.value} onPress={() => setRows((rs) => rs.map((r) => ({ ...r, track: t.value })))}
                 accessibilityState={{ selected: on }}
                 style={{ paddingHorizontal: 12, minHeight: 34, justifyContent: 'center', ...chipStyle(c, on) }}>
-                <Text style={{ ...chipText(c, on), fontSize: 13 }}>{t.label}</Text>
+                <Text style={{ ...chipText(c, on), ...textStyle.label, fontFamily: font.semibold }}>{t.label}</Text>
               </Pressable>
             );
           })}
@@ -316,16 +318,16 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
             <Pressable onPress={() => update(r.key, { on: !r.on })} disabled={r.status === 'loading' || r.status === 'exists' || r.status === 'moved'} hitSlop={8}>
               <SymbolView name={r.on ? 'checkmark.circle.fill' : 'circle'} size={22} tintColor={r.on ? c.good : c.muted} />
             </Pressable>
-            <Text style={{ flex: 1, fontSize: 18, fontWeight: '700', color: c.ink }}>{r.word}</Text>
+            <Text style={{ ...textStyle.body, fontFamily: font.semibold, flex: 1, color: c.ink }}>{r.word}</Text>
             {r.status === 'loading' && <ActivityIndicator />}
           </View>
-          {r.note && <Text style={{ fontSize: 13, color: r.status === 'moved' ? c.goodText : c.amberText }}>{r.note}</Text>}
+          {r.note && <Text style={{ ...textStyle.note, color: r.status === 'moved' ? c.goodText : c.amberText }}>{r.note}</Text>}
           {r.status === 'exists' && r.ex && (
             <AlreadyIn small word={r.word} where={r.ex.groupName} onMove={() => moveRow(r)} onDelete={() => deleteOriginalRow(r)} />
           )}
           {(r.status === 'missing' || r.status === 'error') && !busy && (
             <Pressable onPress={() => lookUpOne(r)} hitSlop={6}>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{tr('Try again', '다시 시도')}</Text>
+              <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{tr('Try again', '다시 시도')}</Text>
             </Pressable>
           )}
           {r.status !== 'loading' && r.status !== 'exists' && r.status !== 'moved' && (
@@ -333,11 +335,11 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
               <TextInput value={r.meaning} onChangeText={(v) => update(r.key, { meaning: v })} placeholder={tr('Meaning in English', '영어 뜻')}
                 placeholderTextColor={c.muted} style={input} />
               <TextInput value={r.sentenceKo} onChangeText={(v) => update(r.key, { sentenceKo: v, on: r.on || !!v.trim() })} multiline
-                placeholder={tr('Example sentence (해요체)', '예문 (해요체)')} placeholderTextColor={c.muted} style={input} />
+                placeholder={tr('Example sentence (해요체)', '예문 (해요체)')} placeholderTextColor={c.muted} style={[input, textStyle.sentenceSmall]} />
               <View style={{ flexDirection: 'row', gap: 16 }}>
                 {r.senses.length > 1 && (
                   <Pressable onPress={() => update(r.key, { open: !r.open })} hitSlop={6}>
-                    <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{r.open ? tr('Hide meanings', '뜻 숨기기') : tr(`Other meanings (${r.senses.length - 1})`, `다른 뜻 (${r.senses.length - 1})`)}</Text>
+                    <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{r.open ? tr('Hide meanings', '뜻 숨기기') : tr(`Other meanings (${r.senses.length - 1})`, `다른 뜻 (${r.senses.length - 1})`)}</Text>
                   </Pressable>
                 )}
                 {r.examples.length > 1 && (
@@ -345,7 +347,7 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
                     const i = r.examples.indexOf(r.sentenceKo);
                     update(r.key, { sentenceKo: r.examples[(i + 1) % r.examples.length] });
                   }}>
-                    <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>{tr('Next example', '다음 예문')}</Text>
+                    <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{tr('Next example', '다음 예문')}</Text>
                   </Pressable>
                 )}
               </View>
@@ -353,7 +355,7 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
                 <Pressable key={`${s.code}-${s.order}`} onPress={() => chooseSense(r, s)}
                   style={{ flexDirection: 'row', gap: 8, alignItems: 'center', paddingVertical: 4 }}>
                   <SymbolView name={s === r.sense ? 'largecircle.fill.circle' : 'circle'} size={16} tintColor={s === r.sense ? c.good : c.muted} />
-                  <Text style={{ flex: 1, fontSize: 14, color: c.ink }}>{senseMeaning(s)} <Text style={{ color: c.textSecondary }}>· {s.ko}</Text></Text>
+                  <Text style={{ ...textStyle.small, flex: 1, color: c.ink }}>{senseMeaning(s)} <Text style={{ color: c.textSecondary }}>· {s.ko}</Text></Text>
                 </Pressable>
               ))}
               <TrackPicker small value={r.track} onChange={(t) => update(r.key, { track: t })} />
@@ -362,7 +364,7 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
                 if (!hint || hint === r.track) return null;
                 return (
                   <Pressable onPress={() => update(r.key, { track: hint })} hitSlop={6}>
-                    <Text style={{ fontSize: 13, color: c.textSecondary }}>
+                    <Text style={{ ...textStyle.note, color: c.textSecondary }}>
                       {tr(`${r.level} word`, `${r.level} 단어`)} ·{' '}
                       <Text style={{ fontWeight: '600', color: c.ink }}>{hint === 'known' ? tr('Already know?', '이미 알아요?') : tr('Quiz only?', '퀴즈만?')}</Text>
                     </Text>
@@ -374,15 +376,15 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
         </View>
       ))}
 
-      {problem && <Text selectable style={{ fontSize: 14, color: c.amberText }}>{problem}</Text>}
+      {problem && <Text selectable style={{ ...textStyle.small, color: c.amberText }}>{problem}</Text>}
 
       {rows.length > 0 && !busy && (
         <>
           {(() => {
             const cost = keepCost(chosen.filter((r) => r.track === 'keep').length);
-            return cost ? <Text style={{ fontSize: 13, color: c.ink }}>{cost}</Text> : null;
+            return cost ? <Text style={{ ...textStyle.note, color: c.ink }}>{cost}</Text> : null;
           })()}
-          <Text style={{ fontSize: 12, color: c.textSecondary }}>
+          <Text style={{ ...textStyle.caption, color: c.textSecondary }}>
             {tr('New words use the iPhone voice for now. Tap ✎ Edit on a card later to add an English translation.', '새 단어는 당분간 iPhone 목소리를 써요. 나중에 카드에서 ✎ 편집을 누르면 영어 번역을 추가할 수 있어요.')}
           </Text>
           <GlowButton onPress={addAll} disabled={!chosen.length} size="lg"

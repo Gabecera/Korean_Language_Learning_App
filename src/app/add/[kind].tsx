@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DatePicker, Host } from '@expo/ui/swift-ui';
@@ -20,6 +20,8 @@ import { groupSummaries } from '../../lib/stats';
 import { addSet, addUnit, addUserGroup, listSets, listUnits, listUserGroups, todaysSet } from '../../lib/user-words';
 
 import { t } from '../../lib/i18n';
+import { Text, TextInput } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // The Add sheets from the + menu (glass Part 5a): New set, Add homework, Add quiz, New group.
 // They share one layout: Cancel + centered title, glass chips and fields over the aurora, a short
@@ -53,16 +55,16 @@ function Shell({ title, children, note, button }: { title: string; children: Rea
         contentInsetAdjustmentBehavior="never" contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 24, paddingBottom: 20, gap: 18 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 32, marginBottom: 6 }}>
           <Pressable onPress={() => nav.back()} hitSlop={10} accessibilityRole="button" style={{ width: 70 }}>
-            <Text style={{ fontSize: 17, color: c.textSecondary }}>{t('Cancel', '취소')}</Text>
+            <Text style={{ ...textStyle.body, color: c.textSecondary }}>{t('Cancel', '취소')}</Text>
           </Pressable>
-          <Text accessibilityRole="header" numberOfLines={1} style={{ flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600', color: c.ink }}>{title}</Text>
+          <Text accessibilityRole="header" numberOfLines={1} style={{ ...textStyle.body, fontFamily: font.semibold, flex: 1, textAlign: 'center', color: c.ink }}>{title}</Text>
           <View style={{ width: 70 }} />
         </View>
         {children}
       </ScrollView>
       {(note || button) && (
         <View style={{ paddingHorizontal: 20, gap: 12 }}>
-          {note && <Text style={{ fontSize: 13, color: c.muted, textAlign: 'center' }}>{note}</Text>}
+          {note && <Text style={{ ...textStyle.note, color: c.muted, textAlign: 'center' }}>{note}</Text>}
           {button}
         </View>
       )}
@@ -131,14 +133,14 @@ function CoursePicker({ groups, groupId, onPick }: { groups: { id: string; name:
       {searching && (
         <View style={[glassCard(c), { padding: 10, gap: 4 }]}>
           <TextInput value={query} onChangeText={setQuery} placeholder={t('Search courses', '과정 검색')} placeholderTextColor={c.muted} autoFocus
-            style={[glassInput(c), { fontSize: 15, paddingVertical: 10 }]} returnKeyType="search" accessibilityLabel={t('Search courses', '과정 검색')} />
+            style={[glassInput(c), { ...textStyle.small, paddingVertical: 10 }]} returnKeyType="search" accessibilityLabel={t('Search courses', '과정 검색')} />
           {found.map((g) => (
             <Pressable key={g.id} onPress={() => choose(g.id)} accessibilityRole="button"
               style={({ pressed }) => ({ paddingVertical: 11, paddingHorizontal: 8, opacity: pressed ? 0.6 : 1 })}>
-              <Text style={{ fontSize: 16, color: c.ink }} numberOfLines={1}>{g.name}</Text>
+              <Text style={{ ...textStyle.small, color: c.ink }} numberOfLines={1}>{g.name}</Text>
             </Pressable>
           ))}
-          {found.length === 0 && <Text style={{ fontSize: 14, color: c.muted, padding: 8 }}>{t('No course matches.', '맞는 과정이 없어요.')}</Text>}
+          {found.length === 0 && <Text style={{ ...textStyle.small, color: c.muted, padding: 8 }}>{t('No course matches.', '맞는 과정이 없어요.')}</Text>}
         </View>
       )}
     </Field>
@@ -151,9 +153,9 @@ function NoCourse({ title }: { title: string }) {
   return (
     <Shell title={title}>
       <View style={[glassCard(c), { alignItems: 'center', paddingVertical: 24 }]}>
-        <Text style={{ fontSize: 15, color: c.textSecondary, textAlign: 'center' }}>{t('Make a folder for your class first.', '먼저 수업용 폴더를 만드세요.')}</Text>
+        <Text style={{ ...textStyle.small, color: c.textSecondary, textAlign: 'center' }}>{t('Make a folder for your class first.', '먼저 수업용 폴더를 만드세요.')}</Text>
         <Pressable onPress={() => nav.replace('/add/group')} accessibilityRole="button" style={capsule(c)}>
-          <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{t('New folder', '새 폴더')}</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{t('New folder', '새 폴더')}</Text>
         </Pressable>
       </View>
     </Shell>
@@ -255,7 +257,7 @@ function QuizSheet({ title }: { title: string }) {
           <Chips>
             {units.map((u) => <Chip key={u.id} text={u.book ? `${u.book} · ${u.name}` : u.name} on={draft.unitIds.includes(u.id)} onPress={() => toggle(u.id)} />)}
           </Chips>
-          {draft.unitIds.length === 0 && <Text style={{ fontSize: 13, color: c.muted }}>{t('No unit picked = the whole course.', '단원을 고르지 않으면 과정 전체예요.')}</Text>}
+          {draft.unitIds.length === 0 && <Text style={{ ...textStyle.note, color: c.muted }}>{t('No unit picked = the whole course.', '단원을 고르지 않으면 과정 전체예요.')}</Text>}
         </Field>
       )}
     </Shell>
@@ -312,14 +314,14 @@ function HomeworkSheet({ title }: { title: string }) {
       <Shell title={title} button={<>
         <GlowButton label={t('Start homework now', '지금 숙제 시작')} icon="play.fill" onPress={start} />
         <Pressable onPress={() => nav.back()} accessibilityRole="button" style={capsule(c)}>
-          <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{t('Done', '완료')}</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{t('Done', '완료')}</Text>
         </Pressable>
       </>}>
         <View style={[glassCard(c), { alignItems: 'center', paddingVertical: 28, borderColor: c.goodEdge }]}>
-          <Text style={{ fontSize: 20, fontWeight: '700', color: c.ink, textAlign: 'center' }}>
+          <Text style={{ ...textStyle.heading, color: c.ink, textAlign: 'center' }}>
             {t(`Added ${added.n} ${added.n === 1 ? 'word' : 'words'} to ${added.setName} ✓`, `${added.setName}에 단어 ${added.n}개 추가 ✓`)}
           </Text>
-          <Text style={{ fontSize: 14, color: c.textSecondary, textAlign: 'center' }}>{t('Meanings, examples and voices fill in by themselves.', '뜻, 예문, 목소리는 자동으로 채워져요.')}</Text>
+          <Text style={{ ...textStyle.small, color: c.textSecondary, textAlign: 'center' }}>{t('Meanings, examples and voices fill in by themselves.', '뜻, 예문, 목소리는 자동으로 채워져요.')}</Text>
         </View>
       </Shell>
     );
@@ -338,10 +340,10 @@ function HomeworkSheet({ title }: { title: string }) {
     <Shell title={title}>
       <CoursePicker groups={groups} groupId={groupId} onPick={(id) => { setGroupId(id); setUnitId(newestUnit(id)); }} />
       <UnitPicker groupId={groupId} unitId={unitId} onPick={setUnitId} />
-      <Text style={{ fontSize: 13, color: c.muted }}>{setLine}</Text>
+      <Text style={{ ...textStyle.note, color: c.muted }}>{setLine}</Text>
       <PasteList resolveTarget={resolveTarget} onAdded={onAdded}
         defaultTrack={course.defaultTrack} courseLevel={course.courseLevel} />
-      <Text style={{ fontSize: 13, color: c.muted, textAlign: 'center' }}>{t('Meanings, examples and voices fill in by themselves.', '뜻, 예문, 목소리는 자동으로 채워져요.')}</Text>
+      <Text style={{ ...textStyle.note, color: c.muted, textAlign: 'center' }}>{t('Meanings, examples and voices fill in by themselves.', '뜻, 예문, 목소리는 자동으로 채워져요.')}</Text>
     </Shell>
   );
 }

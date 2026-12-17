@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +13,8 @@ import { PLACEHOLDER, STAGES } from '../lib/growth';
 import { nav } from '../lib/nav';
 import { getCompanion, setCompanion, setCompanionChosen, type Companion } from '../lib/settings';
 import { t } from '../lib/i18n';
+import { Text } from '@/components/ui/text';
+import { textStyle, font, display } from '@/constants/typography';
 
 // "Choose what grows" (screen 13, docs/plans/warrior-companion.md §1). Shown once from Home until a
 // choice is saved, and from Settings → WHAT GROWS (`?from=settings`, with a close button).
@@ -45,7 +47,7 @@ export default function ChooseCompanion() {
         ) : <View style={{ height: 24 }} />}
 
         <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{t('Choose what grows', '키울 것 고르기')}</Text>
-        <Text style={{ fontSize: 16, color: c.textSecondary, lineHeight: 22 }}>
+        <Text style={{ ...textStyle.small, color: c.textSecondary, lineHeight: 22 }}>
           {t('It grows as words stick in your memory. It never shrinks if you miss a day. You can change it any time in Settings.', '단어가 기억에 남을수록 자라요. 하루 빠져도 줄어들지 않아요. 설정에서 언제든 바꿀 수 있어요.')}
         </Text>
 
@@ -63,16 +65,16 @@ export default function ChooseCompanion() {
                 </View>
                 {o.key === 'warrior'
                   ? <WarriorFigure stage={3} size={0.62} />
-                  : <Text style={{ fontSize: 64, lineHeight: 87 }}>{PLACEHOLDER.plant[2]}</Text>}
-                <Text style={{ fontSize: 18, fontWeight: '700', color: c.ink }}>{o.title}</Text>
-                <Text style={{ fontSize: 13, color: c.textSecondary, textAlign: 'center' }}>{o.range}</Text>
+                  : <Text allowFontScaling={false} style={{ ...display(64), fontFamily: font.regular, lineHeight: 87 }}>{PLACEHOLDER.plant[2]}</Text>}
+                <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{o.title}</Text>
+                <Text style={{ ...textStyle.note, color: c.textSecondary, textAlign: 'center' }}>{o.range}</Text>
               </Glass>
             );
           })}
         </View>
 
         <View style={{ borderRadius: 20, borderWidth: 1.5, borderStyle: 'dashed', borderColor: c.muted, paddingVertical: 14, alignItems: 'center' }}>
-          <Text style={{ fontSize: 14, color: c.muted }}>{t('More to choose from later', '나중에 더 생겨요')}</Text>
+          <Text style={{ ...textStyle.small, color: c.muted }}>{t('More to choose from later', '나중에 더 생겨요')}</Text>
         </View>
 
         <View style={{ flexGrow: 1 }} />

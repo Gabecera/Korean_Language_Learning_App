@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { UndoToast } from '../../components/undo-toast';
-import { SectionList, Text, TextInput, View } from 'react-native';
+import { SectionList, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -9,6 +9,8 @@ import { groupSummaries } from '../../lib/stats';
 import { GroupCard } from '../../components/group-card';
 import { groupOffline, useOfflineSnapshot } from '../../components/offline-status';
 import { t } from '../../lib/i18n';
+import { Text, TextInput } from '@/components/ui/text';
+import { textStyle } from '@/constants/typography';
 
 // The Groups tab (glass Part 4a): every group as a solid glass card, with a glass search field.
 // Courses (units or exams) first, then plain word groups, each most recently studied or added first.
@@ -34,7 +36,7 @@ export default function AllGroupsScreen() {
           <SymbolView name="magnifyingglass" size={16} tintColor={c.muted} />
           <TextInput value={query} onChangeText={setQuery} placeholder={t('Search your library', '보관함 검색')} placeholderTextColor={c.muted}
             autoCorrect={false} clearButtonMode="while-editing" returnKeyType="search"
-            style={{ flex: 1, height: 44, fontSize: 16, color: c.ink }} />
+            style={{ ...textStyle.small, flex: 1, height: 44, color: c.ink }} />
         </View>
       </View>
       <SectionList
@@ -55,7 +57,7 @@ export default function AllGroupsScreen() {
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 24 }}
-        ListEmptyComponent={<Text style={{ fontSize: 15, color: c.textSecondary }}>{t(`Nothing matches “${query.trim()}”.`, `“${query.trim()}”에 맞는 것이 없어요.`)}</Text>}
+        ListEmptyComponent={<Text style={{ ...textStyle.small, color: c.textSecondary }}>{t(`Nothing matches “${query.trim()}”.`, `“${query.trim()}”에 맞는 것이 없어요.`)}</Text>}
       />
       <UndoToast onUndo={refresh} aboveTabBar />
     </View>

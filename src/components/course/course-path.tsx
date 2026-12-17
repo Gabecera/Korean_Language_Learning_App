@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import Svg, { Circle } from 'react-native-svg';
 
 import { useTheme } from '../../constants/colors';
 import { Glass } from '../glass/glass';
 import { t } from '../../lib/i18n';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // The course path's pieces (docs/plans/course-path.md): a vertical line on the left with a stop for
 // each unit, a flag for each exam and a divider when the book changes; the content sits to its right.
@@ -73,8 +75,8 @@ export function SetCard({ name, sub, share, resume, onPress, onLongPress }: {
       style={{ width: 118, padding: 12, gap: 8, ...(resume ? { borderColor: c.goodEdge } : null) }}>
       <Ring share={share} size={30} />
       <View style={{ gap: 1 }}>
-        <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '700', color: c.ink }}>{name}</Text>
-        <Text numberOfLines={1} style={{ fontSize: 12, color: resume ? c.goodText : c.textSecondary, fontWeight: resume ? '600' : '400' }}>{sub}</Text>
+        <Text numberOfLines={1} style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{name}</Text>
+        <Text numberOfLines={1} style={{ ...textStyle.caption, fontFamily: resume ? font.semibold : font.regular, color: resume ? c.goodText : c.textSecondary }}>{sub}</Text>
       </View>
     </Glass>
   );
@@ -91,8 +93,8 @@ export function ExamFlag({ title, line, tone, onPress, extra }: {
       <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}, ${line}`}
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, opacity: pressed ? 0.6 : 1, paddingTop: 3 })}>
         <View style={{ flex: 1, gap: 1 }}>
-          <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{title}</Text>
-          <Text numberOfLines={2} style={{ fontSize: 13, fontWeight: '600', color: fg }}>{line}</Text>
+          <Text numberOfLines={1} style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{title}</Text>
+          <Text numberOfLines={2} style={{ ...textStyle.label, fontFamily: font.semibold, color: fg }}>{line}</Text>
         </View>
         <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
       </Pressable>
@@ -123,7 +125,7 @@ export function PathPill({ icon, label, main = false, tint, onPress, accessibili
         borderWidth: 1, borderColor: main ? c.goodEdge : c.glassEdge, backgroundColor: main ? c.goodBg : c.glassChip, opacity: pressed ? 0.6 : 1,
       })}>
       <SymbolView name={icon} size={12} tintColor={tint ?? (main ? c.goodText : c.ink)} />
-      <Text style={{ fontSize: 14, fontWeight: '600', color: main ? c.goodText : c.ink }}>{label}</Text>
+      <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: main ? c.goodText : c.ink }}>{label}</Text>
     </Pressable>
   );
 }
@@ -135,8 +137,8 @@ export function CourseTile({ icon, tint, label, count, onPress }: { icon: SFSymb
     <Glass radius={20} blur={false} onPress={onPress} accessibilityRole="button" accessibilityLabel={count ? `${label}, ${count}` : label}
       style={{ flex: 1, padding: 12, gap: 6, minHeight: 80 }}>
       <SymbolView name={icon} size={18} tintColor={tint ?? c.ink} />
-      <Text numberOfLines={2} style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>{label}</Text>
-      {count ? <Text numberOfLines={1} style={{ fontSize: 12, color: c.textSecondary }}>{count}</Text> : null}
+      <Text numberOfLines={2} style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{label}</Text>
+      {count ? <Text numberOfLines={1} style={{ ...textStyle.caption, color: c.textSecondary }}>{count}</Text> : null}
     </Glass>
   );
 }

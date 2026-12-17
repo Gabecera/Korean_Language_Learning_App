@@ -1,10 +1,12 @@
 import { SymbolView } from 'expo-symbols';
-import { ActionSheetIOS, Pressable, Text } from 'react-native';
+import { ActionSheetIOS, Pressable } from 'react-native';
 
 import { useTheme } from '../../constants/colors';
 import { chooseMakeup, markDayAway, SPREAD_NIGHTS, type Makeup } from '../../lib/makeup';
 import { nav } from '../../lib/nav';
 import { t } from '../../lib/i18n';
+import { Text } from '@/components/ui/text';
+import { textStyle } from '@/constants/typography';
 
 // Make-ups (Batch 6, lib/makeup.ts). Home: one line for a missed day spread over 3 nights (study schedule
 // Batch 5; the old "Make it up?" card is gone). Progress's missed column opens the choices as an action sheet
@@ -50,7 +52,7 @@ export function MakeupLine({ m, onChange }: { m: Makeup; onChange: () => void })
   return (
     <Pressable onPress={open} accessibilityRole="button" hitSlop={6} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 6 }}>
       <SymbolView name="calendar" size={14} tintColor={c.textSecondary} />
-      <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 13, color: c.textSecondary }}>
+      <Text maxFontSizeMultiplier={1.3} style={{ ...textStyle.note, color: c.textSecondary }}>
         {t(`${m.name} is spread over ${SPREAD_NIGHTS} nights · +${m.perNight} min`, `${m.name}을 ${SPREAD_NIGHTS}일에 나눠서 해요 · +${m.perNight}분`)}
       </Text>
     </Pressable>

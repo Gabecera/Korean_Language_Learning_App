@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Text, View, useColorScheme } from 'react-native';
+import { AccessibilityInfo, Animated, View, useColorScheme } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
 import { useTheme } from '../../constants/colors';
@@ -9,6 +9,8 @@ import type { MeterPart } from '../../lib/today';
 import { CHECKPOINTS } from '../../lib/exam-projection';
 import { Training, TrainingLabel } from './training';
 import { PlantWatering, WateringLabel } from './watering';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // Home's growth section (screen 14): the companion at its stage being watered by today's waves
 // (watering.tsx), "묘목 Sapling", "312 words remembered" (+ "+3 today"), "1 of 3 waves watered".
@@ -60,18 +62,18 @@ export function GrowthSection({ g, meter, wavesDone, buds, finished }: {
       </View>
 
       {/* Just the stage's name: no "3 of 5" (Gabe: users don't need to know how many stages there are) */}
-      <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={{ fontSize: 24, fontWeight: '700', color: c.ink }}>{isKo() ? g.name[0] : `${g.name[0]} ${g.name[1]}`}</Text>
+      <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={{ ...textStyle.heading, color: c.ink }}>{isKo() ? g.name[0] : `${g.name[0]} ${g.name[1]}`}</Text>
 
       {/* No progress bar to the next stage on purpose: only what you've grown, and today's gain */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Text style={{ fontSize: 15, color: c.textSecondary }}>{t(`${g.remembered} words remembered`, `기억하는 단어 ${g.remembered}개`)}</Text>
+        <Text style={{ ...textStyle.small, color: c.textSecondary }}>{t(`${g.remembered} words remembered`, `기억하는 단어 ${g.remembered}개`)}</Text>
         {g.today > 0 && (
           <View style={{
             borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, borderWidth: 1,
             backgroundColor: dark ? 'rgba(124,227,166,0.16)' : 'rgba(255,255,255,0.7)',
             borderColor: dark ? 'rgba(124,227,166,0.4)' : 'rgba(255,255,255,0.9)',
           }}>
-            <Text style={{ fontSize: 13, fontWeight: '600', color: dark ? '#B9FFD6' : '#14794A' }}>{t(`+${g.today} today`, `오늘 +${g.today}`)}</Text>
+            <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: dark ? '#B9FFD6' : '#14794A' }}>{t(`+${g.today} today`, `오늘 +${g.today}`)}</Text>
           </View>
         )}
       </View>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect, type Href } from 'expo-router';
-import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Switch, View } from 'react-native';
 import { PLACEHOLDER, getPreviewStage } from '../lib/growth';
 import { nav } from '../lib/nav';
 import { isDev } from '../lib/dev';
@@ -26,6 +26,8 @@ import { resetTodayGoals } from '../lib/daily-goal';
 import { reloadAppAsync } from 'expo';
 import { getUiLanguage, setUiLanguage, type UiLanguage } from '../lib/settings';
 import { locale, t } from '../lib/i18n';
+import { Text, TextInput } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 
 export default function SettingsScreen() {
@@ -109,7 +111,7 @@ export default function SettingsScreen() {
   const stepper = (value: number, onChange: (n: number) => void, step: number, min: number, max: number, name: string) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
       {stepButton('minus', () => onChange(value - step), value <= min, t(`Fewer ${name}`, `${name} 줄이기`))}
-      <Text style={{ minWidth: 36, textAlign: 'center', fontSize: 17, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'] }}>
+      <Text style={{ ...textStyle.body, fontFamily: font.semibold, minWidth: 36, textAlign: 'center', color: c.ink, fontVariant: ['tabular-nums'] }}>
         {value}
       </Text>
       {stepButton('plus', () => onChange(value + step), value >= max, t(`More ${name}`, `${name} 늘리기`))}
@@ -118,7 +120,7 @@ export default function SettingsScreen() {
   const row = { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 } as const;
   const label = { ...typography.label, color: c.muted } as const;
   const card = { ...glassCard(c), gap: 6 };
-  const field = { ...glassInput(c), fontSize: 16, paddingVertical: 10 };
+  const field = { ...glassInput(c), ...textStyle.small, paddingVertical: 10 };
   // What grows, drawn small: the warrior figure, or the plant's stage
   const growStage = getPreviewStage() ?? getMaxStage();
 
@@ -146,12 +148,12 @@ export default function SettingsScreen() {
                   borderWidth: 1, borderColor: on ? c.accent : c.glassEdge, backgroundColor: on ? c.glassChip : 'transparent',
                   opacity: pressed ? 0.6 : 1,
                 })}>
-                <Text style={{ fontSize: 16, fontWeight: on ? '700' : '500', color: c.ink }}>{l === 'en' ? 'English' : '한국어'}</Text>
+                <Text style={{ ...textStyle.small, fontFamily: on ? font.semibold : font.medium, color: c.ink }}>{l === 'en' ? 'English' : '한국어'}</Text>
               </Pressable>
             );
           })}
         </View>
-        <Text style={{ fontSize: 13, color: c.textSecondary }}>
+        <Text style={{ ...textStyle.note, color: c.textSecondary }}>
           {t('The app’s buttons and messages. Word meanings and sentence translations stay in English. The app restarts when you switch.',
             '앱의 버튼과 안내 문구에 적용됩니다. 단어 뜻과 예문 번역은 영어로 그대로 표시돼요. 바꾸면 앱이 다시 시작됩니다.')}
         </Text>
@@ -159,7 +161,7 @@ export default function SettingsScreen() {
 
       <Text style={label}>{t('YOUR NAME', '이름')}</Text>
       <View style={card}>
-        <Text style={{ fontSize: 13, color: c.textSecondary }}>{t('For Home’s greeting: “좋은 저녁이에요, 게이브 · Good evening, Gabe.” Leave empty for no name.', '홈 화면 인사에 쓰여요: “좋은 저녁이에요, 게이브”. 비워 두면 이름 없이 인사합니다.')}</Text>
+        <Text style={{ ...textStyle.note, color: c.textSecondary }}>{t('For Home’s greeting: “좋은 저녁이에요, 게이브 · Good evening, Gabe.” Leave empty for no name.', '홈 화면 인사에 쓰여요: “좋은 저녁이에요, 게이브”. 비워 두면 이름 없이 인사합니다.')}</Text>
         <TextInput value={name} onChangeText={setName} onEndEditing={() => setUserName(name)} onSubmitEditing={() => setUserName(name)}
               placeholder="Gabe" placeholderTextColor={c.muted} returnKeyType="done" autoCorrect={false} maxLength={30}
               accessibilityLabel={t('Your name', '이름')}
@@ -177,10 +179,10 @@ export default function SettingsScreen() {
           <View style={{ width: 52, height: 64, alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: c.glassChip }}>
             {companion === 'warrior'
               ? <WarriorFigure stage={growStage} size={0.42} />
-              : <Text style={{ fontSize: 34 }}>{PLACEHOLDER.plant[growStage - 1]}</Text>}
+              : <Text allowFontScaling={false} style={{ ...textStyle.title, fontFamily: font.regular }}>{PLACEHOLDER.plant[growStage - 1]}</Text>}
           </View>
-          <Text style={{ flex: 1, fontSize: 16, fontWeight: '600', color: c.ink }}>{companion === 'warrior' ? t('Warrior', '전사') : t('Plant', '식물')}</Text>
-          <Text style={{ fontSize: 15, color: c.textSecondary }}>{t('Change', '변경')}</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, flex: 1, color: c.ink }}>{companion === 'warrior' ? t('Warrior', '전사') : t('Plant', '식물')}</Text>
+          <Text style={{ ...textStyle.small, color: c.textSecondary }}>{t('Change', '변경')}</Text>
           <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
         </View>
       </Pressable>
@@ -188,38 +190,49 @@ export default function SettingsScreen() {
       <Text style={label}>{t('DAILY LIMITS', '하루 학습량')}</Text>
       <View style={[card, { gap: 10 }]}>
         <View style={row}>
-          <Text style={{ fontSize: 16, color: c.ink, flexShrink: 1 }}>{t('New words a day', '하루 새 단어')}</Text>
+          <Text style={{ ...textStyle.small, color: c.ink, flexShrink: 1 }}>{t('New words a day', '하루 새 단어')}</Text>
           {stepper(newPerDay, changeNew, NEW_PER_DAY_STEP, 0, NEW_PER_DAY_MAX, t('new words a day', '하루 새 단어'))}
         </View>
-        <Text style={{ fontSize: 13, color: c.textSecondary }}>
+        <Text style={{ ...textStyle.note, color: c.textSecondary }}>
           {t('How many words you haven’t studied yet are added to each day’s review.', '아직 공부하지 않은 단어를 하루 복습에 몇 개씩 넣을지 정합니다.')}
         </Text>
 
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
 
         <View style={row}>
-          <Text style={{ fontSize: 16, color: c.ink, flexShrink: 1 }}>{t('Limit reviews', '복습 개수 제한')}</Text>
+          <Text style={{ ...textStyle.small, color: c.ink, flexShrink: 1 }}>{t('Limit reviews', '복습 개수 제한')}</Text>
           <Switch value={reviewLimit !== null} accessibilityLabel={t('Limit reviews per day', '하루 복습 개수 제한')}
             onValueChange={(on) => changeReviewLimit(on ? DEFAULT_REVIEW_LIMIT : null)} />
         </View>
         {reviewLimit !== null && (
           <View style={row}>
-            <Text style={{ fontSize: 16, color: c.ink, flexShrink: 1 }}>{t('Reviews a day', '하루 복습')}</Text>
+            <Text style={{ ...textStyle.small, color: c.ink, flexShrink: 1 }}>{t('Reviews a day', '하루 복습')}</Text>
             {stepper(reviewLimit, changeReviewLimit, REVIEW_LIMIT_STEP, REVIEW_LIMIT_STEP, REVIEW_LIMIT_MAX, t('reviews a day', '하루 복습'))}
           </View>
         )}
         {reviewLimit !== null && (
           <View style={row}>
-            <Text style={{ fontSize: 14, color: c.textSecondary, flexShrink: 1 }}>{t(`Or type a number (1–${REVIEW_LIMIT_MAX})`, `직접 입력 (1–${REVIEW_LIMIT_MAX})`)}</Text>
+            <Text style={{ ...textStyle.small, color: c.textSecondary, flexShrink: 1 }}>{t(`Or type a number (1–${REVIEW_LIMIT_MAX})`, `직접 입력 (1–${REVIEW_LIMIT_MAX})`)}</Text>
             <TextInput value={reviewText} onChangeText={(t) => setReviewText(t.replace(/[^0-9]/g, ''))}
               onEndEditing={saveTypedReviews} onSubmitEditing={saveTypedReviews}
               keyboardType="number-pad" returnKeyType="done" maxLength={4} selectTextOnFocus
               accessibilityLabel={t('Reviews a day', '하루 복습')}
-              style={{ width: 90, textAlign: 'center', fontSize: 17, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'],
-                borderWidth: 1, borderColor: c.glassEdge, borderRadius: 14, paddingVertical: 8, backgroundColor: c.glassFill }} />
+              style={{
+                ...textStyle.body,
+                fontFamily: font.semibold,
+                width: 90,
+                textAlign: 'center',
+                color: c.ink,
+                fontVariant: ['tabular-nums'],
+                borderWidth: 1,
+                borderColor: c.glassEdge,
+                borderRadius: 14,
+                paddingVertical: 8,
+                backgroundColor: c.glassFill,
+}} />
           </View>
         )}
-        <Text style={{ fontSize: 13, color: c.textSecondary }}>
+        <Text style={{ ...textStyle.note, color: c.textSecondary }}>
           {reviewLimit === null
             ? t('No limit: every card that’s due is shown, so reviews never pile up. Recommended.', '제한 없음: 복습할 카드를 모두 보여 줘서 복습이 쌓이지 않아요. 추천합니다.')
             : t('Due cards over the limit wait until tomorrow, and they pile up if this happens often.', '제한을 넘는 카드는 내일로 미뤄지고, 이런 날이 많으면 복습이 쌓여요.')}
@@ -229,21 +242,32 @@ export default function SettingsScreen() {
       <Text style={label}>{t('STUDYING', '학습')}</Text>
       <View style={[card, { gap: 10 }]}>
         <View style={row}>
-          <Text style={{ fontSize: 16, color: c.ink, flexShrink: 1 }}>{t('Daily goal', '하루 목표')} <Text style={{ color: c.textSecondary }}>{t('· words a day', '· 하루 단어 수')}</Text></Text>
+          <Text style={{ ...textStyle.small, color: c.ink, flexShrink: 1 }}>{t('Daily goal', '하루 목표')} <Text style={{ color: c.textSecondary }}>{t('· words a day', '· 하루 단어 수')}</Text></Text>
           <TextInput value={goalText} onChangeText={(t) => setGoalText(t.replace(/[^0-9.,]/g, ''))}
             onEndEditing={() => saveGoal()} onSubmitEditing={() => saveGoal()}
             placeholder={t('Auto', '자동')} placeholderTextColor={c.textSecondary}
             keyboardType="decimal-pad" returnKeyType="done" maxLength={4} selectTextOnFocus
             accessibilityLabel={t('Daily goal in words a day. Empty means Auto', '하루 목표 단어 수. 비워 두면 자동')}
-            style={{ width: 90, textAlign: 'center', fontSize: 17, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'],
-              borderWidth: 1, borderColor: c.glassEdge, borderRadius: 14, paddingVertical: 8, backgroundColor: c.glassFill }} />
+            style={{
+              ...textStyle.body,
+              fontFamily: font.semibold,
+              width: 90,
+              textAlign: 'center',
+              color: c.ink,
+              fontVariant: ['tabular-nums'],
+              borderWidth: 1,
+              borderColor: c.glassEdge,
+              borderRadius: 14,
+              paddingVertical: 8,
+              backgroundColor: c.glassFill,
+}} />
         </View>
         {goalText !== '' && (
           <Pressable onPress={() => saveGoal('')} hitSlop={8} accessibilityRole="button" style={{ alignSelf: 'flex-start' }}>
-            <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{t('Back to Auto', '자동으로 되돌리기')}</Text>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{t('Back to Auto', '자동으로 되돌리기')}</Text>
           </Pressable>
         )}
-        <Text style={{ fontSize: 13, color: c.textSecondary }}>
+        <Text style={{ ...textStyle.note, color: c.textSecondary }}>
           {goalText === ''
             ? t('Auto: what’s left to your next exam’s goal is shared evenly over the weeks, and this week’s part over the study days left. Never more than 1.5× your usual day, never less than 1 word.',
               '자동: 다음 시험 목표까지 남은 양을 주마다 고르게 나누고, 이번 주 몫을 남은 공부 날에 나눕니다. 평소의 1.5배를 넘지 않고, 최소 1단어예요.')
@@ -254,11 +278,11 @@ export default function SettingsScreen() {
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
 
         <View style={row}>
-          <Text style={{ fontSize: 16, color: c.ink, flexShrink: 1 }}>{t('Starter words', '기본 단어')}</Text>
+          <Text style={{ ...textStyle.small, color: c.ink, flexShrink: 1 }}>{t('Starter words', '기본 단어')}</Text>
           <Switch value={starter} accessibilityLabel={t('Study the starter words', '기본 단어 공부하기')}
             onValueChange={(on) => { setStarterWords(on); setStarter(on); }} />
         </View>
-        <Text style={{ fontSize: 13, color: c.textSecondary }}>
+        <Text style={{ ...textStyle.note, color: c.textSecondary }}>
           {t('Practice words that come with the app, for free time. Your progress on them is kept when they’re off.',
             '앱에 들어 있는 연습용 단어예요. 시간 날 때 해 보세요. 꺼 두어도 진도는 남아 있어요.')}
         </Text>
@@ -267,10 +291,10 @@ export default function SettingsScreen() {
       <Text style={label}>{t('MEMORY', '기억')}</Text>
       <View style={[card, { gap: 10 }]}>
         <View style={row}>
-          <Text style={{ fontSize: 16, color: c.ink, flexShrink: 1 }}>{t('Target recall', '목표 기억률')}</Text>
+          <Text style={{ ...textStyle.small, color: c.ink, flexShrink: 1 }}>{t('Target recall', '목표 기억률')}</Text>
           {stepper(targetRecall, changeRecall, 1, TARGET_RECALL_MIN, TARGET_RECALL_MAX, t('target recall', '목표 기억률'))}
         </View>
-        <Text style={{ fontSize: 13, color: c.textSecondary }}>
+        <Text style={{ ...textStyle.note, color: c.textSecondary }}>
           {t(`${targetRecall}%: a word comes back when you’d still remember it about ${targetRecall} times out of 100.`,
             `${targetRecall}%: 100번 중 ${targetRecall}번 정도는 기억할 수 있을 때 단어가 다시 나와요.`)}
           {targetRecall < DEFAULT_TARGET_RECALL ? t(' Lower means longer gaps and fewer reviews, but you’ll forget more.', ' 낮추면 간격이 길어지고 복습이 줄지만, 더 많이 잊어버려요.')
@@ -283,20 +307,20 @@ export default function SettingsScreen() {
       <Text style={label}>{t('REAL-SPEECH CHECKS', '실제 말하기 듣기 확인')}</Text>
       <View style={[card, { gap: 10 }]}>
         <View style={row}>
-          <Text style={{ fontSize: 16, color: c.ink, flexShrink: 1 }}>{t('Checks a day', '하루 확인 개수')}</Text>
+          <Text style={{ ...textStyle.small, color: c.ink, flexShrink: 1 }}>{t('Checks a day', '하루 확인 개수')}</Text>
           {stepper(checksPerDay, (n) => { setMasteryPerDay(n); setChecks(getMasteryPerDay()); }, 1, 0, MASTERY_PER_DAY_MAX, t('real-speech checks a day', '하루 확인 개수'))}
         </View>
-        <Text style={{ fontSize: 13, color: c.textSecondary }}>
+        <Text style={{ ...textStyle.note, color: c.textSecondary }}>
           {checksPerDay === 0
             ? t('Off: checks only happen when you tap 🎧.', '끔: 🎧를 누를 때만 확인해요.')
             : t(`Up to ${checksPerDay} words a day: tricky words that became solid first, then words that look learned. Checks you start with 🎧 are extra and don’t count.`,
               `하루 최대 ${checksPerDay}단어: 어려웠다가 익숙해진 단어부터, 그다음 다 배운 것 같은 단어를 확인해요. 🎧로 직접 시작한 확인은 따로 세지 않아요.`)}
         </Text>
         <View style={row}>
-          <Text style={{ fontSize: 16, color: c.ink, flexShrink: 1 }}>{t('Replays', '다시 듣기')}</Text>
+          <Text style={{ ...textStyle.small, color: c.ink, flexShrink: 1 }}>{t('Replays', '다시 듣기')}</Text>
           {stepper(replays, (n) => { setMasteryReplays(n); setReplays(getMasteryReplays()); }, 1, MASTERY_REPLAYS_MIN, MASTERY_REPLAYS_MAX, t('replays per clip', '클립당 다시 듣기'))}
         </View>
-        <Text style={{ fontSize: 13, color: c.textSecondary }}>{t('How many times you can play a clip again after the first time.', '처음 들은 뒤 클립을 다시 들을 수 있는 횟수예요.')}</Text>
+        <Text style={{ ...textStyle.note, color: c.textSecondary }}>{t('How many times you can play a clip again after the first time.', '처음 들은 뒤 클립을 다시 들을 수 있는 횟수예요.')}</Text>
       </View>
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -306,21 +330,21 @@ export default function SettingsScreen() {
             { text: t('Cancel', '취소'), style: 'cancel' },
             { text: t('Clear', '지우기'), style: 'destructive', onPress: () => { clearReports(); setReports([]); } },
           ])}>
-            <Text style={{ fontSize: 13, fontWeight: '600', color: c.amberText }}>{t('Clear', '지우기')}</Text>
+            <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.amberText }}>{t('Clear', '지우기')}</Text>
           </Pressable>
         )}
       </View>
-      {reports.length === 0 && <Text style={{ fontSize: 14, color: c.textSecondary }}>{t('No reports yet.', '아직 신고가 없어요.')}</Text>}
+      {reports.length === 0 && <Text style={{ ...textStyle.small, color: c.textSecondary }}>{t('No reports yet.', '아직 신고가 없어요.')}</Text>}
       {reports.map((r) => (
         <View key={r.id} style={card}>
           <ReportStatusPill status={r.status} sent={!!r.sent} isNew={r.status !== r.seen_status} />
-          <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{r.word ?? '—'} · {REPORT_KIND[r.kind] ?? r.kind}</Text>
-          {!!r.detail && <Text selectable style={{ fontSize: 14, color: c.ink }}>{r.detail}</Text>}
-          <Text style={{ fontSize: 12, color: c.textSecondary }}>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{r.word ?? '—'} · {REPORT_KIND[r.kind] ?? r.kind}</Text>
+          {!!r.detail && <Text selectable style={{ ...textStyle.small, color: c.ink }}>{r.detail}</Text>}
+          <Text style={{ ...textStyle.caption, color: c.textSecondary }}>
             {new Date(r.created_at).toLocaleString(locale())}{r.voice_id ? ` · ${t('voice', '목소리')} ${r.voice_id.slice(r.voice_id.indexOf('-') + 1)}` : ''}
           </Text>
           {!!r.reply && (
-            <Text selectable style={{ fontSize: 14, color: c.ink, marginTop: 2 }}>
+            <Text selectable style={{ ...textStyle.small, color: c.ink, marginTop: 2 }}>
               <Text style={{ fontWeight: '600' }}>{t('Reply: ', '답변: ')}</Text>{r.reply}
             </Text>
           )}
@@ -329,26 +353,26 @@ export default function SettingsScreen() {
 
       <Text style={label}>{t('HIDDEN VOICES', '숨긴 목소리')}</Text>
       <View style={card}>
-        <Text style={{ fontSize: 16, color: c.ink }}>{t(`${hidden} voice${hidden === 1 ? '' : 's'} hidden after “Audio sounds wrong”`, `“소리가 이상해요”로 숨긴 목소리 ${hidden}개`)}</Text>
+        <Text style={{ ...textStyle.small, color: c.ink }}>{t(`${hidden} voice${hidden === 1 ? '' : 's'} hidden after “Audio sounds wrong”`, `“소리가 이상해요”로 숨긴 목소리 ${hidden}개`)}</Text>
         {hidden > 0 && (
           <Pressable onPress={() => { restoreHiddenVoices(); setHidden(0); }}>
-            <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>{t('Bring them all back', '모두 되돌리기')}</Text>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{t('Bring them all back', '모두 되돌리기')}</Text>
           </Pressable>
         )}
       </View>
 
       <Text style={label}>{t('RECORDINGS ON THIS PHONE', '이 휴대폰의 녹음')}</Text>
       <View style={card}>
-        <Text style={{ fontSize: 16, color: c.ink, fontVariant: ['tabular-nums'] }}>
+        <Text style={{ ...textStyle.small, color: c.ink, fontVariant: ['tabular-nums'] }}>
           {storage
             ? t(`${storage.words} word${storage.words === 1 ? '' : 's'}`, `단어 ${storage.words}개`) + ` · ${(storage.bytes / 1024 / 1024).toFixed(1)} MB`
             : t('Measuring…', '계산 중…')}
         </Text>
-        <Text style={{ fontSize: 13, color: c.textSecondary }}>
+        <Text style={{ ...textStyle.note, color: c.textSecondary }}>
           {t('Voices for words you added are downloaded when they’re due in the next 3 days, and removed when a word isn’t due for 14 days or more. Built-in words’ voices are part of the app.',
             '직접 추가한 단어의 목소리는 3일 안에 복습할 때 내려받고, 14일 이상 복습이 없으면 지웁니다. 기본 단어의 목소리는 앱에 들어 있어요.')}
         </Text>
-        <Text style={{ fontSize: 13, color: c.textSecondary }}>
+        <Text style={{ ...textStyle.note, color: c.textSecondary }}>
           {t('Dictionary voice: recordings of words from 한국어기초사전, National Institute of Korean Language (CC BY-SA 2.0 KR). Every 4th time a word you added comes up, a real person says it.',
             '사전 목소리: 국립국어원 한국어기초사전의 단어 녹음 (CC BY-SA 2.0 KR). 직접 추가한 단어가 4번째 나올 때마다 실제 사람이 읽어 줘요.')}
         </Text>
@@ -358,14 +382,14 @@ export default function SettingsScreen() {
         <Pressable style={card} onPress={() => nav.push('/dev-tools' as Href)} accessibilityRole="button">
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <SymbolView name="hammer.fill" size={16} tintColor={c.textSecondary} />
-            <Text style={{ flex: 1, fontSize: 16, fontWeight: '600', color: c.ink }}>{t('Developer tools', '개발자 도구')}</Text>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, flex: 1, color: c.ink }}>{t('Developer tools', '개발자 도구')}</Text>
             <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
           </View>
         </Pressable>
       )}
 
       <View style={{ paddingHorizontal: 4 }}>
-        <Text style={{ fontSize: 13, color: c.textSecondary }}>
+        <Text style={{ ...textStyle.note, color: c.textSecondary }}>
           {t('When you tap Check my writing, that piece (with its word list, style and course level) is sent to an AI service (Claude, by Anthropic) for feedback. Up to 10 checks a day. Nothing is sent if you finish without checking.',
             '‘글 확인’을 누르면 그 글(단어 목록, 문체, 과정 수준 포함)이 피드백을 위해 AI 서비스(Anthropic의 Claude)로 보내집니다. 하루 최대 10번. 확인하지 않고 끝내면 아무것도 보내지 않아요.')}
         </Text>

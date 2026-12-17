@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Share, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 
 import { useTheme } from '../constants/colors';
 import { YouglishPlayer, type YouglishEvent, type YouglishHandle } from '../components/youglish-player';
 import { nav } from '../lib/nav';
+import { Text, TextInput } from '@/components/ui/text';
 
 // TEMPORARY (mastery test Part 2, step 1): checks how the YouGlish widget behaves in the app
 // before the real build. Settings → Developer tools → YouGlish test. Removed in step 4.

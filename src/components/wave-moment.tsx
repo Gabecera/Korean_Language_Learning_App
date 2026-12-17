@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Pressable, Text, View, useColorScheme } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Pressable, View, useColorScheme } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -17,6 +17,8 @@ import { Glass } from './glass/glass';
 import { GlowButton } from './glass/glow-button';
 import { isKo, t } from '../lib/i18n';
 import { WAVE_NAMES } from '../lib/waves';
+import { Text, AnimatedText } from '@/components/ui/text';
+import { font, textStyle, display } from '@/constants/typography';
 
 // The end-of-wave moment (screen 16, docs/plans/simple-home-and-add.md "End-of-wave moment").
 // After each required wave of Today's review: title, the can pouring this wave's drop into the
@@ -207,8 +209,8 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
       {/* Tap anywhere above the buttons skips to the end */}
       <Pressable style={{ flex: 1, alignItems: 'center', gap: 6 }} onPress={() => setSkip(true)}
         accessibilityHint={t('Skips the animation', '애니메이션 건너뛰기')}>
-        <Text accessibilityRole="header" style={{ fontSize: 32, fontWeight: '700', letterSpacing: -0.5, color: c.ink, textAlign: 'center' }}>{title}</Text>
-        <Text style={{ fontSize: 16, color: c.textSecondary, textAlign: 'center' }}>{sub}</Text>
+        <Text accessibilityRole="header" style={{ ...textStyle.title, letterSpacing: -0.5, color: c.ink, textAlign: 'center' }}>{title}</Text>
+        <Text style={{ ...textStyle.small, color: c.textSecondary, textAlign: 'center' }}>{sub}</Text>
 
         {/* The scene in a glass panel (330 × 300, radius 40) with a soft green glow; the panel clips the
             close-up camera so the zoom stays inside the glass */}
@@ -232,12 +234,12 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
             from={isBonus ? done : Math.max(0, done - 1)} skip={skip} onLanded={() => setLanded(true)} test={practice || !!info.test} />
           )}
           {showSparkle && (
-            <Animated.Text style={{
-              position: 'absolute', top: 6, right: 10, fontSize: 34,
+            <AnimatedText allowFontScaling={false} style={{
+              position: 'absolute', top: 6, right: 10, ...display(34),
               opacity: sparkle, transform: [{ scale: sparkle.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }],
             }}>
               {isBonus ? (warrior ? '🎁' : '☀️') : '✨'}
-            </Animated.Text>
+            </AnimatedText>
           )}
         </View>
         </Animated.View>
@@ -266,13 +268,13 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
                       : <View key={i}>{icon}</View>;
                   })}
                 </View>
-                <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{wateredLine(info.parts, done)}</Text>
+                <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{wateredLine(info.parts, done)}</Text>
               </>
             )}
           </Animated.View>
         )}
         {info.exam && <ReadyGain g={info.exam} boss={warrior} />}
-        {under && <Text style={{ fontSize: 15, color: c.textSecondary, marginTop: 10 }}>{under}</Text>}
+        {under && <Text style={{ ...textStyle.small, color: c.textSecondary, marginTop: 10 }}>{under}</Text>}
 
         {/* Progress chips: hidden when 0 */}
         {!isBonus && (info.rescued > 0 || info.gained > 0 || !!info.exam?.earned.length) && (
@@ -280,17 +282,17 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
             {/* A gear checkpoint crossed tonight (announced once) */}
             {info.exam?.earned.map((k) => (
               <View key={k} style={{ backgroundColor: c.goodBg, borderWidth: 1, borderColor: c.goodEdge, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 }}>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: c.goodText }}>{t(`${gearLabel(k, !warrior)} earned ✓`, `${gearLabel(k, !warrior)} 획득 ✓`)}</Text>
+                <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.goodText }}>{t(`${gearLabel(k, !warrior)} earned ✓`, `${gearLabel(k, !warrior)} 획득 ✓`)}</Text>
               </View>
             ))}
             {info.rescued > 0 && (
               <View style={{ backgroundColor: c.goodBg, borderWidth: 1, borderColor: c.goodEdge, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: c.goodText }}>{t(`${info.rescued} ${info.rescued === 1 ? 'word' : 'words'} rescued`, `단어 ${info.rescued}개 구출`)}</Text>
+                <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.goodText }}>{t(`${info.rescued} ${info.rescued === 1 ? 'word' : 'words'} rescued`, `단어 ${info.rescued}개 구출`)}</Text>
               </View>
             )}
             {info.gained > 0 && (
               <Glass radius={10} blur={false} style={{ paddingHorizontal: 10, paddingVertical: 5 }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: c.textSecondary }}>{t(`+${info.gained} remembered`, `+${info.gained} 기억함`)}</Text>
+                <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.textSecondary }}>{t(`+${info.gained} remembered`, `+${info.gained} 기억함`)}</Text>
               </Glass>
             )}
           </View>
@@ -302,11 +304,11 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
         <GlowButton label={info.next ? t(`Next: ${info.next}`, `다음: ${info.next}`) : t('Done', '완료')} size="lg" onPress={info.next ? onNext : onDone} />
         {info.next ? (
           <Pressable onPress={onDone} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 4 }}>
-            <Text style={{ fontSize: 15, color: c.textSecondary }}>{t('Done for now', '여기까지 할게요')}</Text>
+            <Text style={{ ...textStyle.small, color: c.textSecondary }}>{t('Done for now', '여기까지 할게요')}</Text>
           </Pressable>
         ) : bonus ? (
           <Pressable onPress={bonus.start} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 4 }}>
-            <Text style={{ fontSize: 15, color: c.textSecondary }}>{t(`Optional: ${bonus.label ?? 'easy words'} · ${bonus.minutes} min`, `선택: ${bonus.label ?? '쉬운 단어'} · ${bonus.minutes}분`)}</Text>
+            <Text style={{ ...textStyle.small, color: c.textSecondary }}>{t(`Optional: ${bonus.label ?? 'easy words'} · ${bonus.minutes} min`, `선택: ${bonus.label ?? '쉬운 단어'} · ${bonus.minutes}분`)}</Text>
           </Pressable>
         ) : null}
       </View>

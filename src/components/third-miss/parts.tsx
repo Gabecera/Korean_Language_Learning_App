@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { useTheme } from '../../constants/colors';
 import { t } from '../../lib/i18n';
 import { capsule } from '../glass/form';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // Small shared pieces of the third-miss activities (study schedule Batch 7)
 
@@ -12,12 +14,12 @@ export function ActivityHeader({ title, step, onSkip }: { title: string; step?: 
   const c = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-      <Text style={{ flex: 1, color: c.textSecondary, fontSize: 14, fontWeight: '700', letterSpacing: 0.6 }} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+      <Text style={{ ...textStyle.small, fontFamily: font.semibold, flex: 1, color: c.textSecondary, letterSpacing: 0.6 }} numberOfLines={1} maxFontSizeMultiplier={1.3}>
         {title.toUpperCase()}{step ? ` · ${step}` : ''}
       </Text>
       {onSkip && (
         <Pressable onPress={onSkip} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('Skip this activity', '이 활동 건너뛰기')}>
-          <Text style={{ color: c.textSecondary, fontSize: 15, fontWeight: '600' }} maxFontSizeMultiplier={1.3}>{t('Skip', '건너뛰기')}</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.textSecondary }} maxFontSizeMultiplier={1.3}>{t('Skip', '건너뛰기')}</Text>
         </Pressable>
       )}
     </View>
@@ -29,7 +31,7 @@ export function Capsule({ label, onPress, accessibilityLabel }: { label: string;
   const c = useTheme();
   return (
     <Pressable onPress={onPress} style={capsule(c)} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}>
-      <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }} maxFontSizeMultiplier={1.3}>{label}</Text>
+      <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }} maxFontSizeMultiplier={1.3}>{label}</Text>
     </Pressable>
   );
 }
@@ -51,7 +53,7 @@ export function findWord(sentence: string, word: string): [number, number] | nul
 export function Highlighted({ sentence, word, size = 20 }: { sentence: string; word: string; size?: number }) {
   const c = useTheme();
   const at = findWord(sentence, word);
-  const style = { color: c.ink, fontSize: size, lineHeight: size * 1.45 };
+  const style = { color: c.ink, fontFamily: font.regular, fontSize: size, lineHeight: size * 1.5 }; // a Korean sentence: 1.5 × line height
   if (!at) return <Text style={style} lineBreakStrategyIOS="hangul-word">{sentence}</Text>;
   return (
     <Text style={style} lineBreakStrategyIOS="hangul-word">

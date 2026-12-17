@@ -1,8 +1,10 @@
 import { useImperativeHandle, useRef, useState, type ComponentType, type Ref } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { WebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
 
 import { useTheme } from '../constants/colors';
+import { Text } from '@/components/ui/text';
+import { textStyle } from '@/constants/typography';
 
 // The package types WebView<P = undefined> with props WebViewProps & P, which TypeScript reduces to
 // never (no props allowed). Same component, typed with its real props.
@@ -133,7 +135,7 @@ export function YouglishPlayer({ query, components = YG_HIDDEN, onEvent, ref }: 
         onError={(e) => onEvent({ type: 'loadError', message: e.nativeEvent.description })}
         style={{ height, backgroundColor: c.background }}
       />
-      <Text style={{ fontSize: 12, color: c.textSecondary, textAlign: 'center' }}>Powered by YouGlish.com</Text>
+      <Text style={{ ...textStyle.caption, color: c.textSecondary, textAlign: 'center' }}>Powered by YouGlish.com</Text>
     </View>
   );
 }

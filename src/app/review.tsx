@@ -1,6 +1,6 @@
 import { askDetails } from '../lib/report-prompt';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, Easing, Keyboard, Linking, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Animated, Easing, Keyboard, Linking, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { UndoToast } from '../components/undo-toast';
@@ -59,6 +59,8 @@ import { saveReason, shouldAsk, trickyRoomSec } from '../lib/third-miss';
 import type { Reason } from '../lib/tricky';
 import { ThirdMissQuestion } from '../components/third-miss/question';
 import { TrickyActivity } from '../components/third-miss/activity';
+import { Text, TextInput } from '@/components/ui/text';
+import { font, textStyle } from '@/constants/typography';
 
 type Side = 'audio' | 'written';
 type Kind = 'word' | 'sentence';
@@ -851,7 +853,7 @@ export default function ReviewScreen() {
         <Stack.Screen options={{ headerShown: false }} />
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: 14, paddingVertical: 24 }}>
           <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink, textAlign: 'center' }]}>수고했어요!</Text>
-          <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>
+          <Text style={{ ...textStyle.heading, color: c.ink, textAlign: 'center' }}>
             {title}
           </Text>
           {hw && (
@@ -862,8 +864,8 @@ export default function ReviewScreen() {
                 [tricky.length, word],
               ] as const).map(([n, label]) => (
                 <View key={label} style={{ flex: 1, alignItems: 'center', gap: 2 }}>
-                  <Text style={{ fontSize: 28, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{n}</Text>
-                  <Text style={{ fontSize: 13, color: c.textSecondary }}>{label}</Text>
+                  <Text style={{ ...textStyle.title, color: c.ink, fontVariant: ['tabular-nums'] }}>{n}</Text>
+                  <Text style={{ ...textStyle.note, color: c.textSecondary }}>{label}</Text>
                 </View>
               ))}
             </View>
@@ -874,19 +876,19 @@ export default function ReviewScreen() {
               {tricky.map((w) => (
                 <Pressable key={w.id} onPress={() => nav.push({ pathname: '/hints', params: { ids: w.id } })}
                   style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                  <Text style={{ color: c.ink, fontSize: 17, fontWeight: '600' }}>{w.word}</Text>
-                  <Text style={{ color: c.textSecondary, fontSize: 15, flexShrink: 1, textAlign: 'right' }} numberOfLines={2}>{w.meaning}</Text>
+                  <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{w.word}</Text>
+                  <Text style={{ ...textStyle.small, color: c.textSecondary, flexShrink: 1, textAlign: 'right' }} numberOfLines={2}>{w.meaning}</Text>
                   <SymbolView name="lightbulb" size={15} tintColor={c.textSecondary} />
                 </Pressable>
               ))}
               {tricky.length > 0 && (
                 <Pressable onPress={() => nav.push({ pathname: '/hints', params: { ids: tricky.map((w) => w.id).join(',') } })}
-                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 4, height: 44, borderRadius: 22, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 4, minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
                   <SymbolView name="lightbulb" size={14} tintColor={c.ink} />
-                  <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>{tr('Learn them: hanja hints', '한자 힌트로 익히기')}</Text>
+                  <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{tr('Learn them: hanja hints', '한자 힌트로 익히기')}</Text>
                 </Pressable>
               )}
-              <Text style={{ color: c.textSecondary, fontSize: 13 }}>
+              <Text style={{ ...textStyle.note, color: c.textSecondary }}>
                 {examMode
                   ? tricky.length > 0
                     ? tr('You pressed Repeat or Hard on these at least once.', '이 단어들에서 다시나 어려움을 한 번 이상 눌렀어요.')
@@ -1000,8 +1002,8 @@ export default function ReviewScreen() {
       <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.center}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink, fontSize: 40 }]}>수고했어요!</Text>
-          <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>{tr(`${SHORT_MIN} minutes done ✓`, `${SHORT_MIN}분 끝 ✓`)}</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>수고했어요!</Text>
+          <Text style={{ ...textStyle.heading, color: c.ink, textAlign: 'center' }}>{tr(`${SHORT_MIN} minutes done ✓`, `${SHORT_MIN}분 끝 ✓`)}</Text>
           <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
             {hwMin
               ? tr(`${hwMin} min of homework left, due tomorrow.`, `숙제 ${hwMin}분 남았어요. 내일까지예요.`)
@@ -1023,8 +1025,8 @@ export default function ReviewScreen() {
       <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={[styles.center, { gap: 12 }]}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink, fontSize: 40 }]}>수고했어요!</Text>
-          <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>{tr(`${unitName ?? 'Unit'} reviewed ✓`, `${unitName ?? '단원'} 복습 끝 ✓`)}</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>수고했어요!</Text>
+          <Text style={{ ...textStyle.heading, color: c.ink, textAlign: 'center' }}>{tr(`${unitName ?? 'Unit'} reviewed ✓`, `${unitName ?? '단원'} 복습 끝 ✓`)}</Text>
           {goal && goalBefore && after && (
             <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
               {tr(`${goal.target.name} earned so far ${pct(goalBefore.earned)} → ${pct(after.earned)}${up > 0 ? ` · +${up}` : ''}`, `${goal.target.name} 지금까지 얻은 점수 ${pct(goalBefore.earned)} → ${pct(after.earned)}${up > 0 ? ` · +${up}` : ''}`)}
@@ -1047,8 +1049,8 @@ export default function ReviewScreen() {
       <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.center}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink, fontSize: 40 }]}>수고했어요!</Text>
-          <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>{tr('Early words done ✓', '미리 할 단어 끝 ✓')}</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>수고했어요!</Text>
+          <Text style={{ ...textStyle.heading, color: c.ink, textAlign: 'center' }}>{tr('Early words done ✓', '미리 할 단어 끝 ✓')}</Text>
           <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
             {tr(`${doneCount} ${doneCount === 1 ? 'word' : 'words'} that would have come up while you're away.`, `자리 비울 때 나올 단어 ${doneCount}개를 미리 했어요.`)}
           </Text>
@@ -1068,18 +1070,18 @@ export default function ReviewScreen() {
       <View style={[styles.screen, { paddingTop: insets.top + 24, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={[styles.center, { gap: 12 }]}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink, fontSize: 40 }]}>수고했어요!</Text>
-          <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>{tr('Cram done ✓', '벼락치기 끝 ✓')}</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>수고했어요!</Text>
+          <Text style={{ ...textStyle.heading, color: c.ink, textAlign: 'center' }}>{tr('Cram done ✓', '벼락치기 끝 ✓')}</Text>
           <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
             {tr(`${doneCount} ${doneCount === 1 ? 'word' : 'words'} right`, `${doneCount}개 맞힘`)} · {cramExam?.name ?? tr('Exam', '시험')}
           </Text>
           {cramBefore && after && (
             <Glass radius={24} blur={false} style={{ alignSelf: 'stretch', padding: 16, gap: 10 }}>
-              <Text style={{ fontSize: 17, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>
+              <Text style={{ ...textStyle.button, color: c.ink, fontVariant: ['tabular-nums'] }}>
                 {tr('Earned so far', '지금까지 얻은 점수')} {pct(cramBefore.earned)} → {pct(after.earned)}{up > 0 ? ` · +${up}` : ''}
               </Text>
               <ExamChart p={after} compact height={90} flash={{ from: { day: after.history.at(-1)!.day, value: cramBefore.earned }, times: 1 }} />
-              <Text style={{ fontSize: 13, color: c.textSecondary }}>
+              <Text style={{ ...textStyle.note, color: c.textSecondary }}>
                 {tr('Crammed words fade faster, so they’ll come back in your waves soon. That’s expected.', '벼락치기한 단어는 빨리 잊혀서 곧 웨이브에 다시 나와요. 정상이에요.')}
               </Text>
             </Glass>
@@ -1099,8 +1101,8 @@ export default function ReviewScreen() {
       <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.center}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink, fontSize: 40 }]}>수고했어요!</Text>
-          <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>{name ? tr(`${name} made up ✓`, `${name} 보충 끝 ✓`) : tr('That day made up ✓', '그날 보충 끝 ✓')}</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>수고했어요!</Text>
+          <Text style={{ ...textStyle.heading, color: c.ink, textAlign: 'center' }}>{name ? tr(`${name} made up ✓`, `${name} 보충 끝 ✓`) : tr('That day made up ✓', '그날 보충 끝 ✓')}</Text>
           <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
             {tr(`${total} ${total === 1 ? 'card' : 'cards'} that were due ${name ? `on ${name}` : 'then'}. It counts for your streak this week.`,
               `${name ?? '그날'} 할 카드 ${total}장이었어요. 이번 주 연속 기록에 들어가요.`)}
@@ -1144,9 +1146,9 @@ export default function ReviewScreen() {
         <ScrollView style={{ marginHorizontal: -20 }} showsVerticalScrollIndicator={false}
           contentContainerStyle={{ flexGrow: 1, gap: 14, paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12 }}>
         <View style={[styles.center, { flex: undefined, flexGrow: 1 }]}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink, fontSize: 40 }]}>{total > 0 ? '수고했어요!' : '다 했어요!'}</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>{total > 0 ? '수고했어요!' : '다 했어요!'}</Text>
           {wavesMode && (
-            <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>
+            <Text style={{ ...textStyle.heading, color: c.ink, textAlign: 'center' }}>
               {phase === 'bonus' ? (catchUp ? tr('Catch-up done ✓', '따라잡기 끝 ✓') : tr('Bonus done ✓', '보너스 끝 ✓')) : tr('Done for today ✓', '오늘 할 일 끝 ✓')}
             </Text>
           )}
@@ -1182,7 +1184,7 @@ export default function ReviewScreen() {
           {/* The optional bonus wave: easy words that are due. Skipping it is never shown anywhere. */}
           {bonus.length > 0 && (
             <Glass radius={26} blur={false} style={{ alignSelf: 'stretch', padding: 16, gap: 10 }}>
-              <Text style={{ color: c.ink, fontSize: 17, fontWeight: '700' }}>
+              <Text style={{ ...textStyle.button, color: c.ink }}>
                 {(() => {
                   const exam = waves ? bonus.filter((w) => waves.exam.has(w.word.id)).length : 0;
                   if (exam) return tr(`${exam} exam word${exam === 1 ? '' : 's'} left · do them tonight?`, `시험 단어 ${exam}개 남음 · 오늘 밤에 할까요?`);
@@ -1198,7 +1200,7 @@ export default function ReviewScreen() {
                   return `Got time? ${parts} word${bonus.length === 1 ? '' : 's'} · about ${min} min`;
                 })()}
               </Text>
-              <Text style={{ color: c.textSecondary, fontSize: 14 }}>
+              <Text style={{ ...textStyle.small, color: c.textSecondary }}>
                 {waves && bonus.some((w) => waves.exam.has(w.word.id))
                   ? (() => {
                       const min = Math.max(1, Math.round((bonus.length * (waves.budget?.secPerCard ?? 18)) / 60));
@@ -1209,12 +1211,12 @@ export default function ReviewScreen() {
               </Text>
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <Pressable onPress={startBonus} accessibilityRole="button"
-                  style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'center', height: 44, borderRadius: 22, backgroundColor: c.glassChip, borderWidth: 1, borderColor: c.glassEdge, opacity: pressed ? 0.7 : 1 })}>
-                  <Text style={{ color: c.ink, fontSize: 15, fontWeight: '700' }}>{tr('Keep going', '계속하기')}</Text>
+                  style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 22, backgroundColor: c.glassChip, borderWidth: 1, borderColor: c.glassEdge, opacity: pressed ? 0.7 : 1 })}>
+                  <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{tr('Keep going', '계속하기')}</Text>
                 </Pressable>
                 <Pressable onPress={() => setBonusOffered(false)} accessibilityRole="button"
-                  style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'center', height: 44, borderRadius: 22, opacity: pressed ? 0.6 : 1 })}>
-                  <Text style={{ color: c.textSecondary, fontSize: 15, fontWeight: '600' }}>{tr('Not tonight', '오늘은 안 할게요')}</Text>
+                  style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 22, opacity: pressed ? 0.6 : 1 })}>
+                  <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.textSecondary }}>{tr('Not tonight', '오늘은 안 할게요')}</Text>
                 </Pressable>
               </View>
             </Glass>
@@ -1300,7 +1302,7 @@ export default function ReviewScreen() {
           <SymbolView name="xmark" size={16} weight="semibold" tintColor={c.ink} />
         </Glass>
         <Glass radius={16} style={{ flexShrink: 1, paddingHorizontal: 14, paddingVertical: 7 }}>
-          <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ color: c.ink, fontSize: 14, fontWeight: '600' }}>{group.name}</Text>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{group.name}</Text>
         </Glass>
         {side === 'written' ? (
           <Glass radius={20} onPress={() => nav.push({ pathname: '/edit-word', params: { id: card.id } })} accessibilityRole="button"
@@ -1331,7 +1333,7 @@ export default function ReviewScreen() {
               <View style={[styles.fill, { backgroundColor: c.drop, width: `${(progressDone / Math.max(1, total)) * 100}%` }]} />
             </View>
           )}
-          <Text maxFontSizeMultiplier={1.2} style={{ color: c.textSecondary, fontSize: 13, fontVariant: ['tabular-nums'] }}>{progressDone} / {total}{hw ? tr(' done', ' 완료') : ''}</Text>
+          <Text maxFontSizeMultiplier={1.2} style={{ ...textStyle.note, color: c.textSecondary, fontVariant: ['tabular-nums'] }}>{progressDone} / {total}{hw ? tr(' done', ' 완료') : ''}</Text>
         </View>
         {waves && (() => {
           const w = waveOf.get(card.id) ?? 4;
@@ -1374,7 +1376,7 @@ export default function ReviewScreen() {
               {!keyboardUp && <SoundWave seed={card.id} progress={sweep} />}
               <PlayButton size={keyboardUp ? 64 : 104} playing={playing}
                 onPress={() => play('word')} accessibilityLabel={tr('Play the word again', '단어 다시 듣기')} />
-              {!keyboardUp && <Text style={{ fontSize: 14, color: c.textSecondary }}>{tr('Tap to play again', '눌러서 다시 듣기')}</Text>}
+              {!keyboardUp && <Text style={{ ...textStyle.small, color: c.textSecondary }}>{tr('Tap to play again', '눌러서 다시 듣기')}</Text>}
               {!keyboardUp && (
                 <View style={styles.row}>
                   {[false, true].map((isSlow) => (
@@ -1382,7 +1384,7 @@ export default function ReviewScreen() {
                       onPress={() => { setSlow(isSlow); play('word', isSlow); }}
                       accessibilityRole="button" accessibilityState={{ selected: slow === isSlow }}
                       style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
-                      <Text style={{ color: c.ink, fontWeight: slow === isSlow ? '700' : '600', fontSize: 13 }}>{isSlow ? '0.75×' : '1×'}</Text>
+                      <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{isSlow ? '0.75×' : '1×'}</Text>
                     </Glass>
                   ))}
                 </View>
@@ -1391,7 +1393,7 @@ export default function ReviewScreen() {
           </View>
 
           <View style={{ gap: 10 }}>
-            <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>{tr('Guess the written form', '들은 단어 쓰기')}</Text>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{tr('Guess the written form', '들은 단어 쓰기')}</Text>
             <TextInput
               value={guess}
               onChangeText={setGuess}
@@ -1415,9 +1417,9 @@ export default function ReviewScreen() {
             <Glass radius={16} blur={false} onPress={() => play('word')} accessibilityRole="button" accessibilityLabel={tr('Replay the word', '단어 다시 듣기')}
               style={styles.smallPill}>
               <SymbolView name="speaker.wave.2.fill" size={13} tintColor={c.ink} />
-              <Text style={{ color: c.ink, fontWeight: '600', fontSize: 13 }}>{tr('Replay', '다시 듣기')}</Text>
+              <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{tr('Replay', '다시 듣기')}</Text>
             </Glass>
-            <Text style={{ color: c.textSecondary, fontSize: 13 }}>
+            <Text style={{ ...textStyle.note, color: c.textSecondary }}>
               {!variant ? tr('Phone voice (recordings not made yet)', '휴대폰 음성 (녹음이 아직 없어요)')
                 : voiceNumber === 0 ? tr(variant.label, `사전 · 예문 ${voiceName(variant.label.replace(/^Dictionary · sentence /, ''))}`) // the dictionary voice (not one of the numbered voices)
                 : tr(`${variant.label} · voice ${voiceNumber} of ${variants.length}`, `${voiceName(variant.label)} · 목소리 ${voiceNumber}/${variants.length}`)}
@@ -1426,29 +1428,29 @@ export default function ReviewScreen() {
               <Glass radius={16} blur={false} onPress={() => nav.push({ pathname: '/hints', params: { ids: card.id } })}
                 accessibilityRole="button" accessibilityLabel={tr('Hint: hanja for this word', '힌트: 이 단어의 한자')} style={styles.smallPill}>
                 <SymbolView name="lightbulb" size={13} tintColor={c.ink} />
-                <Text style={{ color: c.ink, fontSize: 13, fontWeight: '600' }}>{tr('Hint', '힌트')}</Text>
+                <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{tr('Hint', '힌트')}</Text>
               </Glass>
               <Glass radius={16} blur={false} onPress={() => { stopAll(); nav.push({ pathname: '/mastery', params: { id: card.id, from: 'review' } }); }}
                 accessibilityRole="button" accessibilityLabel={tr('Test this word in real speech', '실제 말하기에서 이 단어 확인')} style={styles.smallPill}>
                 <SymbolView name="headphones" size={13} tintColor={c.ink} />
-                <Text style={{ color: c.ink, fontSize: 13, fontWeight: '600' }}>{tr('Real speech', '실제 말하기')}</Text>
+                <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{tr('Real speech', '실제 말하기')}</Text>
               </Glass>
               <Glass radius={16} blur={false} onPress={report} accessibilityRole="button" accessibilityLabel={tr('Report a problem', '문제 신고')} style={styles.smallPill}>
                 <SymbolView name="flag" size={13} tintColor={c.textSecondary} />
-                <Text style={{ color: c.textSecondary, fontSize: 13, fontWeight: '600' }}>{tr('Report', '신고')}</Text>
+                <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.textSecondary }}>{tr('Report', '신고')}</Text>
               </Glass>
             </View>
-            <Text style={{ color: c.ink, fontSize: 17, textAlign: 'center' }}>{card.meaning}</Text>
+            <Text style={{ ...textStyle.body, color: c.ink, textAlign: 'center' }}>{card.meaning}</Text>
 
             {/* Your answer: correct = green edge + glow, otherwise amber (never red) */}
             {result && (
               <View style={[styles.answerRow, result === 'Correct'
                 ? { backgroundColor: c.goodBg, borderColor: c.goodEdge, boxShadow: `0 0 18px ${c.goodBg}` }
                 : { backgroundColor: c.amberBg, borderColor: c.amberEdge }]}>
-                <Text style={{ color: c.textSecondary, fontSize: 13 }}>
-                  {tr('Your answer', '내 답')}  <Text style={{ color: c.ink, fontSize: 15 }}>{guess.trim()}</Text>
+                <Text style={{ ...textStyle.note, color: c.textSecondary }}>
+                  {tr('Your answer', '내 답')}  <Text style={{ ...textStyle.small, color: c.ink }}>{guess.trim()}</Text>
                 </Text>
-                <Text style={{ color: result === 'Correct' ? c.goodText : c.amberText, fontWeight: '700', fontSize: 13 }}>{result === 'Correct' ? tr('Correct', '정답') : result}</Text>
+                <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: result === 'Correct' ? c.goodText : c.amberText }}>{result === 'Correct' ? tr('Correct', '정답') : result}</Text>
               </View>
             )}
 
@@ -1458,17 +1460,17 @@ export default function ReviewScreen() {
                 <Glass radius={14} blur={false} onPress={() => play('sentence')} accessibilityRole="button" accessibilityLabel={tr('Play sentence', '예문 듣기')}
                   style={[styles.smallPill, { paddingVertical: 5 }]}>
                   <SymbolView name="play.fill" size={11} tintColor={c.ink} />
-                  <Text style={{ color: c.ink, fontWeight: '600', fontSize: 13 }}>{tr('Play sentence', '예문 듣기')}</Text>
+                  <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{tr('Play sentence', '예문 듣기')}</Text>
                 </Glass>
               </View>
-              <Text style={{ color: c.ink, fontSize: 17 }}>{card.sentenceKo}</Text>
+              <Text style={{ ...textStyle.sentence, color: c.ink }}>{card.sentenceKo}</Text>
               {showTranslation && (
-                <Text selectable style={{ color: c.textSecondary, fontSize: 15 }}>
+                <Text selectable style={{ ...textStyle.small, color: c.textSecondary }}>
                   {card.sentenceEn || tr('No translation yet. Add one with ✎ Edit.', '아직 번역이 없어요. ✎ 수정에서 추가하세요.')}
                 </Text>
               )}
               <Pressable onPress={() => setShowTranslation((v) => !v)} hitSlop={8} accessibilityRole="button">
-                <Text style={{ color: c.textSecondary, fontWeight: '600', fontSize: 13 }}>
+                <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.textSecondary }}>
                   {showTranslation ? tr('Hide translation', '번역 숨기기') : tr('Show translation (English)', '번역 보기 (영어)')}
                 </Text>
               </Pressable>
@@ -1482,7 +1484,7 @@ export default function ReviewScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={tr('I know it: this word won\'t come up anymore', '알아요: 이 단어는 이제 안 나와요')}
                 style={{ alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 16 }}>
-                <Text style={{ color: c.ink, fontSize: 14, fontWeight: '600' }}>{tr('I know it ✓', '알아요 ✓')}</Text>
+                <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{tr('I know it ✓', '알아요 ✓')}</Text>
               </Glass>
             )}
             <View style={styles.row}>
@@ -1505,21 +1507,21 @@ const styles = StyleSheet.create({
   nav: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingVertical: 10 },
   roundButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   header: { gap: 8, paddingBottom: 8 },
-  modeLine: { fontSize: 12, fontWeight: '600', letterSpacing: 0.3 },
-  groupLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 1 },
+  modeLine: { ...textStyle.caption, fontFamily: font.semibold, letterSpacing: 0.3 },
+  groupLabel: { ...textStyle.caption, fontFamily: font.semibold, letterSpacing: 1 },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'stretch' },
   track: { flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' },
   fill: { height: 6, borderRadius: 3 },
   body: { flex: 1, justifyContent: 'space-between', paddingVertical: 12 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14 },
-  hint: { fontSize: 15 },
+  hint: { ...textStyle.small },
   row: { flexDirection: 'row', gap: 8 },
   smallPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 13, paddingVertical: 7 },
-  input: { height: 54, borderWidth: 1, borderRadius: 18, borderCurve: 'continuous', paddingHorizontal: 18, fontSize: 18, fontWeight: '500' },
-  capsule: { height: 52, borderRadius: 26, borderCurve: 'continuous', borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
-  capsuleText: { fontSize: 16, fontWeight: '600' },
+  input: { ...textStyle.body, fontFamily: font.medium, minHeight: 54, borderWidth: 1, borderRadius: 18, borderCurve: 'continuous', paddingHorizontal: 18 },
+  capsule: { minHeight: 52, borderRadius: 26, borderCurve: 'continuous', borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
+  capsuleText: { ...textStyle.small, fontFamily: font.semibold },
   textButton: { alignItems: 'center', paddingVertical: 14 },
-  word: { fontSize: 52, fontWeight: '700' },
+  word: { ...textStyle.word }, // the Korean word: 40 Bold
   answerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', alignSelf: 'stretch', borderWidth: 1, borderRadius: 16, borderCurve: 'continuous', paddingHorizontal: 14, paddingVertical: 10 },
   exampleHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
 });

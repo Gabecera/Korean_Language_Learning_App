@@ -1,5 +1,6 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { useFonts } from 'expo-font';
 import { useEffect } from 'react';
 import { audioModeReady } from '../lib/audio-mode';
 import { useColorScheme } from 'react-native';
@@ -27,8 +28,19 @@ const navLight = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background
 // the last screen, e.g. Developer tools, and without this it had nothing under it, so ✕ couldn't close it
 export const unstable_settings = { anchor: '(tabs)' };
 
+// Pretendard, the app's one font (constants/typography.ts). Bundled with the app, so it loads offline.
+const FONTS = {
+  'Pretendard-Regular': require('../../assets/fonts/pretendard/Pretendard-Regular.otf'),
+  'Pretendard-Medium': require('../../assets/fonts/pretendard/Pretendard-Medium.otf'),
+  'Pretendard-SemiBold': require('../../assets/fonts/pretendard/Pretendard-SemiBold.otf'),
+  'Pretendard-Bold': require('../../assets/fonts/pretendard/Pretendard-Bold.otf'),
+};
+
 export default function RootLayout() {
   const colorScheme = useColorScheme();
+  // The splash stays up until the fonts are ready, so text never flashes in the system font.
+  // If they fail to load, the app still opens (in the system font).
+  const [fontsLoaded, fontError] = useFonts(FONTS);
   // Signs in (anonymously the first time) and backs up your words in the background
   useEffect(() => {
     // A simulator bot's phone is open (Developer tools → Open bot's phone): no sync, no restore, no
@@ -48,6 +60,7 @@ export default function RootLayout() {
   useEffect(() => {
     setCurrentPath(pathname);
   }, [pathname]);
+  if (!fontsLoaded && !fontError) return null;
   return (
     <ThemeProvider value={colorScheme === 'dark' ? navDark : navLight}>
       <AnimatedSplashOverlay />

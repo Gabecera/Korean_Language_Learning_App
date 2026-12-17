@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Modal, Pressable, Text, View, useColorScheme } from 'react-native';
+import { AccessibilityInfo, Animated, Modal, Pressable, View, useColorScheme } from 'react-native';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
@@ -10,6 +10,8 @@ import { nav } from '../lib/nav';
 import { t } from '../lib/i18n';
 import { Glass } from './glass/glass';
 import { BAR, TabPill, barBottom } from './tab-bar';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // The + menu (screen 05): the screen blurs and dims, five labeled round buttons fan out above
 // the + (Group · Quiz · Homework · Set · Words, Words nearest the thumb), and + turns into ✕.
@@ -135,11 +137,11 @@ function Item({ item, reduce, delay, onPress }: {
     <Animated.View style={{ opacity, transform: [{ translateY }, { scale }] }}>
       <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t(`Add ${item.label.toLowerCase()}`, `${item.label} 추가`)}
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 16, opacity: pressed ? 0.7 : 1 })}>
-        <Text style={{ fontSize: 17, fontWeight: '500', color: words ? c.goodText : c.ink }}>{item.label}</Text>
+        <Text style={{ ...textStyle.body, fontFamily: font.medium, color: words ? c.goodText : c.ink }}>{item.label}</Text>
         <Glass radius={CIRCLE / 2} blur={false} style={{ width: CIRCLE, height: CIRCLE, alignItems: 'center', justifyContent: 'center' }}>
           {item.icon
             ? <SymbolView name={item.icon} size={22} tintColor={c.ink} />
-            : <Text style={{ fontSize: 22, fontWeight: '700', color: c.good }}>가</Text>}
+            : <Text style={{ ...textStyle.heading, color: c.good }}>가</Text>}
         </Glass>
       </Pressable>
     </Animated.View>

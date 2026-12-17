@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { DatePicker, Host } from '@expo/ui/swift-ui';
 
@@ -12,6 +12,8 @@ import { AWAY_NAMES, EVENT_KINDS, addEvent, hasEndDate, deleteEvent, eventLabel,
 import { dayStart } from '../lib/exams';
 import { nav } from '../lib/nav';
 import { isKo, t } from '../lib/i18n';
+import { Text, TextInput } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // Add or edit a project / presentation (review waves Part 5): /event?group=<id>&kind=presentation (new)
 // or /event?group=<id>&id=<event id>. The nights before it are busy nights (lighter vocab).
@@ -43,7 +45,7 @@ export default function EventScreen() {
 
   const label = { ...typography.label, color: c.muted } as const;
   const card = glassCard(c);
-  const note = { fontSize: 13, color: c.textSecondary } as const;
+  const note = { ...textStyle.note, color: c.textSecondary } as const;
 
   function save() {
     if (!draft.name.trim()) return;
@@ -67,7 +69,7 @@ export default function EventScreen() {
     <ScrollView style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ flex: 1, ...typography.title, fontSize: 28, color: c.ink }}>{away ? (existing ? t('Edit away days', '자리 비움 수정') : t('New away days', '새 자리 비움'))
+        <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ flex: 1, ...typography.title, color: c.ink }}>{away ? (existing ? t('Edit away days', '자리 비움 수정') : t('New away days', '새 자리 비움'))
           : isBreak ? (existing ? t('Edit school break', '방학 수정') : t('New school break', '새 방학'))
           : isKo() ? `${existing ? '' : '새 '}${eventLabel(draft.kind)}${existing ? ' 수정' : ''}` : `${existing ? 'Edit' : 'New'} ${eventLabel(draft.kind).toLowerCase()}`}</Text>
         <CloseButton c={c} onPress={() => nav.back()} label={t('Close without saving', '저장하지 않고 닫기')} />
@@ -146,7 +148,7 @@ export default function EventScreen() {
       <GlowButton label={existing ? t('Save', '저장') : away ? t('Add away days', '자리 비움 추가') : isBreak ? t('Add school break', '방학 추가') : t(`Add ${eventLabel(draft.kind).toLowerCase()}`, `${eventLabel(draft.kind)} 추가`)} onPress={save} disabled={!draft.name.trim()} />
       {existing && (
         <Pressable onPress={remove} style={{ alignItems: 'center', paddingVertical: 12 }}>
-          <Text style={{ fontSize: 15, fontWeight: '600', color: c.amberText }}>{t('Delete', '삭제')}</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.amberText }}>{t('Delete', '삭제')}</Text>
         </Pressable>
       )}
     </ScrollView>

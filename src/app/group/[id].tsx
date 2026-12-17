@@ -1,6 +1,6 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ActionSheetIOS, Alert, LayoutAnimation, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActionSheetIOS, Alert, LayoutAnimation, Pressable, ScrollView, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { Button as UIButton, DatePicker, Host, Image as UIImage, Menu } from '@expo/ui/swift-ui';
@@ -33,6 +33,8 @@ import { writingCount } from '../../lib/writing';
 import { setMenu, type CourseCtx } from '../../lib/course-menus';
 import { josa, shortDate, t } from '../../lib/i18n';
 import { answerAfterEnd, courseStatus } from '../../lib/course-state';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // A course as a path (docs/plans/course-path.md): one main button (this course's next homework), then a
 // vertical line through the units in order, with a flag after the units each exam covers and a divider
@@ -78,7 +80,7 @@ export default function GroupScreen() {
     return (
       <AuroraBackground>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-          <Text style={{ color: c.ink, fontSize: 17 }}>{t('This course no longer exists.', '이 과정은 더 이상 없어요.')}</Text>
+          <Text style={{ ...textStyle.body, color: c.ink }}>{t('This course no longer exists.', '이 과정은 더 이상 없어요.')}</Text>
           <Pressable onPress={() => nav.back()}><Text style={{ color: c.ink, fontWeight: '600' }}>{t('Back', '뒤로')}</Text></Pressable>
         </View>
       </AuroraBackground>
@@ -317,8 +319,8 @@ export default function GroupScreen() {
       body = (
         <Pressable onPress={() => toggleOpen(key)} accessibilityRole="button" accessibilityLabel={`${name}, ${sub}`} accessibilityHint={t('Opens this unit', '단원 열기')}
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 28, opacity: pressed ? 0.6 : 1 })}>
-          <Text numberOfLines={1} lineBreakStrategyIOS="hangul-word" style={{ flex: 1, fontSize: 17, fontWeight: '600', color: c.ink }}>{name}</Text>
-          <Text numberOfLines={1} style={{ fontSize: 13, color: share >= 1 ? c.goodText : c.textSecondary }}>{sub}</Text>
+          <Text numberOfLines={1} lineBreakStrategyIOS="hangul-word" style={{ ...textStyle.body, fontFamily: font.semibold, flex: 1, color: c.ink }}>{name}</Text>
+          <Text numberOfLines={1} style={{ ...textStyle.note, color: share >= 1 ? c.goodText : c.textSecondary }}>{sub}</Text>
         </Pressable>
       );
     } else {
@@ -326,8 +328,8 @@ export default function GroupScreen() {
         <Glass radius={24} blur={false} style={{ padding: 14, gap: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
             <Pressable onPress={() => toggleOpen(key)} accessibilityRole="button" accessibilityLabel={`${name}, ${sub}`} accessibilityHint={t('Closes this unit', '단원 닫기')} style={{ flex: 1, gap: 2 }}>
-              <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.3} style={{ fontSize: 19, fontWeight: '700', color: c.ink }}>{name}</Text>
-              <Text style={{ fontSize: 13, color: c.textSecondary }}>{t(`${words.length} word${words.length === 1 ? '' : 's'}`, `단어 ${words.length}개`)}{own.length > 1 ? t(` · ${setsDone} of ${own.length} sets done`, ` · 세트 ${own.length}개 중 ${setsDone}개 완료`) : ''}</Text>
+              <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.3} style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{name}</Text>
+              <Text style={{ ...textStyle.note, color: c.textSecondary }}>{t(`${words.length} word${words.length === 1 ? '' : 's'}`, `단어 ${words.length}개`)}{own.length > 1 ? t(` · ${setsDone} of ${own.length} sets done`, ` · 세트 ${own.length}개 중 ${setsDone}개 완료`) : ''}</Text>
               <OfflineLine status={wordsOffline(words.map((w) => w.id), offline)} c={c} />
             </Pressable>
             {u && (
@@ -352,7 +354,7 @@ export default function GroupScreen() {
             </View>
           )}
           {words.length === 0 && (
-            <Text style={{ fontSize: 13, color: c.textSecondary }}>{t('No words yet. Add some with Add words, or move words here from a set.', '아직 단어가 없어요. 단어 추가로 넣거나 다른 세트에서 옮겨 오세요.')}</Text>
+            <Text style={{ ...textStyle.note, color: c.textSecondary }}>{t('No words yet. Add some with Add words, or move words here from a set.', '아직 단어가 없어요. 단어 추가로 넣거나 다른 세트에서 옮겨 오세요.')}</Text>
           )}
 
           {words.length > 0 && (
@@ -374,18 +376,18 @@ export default function GroupScreen() {
 
           {u && dating === u.id && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 16, borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip }}>
-              <Text style={{ fontSize: 14, color: c.ink }}>{t('Quiz date', '퀴즈 날짜')}</Text>
+              <Text style={{ ...textStyle.small, color: c.ink }}>{t('Quiz date', '퀴즈 날짜')}</Text>
               <Host matchContents>
                 <DatePicker selection={draftDate} displayedComponents={['date']} onDateChange={setDraftDate} />
               </Host>
               <View style={{ flex: 1 }} />
               {quiz && (
                 <Pressable onPress={() => { setUnitQuiz(u, null); setDating(null); refresh(); }} hitSlop={8}>
-                  <Text style={{ fontSize: 14, color: c.amberText }}>{t('Remove', '삭제')}</Text>
+                  <Text style={{ ...textStyle.small, color: c.amberText }}>{t('Remove', '삭제')}</Text>
                 </Pressable>
               )}
               <Pressable onPress={() => { setUnitQuiz(u, dayStart(draftDate.getTime())); setDating(null); refresh(); }} hitSlop={8}>
-                <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>{t('Done', '완료')}</Text>
+                <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{t('Done', '완료')}</Text>
               </Pressable>
             </View>
           )}
@@ -420,7 +422,7 @@ export default function GroupScreen() {
   rows.push((first, last) => (
     <PathRow key="add" first={first} last={last} node={<SymbolView name="plus.circle.fill" size={24} tintColor={c.textSecondary} />}>
       <Pressable onPress={newUnit} accessibilityRole="button" style={({ pressed }) => ({ minHeight: 28, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
-        <Text style={{ fontSize: 16, fontWeight: '600', color: c.textSecondary }}>{t('New unit', '새 단원')}</Text>
+        <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.textSecondary }}>{t('New unit', '새 단원')}</Text>
       </Pressable>
     </PathRow>
   ));
@@ -450,14 +452,14 @@ export default function GroupScreen() {
           <SymbolView name="chevron.left" size={16} weight="semibold" tintColor={c.ink} />
         </Glass>
         <Text numberOfLines={1} pointerEvents="none"
-          style={{ position: 'absolute', left: 120, right: 120, bottom: 20, textAlign: 'center', fontSize: 16, fontWeight: '600', color: c.ink, opacity: pastTitle ? 1 : 0 }}>
+          style={{ ...textStyle.small, fontFamily: font.semibold, position: 'absolute', left: 120, right: 120, bottom: 20, textAlign: 'center', color: c.ink, opacity: pastTitle ? 1 : 0 }}>
           {group.name}
         </Text>
         <Glass radius={20} onPress={() => nav.push({ pathname: '/add-words', params: { group: group.id } })} hitSlop={8}
           accessibilityRole="button" accessibilityLabel={t('Add words to this course', '이 과정에 단어 추가')}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 40 }}>
           <SymbolView name="plus" size={14} weight="semibold" tintColor={c.ink} />
-          <Text maxFontSizeMultiplier={1.2} style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>{t('Add words', '단어 추가')}</Text>
+          <Text maxFontSizeMultiplier={1.2} style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{t('Add words', '단어 추가')}</Text>
         </Glass>
       </View>
 
@@ -479,7 +481,7 @@ export default function GroupScreen() {
               </Menu>
             </Host>
           </View>
-          <Text style={{ fontSize: 14, color: c.textSecondary }}>{t(`${group.words.length} words${units.length ? ` · ${units.length} unit${units.length === 1 ? '' : 's'}` : ''}`, `단어 ${group.words.length}개${units.length ? ` · 단원 ${units.length}개` : ''}`)}</Text>
+          <Text style={{ ...textStyle.small, color: c.textSecondary }}>{t(`${group.words.length} words${units.length ? ` · ${units.length} unit${units.length === 1 ? '' : 's'}` : ''}`, `단어 ${group.words.length}개${units.length ? ` · 단원 ${units.length}개` : ''}`)}</Text>
           <OfflineLine status={wordsOffline(group.words.map((w) => w.id), offline)} c={c} />
           {nearest && nearestP && (
             <Pressable onPress={() => nav.push({ pathname: '/exam-details', params: { id: nearest.id } })} accessibilityRole="button"
@@ -488,7 +490,7 @@ export default function GroupScreen() {
                 borderWidth: 1, borderColor: nearestP.amber ? c.amberEdge : c.goodEdge, backgroundColor: nearestP.amber ? c.amberBg : c.goodBg, opacity: pressed ? 0.6 : 1,
               })}>
               <SymbolView name="graduationcap.fill" size={13} tintColor={nearestP.amber ? c.amberText : c.goodText} />
-              <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ flexShrink: 1, fontSize: 13, fontWeight: '600', color: nearestP.amber ? c.amberText : c.goodText }}>
+              <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ ...textStyle.label, fontFamily: font.semibold, flexShrink: 1, color: nearestP.amber ? c.amberText : c.goodText }}>
                 {examWhen(nearest)} · {nearestP.days === 0 ? '화이팅!' : nearestP.amber ? t('a little short', '조금 부족') : t('on track ✓', '순조로워요 ✓')}
               </Text>
             </Pressable>
@@ -502,7 +504,7 @@ export default function GroupScreen() {
                   borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1,
                 })}>
                 <SymbolView name={ev.kind === 'project' ? 'folder.fill' : ev.kind === 'away' ? (ev.name === 'Trip' || ev.name === '여행' ? 'airplane' : 'bed.double.fill') : ev.kind === 'break' ? 'sun.max.fill' : 'person.wave.2.fill'} size={13} tintColor={c.ink} />
-                <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ flexShrink: 1, fontSize: 13, fontWeight: '600', color: d < 0 ? c.textSecondary : c.ink }}>
+                <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ ...textStyle.label, fontFamily: font.semibold, flexShrink: 1, color: d < 0 ? c.textSecondary : c.ink }}>
                   {hasEndDate(ev.kind)
                     ? `${ev.name || eventLabel(ev.kind)} · ${awayRange(ev)}`
                     : `${ev.name || eventLabel(ev.kind)} · ${relativeDay(ev.date)}${d < 0 ? t(' · done', ' · 끝') : d >= 1 && d <= busyNights ? t(' · vocab light tonight', ' · 오늘 밤 단어 가볍게') : ''}`}
@@ -512,10 +514,10 @@ export default function GroupScreen() {
           })}
           {(status.state === 'light' || status.state === 'stop') && (
             <Glass radius={20} style={{ marginTop: 8, paddingHorizontal: 16, paddingVertical: 14, gap: 10 }}>
-              <Text style={{ fontSize: 15, fontWeight: '700', color: c.ink }}>
+              <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>
                 {status.state === 'stop' ? t('Stopped · words paused', '멈춤 · 단어 쉬는 중') : t('Light review · Mon, Wed, Fri', '가볍게 복습 · 월, 수, 금')}
               </Text>
-              <Text style={{ fontSize: 13, color: c.textSecondary }}>
+              <Text style={{ ...textStyle.note, color: c.textSecondary }}>
                 {status.state === 'stop'
                   ? t('Nothing is deleted. Its words don’t come up until you start again.', '아무것도 지워지지 않았어요. 다시 시작할 때까지 단어가 나오지 않아요.')
                   : t('About 5 minutes on those days. No new words or homework.', '그날만 5분 정도예요. 새 단어나 숙제는 없어요.')}
@@ -526,15 +528,15 @@ export default function GroupScreen() {
             </Glass>
           )}
           {status.state === 'break' && status.breakEvent && (
-            <Text style={{ fontSize: 13, color: c.textSecondary, marginTop: 4 }}>
+            <Text style={{ ...textStyle.note, color: c.textSecondary, marginTop: 4 }}>
               {t(`School break until ${shortDate(status.breakEvent.endDate)} · no new words or homework`, `${shortDate(status.breakEvent.endDate)}까지 방학 · 새 단어와 숙제 없음`)}
             </Text>
           )}
           {/* New course (study schedule Batch 3): asked once, until it has a dated exam. Exam words need a date */}
           {!askTestSkipped && !exams.some((e) => e.date !== null) && (
             <Glass radius={20} style={{ marginTop: 8, paddingHorizontal: 16, paddingVertical: 14, gap: 10 }}>
-              <Text style={{ fontSize: 15, fontWeight: '700', color: c.ink }}>{t('When’s your next test?', '다음 시험이 언제예요?')}</Text>
-              <Text style={{ fontSize: 13, color: c.textSecondary }}>{t('Exam words start a week or two before it, a few each night.', '시험 1~2주 전부터 매일 밤 시험 단어가 조금씩 나와요.')}</Text>
+              <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{t('When’s your next test?', '다음 시험이 언제예요?')}</Text>
+              <Text style={{ ...textStyle.note, color: c.textSecondary }}>{t('Exam words start a week or two before it, a few each night.', '시험 1~2주 전부터 매일 밤 시험 단어가 조금씩 나와요.')}</Text>
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <PathPill icon="calendar.badge.plus" label={t('Add date', '날짜 추가')} onPress={() => nav.push({ pathname: '/exam', params: { group: group.id, kind: 'quiz' } })} />
                 <PathPill icon="xmark" label={t('Skip', '건너뛰기')} onPress={skipAskTest} />
@@ -548,7 +550,7 @@ export default function GroupScreen() {
         {/* The path */}
         <View>
           {units.length === 0 && noUnitWords.length === 0 && (
-            <Text style={{ fontSize: 14, color: c.textSecondary, marginBottom: 12 }}>
+            <Text style={{ ...textStyle.small, color: c.textSecondary, marginBottom: 12 }}>
               {t('Start with a unit (like “Unit 1” or “1과”), then add its words. Each day’s words become a homework set.', '먼저 단원(예: “1과”)을 만들고 단어를 추가하세요. 하루에 추가한 단어가 숙제 세트 하나가 돼요.')}
             </Text>
           )}

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Text } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 
 import { useTheme } from '../constants/colors';
@@ -7,6 +6,8 @@ import { getAccount } from '../lib/account';
 import { nav } from '../lib/nav';
 import { t } from '../lib/i18n';
 import { Glass } from './glass/glass';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // The round glass avatar at the top right of Home: opens Profile (streak, Progress, Settings).
 // Shows the first letter of your name (Settings), else of your backup email, else a person icon.
@@ -26,7 +27,7 @@ export function AvatarButton({ name = '' }: { name?: string }) {
     <Glass radius={20} onPress={open} accessibilityRole="button" accessibilityLabel={t('Profile', '프로필')} hitSlop={6}
       style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
       {shown
-        ? <Text maxFontSizeMultiplier={1.2} style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{shown}</Text>
+        ? <Text maxFontSizeMultiplier={1.2} style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{shown}</Text>
         : <SymbolView name="person.fill" size={17} tintColor={c.ink} />}
     </Glass>
   );

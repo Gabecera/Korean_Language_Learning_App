@@ -1,4 +1,4 @@
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import type { Href } from 'expo-router';
 
@@ -9,6 +9,8 @@ import { Glass } from '../glass/glass';
 import { GlowButton } from '../glass/glow-button';
 import { nav } from '../../lib/nav';
 import { t } from '../../lib/i18n';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // Home's Next card (screen 14; glass look from YourHome2.dc.html): "UP NEXT", the single next thing
 // and one glowing Continue button. Done state (screen 2): "수고했어요! Done for today ✓", optional
@@ -41,10 +43,10 @@ export function NextCard({ step, onGo, onSkip, onShort, note, comeback = null, n
                     ...(b.done ? { backgroundColor: c.good } : isNow ? { borderWidth: 2, borderColor: c.good } : { borderWidth: 1.5, borderColor: c.muted }) }}>
                     {b.done
                       ? <SymbolView name="checkmark" size={11} weight="bold" tintColor={c.onGood} />
-                      : <Text maxFontSizeMultiplier={1.2} style={{ fontSize: 12, fontWeight: '700', color: isNow ? c.good : c.muted }}>{i + 1}</Text>}
+                      : <Text maxFontSizeMultiplier={1.2} style={{ ...textStyle.caption, fontFamily: font.semibold, color: isNow ? c.good : c.muted }}>{i + 1}</Text>}
                   </View>
-                  <Text maxFontSizeMultiplier={1.4} numberOfLines={1} style={{ flex: 1, fontSize: 16, fontWeight: isNow ? '700' : '500', color: b.done ? c.textSecondary : c.ink }}>{b.name}</Text>
-                  <Text maxFontSizeMultiplier={1.4} style={{ fontSize: 14, color: b.done ? c.goodText : c.textSecondary, fontVariant: ['tabular-nums'] }}>
+                  <Text maxFontSizeMultiplier={1.4} numberOfLines={1} style={{ ...textStyle.small, fontFamily: isNow ? font.semibold : font.medium, flex: 1, color: b.done ? c.textSecondary : c.ink }}>{b.name}</Text>
+                  <Text maxFontSizeMultiplier={1.4} style={{ ...textStyle.small, color: b.done ? c.goodText : c.textSecondary, fontVariant: ['tabular-nums'] }}>
                     {b.done ? t(`done · ${b.minutes} min`, `완료 · ${b.minutes}분`) : t(`${b.minutes} min`, `${b.minutes}분`)}
                   </Text>
                 </View>
@@ -55,8 +57,8 @@ export function NextCard({ step, onGo, onSkip, onShort, note, comeback = null, n
       ) : (
         <>
           <Text style={{ ...typography.label, color: c.muted }}>{t('Up next', '다음 할 일')}</Text>
-          <Text style={{ fontSize: 22, fontWeight: '700', color: c.ink }}>{upNextTitle(step.title)}</Text>
-          <Text style={{ fontSize: 15, color: c.textSecondary, marginBottom: 12 }} numberOfLines={2}>{step.detail}</Text>
+          <Text style={{ ...textStyle.heading, color: c.ink }}>{upNextTitle(step.title)}</Text>
+          <Text style={{ ...textStyle.small, color: c.textSecondary, marginBottom: 12 }} numberOfLines={2}>{step.detail}</Text>
         </>
       )}
       <GlowButton label={list ? t(`Continue: ${current?.name ?? BLOCK_NAMES.homework}`, `계속하기: ${current?.name ?? BLOCK_NAMES.homework}`) : step.button}
@@ -64,14 +66,14 @@ export function NextCard({ step, onGo, onSkip, onShort, note, comeback = null, n
       {/* Only 5 minutes (study schedule Batch 5): 5 minutes of the block the button opens */}
       {block && onShort && (
         <Pressable onPress={onShort} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', marginTop: 10 }}>
-          <Text maxFontSizeMultiplier={1.5} style={{ fontSize: 14, color: c.textSecondary }}>{t('Only 5 minutes', '5분만 하기')}</Text>
+          <Text maxFontSizeMultiplier={1.5} style={{ ...textStyle.small, color: c.textSecondary }}>{t('Only 5 minutes', '5분만 하기')}</Text>
         </Pressable>
       )}
       {/* Homework first, with tonight's waiting wave as a quiet second choice */}
       {'also' in step && step.also && <AlsoLine {...step.also} />}
       {(step.kind === 'quiz' || step.kind === 'warmup') && (
         <Pressable onPress={onSkip} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', marginTop: 10 }}>
-          <Text style={{ fontSize: 14, color: c.textSecondary }}>{step.skip}</Text>
+          <Text style={{ ...textStyle.small, color: c.textSecondary }}>{step.skip}</Text>
         </Pressable>
       )}
       {comeback && <NoteLine text={comeback} icon="arrow.uturn.backward" />}
@@ -87,7 +89,7 @@ function AlsoLine({ label, href }: { label: string; href: Href }) {
   return (
     <Pressable onPress={() => nav.push(href)} accessibilityRole="button" hitSlop={8}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', marginTop: 12, opacity: pressed ? 0.6 : 1 })}>
-      <Text maxFontSizeMultiplier={1.5} style={{ fontSize: 15, fontWeight: '600', color: c.textSecondary }}>{label}</Text>
+      <Text maxFontSizeMultiplier={1.5} style={{ ...textStyle.small, fontFamily: font.semibold, color: c.textSecondary }}>{label}</Text>
       <SymbolView name="chevron.right" size={11} tintColor={c.muted} />
     </Pressable>
   );
@@ -107,7 +109,7 @@ function NoteLine({ text, icon = 'calendar' }: { text: string; icon?: 'calendar'
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', marginTop: 10 }}>
       <SymbolView name={icon} size={13} tintColor={c.textSecondary} />
-      <Text style={{ fontSize: 13, color: c.textSecondary, flexShrink: 1, textAlign: 'center' }}>{text}</Text>
+      <Text style={{ ...textStyle.note, color: c.textSecondary, flexShrink: 1, textAlign: 'center' }}>{text}</Text>
     </View>
   );
 }
@@ -117,19 +119,19 @@ export function DoneCard({ optional, onOpen, goOverAgain, note, backlog, comebac
   return (
     <Glass style={{ padding: 18, gap: 12 }}>
       <View style={{ alignItems: 'center', gap: 2 }}>
-        <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 26, fontWeight: '800', color: c.ink }}>수고했어요!</Text>
-        <Text style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{t('Done for today ✓', '오늘 할 일 끝 ✓')}</Text>
+        <Text maxFontSizeMultiplier={1.3} style={{ ...textStyle.title, color: c.ink }}>수고했어요!</Text>
+        <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{t('Done for today ✓', '오늘 할 일 끝 ✓')}</Text>
       </View>
       {optional.length > 0 && (
         <View style={{ gap: 8 }}>
-          <Text style={{ fontSize: 13, color: c.muted }}>{t('Optional, if you have time', '시간이 있으면 해 보세요 (선택)')}</Text>
+          <Text style={{ ...textStyle.note, color: c.muted }}>{t('Optional, if you have time', '시간이 있으면 해 보세요 (선택)')}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {optional.map((o) => (
               <Glass key={o.label} radius={18} blur={false} onPress={() => onOpen(o)} accessibilityRole="button" accessibilityLabel={t(`${o.label}, about ${o.minutes} minutes`, `${o.label}, 약 ${o.minutes}분`) + (o.question ? `, ${o.question}` : '')}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, maxWidth: '100%', paddingHorizontal: 13, paddingVertical: 6 }}>
                 <SymbolView name={o.icon} size={13} tintColor={c.good} />
-                <Text maxFontSizeMultiplier={1.5} style={{ flexShrink: 1, fontSize: 13, fontWeight: '600', color: c.ink }}>{o.label}</Text>
-                <Text maxFontSizeMultiplier={1.5} style={{ fontSize: 13, color: c.muted }}>{t(`${o.minutes} min`, `${o.minutes}분`)}{o.question ? ` · ${o.question}` : ''}</Text>
+                <Text maxFontSizeMultiplier={1.5} style={{ ...textStyle.label, fontFamily: font.semibold, flexShrink: 1, color: c.ink }}>{o.label}</Text>
+                <Text maxFontSizeMultiplier={1.5} style={{ ...textStyle.note, color: c.muted }}>{t(`${o.minutes} min`, `${o.minutes}분`)}{o.question ? ` · ${o.question}` : ''}</Text>
               </Glass>
             ))}
           </View>
@@ -137,7 +139,7 @@ export function DoneCard({ optional, onOpen, goOverAgain, note, backlog, comebac
       )}
       {goOverAgain && (
         <Pressable onPress={goOverAgain} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 4 }}>
-          <Text style={{ fontSize: 15, color: c.textSecondary }}>{t('Go over today’s again', '오늘 단어 다시 보기')}</Text>
+          <Text style={{ ...textStyle.small, color: c.textSecondary }}>{t('Go over today’s again', '오늘 단어 다시 보기')}</Text>
         </Pressable>
       )}
       {shortNight && <NoteLine text={shortNight} />}
@@ -149,7 +151,7 @@ export function DoneCard({ optional, onOpen, goOverAgain, note, backlog, comebac
         <Pressable onPress={() => nav.push('/settings')} accessibilityRole="button" accessibilityHint={t('Opens Settings, where you can change new words a day', '설정에서 하루 새 단어 수를 바꿀 수 있어요')}
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: c.glassEdge, opacity: pressed ? 0.6 : 1 })}>
           <SymbolView name="tray.full" size={14} tintColor={c.amberText} style={{ marginTop: 2 }} />
-          <Text style={{ flex: 1, fontSize: 13, lineHeight: 18, color: c.textSecondary }}>{backlog}</Text>
+          <Text style={{ ...textStyle.note, flex: 1, color: c.textSecondary }}>{backlog}</Text>
           <SymbolView name="chevron.right" size={11} tintColor={c.muted} style={{ marginTop: 4 }} />
         </Pressable>
       )}

@@ -1,10 +1,12 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { useTheme } from '../constants/colors';
 import { CHECKPOINTS, type GearKey } from '../lib/exam-projection';
 import { t } from '../lib/i18n';
 import { gradeColor } from '../lib/grades';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // Exam checkpoints (Part 3c-4, docs/design/glass/YourExam.dc.html) at 70% · 85% · 95% of Ready now.
 // Warrior: gear (Shield, Helmet, Sword). Plant: plant care (Fertilizer, Pruning, Trellis). Earned = filled
@@ -69,9 +71,9 @@ export function GearRow({ share, plant = false, expected }: { share: number; pla
           <View key={cp.key} style={{ alignItems: 'center', gap: 3, minWidth: 64 }} accessible
             accessibilityLabel={t(`${cp.grade}, ${name} at ${Math.round(cp.at * 100)}%, ${earned ? 'earned' : soon ? 'expected' : 'not yet earned'}`, `${cp.grade}, ${Math.round(cp.at * 100)}%에 ${name}, ${earned ? '획득' : soon ? '예상' : '아직 획득 안 함'}`)}>
             <GearIcon gear={cp.key} earned={earned} expected={soon} plant={plant} color={col} />
-            <Text maxFontSizeMultiplier={1.2} style={{ fontSize: 14, fontWeight: '800', color: earned || soon ? col : c.muted, marginTop: 2 }}>{cp.grade}</Text>
-            <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontSize: 11, fontWeight: earned ? '600' : '400', color: earned ? c.ink : c.muted }}>{name}</Text>
-            <Text maxFontSizeMultiplier={1.2} style={{ fontSize: 11, color: c.muted, fontVariant: ['tabular-nums'] }}>{Math.round(cp.at * 100)}%</Text>
+            <Text maxFontSizeMultiplier={1.2} style={{ ...textStyle.small, fontFamily: font.semibold, color: earned || soon ? col : c.muted, marginTop: 2 }}>{cp.grade}</Text>
+            <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ ...textStyle.caption, fontFamily: earned ? font.semibold : font.regular, color: earned ? c.ink : c.muted }}>{name}</Text>
+            <Text maxFontSizeMultiplier={1.2} style={{ ...textStyle.caption, color: c.muted, fontVariant: ['tabular-nums'] }}>{Math.round(cp.at * 100)}%</Text>
           </View>
         );
       })}

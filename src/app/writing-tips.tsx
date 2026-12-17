@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,6 +8,8 @@ import { AuroraBackground } from '../components/glass/aurora-background';
 import { CloseButton, chipStyle, chipText, glassCard } from '../components/glass/form';
 import { nav } from '../lib/nav';
 import { t as tr } from '../lib/i18n';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // Short tips for writing practice (/writing-tips?style=haeyo|handa), opened from 💡 on the writing screen.
 
@@ -61,13 +63,13 @@ export default function WritingTipsScreen() {
             );
           })}
         </View>
-        <Text style={{ fontSize: 15, lineHeight: 22, color: c.textSecondary }}>{t.intro}</Text>
+        <Text style={{ ...textStyle.small, lineHeight: 22, color: c.textSecondary }}>{t.intro}</Text>
         {t.tips.map((tip) => (
           <View key={tip.title} style={[glassCard(c), { gap: 6 }]}>
-            <Text style={{ fontSize: 16, fontWeight: '700', color: c.ink }}>{tip.title}</Text>
-            <Text style={{ fontSize: 15, lineHeight: 21, color: c.ink }}>{tip.body}</Text>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{tip.title}</Text>
+            <Text style={{ ...textStyle.small, color: c.ink }}>{tip.body}</Text>
             {tip.examples.map((ex) => (
-              <Text key={ex} style={{ fontSize: 16, color: c.textSecondary }}>· {ex}</Text>
+              <Text key={ex} style={{ ...textStyle.small, color: c.textSecondary }}>· {ex}</Text>
             ))}
           </View>
         ))}

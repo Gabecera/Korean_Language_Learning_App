@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -12,6 +12,8 @@ import { examTitle } from '../lib/exam-status';
 import { getExam } from '../lib/exams';
 import { nav } from '../lib/nav';
 import { isKo, t } from '../lib/i18n';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // Cram sheet (Batch 6, docs/plans/progress-minutes-cram.md §4): "How long?" 10 / 20 / 30 min, then the
 // cram session (/review?mode=cram). Opened from the exam page's Cram button and Home's Cram chip.
@@ -29,18 +31,18 @@ export default function CramSheet() {
       <View style={{ flex: 1, paddingHorizontal: 20, paddingTop: 24, paddingBottom: Math.max(insets.bottom, 16), gap: 18 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 32 }}>
           <Pressable onPress={() => nav.back()} hitSlop={10} accessibilityRole="button" style={{ width: 70 }}>
-            <Text style={{ fontSize: 17, color: c.textSecondary }}>{t('Cancel', '취소')}</Text>
+            <Text style={{ ...textStyle.body, color: c.textSecondary }}>{t('Cancel', '취소')}</Text>
           </Pressable>
-          <Text accessibilityRole="header" numberOfLines={1} style={{ flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600', color: c.ink }}>
+          <Text accessibilityRole="header" numberOfLines={1} style={{ ...textStyle.body, fontFamily: font.semibold, flex: 1, textAlign: 'center', color: c.ink }}>
             {t('Cram', '벼락치기')}{exam ? ` · ${exam.name}` : ''}
           </Text>
           <View style={{ width: 70 }} />
         </View>
         {!exam ? (
-          <Text style={{ fontSize: 15, color: c.textSecondary }}>{t('This exam was deleted.', '삭제된 시험이에요.')}</Text>
+          <Text style={{ ...textStyle.small, color: c.textSecondary }}>{t('This exam was deleted.', '삭제된 시험이에요.')}</Text>
         ) : (
           <>
-            <Text style={{ fontSize: 22, fontWeight: '700', color: c.ink }}>{t('How long?', '얼마나 할까요?')}</Text>
+            <Text style={{ ...textStyle.heading, color: c.ink }}>{t('How long?', '얼마나 할까요?')}</Text>
             <View style={{ flexDirection: 'row', gap: 10 }}>
               {CRAM_MINUTES.map((m) => (
                 <Pressable key={m} onPress={() => setMin(m)} accessibilityRole="button" accessibilityState={{ selected: m === min }}
@@ -49,7 +51,7 @@ export default function CramSheet() {
                 </Pressable>
               ))}
             </View>
-            <Text style={{ fontSize: 15, color: c.textSecondary }}>
+            <Text style={{ ...textStyle.small, color: c.textSecondary }}>
               {below > 0
                 ? t(`${below} ${name} ${below === 1 ? 'word' : 'words'} below ${Math.round(CRAM_BELOW * 100)}% first. `, `${Math.round(CRAM_BELOW * 100)}% 미만인 ${name} 단어 ${below}개부터 해요. `)
                 : t('Your shakiest words first. ', '가장 불안한 단어부터 해요. ')}

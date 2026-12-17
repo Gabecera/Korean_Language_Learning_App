@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { typography, useTheme } from '../../constants/colors';
 import type { Word } from '../../data/words';
@@ -12,6 +12,8 @@ import { GlowButton } from '../glass/glow-button';
 import { PlayButton } from '../glass/play-button';
 import { ActivityHeader, Capsule } from './parts';
 import { useWordAudio, voicesFor } from './use-word-audio';
+import { Text, TextInput } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // "I mix it up with another word" (study schedule Batch 7): pick (or type) the other word, see both side by side
 // with their voices, then 4 rounds by ear: one of the two plays, tap which it was.
@@ -81,7 +83,7 @@ export function MixupStep({ word, onDone }: { word: Word; onDone: (result: Resul
       />
       {phase === 'pick' && (
         <>
-          <Text style={{ color: c.ink, fontSize: 18, fontWeight: '700' }} lineBreakStrategyIOS="hangul-word">
+          <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }} lineBreakStrategyIOS="hangul-word">
             {t(`Which word do you mix ${word.word} up with?`, `${word.word}, 어떤 단어랑 헷갈려요?`)}
           </Text>
           <TextInput
@@ -97,7 +99,7 @@ export function MixupStep({ word, onDone }: { word: Word; onDone: (result: Resul
             ))}
           </View>
           {!choices.length && (
-            <Text style={{ color: c.textSecondary, fontSize: 15 }}>
+            <Text style={{ ...textStyle.small, color: c.textSecondary }}>
               {q ? t("It's not in your words. Try another spelling.", '내 단어에 없어요. 다르게 입력해 보세요.') : t('Type the other word above.', '위에 다른 단어를 입력하세요.')}
             </Text>
           )}
@@ -113,8 +115,8 @@ export function MixupStep({ word, onDone }: { word: Word; onDone: (result: Resul
                 onPress={phase === 'rounds' ? () => tap(w.id) : undefined}
                 accessibilityRole={phase === 'rounds' ? 'button' : undefined} accessibilityLabel={w.word}>
                 <View style={{ padding: 16, alignItems: 'center', gap: 8, minHeight: 140, justifyContent: 'center' }}>
-                  <Text style={[typography.title, { color: c.ink, fontSize: 30 }]} maxFontSizeMultiplier={1.3} adjustsFontSizeToFit numberOfLines={1}>{w.word}</Text>
-                  {(phase === 'compare' || answer) && <Text style={{ color: c.textSecondary, fontSize: 15, textAlign: 'center' }}>{w.meaning}</Text>}
+                  <Text style={[typography.title, { color: c.ink }]} maxFontSizeMultiplier={1.3} adjustsFontSizeToFit numberOfLines={1}>{w.word}</Text>
+                  {(phase === 'compare' || answer) && <Text style={{ ...textStyle.small, color: c.textSecondary, textAlign: 'center' }}>{w.meaning}</Text>}
                   {phase === 'compare' && (
                     <PlayButton size={48} onPress={() => audio.play(w, 'word')} accessibilityLabel={t(`Play ${w.word}`, `${w.word} 듣기`)} />
                   )}
@@ -126,7 +128,7 @@ export function MixupStep({ word, onDone }: { word: Word; onDone: (result: Resul
       )}
       {phase === 'compare' && (
         <>
-          <Text style={{ color: c.textSecondary, fontSize: 15, textAlign: 'center' }}>
+          <Text style={{ ...textStyle.small, color: c.textSecondary, textAlign: 'center' }}>
             {t('Listen to both. Then pick which one you hear.', '둘 다 들어 보세요. 그다음 들리는 단어를 골라요.')}
           </Text>
           <GlowButton label={t('Start: pick by ear', '시작: 듣고 고르기')} onPress={() => { setPhase('rounds'); playRound(0); }} />
@@ -137,7 +139,7 @@ export function MixupStep({ word, onDone }: { word: Word; onDone: (result: Resul
           <View style={{ alignItems: 'center' }}>
             <PlayButton size={84} playing={audio.playing} onPress={() => playRound()} accessibilityLabel={t('Play again', '다시 듣기')} />
           </View>
-          <Text style={{ color: answer ? (answer === target.id ? c.accent : c.amberText) : c.textSecondary, fontSize: 16, fontWeight: '600', textAlign: 'center' }}>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: answer ? (answer === target.id ? c.accent : c.amberText) : c.textSecondary, textAlign: 'center' }}>
             {!answer ? t('Which one was it?', '어느 단어였어요?') : answer === target.id ? t(`Right: ${target.word} ✓`, `맞아요: ${target.word} ✓`) : t(`It was ${target.word}`, josa(target.word, '이었어요', '였어요'))}
           </Text>
           {answer && (round + 1 >= ROUNDS

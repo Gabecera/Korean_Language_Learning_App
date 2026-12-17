@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { nav } from '../lib/nav';
 import { SymbolView } from 'expo-symbols';
@@ -23,6 +23,8 @@ import { groupSummaries, newWordBacklog } from '../lib/stats';
 import { t } from '../lib/i18n';
 import { COURSE_DEFAULTS, getCourseSettings, suggestTrack } from '../lib/course-settings';
 import { TrackPicker } from '../components/track-picker';
+import { Text, TextInput } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 const NEW = '__new__';
 // With more groups than this (+2), the rest are behind "More groups" (search)
@@ -87,7 +89,7 @@ export default function AddWordsScreen() {
   const [createdGroups, setCreatedGroups] = useState<{ id: string; name: string }[]>([]);
   const [mode, setMode] = useState<'one' | 'list'>('one');
 
-  const input = { ...glassInput(c), fontSize: 16 };
+  const input = { ...glassInput(c), ...textStyle.small };
   const label = { ...typography.label, color: c.muted } as const;
 
   async function choose(s: Sense) {
@@ -331,17 +333,17 @@ export default function AddWordsScreen() {
       {tooMany && searching && (
         <View style={[glassCard(c), { gap: 4, padding: 10 }]}>
           <TextInput value={groupQuery} onChangeText={setGroupQuery} placeholder={t('Search folders', '폴더 검색')} placeholderTextColor={c.muted}
-            autoFocus autoCorrect={false} clearButtonMode="while-editing" style={[input, { fontSize: 15, paddingVertical: 10 }]} />
+            autoFocus autoCorrect={false} clearButtonMode="while-editing" style={[input, { paddingVertical: 10 }]} />
           {found.map((g) => (
             <Pressable key={g.id} onPress={() => { chooseGroup(g.id); setSearching(false); setGroupQuery(''); }}
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 6, paddingVertical: 10, opacity: pressed ? 0.6 : 1 })}>
-              <Text style={{ fontSize: 16, color: c.ink, flexShrink: 1 }} numberOfLines={1}>{g.name}</Text>
+              <Text style={{ ...textStyle.small, color: c.ink, flexShrink: 1 }} numberOfLines={1}>{g.name}</Text>
               {g.id === groupId && <SymbolView name="checkmark" size={14} tintColor={c.good} />}
             </Pressable>
           ))}
-          {found.length === 0 && <Text style={{ fontSize: 14, color: c.muted, padding: 6 }}>{t('No folder matches.', '맞는 폴더가 없어요.')}</Text>}
+          {found.length === 0 && <Text style={{ ...textStyle.small, color: c.muted, padding: 6 }}>{t('No folder matches.', '맞는 폴더가 없어요.')}</Text>}
           {!gq && chips.length > found.length && (
-            <Text style={{ fontSize: 13, color: c.muted, paddingHorizontal: 6 }}>{t(`Type to find the other ${chips.length - found.length}.`, `입력해서 나머지 ${chips.length - found.length}개를 찾으세요.`)}</Text>
+            <Text style={{ ...textStyle.note, color: c.muted, paddingHorizontal: 6 }}>{t(`Type to find the other ${chips.length - found.length}.`, `입력해서 나머지 ${chips.length - found.length}개를 찾으세요.`)}</Text>
           )}
         </View>
       )}
@@ -387,7 +389,7 @@ export default function AddWordsScreen() {
           return (
             <Pressable key={m} onPress={() => { setMode(m); setProblem(null); }} accessibilityRole="button" accessibilityState={{ selected: on }}
               style={{ flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: 'center', backgroundColor: on ? c.glassChip : 'transparent', borderWidth: 1, borderColor: on ? c.goodEdge : 'transparent' }}>
-              <Text style={{ fontSize: 14, fontWeight: on ? '700' : '600', color: on ? c.ink : c.textSecondary }}>{name}</Text>
+              <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: on ? c.ink : c.textSecondary }}>{name}</Text>
             </Pressable>
           );
         })}
@@ -395,7 +397,7 @@ export default function AddWordsScreen() {
 
       {mode === 'list' && (
         <>
-          {problem && <Text selectable style={{ fontSize: 14, color: c.amberText }}>{problem}</Text>}
+          {problem && <Text selectable style={{ ...textStyle.small, color: c.amberText }}>{problem}</Text>}
           <PasteList resolveTarget={resolveTarget} onAdded={listAdded} defaultTrack={course.defaultTrack} courseLevel={course.courseLevel} />
         </>
       )}
@@ -406,18 +408,18 @@ export default function AddWordsScreen() {
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
         <TextInput value={query} onChangeText={setQuery} onSubmitEditing={() => lookUp()} returnKeyType="search"
           placeholder="한국어 단어" placeholderTextColor={c.muted} autoCorrect={false} autoCapitalize="none"
-          style={[input, { flex: 1, fontSize: 18 }]} />
+          style={[input, { flex: 1, ...textStyle.body }]} />
         <Pressable onPress={() => lookUp()} disabled={busy} accessibilityRole="button" style={capsule(c)}>
-          {busy ? <ActivityIndicator color={c.ink} /> : <Text style={{ color: c.ink, fontWeight: '600', fontSize: 15 }}>{t('Look up', '찾기')}</Text>}
+          {busy ? <ActivityIndicator color={c.ink} /> : <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{t('Look up', '찾기')}</Text>}
         </Pressable>
       </View>
 
-      {problem && <Text selectable style={{ fontSize: 14, color: c.amberText }}>{problem}</Text>}
+      {problem && <Text selectable style={{ ...textStyle.small, color: c.amberText }}>{problem}</Text>}
       {dupe && <AlreadyIn word={dupe.word.word} where={dupe.groupName} onMove={moveHere} onDelete={deleteOriginal} />}
       {aiNote && (
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start', padding: 12, borderRadius: 16, borderCurve: 'continuous', backgroundColor: c.amberBg, borderWidth: 1, borderColor: c.amberEdge }}>
           <SymbolView name="sparkles" size={16} tintColor={c.amberText} />
-          <Text selectable style={{ flex: 1, fontSize: 14, color: c.amberText }}>{aiNote}</Text>
+          <Text selectable style={{ ...textStyle.small, flex: 1, color: c.amberText }}>{aiNote}</Text>
         </View>
       )}
 
@@ -432,15 +434,15 @@ export default function AddWordsScreen() {
                 style={[glassCard(c), { flexDirection: 'row', gap: 10, padding: 14, backgroundColor: on ? c.glassChip : c.glassFill, borderColor: on ? c.goodEdge : c.glassEdge }]}>
                 <SymbolView name={on ? 'checkmark.circle.fill' : 'circle'} size={20} tintColor={on ? c.good : c.muted} />
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{senseMeaning(s)}</Text>
-                  <Text style={{ fontSize: 13, color: c.textSecondary }}>{s.ko}</Text>
+                  <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{senseMeaning(s)}</Text>
+                  <Text style={{ ...textStyle.note, color: c.textSecondary }}>{s.ko}</Text>
                 </View>
               </Pressable>
             );
           })}
           {senses.length > 3 && (
             <Pressable onPress={() => setShowAll((v) => !v)} style={{ paddingVertical: 4 }}>
-              <Text style={{ fontSize: 14, fontWeight: '600', color: c.textSecondary }}>
+              <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.textSecondary }}>
                 {showAll ? t('Show fewer meanings', '뜻 접기') : t(`Show ${senses.length - 3} more meanings`, `뜻 ${senses.length - 3}개 더 보기`)}
               </Text>
             </Pressable>
@@ -455,13 +457,13 @@ export default function AddWordsScreen() {
           <TextInput value={meaning} onChangeText={setMeaning} placeholder={t('Meaning in English', '영어 뜻')}
             placeholderTextColor={c.muted} style={input} />
           <TextInput value={sentenceKo} onChangeText={setSentenceKo} placeholder={t('Example sentence (해요체)', '예문 (해요체)')} multiline
-            placeholderTextColor={c.muted} style={[input, { minHeight: 60 }]} />
+            placeholderTextColor={c.muted} style={[input, textStyle.sentenceSmall, { minHeight: 60 }]} />
           {examples.length > 1 && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               {examples.slice(0, 6).map((ex) => (
                 <Pressable key={ex} onPress={() => setSentenceKo(ex)}
                   style={{ maxWidth: 260, padding: 10, borderRadius: 14, borderCurve: 'continuous', backgroundColor: ex === sentenceKo ? c.glassChip : c.glassFill, borderWidth: 1, borderColor: ex === sentenceKo ? c.goodEdge : c.glassEdge }}>
-                  <Text numberOfLines={2} style={{ fontSize: 13, color: c.ink }}>{ex}</Text>
+                  <Text numberOfLines={2} style={{ ...textStyle.note, color: c.ink }}>{ex}</Text>
                 </Pressable>
               ))}
             </ScrollView>
@@ -471,12 +473,12 @@ export default function AddWordsScreen() {
           <TrackPicker value={track} onChange={setTrackChoice} />
           {hint && hint !== track && (
             <Pressable onPress={() => setTrackChoice(hint)} hitSlop={6}>
-              <Text style={{ fontSize: 13, color: c.textSecondary }}>
+              <Text style={{ ...textStyle.note, color: c.textSecondary }}>
                 {t(`${level} word`, `${level} 단어`)} · <Text style={{ fontWeight: '600', color: c.ink }}>{hint === 'known' ? t('Already know?', '이미 알아요?') : t('Quiz only?', '퀴즈만?')}</Text>
               </Text>
             </Pressable>
           )}
-          <Text style={{ fontSize: 12, color: c.muted }}>
+          <Text style={{ ...textStyle.caption, color: c.muted }}>
             {t('New words use the iPhone voice until their recorded voices arrive (a few minutes).', '새 단어는 녹음된 목소리가 올 때까지 (몇 분) iPhone 목소리를 써요.')}
           </Text>
           <GlowButton label={t('Add word', '단어 추가')} onPress={add} />
@@ -491,8 +493,8 @@ export default function AddWordsScreen() {
           style={({ pressed }) => [glassCard(c), { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, opacity: pressed ? 0.7 : 1 }]}>
           <SymbolView name="tray.full" size={18} tintColor={c.amberText} />
           <View style={{ flex: 1, gap: 4 }}>
-            <Text style={{ fontSize: 14, color: c.ink }}>{backlog.message}</Text>
-            <Text style={{ fontSize: 13, fontWeight: '600', color: c.textSecondary }}>{t('Change new words a day', '하루 새 단어 수 바꾸기')}</Text>
+            <Text style={{ ...textStyle.small, color: c.ink }}>{backlog.message}</Text>
+            <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.textSecondary }}>{t('Change new words a day', '하루 새 단어 수 바꾸기')}</Text>
           </View>
           <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
         </Pressable>
@@ -503,7 +505,7 @@ export default function AddWordsScreen() {
           <Text style={label}>{t('ADDED', '추가됨')}</Text>
           {added.map((a) => (
             <View key={a.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Text style={{ flex: 1, fontSize: 14, color: c.goodText }}>
+              <Text style={{ ...textStyle.small, flex: 1, color: c.goodText }}>
                 ✓ {a.word} {a.moved ? t('moved to', '→ 옮김:') : '→'} {groups.find((g) => g.id === a.groupId)?.name}
               </Text>
               <Pressable onPress={() => undo(a)} hitSlop={8} accessibilityLabel={t(`Undo adding ${a.word}`, `${a.word} 추가 취소`)}
@@ -537,7 +539,7 @@ function SmallAdd({ text, onPress }: { text: string; onPress: () => void }) {
     <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" accessibilityLabel={text}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}>
       <SymbolView name="plus" size={13} tintColor={c.textSecondary} />
-      <Text style={{ color: c.textSecondary, fontSize: 15, fontWeight: '600' }}>{text}</Text>
+      <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.textSecondary }}>{text}</Text>
     </Pressable>
   );
 }

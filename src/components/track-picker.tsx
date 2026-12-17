@@ -1,7 +1,9 @@
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useTheme } from '../constants/colors';
 import type { Track } from '../data/words';
 import { t as tr } from '../lib/i18n';
+import { Text } from '@/components/ui/text';
+import { font, textStyle } from '@/constants/typography';
 
 // Keep / Quiz only / Already know (see Track in data/words.ts)
 export const TRACKS: { value: Track; label: string; short: string; help: string }[] = [
@@ -20,7 +22,7 @@ export function TrackPicker({ value, onChange, small = false }: { value: Track; 
         return (
           <Pressable key={t.value} onPress={() => onChange(t.value)} accessibilityRole="button" accessibilityState={{ selected: on }}
             style={{ flex: 1, alignItems: 'center', paddingVertical: small ? 5 : 8, borderRadius: 11, backgroundColor: on ? c.glassChip : 'transparent', borderWidth: 1, borderColor: on ? c.goodEdge : 'transparent' }}>
-            <Text style={{ fontSize: small ? 12 : 14, fontWeight: '600', color: on ? c.ink : c.textSecondary }}>{t.label}</Text>
+            <Text style={{ ...(small ? textStyle.caption : textStyle.small), fontFamily: font.semibold, color: on ? c.ink : c.textSecondary }}>{t.label}</Text>
           </Pressable>
         );
       })}

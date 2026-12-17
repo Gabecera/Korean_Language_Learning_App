@@ -1,8 +1,10 @@
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { useTheme, type Theme } from '../../constants/colors';
 import type { MemoryStage } from '../../lib/growth';
 import { t } from '../../lib/i18n';
+import { Text } from '@/components/ui/text';
+import { font, textStyle } from '@/constants/typography';
 
 // The set pages' memory strip (Dec 14, after Quizlet's Not studied / Still learning / Mastered): three
 // rings with how many of the list's Keep words are New, Learning and Remembered (lib/growth.ts
@@ -41,7 +43,7 @@ export function MemoryStrip({ counts, total, picked, onPick }: {
             })}>
             <StageRing share={total ? n / total : 0} color={stageColor(c, s)} label={String(n)} c={c} />
             <Text maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit
-              style={{ fontSize: 13, fontWeight: on ? '700' : '600', color: on ? c.ink : c.textSecondary, paddingHorizontal: 4 }}>
+              style={{ ...textStyle.label, fontFamily: font.semibold, color: on ? c.ink : c.textSecondary, paddingHorizontal: 4 }}>
               {stageLabel(s)}
             </Text>
           </Pressable>
@@ -64,7 +66,7 @@ function StageRing({ share, color, label, c, size = 52 }: { share: number; color
             strokeDasharray={`${len * Math.min(1, share)} ${len}`} />
         )}
       </Svg>
-      <Text maxFontSizeMultiplier={1.2} style={{ fontSize: 17, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{label}</Text>
+      <Text maxFontSizeMultiplier={1.2} style={{ ...textStyle.button, color: c.ink, fontVariant: ['tabular-nums'] }}>{label}</Text>
     </View>
   );
 }

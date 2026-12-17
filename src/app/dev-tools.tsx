@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Redirect, useFocusEffect, type Href } from 'expo-router';
-import { ActionSheetIOS, Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { ActionSheetIOS, Alert, Pressable, ScrollView, Switch, View } from 'react-native';
 
 import { typography, useTheme } from '../constants/colors';
 import { AuroraBackground } from '../components/glass/aurora-background';
@@ -19,6 +19,8 @@ import { getCompanion } from '../lib/settings';
 import { addTestGroups, removeTestGroups, testGroupCount } from '../lib/test-data';
 import { getPreviewAlso, getPreviewDone, getPreviewWarmup, setPreviewAlso, setPreviewDone, setPreviewWarmup } from '../lib/today';
 import { atRiskLine, waveSummary } from '../lib/waves';
+import { Text } from '@/components/ui/text';
+import { textStyle, font } from '@/constants/typography';
 
 // Developer tools (from Settings, only for the developer's account: lib/dev.ts). Test switches and
 // screens; most save nothing.
@@ -48,29 +50,29 @@ export default function DevTools() {
       <CloseButton c={c} onPress={() => nav.back()} />
     </View>
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, paddingTop: 8, gap: 14, paddingBottom: 48 }}>
-      <Text style={{ fontSize: 13, color: c.textSecondary }}>Only on the developer’s account. Most of these save nothing.</Text>
+      <Text style={{ ...textStyle.note, color: c.textSecondary }}>Only on the developer’s account. Most of these save nothing.</Text>
       <Pressable style={card} onPress={() => nav.push('/dev-reports' as Href)} accessibilityRole="button">
-        <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>Problem reports from users</Text>
-        <Text style={{ fontSize: 12, color: c.textSecondary }}>Set a status (Looking into it, Fixed, Won’t fix) and a reply. Users see it in their Settings.</Text>
+        <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Problem reports from users</Text>
+        <Text style={{ ...textStyle.caption, color: c.textSecondary }}>Set a status (Looking into it, Fixed, Won’t fix) and a reply. Users see it in their Settings.</Text>
       </Pressable>
       <BotPhoneCard />
       <View style={card}>
         <Pressable onPress={() => nav.push({ pathname: '/review', params: { mode: 'test-waves', group: 'all' } })} accessibilityRole="button"
           accessibilityHint="Today's waves again, up to 3 words each, with the end-of-wave screens. Nothing is saved.">
-          <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Test today’s waves again</Text>
-          <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>Up to 3 words a wave, with the end-of-wave screens. Nothing is saved.</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Test today’s waves again</Text>
+          <Text style={{ ...textStyle.caption, color: c.textSecondary, marginTop: 2 }}>Up to 3 words a wave, with the end-of-wave screens. Nothing is saved.</Text>
         </Pressable>
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: c.ink }}>Preview Home: done for today</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, flex: 1, color: c.ink }}>Preview Home: done for today</Text>
           <Switch value={previewDone} accessibilityLabel="Preview Home done state"
             onValueChange={(on) => { setPreviewDone(on); setPreviewDoneState(on); }} />
         </View>
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Preview Home: exam-day warm-up</Text>
-            <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>For your next exam, as if it were today. Turns off when you start or skip it.</Text>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Preview Home: exam-day warm-up</Text>
+            <Text style={{ ...textStyle.caption, color: c.textSecondary, marginTop: 2 }}>For your next exam, as if it were today. Turns off when you start or skip it.</Text>
           </View>
           <Switch value={previewWarmup} accessibilityLabel="Preview the exam-day warm-up on Home"
             onValueChange={(on) => { setPreviewWarmup(on); setPreviewWarmupState(on); }} />
@@ -78,27 +80,27 @@ export default function DevTools() {
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Preview Home: wave under homework</Text>
-            <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>“Or: Tricky · 1 card” under the homework button, even with no wave left. Opens Test today’s waves (nothing saved). Needs homework waiting.</Text>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Preview Home: wave under homework</Text>
+            <Text style={{ ...textStyle.caption, color: c.textSecondary, marginTop: 2 }}>“Or: Tricky · 1 card” under the homework button, even with no wave left. Opens Test today’s waves (nothing saved). Needs homework waiting.</Text>
           </View>
           <Switch value={previewAlso} accessibilityLabel="Preview the wave line under homework on Home"
             onValueChange={(on) => { setPreviewAlso(on); setPreviewAlsoState(on); }} />
         </View>
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: c.ink }}>Pretend exams are a little short</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, flex: 1, color: c.ink }}>Pretend exams are a little short</Text>
           <Switch value={pretendShort} accessibilityLabel="Pretend exams are a little short"
             onValueChange={(on) => { setPretendShort(on); setPretendShortState(on); }} />
         </View>
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: c.ink }}>Show exam “+6% tonight” after the last wave</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, flex: 1, color: c.ink }}>Show exam “+6% tonight” after the last wave</Text>
           <Switch value={previewGain} accessibilityLabel="Always show the exam readiness gain after the last wave"
             onValueChange={(on) => { setPreviewGain(on); setPreviewGainState(on); }} />
         </View>
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
-        <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Preview growth stage</Text>
-        <Text style={{ fontSize: 12, color: c.textSecondary }}>Shows that stage on Home and after each wave. Nothing is saved.</Text>
+        <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Preview growth stage</Text>
+        <Text style={{ ...textStyle.caption, color: c.textSecondary }}>Shows that stage on Home and after each wave. Nothing is saved.</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
           {[null, ...STAGES.map((_, i) => i + 1)].map((n) => {
             const on = previewStage === n;
@@ -106,7 +108,7 @@ export default function DevTools() {
               <Pressable key={String(n)} onPress={() => { setPreviewStage(n); setPreviewStageState(n); }}
                 accessibilityRole="button" accessibilityState={{ selected: on }}
                 style={[chipStyle(c, on), { paddingHorizontal: 12, paddingVertical: 6 }]}>
-                <Text style={[chipText(c, on), { fontSize: 13 }]}>
+                <Text style={[chipText(c, on), textStyle.label, { fontFamily: font.semibold }]}>
                   {n ? STAGES[n - 1][companion][0] : 'Real'}
                 </Text>
               </Pressable>
@@ -115,12 +117,12 @@ export default function DevTools() {
         </View>
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
         <Pressable onPress={() => nav.push('/training-test' as Href)} accessibilityRole="button">
-          <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Test the warrior and plant animations</Text>
-          <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>Finish waves and homework: the dummy falls, the plant gets watered and the sun comes out. Nothing is saved.</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Test the warrior and plant animations</Text>
+          <Text style={{ ...textStyle.caption, color: c.textSecondary, marginTop: 2 }}>Finish waves and homework: the dummy falls, the plant gets watered and the sun comes out. Nothing is saved.</Text>
         </Pressable>
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
-        <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>End-of-wave close-up</Text>
-        <Text style={{ fontSize: 12, color: c.textSecondary }}>The end-of-wave moment with pretend waves. Nothing is marked on Home.</Text>
+        <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>End-of-wave close-up</Text>
+        <Text style={{ ...textStyle.caption, color: c.textSecondary }}>The end-of-wave moment with pretend waves. Nothing is marked on Home.</Text>
         {(['plant', 'warrior'] as const).map((who) => (
           <View key={who} style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
             {[1, 2, 3].map((w) => (
@@ -140,8 +142,8 @@ export default function DevTools() {
             nav.push({ pathname: '/trophy', params: { test: '1', tier: tiers[i % 4], companion: i < 4 ? 'warrior' : 'plant', ask: '1' } });
           });
         }}>
-          <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Show a trophy</Text>
-          <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>The after-exam score question, then the trophy moment: pick a tier and warrior or plant. Nothing is saved.</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Show a trophy</Text>
+          <Text style={{ ...textStyle.caption, color: c.textSecondary, marginTop: 2 }}>The after-exam score question, then the trophy moment: pick a tier and warrior or plant. Nothing is saved.</Text>
         </Pressable>
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
         <Pressable accessibilityRole="button" onPress={() => {
@@ -152,35 +154,35 @@ export default function DevTools() {
             id ? 'Open Today’s review and press Repeat on it: the question comes after the card. (It has to be due tonight to show up.)' : 'Miss a word first (Repeat on a learned word).',
           );
         }}>
-          <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Third miss: set a word’s count to 2</Text>
-          <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>Your most-missed tricky word that’s due tonight. One more miss asks “What’s going on with this word?”. Also clears tonight’s question.</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Third miss: set a word’s count to 2</Text>
+          <Text style={{ ...textStyle.caption, color: c.textSecondary, marginTop: 2 }}>Your most-missed tricky word that’s due tonight. One more miss asks “What’s going on with this word?”. Also clears tonight’s question.</Text>
         </Pressable>
         <Pressable onPress={() => nav.push('/third-miss-test' as Href)} accessibilityRole="button">
-          <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Third miss: try the activities</Text>
-          <Text style={{ fontSize: 12, color: c.textSecondary, marginTop: 2 }}>The question and the 4 activities on one of your words. Nothing is saved.</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Third miss: try the activities</Text>
+          <Text style={{ ...textStyle.caption, color: c.textSecondary, marginTop: 2 }}>The question and the 4 activities on one of your words. Nothing is saved.</Text>
         </Pressable>
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
         <Pressable onPress={() => nav.push('/glass-test')} accessibilityRole="button">
-          <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Glass components (redesign test)</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Glass components (redesign test)</Text>
         </Pressable>
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
         <Pressable onPress={() => { setCaptchaResult('Testing…'); void testCaptcha().then(setCaptchaResult); }}>
-          <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Test CAPTCHA</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Test CAPTCHA</Text>
         </Pressable>
-        {captchaResult && <Text style={{ fontSize: 13, color: c.textSecondary }}>{captchaResult}</Text>}
+        {captchaResult && <Text style={{ ...textStyle.note, color: c.textSecondary }}>{captchaResult}</Text>}
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
-        <Text style={{ fontSize: 14, color: c.textSecondary }}>
+        <Text style={{ ...textStyle.small, color: c.textSecondary }}>
           50 groups × 40 words, on this phone only (not uploaded). {testGroups > 0 ? `${testGroups} test groups now.` : ''}
         </Text>
         <Pressable onPress={() => { addTestGroups(); setTestGroups(testGroupCount()); }}>
-          <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Add 50 test groups</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Add 50 test groups</Text>
         </Pressable>
         {testGroups > 0 && (
           <Pressable onPress={() => { removeTestGroups(); setTestGroups(testGroupCount()); }}>
-            <Text style={{ fontSize: 14, fontWeight: '600', color: c.amberText }}>Remove test groups</Text>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.amberText }}>Remove test groups</Text>
           </Pressable>
         )}
-        <Text style={{ fontSize: 14, color: c.textSecondary }}>
+        <Text style={{ ...textStyle.small, color: c.textSecondary }}>
           {(() => {
             const due = masteryDue();
             const today = masteryToday();
@@ -196,13 +198,13 @@ export default function DevTools() {
             redrawQueue((n) => n + 1);
             Alert.alert(n ? `Queued ${n} words` : 'No studied words to queue', n ? 'Their clips are being made now. Come back in 1–2 minutes.' : undefined);
           }}>
-            <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>Queue 3 words for testing</Text>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Queue 3 words for testing</Text>
           </Pressable>
           <Pressable onPress={() => { clearTestWords(); redrawQueue((n) => n + 1); Alert.alert('Test words cleared'); }}>
-            <Text style={{ fontSize: 14, fontWeight: '600', color: c.amberText }}>Clear</Text>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.amberText }}>Clear</Text>
           </Pressable>
         </View>
-        <Text style={{ fontSize: 14, color: c.textSecondary }}>
+        <Text style={{ ...textStyle.small, color: c.textSecondary }}>
           {(() => {
             const b = tonightBudget();
             return `Vocab budget: ${b.budgetMin} min (${b.courseName ?? 'default'}) · spent today ${b.spentMin} min · homework left ${b.homeworkLeftMin} min · left for review ${Math.round(b.leftSec / 60)} min · ${Math.round(b.secPerCard)} s a card\n`
@@ -210,7 +212,7 @@ export default function DevTools() {
           })()}
         </Text>
         <Pressable onPress={() => nav.push('/youglish-test')}>
-          <Text style={{ fontSize: 14, fontWeight: '600', color: c.ink }}>YouGlish test (video clips)</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>YouGlish test (video clips)</Text>
         </Pressable>
       </View>
     
