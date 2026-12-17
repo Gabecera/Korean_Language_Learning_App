@@ -7,10 +7,10 @@ import { typography, useTheme } from '../constants/colors';
 import { AuroraBackground } from '../components/glass/aurora-background';
 import { GlowButton } from '../components/glass/glow-button';
 import { CloseButton, capsule, chipStyle, chipText, glassCard, glassInput } from '../components/glass/form';
-import { existingWord, getGroups, type ExistingWord } from '../lib/groups';
+import { existingWord, getGroups, placeName, type ExistingWord } from '../lib/groups';
 import {
   addSet, addUnit, addUserGroup, addUserWord, deleteUserGroup, deleteWord, deleteWordSoon, isUserGroup, latestUnitId, listSets, listUnits,
-  moveWordHere, undoDeleteWord,
+  moveWordHere, undoDeleteWord, linkCheck, linkWord,
 } from '../lib/user-words';
 import { AlreadyIn } from '../components/already-in';
 import { UndoToast } from '../components/undo-toast';
@@ -80,7 +80,7 @@ export default function AddWordsScreen() {
   const hint = suggestTrack(level, course.courseLevel);
   // Words added on this screen (newest first), so they can be undone
   // undo: set for a word moved here (Undo moves it back instead of deleting it)
-  const [added, setAdded] = useState<{ id: string; word: string; groupId: string; moved?: boolean; undo?: () => void }[]>([]);
+  const [added, setAdded] = useState<{ id: string; word: string; groupId: string; moved?: boolean; linked?: boolean; undo?: () => void }[]>([]);
   const [dupe, setDupe] = useState<ExistingWord | null>(null); // the word is already in a group: move or delete?
   // Adding faster than learning? Checked again after each word you add or undo
   const [backlog, setBacklog] = useState(() => newWordBacklog());
@@ -179,6 +179,26 @@ export default function AddWordsScreen() {
     setGroupId(target.groupId);
     setAdded((a) => [{ id: r.id, word: dupe.word.word, groupId: target.groupId, moved: true, undo: r.undo }, ...a]);
     offerUndo(t(`Moved ${dupe.word.word} here from ${from}`, `${from}에서 ${dupe.word.word} 옮김`), () => {
+      r.undo();
+      setAdded((a) => a.filter((x) => x.id !== r.id));
+      setGroups(getGroups());
+    });
+    setDupe(null); setQuery(''); setWord('');
+  }
+
+  // "Add to Unit 5 too": the same word (one card) also goes into the unit you're adding to (Undo takes it out again)
+  function linkHere() {
+    if (!dupe) return;
+    const target = resolveTarget();
+    if (!target) return;
+    const r = linkWord(dupe.word.id, target.groupId, target.unitId, target.setId);
+    if (!r) { setProblem(t(`${dupe.word.word} is already there.`, `${dupe.word.word}은(는) 이미 거기에 있어요.`)); return; }
+    const w = dupe.word.word;
+    const there = placeName(target.groupId, target.unitId, target.groupId === dupe.groupId);
+    setGroups(getGroups());
+    setGroupId(target.groupId);
+    setAdded((a) => [{ id: r.id, word: w, groupId: target.groupId, linked: true, undo: r.undo }, ...a]);
+    offerUndo(t(`Added ${w} to ${there} too`, `${there}에도 ${w} 추가함`), () => {
       r.undo();
       setAdded((a) => a.filter((x) => x.id !== r.id));
       setGroups(getGroups());
@@ -398,7 +418,7 @@ export default function AddWordsScreen() {
       {mode === 'list' && (
         <>
           {problem && <Text selectable style={{ ...textStyle.small, color: c.amberText }}>{problem}</Text>}
-          <PasteList resolveTarget={resolveTarget} onAdded={listAdded} defaultTrack={course.defaultTrack} courseLevel={course.courseLevel} />
+          <PasteList resolveTarget={resolveTarget} target={groupId !== NEW ? { groupId, unitId } : null} onAdded={listAdded} defaultTrack={course.defaultTrack} courseLevel={course.courseLevel} />
         </>
       )}
 
@@ -415,7 +435,14 @@ export default function AddWordsScreen() {
       </View>
 
       {problem && <Text selectable style={{ ...textStyle.small, color: c.amberText }}>{problem}</Text>}
-      {dupe && <AlreadyIn word={dupe.word.word} where={dupe.groupName} onMove={moveHere} onDelete={deleteOriginal} />}
+      {dupe && (() => {
+        const peek = groupId !== NEW ? { groupId, unitId } : null; // where you're adding (null = a folder not made yet)
+        const check = linkCheck(dupe.word.id, peek);
+        const linkTo = check !== 'yes' ? null
+          : peek ? placeName(peek.groupId, peek.unitId, peek.groupId === dupe.groupId)
+          : newGroupName.trim() || t('the new folder', '새 폴더');
+        return <AlreadyIn word={dupe.word.word} where={dupe.where} here={check === 'here'} linkTo={linkTo} onLink={linkHere} onMove={moveHere} onDelete={deleteOriginal} />;
+      })()}
       {aiNote && (
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start', padding: 12, borderRadius: 16, borderCurve: 'continuous', backgroundColor: c.amberBg, borderWidth: 1, borderColor: c.amberEdge }}>
           <SymbolView name="sparkles" size={16} tintColor={c.amberText} />
@@ -506,7 +533,7 @@ export default function AddWordsScreen() {
           {added.map((a) => (
             <View key={a.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Text style={{ ...textStyle.small, flex: 1, color: c.goodText }}>
-                ✓ {a.word} {a.moved ? t('moved to', '→ 옮김:') : '→'} {groups.find((g) => g.id === a.groupId)?.name}
+                ✓ {a.word} {a.moved ? t('moved to', '→ 옮김:') : a.linked ? t('also in', '→ 추가:') : '→'} {groups.find((g) => g.id === a.groupId)?.name}
               </Text>
               <Pressable onPress={() => undo(a)} hitSlop={8} accessibilityLabel={t(`Undo adding ${a.word}`, `${a.word} 추가 취소`)}
                 style={({ pressed }) => [chipStyle(c, false), { paddingHorizontal: 12, paddingVertical: 5, opacity: pressed ? 0.6 : 1 }]}>

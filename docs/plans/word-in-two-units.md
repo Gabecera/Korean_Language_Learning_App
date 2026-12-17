@@ -1,6 +1,6 @@
 # One word in two units ("Add to Unit 5 too")
 
-Status: plan written Dec 17, 2026. Part 1 built Dec 17 (data and reading; links only from Developer tools). Was "Later: words that already exist (problem 10)" in
+Status: plan written Dec 17, 2026. Part 1 built Dec 17 (data and reading). Part 2 built Dec 17 (the buttons). Was "Later: words that already exist (problem 10)" in
 `bot-findings-fixes.md`.
 
 **The problem:** textbooks repeat words. 식당 is in Unit 2, then comes back in Unit 5's word list. Today the Add
@@ -96,6 +96,16 @@ Careful (found in Part 1): course-menus.ts `move` and the select bar's Move chan
 the row is a linked place in another course. Part 2 must move the link instead (`places` with a `linkId`).
 Add words box, Paste a list, Remove from here, Move, Delete word, delete set / unit / course rules, Edit word
 line, row tags. Korean for every string (`t()`).
+
+Built: `components/already-in.tsx` (`linkTo` + `onLink` = the filled "Add to Unit 5 too" capsule, Move / Delete as
+small text buttons; `here` = "식당 is already in this unit." only); `linkCheck(word, target)` and `wordPlaces(word)` in
+user-words.ts; `existingWord().where` = "발음 연습 · Unit 2" (`placeName` in groups.ts). Paste a list takes `target`
+(where words go now, null = folder not made yet) and has "Add all N here too". Rows: "Also in Unit 2" (`otherPlaces`
+in course-menus.ts), hold = `wordMenu` (Move to… / Remove from Unit 5 = `removePlace`: a link goes, a home is
+replaced by its oldest link). `CourseCtx.here` = the list's set / 'none'; `move` moves a linked place with
+`moveLink` and `keepLinks` restores a link the home landed on, on Undo. Edit word: "In …, …" and the delete
+confirm lists every place. Deleting a course moves a linked word's home to its oldest link in another course.
+The homework ✓ needed no change (done is per word). Not done: the "Done in Unit 2's homework" note on tap.
 
 ### Part 3: backup and simulator
 SQL 29 + sync + restore. Simulator: a scenario where a course repeats words (e.g. `--ava-repeats`: 10 Unit 1

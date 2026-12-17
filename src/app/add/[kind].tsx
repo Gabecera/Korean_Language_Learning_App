@@ -341,7 +341,7 @@ function HomeworkSheet({ title }: { title: string }) {
       <CoursePicker groups={groups} groupId={groupId} onPick={(id) => { setGroupId(id); setUnitId(newestUnit(id)); }} />
       <UnitPicker groupId={groupId} unitId={unitId} onPick={setUnitId} />
       <Text style={{ ...textStyle.note, color: c.muted }}>{setLine}</Text>
-      <PasteList resolveTarget={resolveTarget} onAdded={onAdded}
+      <PasteList resolveTarget={resolveTarget} target={{ groupId, unitId: unitId ?? null }} onAdded={onAdded}
         defaultTrack={course.defaultTrack} courseLevel={course.courseLevel} />
       <Text style={{ ...textStyle.note, color: c.muted, textAlign: 'center' }}>{t('Meanings, examples and voices fill in by themselves.', '뜻, 예문, 목소리는 자동으로 채워져요.')}</Text>
     </Shell>

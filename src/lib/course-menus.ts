@@ -1,19 +1,29 @@
 import { ActionSheetIOS, Alert } from 'react-native';
 
-import type { Group, Track } from '../data/words';
+import type { Group, Place, Track, Word } from '../data/words';
 import { TRACKS } from '../components/track-picker';
-import { inSet } from './groups';
+import { inNoUnit, inSet, placeName, placesOf } from './groups';
 import { keepCost } from './stats';
 import { nav } from './nav';
 import { offerUndo } from './undo';
-import { t as tr } from './i18n';
+import { josa, t as tr } from './i18n';
 import {
-  addSet, addUnit, deleteSet, deleteUnit, moveSet, moveWordsToUnit, renameSet, setTrack, type HomeworkSet, type Unit,
+  addSet, addUnit, deleteSet, deleteUnit, keepLinks, moveLink, moveSet, moveWordsToUnit, removePlace, renameSet, setTrack, wordPlaces, type HomeworkSet, type Unit,
 } from './user-words';
 
 // The course page's menus (docs/plans/course-path.md), shared by the path (hold a set card) and the
 // set page (its ⋯, Select → Track… / Move…). Every change offers Undo for a few seconds.
-export type CourseCtx = { group: Group; units: Unit[]; sets: HomeworkSet[]; refresh: () => void };
+// here = the list the words were picked in: a set id, 'none' (Not in a unit), or none (All words / the path).
+// A word in two units (a link) moves only its place in that list.
+export type CourseCtx = { group: Group; units: Unit[]; sets: HomeworkSet[]; refresh: () => void; here?: string };
+
+// The place of a word that the list shows (its first place in this group when the list is All words)
+function placeHere(ctx: CourseCtx, w: Word): Place {
+  const ps = placesOf(w);
+  if (ctx.here === 'none') return ps.find((p) => inNoUnit({ ...w, places: [p] }, new Set(ctx.units.map((u) => u.id)))) ?? ps[0];
+  if (ctx.here) return ps.find((p) => p.setId === ctx.here) ?? ps[0];
+  return ps[0];
+}
 
 type Before = { unitId: string | null; setId: string | null };
 
@@ -38,6 +48,37 @@ export function trackMenu(ctx: CourseCtx, wordIds: string[], title: string, done
     });
     done?.();
     refresh();
+  });
+}
+
+// The word's other places, for "Also in Unit 2" on its row ([] = it's only here). linked = the ids of words
+// that have any link (lib/user-words listWordLinks), so words without one skip the lookup.
+export function otherPlaces(ctx: CourseCtx, w: Word, linked: Set<string>): string[] {
+  if (!linked.has(w.id)) return [];
+  const here = placeHere(ctx, w);
+  const all = wordPlaces(w.id);
+  // In All words every place in this course is on the row already (the first one is shown): list the rest
+  const same = (p: { groupId: string; unitId: string | null }) => p.groupId === ctx.group.id && p.unitId === here.unitId;
+  return all.filter((p) => !same(p)).map((p) => placeName(p.groupId, p.unitId, p.groupId === ctx.group.id) || tr('Not in a unit', '단원 없음'));
+}
+
+// Hold a word's row: Move to… (a word in two units also gets "Remove from Unit 5": this place only)
+export function wordMenu(ctx: CourseCtx, w: Word, linked: Set<string>) {
+  const moveTitle = tr(`Move ${w.word} to…`, `${w.word} 옮기기…`);
+  if (!otherPlaces(ctx, w, linked).length) { moveTo(ctx, [w.id], moveTitle); return; }
+  const here = placeHere(ctx, w);
+  const hereName = placeName(ctx.group.id, here.unitId, true) || tr('Not in a unit', '단원 없음');
+  const options = [tr('Move to…', '옮기기…'), tr(`Remove from ${hereName}`, `${hereName}에서 빼기`), tr('Cancel', '취소')];
+  ActionSheetIOS.showActionSheetWithOptions({
+    title: w.word, options, destructiveButtonIndex: 1, cancelButtonIndex: 2,
+    message: tr(`${w.word} is in more than one unit. Removing it here keeps the word, its card and its other places.`, `${josa(w.word, '은', '는')} 여러 단원에 있어요. 여기서 빼도 단어와 카드, 다른 단원은 그대로예요.`),
+  }, (i) => {
+    if (i === 0) moveTo(ctx, [w.id], moveTitle);
+    if (i !== 1) return;
+    const undo = removePlace(w.id, here.linkId);
+    if (!undo) return;
+    offerUndo(tr(`Removed ${w.word} from ${hereName}`, `${hereName}에서 ${w.word} 뺌`), undo);
+    ctx.refresh();
   });
 }
 
@@ -94,12 +135,26 @@ function move(
   ctx: CourseCtx, wordIds: string[], unitId: string | null, setId: string | null, label: string,
   createdUnit: string | null = null, createdSet: string | null = null,
 ) {
-  const before = new Map(wordIds.map((wid) => {
+  // A word's home moves; a linked place (one word in two units) moves only that link
+  const homes: string[] = [];
+  const linkUndos: (() => void)[] = [];
+  const before = new Map<string, Before>();
+  const links = keepLinks(wordIds);
+  for (const wid of wordIds) {
     const w = ctx.group.words.find((x) => x.id === wid);
-    return [wid, { unitId: w?.unitId ?? null, setId: w?.setId ?? null }] as const;
-  }));
-  moveWordsToUnit(wordIds, unitId, setId ?? undefined);
-  offerUndo(tr(`Moved ${wordIds.length} word${wordIds.length === 1 ? '' : 's'} to ${label}`, `단어 ${wordIds.length}개를 ${label}(으)로 옮겼어요`), () => undoMove(before, createdUnit, createdSet));
+    const p = w ? placeHere(ctx, w) : null;
+    if (p?.linkId) linkUndos.push(moveLink(p.linkId, unitId, setId ?? undefined));
+    else {
+      homes.push(wid);
+      before.set(wid, { unitId: p?.unitId ?? null, setId: p?.setId ?? null });
+    }
+  }
+  if (homes.length) moveWordsToUnit(homes, unitId, setId ?? undefined);
+  offerUndo(tr(`Moved ${wordIds.length} word${wordIds.length === 1 ? '' : 's'} to ${label}`, `단어 ${wordIds.length}개를 ${label}(으)로 옮겼어요`), () => {
+    for (const u of linkUndos) u();
+    undoMove(before, createdUnit, createdSet);
+    links();
+  });
   ctx.refresh();
 }
 

@@ -4,8 +4,8 @@ import { SymbolView } from 'expo-symbols';
 import { typography, useTheme } from '../constants/colors';
 import { GlowButton } from './glass/glow-button';
 import { capsule, chipStyle, chipText, glassCard, glassInput } from './glass/form';
-import { existingWord, type ExistingWord } from '../lib/groups';
-import { addUserWord, deleteWordSoon, moveWordHere, undoDeleteWord } from '../lib/user-words';
+import { existingWord, placeName, type ExistingWord } from '../lib/groups';
+import { addUserWord, deleteWordSoon, linkCheck, linkWord, moveWordHere, undoDeleteWord } from '../lib/user-words';
 import { offerUndo } from '../lib/undo';
 import { AlreadyIn } from './already-in';
 import type { Track, Word } from '../data/words';
@@ -130,12 +130,14 @@ function meaningFor(s: Sense, word: string) {
 type Props = {
   // Returns the group (and unit) to add to, or null (and shows why) if no group is ready
   resolveTarget: () => { groupId: string; unitId: string | null; setId?: string } | null;
+  // Where words go right now, without making anything (null = a folder not made yet): for "Add to Unit 5 too"
+  target: { groupId: string; unitId: string | null } | null;
   onAdded: (words: Word[], groupId: string) => void;
   defaultTrack: Track;      // the course's "New words start as"
   courseLevel: CourseLevel; // for the "Already know?" / "Quiz only?" hints
 };
 
-export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }: Props) {
+export function PasteList({ resolveTarget, target: peek, onAdded, defaultTrack, courseLevel }: Props) {
   const c = useTheme();
   const [text, setText] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
@@ -162,6 +164,34 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
       update(r.key, { status: 'exists', note: undefined, ex: existingWord(ex.word.word) ?? ex });
     });
   }
+  // "Add to Unit 5 too": the same word also goes into the unit you're adding to (one card)
+  const linkInfo = (r: Row) => {
+    if (r.status !== 'exists' || !r.ex) return { check: 'no' as const, to: null };
+    const check = linkCheck(r.ex.word.id, peek);
+    const to = check !== 'yes' ? null : peek ? placeName(peek.groupId, peek.unitId, peek.groupId === r.ex.groupId) : tr('the new folder', '새 폴더');
+    return { check, to };
+  };
+  // Returns how to take it back out (null = nothing was linked)
+  function linkRow(r: Row, quiet = false): (() => void) | null {
+    if (!r.ex) return null;
+    const target = resolveTarget();
+    if (!target) return null;
+    const ex = r.ex;
+    const l = linkWord(ex.word.id, target.groupId, target.unitId, target.setId);
+    if (!l) return null;
+    const back = () => { l.undo(); update(r.key, { status: 'exists', note: undefined, ex }); };
+    const there = placeName(target.groupId, target.unitId, target.groupId === ex.groupId);
+    update(r.key, { status: 'moved', note: tr(`Also in ${there} now ✓`, `이제 ${there}에도 있어요 ✓`), on: false });
+    if (!quiet) offerUndo(tr(`Added ${ex.word.word} to ${there} too`, `${there}에도 ${ex.word.word} 추가함`), back);
+    return back;
+  }
+  // "Add all N here too": every word already elsewhere that can also go here, one Undo for all
+  function linkAll() {
+    const backs = rows.filter((r) => linkInfo(r).check === 'yes').map((r) => linkRow(r, true)).filter((b): b is () => void => !!b);
+    if (!backs.length) return;
+    offerUndo(tr(`Added ${backs.length} words here too`, `단어 ${backs.length}개를 여기에도 추가함`), () => { for (const b of backs) b(); });
+  }
+  const linkable = rows.filter((r) => linkInfo(r).check === 'yes');
   function deleteOriginalRow(r: Row) {
     if (!r.ex) return;
     const ex = r.ex;
@@ -312,6 +342,19 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
         </View>
       )}
 
+      {linkable.length > 1 && (
+        <View style={{ gap: 4 }}>
+          <Pressable onPress={linkAll} accessibilityRole="button" style={capsule(c)}>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>
+              {tr(`Add all ${linkable.length} here too`, `${linkable.length}개 모두 여기에도 추가`)}
+            </Text>
+          </Pressable>
+          <Text style={{ ...textStyle.note, color: c.muted, textAlign: 'center' }}>
+            {tr(`${linkable.length} words are already in another unit. Same word and card in both places.`, `단어 ${linkable.length}개가 이미 다른 단원에 있어요. 두 곳 모두 같은 단어와 카드예요.`)}
+          </Text>
+        </View>
+      )}
+
       {rows.map((r) => (
         <View key={r.key} style={{ ...glassCard(c), gap: 8, padding: 12, opacity: r.status === 'moved' ? 0.6 : 1 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -323,7 +366,8 @@ export function PasteList({ resolveTarget, onAdded, defaultTrack, courseLevel }:
           </View>
           {r.note && <Text style={{ ...textStyle.note, color: r.status === 'moved' ? c.goodText : c.amberText }}>{r.note}</Text>}
           {r.status === 'exists' && r.ex && (
-            <AlreadyIn small word={r.word} where={r.ex.groupName} onMove={() => moveRow(r)} onDelete={() => deleteOriginalRow(r)} />
+            <AlreadyIn small word={r.word} where={r.ex.where} here={linkInfo(r).check === 'here'} linkTo={linkInfo(r).to}
+              onLink={() => linkRow(r)} onMove={() => moveRow(r)} onDelete={() => deleteOriginalRow(r)} />
           )}
           {(r.status === 'missing' || r.status === 'error') && !busy && (
             <Pressable onPress={() => lookUpOne(r)} hitSlop={6}>

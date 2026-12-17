@@ -1,7 +1,7 @@
 import { groups as builtIn, type Group, type Place, type Word } from '../data/words';
 import { dataVersion } from './data-version';
 import { getStarterWords } from './settings';
-import { listOverrides, listUserGroups, listUserWords, listWordLinks, pendingDeletes } from './user-words';
+import { listOverrides, listUnits, listUserGroups, listUserWords, listWordLinks, pendingDeletes } from './user-words';
 
 const originals = new Map(builtIn.flatMap((g) => g.words.map((w) => [w.id, w])));
 
@@ -115,14 +115,23 @@ function buildGroups(): Group[] {
 
 // Which group already has this word (null if none)
 // The word as it already is in the app (Add words asks: move it here, or delete the original)
-export type ExistingWord = { word: Word; groupId: string; groupName: string };
+// where = "발음 연습 · Unit 2" (its home), for "식당 is already in …"
+export type ExistingWord = { word: Word; groupId: string; groupName: string; where: string };
 export function existingWord(word: string): ExistingWord | null {
   const target = word.trim();
   for (const g of getGroups()) {
     const w = g.words.find((x) => x.word === target && !x.homeGroupId); // where it lives
-    if (w) return { word: w, groupId: g.id, groupName: g.name };
+    if (w) return { word: w, groupId: g.id, groupName: g.name, where: placeName(g.id, w.unitId ?? null) };
   }
   return null;
+}
+
+// "발음 연습 · Unit 2", or just the group's name (no unit); short = only the unit's name when it has one
+export function placeName(groupId: string, unitId: string | null, short = false): string {
+  const g = getGroups().find((x) => x.id === groupId)?.name ?? '';
+  const u = unitId ? listUnits(groupId).find((x) => x.id === unitId)?.name : undefined;
+  if (!u) return g;
+  return short ? u : `${g} · ${u}`;
 }
 
 export function findWord(word: string): string | null {

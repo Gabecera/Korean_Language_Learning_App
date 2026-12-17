@@ -146,6 +146,87 @@ export function linkWord(wordId: string, groupId: string, unitId: string | null,
   return { id, undo: () => unlinkWord(id) };
 }
 
+// Every place of a word you added: its home first, then its links (empty for other words)
+export type WordPlace = { groupId: string; unitId: string | null; setId: string | null; linkId?: string };
+export function wordPlaces(wordId: string): WordPlace[] {
+  const home = db.getFirstSync<{ group_id: string; unit_id: string | null; set_id: string | null }>(
+    'SELECT group_id, unit_id, set_id FROM user_words WHERE id = ?', [wordId]);
+  if (!home) return [];
+  const links = db.getAllSync<LinkRow>('SELECT * FROM word_links WHERE word_id = ? ORDER BY created_at, id', [wordId]);
+  return [
+    { groupId: home.group_id, unitId: home.unit_id, setId: home.set_id },
+    ...links.map((l) => ({ groupId: l.group_id, unitId: l.unit_id, setId: l.set_id, linkId: l.id })),
+  ];
+}
+
+// Can the word also go into this group and unit? 'here' = it's already there (home or link);
+// 'no' = not a word you added, or not a group you made. A group not made yet (null) = 'yes'.
+export function linkCheck(wordId: string, target: { groupId: string; unitId: string | null } | null): 'yes' | 'here' | 'no' {
+  const places = wordPlaces(wordId);
+  if (!places.length) return 'no';
+  if (!target) return 'yes';
+  if (places.some((p) => p.groupId === target.groupId && p.unitId === target.unitId)) return 'here';
+  return isUserGroup(target.groupId) ? 'yes' : 'no';
+}
+
+// Moves one linked place to another unit and set of the same group (default set: the unit's newest).
+// Moving it onto another place of the same word just drops the link. Returns an Undo.
+export function moveLink(linkId: string, unitId: string | null, setId?: string): () => void {
+  const row = db.getFirstSync<LinkRow>('SELECT * FROM word_links WHERE id = ?', [linkId]);
+  if (!row) return () => {};
+  const set = unitId ? (setId ?? newestSet(unitId)?.id ?? addSet(unitId).id) : null;
+  const taken = wordPlaces(row.word_id).some((p) => p.linkId !== linkId && p.groupId === row.group_id && p.unitId === unitId);
+  if (taken) db.runSync('DELETE FROM word_links WHERE id = ?', [linkId]);
+  else db.runSync('UPDATE word_links SET unit_id = ?, set_id = ? WHERE id = ?', [unitId, set, linkId]);
+  dataChanged();
+  return () => putLinkBack(row);
+}
+
+// The links of these words now; the returned function puts back any of them that went missing since
+// (moving a word's home onto one of its links drops that link: an Undo brings it back)
+export function keepLinks(wordIds: string[]): () => void {
+  const ids = new Set(wordIds);
+  const rows = db.getAllSync<LinkRow>('SELECT * FROM word_links').filter((r) => ids.has(r.word_id));
+  return () => {
+    for (const r of rows) if (!db.getFirstSync('SELECT 1 FROM word_links WHERE id = ?', [r.id])) putLinkBack(r);
+  };
+}
+
+function putLinkBack(row: LinkRow) {
+  if (!db.getFirstSync('SELECT 1 FROM user_words WHERE id = ?', [row.word_id])) return; // the word is gone
+  db.runSync('INSERT OR REPLACE INTO word_links (id, word_id, group_id, unit_id, set_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    [row.id, row.word_id, row.group_id, row.unit_id, row.set_id, row.created_at]);
+  dataChanged();
+}
+
+// Takes a word out of one of its places, when it has another ("Remove from Unit 5"): a link just goes;
+// its home (no linkId) is replaced by its oldest link, so the word, its card and its progress stay.
+// Returns an Undo, or null when this is the word's only place.
+export function removePlace(wordId: string, linkId?: string): (() => void) | null {
+  const places = wordPlaces(wordId);
+  if (places.length < 2) return null;
+  if (linkId) {
+    const row = db.getFirstSync<LinkRow>('SELECT * FROM word_links WHERE id = ?', [linkId]);
+    if (!row) return null;
+    unlinkWord(linkId);
+    return () => putLinkBack(row);
+  }
+  const home = places[0];
+  const next = db.getFirstSync<LinkRow>('SELECT * FROM word_links WHERE word_id = ? ORDER BY created_at, id LIMIT 1', [wordId])!;
+  db.withTransactionSync(() => {
+    db.runSync('UPDATE user_words SET group_id = ?, unit_id = ?, set_id = ? WHERE id = ?', [next.group_id, next.unit_id, next.set_id, wordId]);
+    db.runSync('DELETE FROM word_links WHERE id = ?', [next.id]);
+  });
+  queueChange('word', wordId, 'upsert');
+  return () => {
+    db.withTransactionSync(() => {
+      db.runSync('UPDATE user_words SET group_id = ?, unit_id = ?, set_id = ? WHERE id = ?', [home.groupId, home.unitId, home.setId, wordId]);
+    });
+    queueChange('word', wordId, 'upsert');
+    putLinkBack(next);
+  };
+}
+
 // Takes a word out of one linked place (the word itself and its home stay)
 export function unlinkWord(linkId: string) {
   db.runSync('DELETE FROM word_links WHERE id = ?', [linkId]);
@@ -674,14 +755,27 @@ export function deleteWord(id: string) {
 
 // Removes a group you created in the app, its words, and their progress
 export function deleteUserGroup(id: string) {
+  // One word in two units: a word of this course that's also in another course moves its home there
+  // (its oldest link out of here), so the word, its card and its progress stay
+  const moved = new Set<string>();
+  for (const l of db.getAllSync<LinkRow>(
+    'SELECT * FROM word_links WHERE group_id != ? AND word_id IN (SELECT id FROM user_words WHERE group_id = ?) ORDER BY created_at, id', [id, id],
+  )) {
+    if (moved.has(l.word_id)) continue;
+    moved.add(l.word_id);
+    db.runSync('UPDATE user_words SET group_id = ?, unit_id = ?, set_id = ? WHERE id = ?', [l.group_id, l.unit_id, l.set_id, l.word_id]);
+    db.runSync('DELETE FROM word_links WHERE id = ?', [l.id]);
+    queueChange('word', l.word_id, 'upsert');
+  }
   const ids = db.getAllSync<{ id: string }>('SELECT id FROM user_words WHERE group_id = ?', [id]).map((r) => r.id);
   const unitIds = db.getAllSync<{ id: string }>('SELECT id FROM units WHERE group_id = ?', [id]).map((r) => r.id);
   const examIds = db.getAllSync<{ id: string }>('SELECT id FROM exams WHERE group_id = ?', [id]).map((r) => r.id);
   const setIds = db.getAllSync<{ id: string }>('SELECT id FROM homework_sets WHERE group_id = ?', [id]).map((r) => r.id);
   const eventIds = db.getAllSync<{ id: string }>('SELECT id FROM course_events WHERE group_id = ?', [id]).map((r) => r.id);
   db.runSync('DELETE FROM user_words WHERE group_id = ?', [id]);
-  // Links into this group, and the links of its words (Part 2 of the plan: move a linked word's home instead)
+  // Links into this group, and the links of its deleted words
   db.runSync('DELETE FROM word_links WHERE group_id = ? OR word_id NOT IN (SELECT id FROM user_words)', [id]);
+  if (moved.size) dataChanged();
   db.runSync('DELETE FROM homework_sets WHERE group_id = ?', [id]);
   db.runSync('DELETE FROM units WHERE group_id = ?', [id]);
   db.runSync('DELETE FROM exams WHERE group_id = ?', [id]);

@@ -9,8 +9,8 @@ import { AuroraBackground } from '../components/glass/aurora-background';
 import { GlowButton } from '../components/glass/glow-button';
 import { CloseButton, capsule, glassCard, glassInput } from '../components/glass/form';
 import { audio } from '../data/audio-manifest';
-import { getGroups, originalWord } from '../lib/groups';
-import { deleteWordSoon, isUserWord, saveWordEdit, setTrack, undoDeleteWord } from '../lib/user-words';
+import { getGroups, originalWord, placeName } from '../lib/groups';
+import { deleteWordSoon, getSet, isUserWord, saveWordEdit, setTrack, undoDeleteWord, wordPlaces } from '../lib/user-words';
 import { TRACKS, TrackPicker } from '../components/track-picker';
 import type { Track } from '../data/words';
 import { offerUndo } from '../lib/undo';
@@ -41,6 +41,11 @@ export default function EditWordScreen() {
   const [problem, setProblem] = useState<string | null>(null);
   // Keep / Quiz only / Already know: only words you added in the app
   const [userWord] = useState(() => (found ? isUserWord(found.w.id) : false));
+  // Every unit the word is in (one word in two units): "발음 연습 · Unit 2 · Set 1"
+  const [places] = useState(() => (found ? wordPlaces(found.w.id).map((p) => {
+    const set = p.setId ? getSet(p.setId) : null;
+    return [placeName(p.groupId, p.unitId), set?.name].filter(Boolean).join(' · ');
+  }) : []));
   const [track, setTrackChoice] = useState<Track>(found?.w.track ?? 'keep');
   // Real-speech checks (newest first), read again when you come back from one
   const [checks, setChecks] = useState<MasteryCheck[]>(() => (found ? pastChecks(found.w.id) : []));
@@ -145,7 +150,11 @@ export default function EditWordScreen() {
   }
 
   function remove() {
-    Alert.alert(tr('Delete word?', '단어를 삭제할까요?'), tr(`Delete ${found!.w.word} and its progress from ${found!.groupName}? You can undo it for a few seconds.`, `${found!.groupName}에서 ${josa(found!.w.word, '과', '와')} 진도를 삭제할까요? 몇 초 동안은 실행 취소할 수 있어요.`), [
+    const msg = places.length > 1
+      ? tr(`Delete ${found!.w.word} and its progress? It's in ${places.length} places (${places.join('; ')}) and goes from all of them. To take it out of one unit only, hold its row in that unit's list. You can undo it for a few seconds.`,
+        `${josa(found!.w.word, '과', '와')} 진도를 삭제할까요? ${places.length}곳(${places.join('; ')})에 있고 모두에서 지워져요. 한 단원에서만 빼려면 그 단원 목록에서 단어를 길게 누르세요. 몇 초 동안은 실행 취소할 수 있어요.`)
+      : tr(`Delete ${found!.w.word} and its progress from ${found!.groupName}? You can undo it for a few seconds.`, `${found!.groupName}에서 ${josa(found!.w.word, '과', '와')} 진도를 삭제할까요? 몇 초 동안은 실행 취소할 수 있어요.`);
+    Alert.alert(tr('Delete word?', '단어를 삭제할까요?'), msg, [
       { text: tr('Cancel', '취소'), style: 'cancel' },
       { text: tr('Delete', '삭제'), style: 'destructive', onPress: () => {
         const id = found!.w.id;
@@ -188,7 +197,7 @@ export default function EditWordScreen() {
         <CloseButton c={c} onPress={() => nav.back()} />
       </View>
       <Text style={{ ...textStyle.small, color: c.textSecondary }}>
-        {tr(`In ${found.groupName}`, found.groupName)}
+        {places.length > 1 ? tr(`In ${places.join(', ')}`, places.join(', ')) : tr(`In ${found.groupName}`, found.groupName)}
         {checks[0]?.result === 'got' && <Text style={{ color: c.goodText, fontFamily: font.semibold }}>  ·  {tr('MASTERED ✓', '마스터 ✓')}</Text>}
       </Text>
 

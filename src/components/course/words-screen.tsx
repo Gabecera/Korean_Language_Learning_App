@@ -18,8 +18,8 @@ import { finishedHomework, openSession, startSession } from '../../lib/homework'
 import { masteredWords } from '../../lib/mastery';
 import { nav } from '../../lib/nav';
 import { dismissUndo } from '../../lib/undo';
-import { isUserGroup, listGroupSets, listUnits } from '../../lib/user-words';
-import { moveTo, setMenu, trackMenu, type CourseCtx } from '../../lib/course-menus';
+import { isUserGroup, listGroupSets, listUnits, listWordLinks } from '../../lib/user-words';
+import { moveTo, otherPlaces, setMenu, trackMenu, wordMenu, type CourseCtx } from '../../lib/course-menus';
 import { locale, t } from '../../lib/i18n';
 import { isKept } from '../../data/words';
 import { memoryStages, type MemoryStage } from '../../lib/growth';
@@ -51,6 +51,7 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
   const [sets, setSets] = useState(() => listGroupSets(groupId));
   const [finished, setFinished] = useState(() => finishedHomework());
   const [mastered, setMastered] = useState(() => masteredWords());
+  const [linked, setLinked] = useState(() => new Set(listWordLinks().map((l) => l.wordId))); // words in more than one unit
   // New · Learning · Remembered for the Keep words, and the bucket picked as a filter (null = all words)
   const [memory, setMemory] = useState(() => keptStages(groupId));
   const [filter, setFilter] = useState<MemoryStage | null>(null);
@@ -60,6 +61,7 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
   const offline = useOfflineSnapshot();
   const refresh = useCallback(() => {
     setGroups(getGroups()); setUnits(listUnits(groupId)); setSets(listGroupSets(groupId)); setFinished(finishedHomework()); setMastered(masteredWords());
+    setLinked(new Set(listWordLinks().map((l) => l.wordId)));
     setMemory(keptStages(groupId));
   }, [groupId]);
   useFocusEffect(refresh);
@@ -78,7 +80,7 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
   }
 
   const userGroup = isUserGroup(group.id);
-  const ctx: CourseCtx = { group, units, sets, refresh };
+  const ctx: CourseCtx = { group, units, sets, refresh, here: set ? set.id : scope === 'none' ? 'none' : undefined };
   const unit = set ? units.find((u) => u.id === set.unitId) ?? null : null;
   const words: Word[] = set ? group.words.filter((w) => inSet(w, set.id))
     : scope === 'none' ? group.words.filter((w) => inNoUnit(w, new Set(units.map((u) => u.id))))
@@ -152,10 +154,11 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
   const wordRow = (w: Word) => {
     const on = selected.has(w.id);
     const place = placeOf(w);
+    const also = otherPlaces(ctx, w, linked); // one word in two units
     return (
       <Pressable
         onPress={() => (selecting ? toggle(w.id) : nav.push({ pathname: '/edit-word', params: { id: w.id } }))}
-        onLongPress={userGroup && !selecting ? () => moveTo(ctx, [w.id], t(`Move ${w.word} to…`, `${w.word} 옮기기…`)) : undefined}
+        onLongPress={userGroup && !selecting ? () => wordMenu(ctx, w, linked) : undefined}
         accessibilityHint={selecting ? undefined : userGroup ? t('Tap to edit, hold to move', '누르면 수정, 길게 누르면 옮기기') : t('Tap to edit', '누르면 수정')}
         style={({ pressed }) => ({ ...rowStyle(c), flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, opacity: pressed ? 0.7 : 1,
           ...(on ? { borderColor: c.goodEdge, backgroundColor: c.goodBg } : null) })}>
@@ -172,6 +175,11 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
             {mastered.has(w.id) && <Text style={{ ...textStyle.caption, fontFamily: font.semibold, color: c.goodText }}>{t('MASTERED ✓', '마스터 ✓')}</Text>}
           </View>
           <Text style={{ ...textStyle.note, color: c.textSecondary }} numberOfLines={1}>{w.meaning}</Text>
+          {also.length > 0 && (
+            <Text style={{ ...textStyle.caption, fontFamily: font.semibold, color: c.textSecondary }} numberOfLines={2}>
+              {t(`Also in ${also.join(', ')}`, `${also.join(', ')}에도 있어요`)}
+            </Text>
+          )}
           <Text style={{ ...textStyle.caption, color: c.textSecondary }}>{place ? `${place} · ` : ''}{voiceLabel(w)}</Text>
         </View>
         {!selecting && <SymbolView name="pencil" size={15} tintColor={c.muted} />}
