@@ -239,6 +239,8 @@ Then --all --until-final --seed 1 --compare 2026-12-13-seed1.
 
 ## Later: words that already exist (problem 10)
 
+Dec 17: planned in `docs/plans/word-in-two-units.md` (one word, several units, "Add to Unit 5 too").
+
 Needs its own plan. Idea: when a word you add is already in another group, offer "Add to this unit too", so it
 joins the unit's homework and exams without a second card. Words can belong to one unit now, so this needs a
 link table. Wait for real use to show how often it happens.
