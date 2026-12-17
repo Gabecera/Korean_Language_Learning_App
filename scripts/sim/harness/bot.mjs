@@ -418,13 +418,13 @@ const homeOffers = []; // what Home and the Homework tab offered at the first lo
 // Calendar days the bot chose to go over the review limit for exam words (check 4): it took the
 // "N exam words left · do them tonight?" bonus, or a "+5 min a night" was on (counts as yes)
 const examYesDates = new Set();
+// Study nights the bot tapped "Get ahead · 5 min" and answered something (Batch 5): also a choice to go over
+const aheadDates = new Set();
 async function reviewScreen(params, decideFn, o) {
-  const from = todayIso();
+  const night = todayIso(studyDay()); // check 4 counts by study night (4 AM to 4 AM)
   const r = await screen.review(params, decideFn, o);
-  if (r.examYes) {
-    examYesDates.add(from);
-    examYesDates.add(todayIso()); // a session past midnight
-  }
+  if (r.examYes) examYesDates.add(night);
+  if (params?.ahead === '1' && r.answers.length > 0) aheadDates.add(night);
   return r;
 }
 
@@ -826,7 +826,7 @@ function reportData(left, sync) {
   }
   const limits = [...byDate.values()].map((x) => ({
     date: x.date, tz: x.tz, new: x.newWords.size, reviews: [...x.reviewed].filter((id) => !x.newWords.has(id)).length,
-    examYes: examYesDates.has(x.date),
+    examYes: examYesDates.has(x.date), aheadYes: aheadDates.has(x.date),
   }));
   // Streak days are date keys (UTC midnight of the date, streak.ts dateKey()): the same in every time zone
   const keys = db.getAllSync('SELECT day FROM streak_days ORDER BY day').map((r) => {

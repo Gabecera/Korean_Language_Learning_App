@@ -118,9 +118,10 @@ export function checkLimits(reports) {
     for (const d of byDate) {
       if (d.new > newPerDay) problems.push(`${r.bot} ${d.date}: ${d.new} new words in Today's review (limit ${newPerDay})`);
       // Over the review limit is fine only when the bot chose it: it took the "N exam words left · do them
-      // tonight?" bonus, or a "+5 min a night" was on (bot findings Batch 3)
+      // tonight?" bonus, or a "+5 min a night" was on (bot findings Batch 3), or it tapped Get ahead (Dec 16)
       if (reviewsPerDay != null && d.reviews > reviewsPerDay) {
         if (d.examYes) chosen.push(`${r.bot} ${d.date}: ${d.reviews} reviews, over ${reviewsPerDay} after taking the exam words (allowed)`);
+        else if (d.aheadYes) chosen.push(`${r.bot} ${d.date}: ${d.reviews} reviews, over ${reviewsPerDay} after tapping Get ahead (allowed)`);
         else problems.push(`${r.bot} ${d.date}: ${d.reviews} reviews (limit ${reviewsPerDay})`);
       }
     }

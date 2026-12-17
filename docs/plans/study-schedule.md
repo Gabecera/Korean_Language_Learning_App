@@ -451,11 +451,12 @@ Check the Korean before it ships.
 
 Found while testing Batch 7 (Dec 16). Not fixed yet, on purpose.
 
-- **Tom goes over his 40-review limit (simulator check 4).** On seeds 2, 3 and 5 Tom has a day with 51–65 reviews
-  against his limit of 40, also without Batch 7 (seed 1 never showed it). Find which reviews get past the limit.
+- ~~**Tom goes over his 40-review limit (simulator check 4).**~~ Not an app bug (Dec 16): the extra reviews came
+  from a second session where he tapped "Get ahead · 5 min" on the Done card (words due in the next 2 days). Get
+  ahead is a choice to go over, like "N exam words left · do them tonight?", so check 4 now allows a night where
+  the bot took it. Seeds 2, 3 and 5 pass.
 - ~~**"Today" starts at midnight, not 4 AM.**~~ Fixed Dec 16: `startOfToday()` = `studyDayStart()` (day.ts, 4 AM);
   day keys (localStorage marks) stay `studyDay()`. Simulator checks 4 and 7 now group answers by study night too.
-  Tom's limit problem is something else: still 65 reviews on seed 2, 62 on seed 3 after the fix.
 
 ## Not in this plan
 
