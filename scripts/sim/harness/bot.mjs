@@ -36,6 +36,7 @@ import { loadSavedCards } from '../../../src/lib/db';
 import { rememberedCount } from '../../../src/lib/growth';
 import { restoreCheck } from './restore-check.mjs';
 import { courseState } from '../../../src/lib/course-state';
+import { goalReviews } from '../../../src/lib/goal-review';
 import { listUserGroups } from '../../../src/lib/user-words';
 
 const BOT = process.env.SIM_BOT;
@@ -444,6 +445,7 @@ function catchupSpentMin() {
 
 // Batch 6 records (checks 10–13)
 const makeupLog = []; // { day (date), offered (date), how, filled (date) }
+const goalFixLog = [];  // To reach your goal: { date, unit, quiz, real, target, words, missed, tricky, shaky, gain }
 const courseEndLog = []; // Batch 8: Home's course-end card { date, course, answer }
 const breakLog = [];     // Batch 8: school breaks added { from, to }
 const goalLog = [];     // Batch 6: target questions seen { date, exam, text, canAdd, yes }
@@ -543,6 +545,8 @@ async function session(minutes, date, life = { cramFor: [] }) {
       if (APLUS && h.t.goalAsk.canAdd) { screen.goalYes(h.t.goalAsk); note('goal', `Said yes: ${h.t.goalAsk.text}`); }
     }
     if (h.t.planLine && step === 0) planLines.push({ date, text: h.t.planLine });
+    // To reach your goal (Review tab, Dec 16): units offered after a quiz under the target, as Home appears
+    if (step === 0) for (const f of goalReviews()) goalFixLog.push({ date, unit: f.unit.name, quiz: f.quiz.name, real: f.real, target: f.target.name, words: f.ids.length, missed: f.missed, tricky: f.tricky, shaky: f.shaky, gain: f.gain });
     // Batch 8: the course-end card. The bot taps --after-final's answer, else leaves it
     if (h.t.courseEnd && step === 0) {
       courseEndLog.push({ date, course: h.t.courseEnd.name, answer: AFTER_FINAL, at: Date.now() });
@@ -849,7 +853,7 @@ function reportData(left, sync) {
     limits: { newPerDay: getNewPerDay(), reviewsPerDay: getReviewsPerDay(), byDate: limits },
     streakKeys: keys, timings, homeOffers, sets,
     batch6: {
-      examMoves, homeworkStarts: screen.homeworkStarts, makeups: makeupLog, shorts: shortLog, goalAsks: goalLog, planLines, courseEnds: courseEndLog, breaks: breakLog, knownLeft: knownLeftLog, trip: tripLog.map(({ dueIds, ...x }) => ({ ...x, dueDuring: dueIds.length })), crams: cramLog.map(({ words, measured, ...c }) => c), cramFollowUp: cramFollowUp(), boostNights, weekLines,
+      examMoves, homeworkStarts: screen.homeworkStarts, makeups: makeupLog, shorts: shortLog, goalAsks: goalLog, planLines, courseEnds: courseEndLog, breaks: breakLog, goalFixes: goalFixLog, knownLeft: knownLeftLog, trip: tripLog.map(({ dueIds, ...x }) => ({ ...x, dueDuring: dueIds.length })), crams: cramLog.map(({ words, measured, ...c }) => c), cramFollowUp: cramFollowUp(), boostNights, weekLines,
       madeUp: db.getAllSync('SELECT day FROM streak_days WHERE made_up = 1 ORDER BY day').map((r) => new Date(r.day).toISOString().slice(0, 10)),
     },
     errors, syncQueueLeft: left, sync,

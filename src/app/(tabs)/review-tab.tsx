@@ -12,6 +12,8 @@ import { today } from '../../lib/today';
 import { startCatchupHref } from '../../lib/catchup';
 import { shortNightToday } from '../../lib/night';
 import { t } from '../../lib/i18n';
+import { goalReviews } from '../../lib/goal-review';
+import { GoalSection } from '../../components/review/goal-section';
 
 // The Review tab (screen 18 of docs/plans/simple-home-and-add.md; glass Part 4a; study schedule Batch 2):
 // tonight's blocks (night.ts: homework, exam words, tricky, quick check, keep fresh) in order with a status
@@ -22,7 +24,8 @@ export default function ReviewTab() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const [td, setT] = useState(() => today());
-  useFocusEffect(useCallback(() => setT(today()), []));
+  const [fixes, setFixes] = useState(() => goalReviews()); // To reach your goal (lib/goal-review.ts)
+  useFocusEffect(useCallback(() => { setT(today()); setFixes(goalReviews()); }, []));
 
   const blocks = td.night.blocks;
   // The review blocks (waves, Catch-up (Batch 4), Early words (Batch 5)); homework has its own tab
@@ -111,6 +114,8 @@ export default function ReviewTab() {
           </View>
         </View>
       )}
+
+      <GoalSection fixes={fixes} />
     </ScrollView>
   );
 }

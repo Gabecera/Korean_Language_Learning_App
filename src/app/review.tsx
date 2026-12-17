@@ -26,6 +26,7 @@ import { examPrep, forecastLine, prepExams, prepLeftToday, readiness } from '../
 import { ReadinessBar } from '../components/readiness-bar';
 import { todaysWaves } from '../lib/budget';
 import { tonightWords } from '../lib/course-state';
+import { goalReviewFor, markGoalReviewDone } from '../lib/goal-review';
 import { buildWaves, newWordsSession, requiredReviewedToday, wavesToday, WAVE_NAMES, type RequiredWave, type Wave, type WaveCard } from '../lib/waves';
 import { blockSpentSec, closeBlock, markShortNight, SHORT_MIN } from '../lib/night';
 import { AHEAD_MIN, aheadIds, earlyLeft } from '../lib/early';
@@ -95,6 +96,8 @@ export default function ReviewScreen() {
   // a miss comes back 3 cards later until it's right; stops when the time is up (lib/cram.ts). Logged mode 'cram'.
   // Early words (&mode=early, study schedule Batch 5): tonight's share of the words due during a trip
   // (lib/early.ts), normal loop, logged mode 'early', stops at the block's limit.
+  // To reach your goal (&mode=goal&group=&unit=, Dec 16, lib/goal-review.ts): a unit that scored under the target
+  // on its quiz: missed, tricky, then shaky words; normal loop, logged as prep for the big exam it's in.
   // &short=1 (Only 5 minutes, Batch 5): the session stops after 5 minutes; homework stays open.
   // &ahead=1 with start=bonus (Get ahead, Batch 5): the easy words, then words due in the next 2 days, 5 minutes.
   // Test waves (&mode=test-waves, development only, Settings → Developer tools): today's waves again with the
@@ -110,6 +113,9 @@ export default function ReviewScreen() {
   const makeupMode = mode === 'makeup';
   const cramMode = mode === 'cram';
   const earlyMode = mode === 'early';
+  const goalMode = mode === 'goal';
+  const [goal] = useState(() => (goalMode && unitId ? goalReviewFor(unitId) : null));
+  const [goalBefore] = useState(() => (goal ? projection(goal.target, loadSavedCards(), true) : null));
   const short = shortParam === '1';
   const [shortEnd] = useState(() => Date.now() + SHORT_MIN * 60_000);
   const [shortEnded, setShortEnded] = useState(false);
@@ -132,7 +138,7 @@ export default function ReviewScreen() {
     return () => clearInterval(t);
   }, [cramMode]);
   const [makeupIds] = useState(() => new Set(makeupMode && dayParam ? makeupLeft(Number(dayParam)) : []));
-  const logMode = prepMode ? 'prep' : cramMode ? 'cram' : makeupMode ? 'makeup' : earlyMode ? 'early' : 'review';
+  const logMode = prepMode || goalMode ? 'prep' : cramMode ? 'cram' : makeupMode ? 'makeup' : earlyMode ? 'early' : 'review';
   // Exam prep: today's words left, and which exam each one is for (logged with the answer)
   const [prepFor] = useState(() => new Map(prepMode ? prepLeftToday().map((i) => [i.id, i.exam] as const) : []));
   const pile = homework || examMode; // a saved pile of words, each done after N right in a row
@@ -157,6 +163,8 @@ export default function ReviewScreen() {
     ? { id: 'all', name: `${tr('Make-up', '보충')} · ${dayParam ? new Date(Number(dayParam)).toLocaleDateString(isKo() ? 'ko-KR' : 'en-US', { weekday: 'long' }) : ''}`, words: wholeGroup.words.filter((w) => makeupIds.has(w.id)) }
     : earlyMode
     ? { id: 'all', name: tr('Early words', '미리 할 단어'), words: wholeGroup.words.filter((w) => early.ids.includes(w.id)) }
+    : goalMode
+    ? { id: wholeGroup.id, name: `${unitName ?? tr('Unit', '단원')} · ${tr('To reach your goal', '목표를 위해')}`, words: wholeGroup.words.filter((w) => goal?.ids.includes(w.id)) }
     : cramMode
     ? { id: cramExam?.groupId ?? 'all', name: `${tr('Cram', '벼락치기')} · ${cramExam?.name ?? tr('Exam', '시험')}`, words: cramExam ? cramWords(cramExam) : [] }
     : examName
@@ -172,7 +180,7 @@ export default function ReviewScreen() {
   const words = group.words;
 
   // Today's review in waves
-  const wavesMode = !practice && !pile && !prepMode && !newMode && !makeupMode && !cramMode && !earlyMode;
+  const wavesMode = !practice && !pile && !prepMode && !newMode && !makeupMode && !cramMode && !earlyMode && !goalMode;
   const noSave = practice || testWaves; // ratings, tricky history: nothing saved
   const catchUp = catchup === '1';
   // Home's review (every group) uses tonight's vocab budget (lib/budget.ts): required words that
@@ -251,6 +259,10 @@ export default function ReviewScreen() {
       const byId = new Map(wholeGroup.words.map((w) => [w.id, w] as const));
       return [...makeupIds].map((id) => byId.get(id)).filter((w): w is Word => !!w);
     }
+    if (goalMode) {
+      const byId = new Map(wholeGroup.words.map((w) => [w.id, w] as const));
+      return (goal?.ids ?? []).map((id) => byId.get(id)).filter((w): w is Word => !!w);
+    }
     if (earlyMode) {
       const byId = new Map(wholeGroup.words.map((w) => [w.id, w] as const));
       return early.ids.map((id) => byId.get(id)).filter((w): w is Word => !!w);
@@ -281,6 +293,8 @@ export default function ReviewScreen() {
   const loadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const card = queue[0];
+  // To reach your goal: the Review tab shows "Reviewed today ✓" for this unit once the pile is done
+  useEffect(() => { if (goalMode && !card && unitId && doneCount > 0) markGoalReviewDone(unitId); }, [goalMode, card, unitId, doneCount]);
   // Recorded voices for this card, minus any you reported as "Audio sounds wrong"
   const variants = useMemo(() => {
     if (!card) return [];
@@ -617,7 +631,7 @@ export default function ReviewScreen() {
           card.id, sched.card, sched.isNew, choice, variant?.id ?? null, guessOff,
           // in the optional bonus every answer is wave 4, also a block's card that didn't fit tonight (Batch 2:
           // it doesn't count toward that block's minutes)
-          logMode, prepMode ? (prepFor.get(card.id) ?? null) : cramMode ? (examId ?? null) : null, wave !== null && phase === 'bonus' ? 4 : wave,
+          logMode, prepMode ? (prepFor.get(card.id) ?? null) : cramMode ? (examId ?? null) : goalMode ? (goal?.target.id ?? null) : null, wave !== null && phase === 'bonus' ? 4 : wave,
         ).due.getTime() - Date.now() <= RELEARN_WINDOW_MS && !quickCheck;
     if (cramMode) {
       // Cram: a miss comes back a few cards later until it's right; time up = this was the last card
@@ -995,6 +1009,32 @@ export default function ReviewScreen() {
           </Text>
         </View>
         <GlowButton label={tr('Back to home', '홈으로')} onPress={() => nav.back()} />
+      </View>
+      </AuroraBackground>
+    );
+  }
+
+  // ---------- To reach your goal finished (Dec 16) ----------
+  if (!card && goalMode) {
+    const after = goal ? projection(goal.target, loadSavedCards(), true) : null;
+    const up = goalBefore && after ? pctNum(after.earned) - pctNum(goalBefore.earned) : 0;
+    return (
+      <AuroraBackground variant="session">
+      <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={[styles.center, { gap: 12 }]}>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink, fontSize: 40 }]}>수고했어요!</Text>
+          <Text style={{ color: c.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>{tr(`${unitName ?? 'Unit'} reviewed ✓`, `${unitName ?? '단원'} 복습 끝 ✓`)}</Text>
+          {goal && goalBefore && after && (
+            <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
+              {tr(`${goal.target.name} earned so far ${pct(goalBefore.earned)} → ${pct(after.earned)}${up > 0 ? ` · +${up}` : ''}`, `${goal.target.name} 지금까지 얻은 점수 ${pct(goalBefore.earned)} → ${pct(after.earned)}${up > 0 ? ` · +${up}` : ''}`)}
+            </Text>
+          )}
+          <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
+            {tr('Words stick when they come back: do this unit again in 2 or 3 days.', '다시 볼 때 기억에 남아요: 2~3일 뒤에 이 단원을 한 번 더 해요.')}
+          </Text>
+        </View>
+        <GlowButton label={tr('Done', '완료')} onPress={() => nav.back()} />
       </View>
       </AuroraBackground>
     );
