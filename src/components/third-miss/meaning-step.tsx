@@ -49,7 +49,7 @@ export function MeaningStep({ word, onDone }: { word: Word; onDone: (result: { s
                 <Text style={{ ...textStyle.small, color: c.textSecondary }}>{t('Made of', '한자')} · {hint.origin}</Text>
                 {hint.chars.map((ch) => (
                   <View key={ch.ch} style={{ gap: 4 }}>
-                    <Text style={{ ...textStyle.body, color: c.ink }}>
+                    <Text style={{ ...textStyle.body, color: c.ink, lineHeight: textStyle.title.lineHeight }}>
                       <Text style={{ ...textStyle.title, fontFamily: font.regular }}>{ch.ch}</Text>  {ch.reading}{ch.meaning ? ` · ${ch.meaning}` : ''}
                     </Text>
                     {(hint.related.find((r) => r.ch === ch.ch)?.words.length ?? 0) > 0 && (

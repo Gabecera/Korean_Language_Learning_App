@@ -173,7 +173,8 @@ export default function ExamDetails() {
                 const gain = v ? pctNum(v.forecast) - pctNum(p.score) : 0;
                 return (
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                    <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>
+                    {/* The line is as tall as the bigger nested letters, else Pretendard's tops get cut */}
+                    <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink, lineHeight: textStyle.heading.lineHeight }}>
                       {t('Expected Grade ', '예상 성적 ')}<Text style={{ ...textStyle.heading, color: gradeColor(gradeOf(shown), c) }}>{letterOf(shown)}</Text>
                       <Text style={{ ...textStyle.heading, fontVariant: ['tabular-nums'] }}> · {pct(shown)}</Text>
                       {gain > 0 ? <Text style={{ color: c.goodText }}>{t(` (+${gain} from your minutes)`, ` (추가 시간으로 +${gain})`)}</Text> : null}
