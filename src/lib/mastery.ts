@@ -15,6 +15,7 @@ import { allTricky, noteAnswer } from './tricky';
 import { VOICES } from './voices';
 import { isDev } from './dev';
 import { newId } from './new-id';
+import { studyDay } from './day';
 
 // Mastery test (docs/plans/mastery-test.md), Part 1: the audio-only layout.
 // A clip is a short dictionary dialogue (or one example sentence) that uses the word and isn't the
@@ -383,12 +384,12 @@ export function clipState(wordId: string): 'none' | 'making' | 'downloading' | '
 const NOT_TODAY_KEY = 'mastery.notToday';
 const MINUTES_PER_CHECK = 1.5;
 export function masteryOffer(): { ids: string[]; minutes: number } | null {
-  if (Number(localStorage.getItem(NOT_TODAY_KEY) ?? 0) === startOfToday()) return null;
+  if (Number(localStorage.getItem(NOT_TODAY_KEY) ?? 0) === studyDay()) return null;
   const ids = masteryReady().map((d) => d.word.id);
   return ids.length ? { ids, minutes: Math.max(1, Math.round(ids.length * MINUTES_PER_CHECK)) } : null;
 }
 export function skipMasteryToday() {
-  localStorage.setItem(NOT_TODAY_KEY, String(startOfToday()));
+  localStorage.setItem(NOT_TODAY_KEY, String(studyDay()));
 }
 
 // "Not now": the word waits until tomorrow; nothing else changes

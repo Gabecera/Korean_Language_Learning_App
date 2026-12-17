@@ -19,6 +19,15 @@ export function studyDay(ms: number = Date.now()): number {
   return dayStart(ms - STUDY_DAY_STARTS_H * 3_600_000);
 }
 
+// When the study day `ms` belongs to starts: 4 AM on its date (ms). Use this, not studyDay(), as the lower bound
+// for "since the start of tonight": studyDay() is midnight, which would also take in last night's answers
+// from after midnight
+export function studyDayStart(ms: number = Date.now()): number {
+  const d = new Date(studyDay(ms));
+  d.setHours(STUDY_DAY_STARTS_H, 0, 0, 0);
+  return d.getTime();
+}
+
 // When the study day `ms` belongs to ends: 4 AM after it (ms)
 export function studyDayEnd(ms: number = Date.now()): number {
   const next = dayStart(studyDay(ms) + 36 * 3_600_000); // the next midnight (safe across a DST change)

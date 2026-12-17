@@ -6,7 +6,7 @@ import Svg, { Circle, Ellipse, Line, Path, Rect } from 'react-native-svg';
 import { useTheme } from '../../constants/colors';
 import { t } from '../../lib/i18n';
 import type { GearKey } from '../../lib/exam-projection';
-import { startOfToday } from '../../lib/scheduler';
+import { studyDay } from '../../lib/day';
 import type { MeterPart } from '../../lib/today';
 import { GearIcon } from '../exam-gear';
 import { FoeBar } from '../foe-meter';
@@ -30,10 +30,10 @@ const SEEN_KEY = 'home.hitSeen'; // "day:count": a hit plays once per finished w
 
 function readSeen(): number {
   const [day, count] = (localStorage.getItem(SEEN_KEY) ?? '').split(':').map(Number);
-  return day === startOfToday() && Number.isFinite(count) ? count : 0;
+  return day === studyDay() && Number.isFinite(count) ? count : 0;
 }
 function writeSeen(count: number) {
-  localStorage.setItem(SEEN_KEY, `${startOfToday()}:${count}`);
+  localStorage.setItem(SEEN_KEY, `${studyDay()}:${count}`);
 }
 
 // "2 hits left" / "Foe defeated ✓" (Home's line under the stats)

@@ -2,7 +2,7 @@ import { State } from 'ts-fsrs';
 
 import { loadSavedCards } from './db';
 import { getGroups } from './groups';
-import { startOfToday } from './scheduler';
+import { studyDay } from './day';
 import { getCompanion, getGrowthBaseline, getMaxStage, setGrowthBaseline, setMaxStage, type Companion } from './settings';
 import { isDev } from './dev';
 
@@ -104,7 +104,7 @@ export function growth(): Growth {
   if (stage > before) setMaxStage(stage);
   // Today's gain = now minus the count at the first look today. No bar toward the next stage:
   // a bar you can't fill in a day felt like falling short every night (Gabe, Dec 2026).
-  const day = startOfToday();
+  const day = studyDay(); // a day key
   const base = getGrowthBaseline();
   if (!base || base.day !== day) setGrowthBaseline(day, remembered);
   const gained = base && base.day === day ? Math.max(0, remembered - base.count) : 0;

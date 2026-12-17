@@ -5,7 +5,7 @@ import { SymbolView } from 'expo-symbols';
 
 import { useTheme } from '../../constants/colors';
 import { t } from '../../lib/i18n';
-import { startOfToday } from '../../lib/scheduler';
+import { studyDay } from '../../lib/day';
 import type { MeterPart } from '../../lib/today';
 import { BlossomTree, TREE } from './blossom-tree';
 
@@ -27,14 +27,14 @@ const FALL_MS = 600;
 const SEEN_KEY = 'home.wateredSeen'; // "day:count", so the pour plays once per finished wave
 const SUN_KEY = 'home.sunSeen';      // the day the sun last came out (homework done), so it plays once
 const SUN = { x: 184, y: 6, size: 40 };
-const sunSeenToday = () => Number(localStorage.getItem(SUN_KEY)) === startOfToday();
+const sunSeenToday = () => Number(localStorage.getItem(SUN_KEY)) === studyDay();
 
 function readSeen(): number {
   const [day, count] = (localStorage.getItem(SEEN_KEY) ?? '').split(':').map(Number);
-  return day === startOfToday() && Number.isFinite(count) ? count : 0;
+  return day === studyDay() && Number.isFinite(count) ? count : 0;
 }
 function writeSeen(count: number) {
-  localStorage.setItem(SEEN_KEY, `${startOfToday()}:${count}`);
+  localStorage.setItem(SEEN_KEY, `${studyDay()}:${count}`);
 }
 
 // Where a wave's soil band sits, in the 250 × 200 stage (the end-of-wave camera zooms there): the bands
@@ -100,7 +100,7 @@ export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale 
   const [sun] = useState(() => new Animated.Value(hwDone && (skip || (!test && sunSeenToday())) ? 1 : 0));
   useEffect(() => {
     if (!hwDone || sunShown) return;
-    if (!test) localStorage.setItem(SUN_KEY, String(startOfToday()));
+    if (!test) localStorage.setItem(SUN_KEY, String(studyDay()));
     void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
       if (reduce || skip) { sun.setValue(1); setSunShown(true); onLanded?.(); return; }
       Animated.sequence([

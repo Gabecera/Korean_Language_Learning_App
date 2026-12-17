@@ -9,6 +9,7 @@ import { getSet, isUserGroup, listSets, listUnits, listUserGroups, type Unit } f
 import { newId } from './new-id';
 import { isActive } from './course-state';
 import { t as tr } from './i18n';
+import { studyDayStart } from './day';
 
 // Homework mode (Phase 2): learn a homework set (Phase 4a: a unit's daily vocab set) in one sitting, like a stack of paper
 // flashcards where the ones you miss go back into the pile.
@@ -397,7 +398,7 @@ export type DoneToday = {
 export function homeworkDoneToday(): DoneToday | null {
   const rows = db.getAllSync<Row>(
     `SELECT * FROM homework_sessions WHERE finished_at >= ? AND kind IN ('unit', 'tricky') ORDER BY finished_at DESC`,
-    [studyDay()],
+    [studyDayStart()],
   );
   const sessions = rows.map(toSession).filter((s): s is HomeworkSession => !!s);
   const units = sessions.filter((s) => s.kind === 'unit');

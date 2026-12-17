@@ -26,7 +26,7 @@ import { activeTricky } from '../../../src/lib/tricky';
 import { recallChance, replayEarned } from '../../../src/lib/scheduler';
 import { getCourseSettings } from '../../../src/lib/course-settings';
 import { getMaxStage, getNewPerDay, getReviewsPerDay } from '../../../src/lib/settings';
-import { studyDay, studyDayEnd } from '../../../src/lib/day';
+import { studyDay, studyDayEnd, studyDayStart } from '../../../src/lib/day';
 import { blockSpentSec, boostMinutes, closedWaves, homeworkMinutes } from '../../../src/lib/night';
 import { examPrep, prepWindowDays, todaysPrep } from '../../../src/lib/prep';
 import { todaysWaves } from '../../../src/lib/budget';
@@ -712,7 +712,7 @@ async function session(minutes, date, life = { cramFor: [] }) {
 
 // ---------- One row per day for the report card (days.csv) ----------
 const days = [];
-const byDate = new Map(); // calendar day (phone's time zone at the time) → today's review new / review words, as countToday() counts them
+const byDate = new Map(); // study day (4 AM to 4 AM, phone's time zone at the time) → today's review new / review words, as countToday() counts them
 let lastLogId = 0;
 function keepDueBefore(t) {
   return db.getFirstSync(
@@ -729,7 +729,7 @@ function recordDay(date, life) {
   const newWords = new Set(rows.filter((r) => r.was_new).map((r) => r.word_id));
   const reviews = rows.filter((r) => !r.was_new && !newWords.has(r.word_id)).length;
   for (const r of rows.filter((x) => x.mode === 'review')) {
-    const d = todayIso(r.reviewed_at);
+    const d = todayIso(studyDay(r.reviewed_at)); // after midnight = the night before, like the app's limits
     if (!byDate.has(d)) byDate.set(d, { date: d, tz: process.env.TZ, newWords: new Set(), reviewed: new Set() });
     (r.was_new ? byDate.get(d).newWords : byDate.get(d).reviewed).add(r.word_id);
   }
@@ -797,10 +797,10 @@ function recordDay(date, life) {
   const gid = listUserGroups()[0]?.id;
   const course = gid ? {
     state: courseState(gid),
-    homework: db.getFirstSync("SELECT COUNT(*) AS n FROM review_log WHERE mode = 'homework' AND reviewed_at >= ?", [studyDay()])?.n ?? 0,
+    homework: db.getFirstSync("SELECT COUNT(*) AS n FROM review_log WHERE mode = 'homework' AND reviewed_at >= ?", [studyDayStart()])?.n ?? 0,
     // answers this study night after the course-end card was answered (days.csv counts by calendar date, so a
     // session past midnight would show up the next day); marked quiz misses (mode quiz) aren't studying
-    answers: db.getFirstSync("SELECT COUNT(*) AS n FROM review_log WHERE mode != 'quiz' AND reviewed_at >= ?", [Math.max(studyDay(), courseEndLog.find((x) => x.answer)?.at ?? 0)])?.n ?? 0,
+    answers: db.getFirstSync("SELECT COUNT(*) AS n FROM review_log WHERE mode != 'quiz' AND reviewed_at >= ?", [Math.max(studyDayStart(), courseEndLog.find((x) => x.answer)?.at ?? 0)])?.n ?? 0,
   } : null;
   days.push({
     night,
@@ -1117,7 +1117,7 @@ async function main() {
     // The trip (Batch 5 variant): Early words each night before it, and the pile on the first night back
     const trip = tripLog[0];
     if (trip && date >= trip.added && date < trip.from) {
-      const rows = db.getAllSync(`SELECT word_id FROM review_log WHERE mode = 'early' AND reviewed_at >= ?`, [studyDay()]);
+      const rows = db.getAllSync(`SELECT word_id FROM review_log WHERE mode = 'early' AND reviewed_at >= ?`, [studyDayStart()]);
       const night = days.at(-1)?.night;
       trip.early.push({ date, studied: day.studied, words: new Set(rows.map((r) => r.word_id)).size, spentMin: night?.spentMin.early ?? 0, limitMin: night?.limitMin?.early ?? 0 });
     }

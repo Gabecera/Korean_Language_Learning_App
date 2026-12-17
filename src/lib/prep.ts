@@ -7,6 +7,7 @@ import { examBlockCards } from './night';
 import { examDayRecall } from './scheduler';
 import { reviewSecondsPerCard } from './timing';
 import { activeTricky, nowTricky } from './tricky';
+import { studyDayStart } from './day';
 
 // Exam prep (Phase 3 part 2; review waves Part 1; study schedule Batch 3, docs/plans/study-schedule.md):
 // a little every night instead of a cram.
@@ -219,7 +220,7 @@ export function todaysPrep(): PrepItem[] {
     } catch {}
   }
   const saved = loadSavedCards();
-  const answeredToday = answeredSince(today);
+  const answeredToday = answeredSince(studyDayStart());
   const now = nowTricky();
   const items: PrepItem[] = [];
   const taken = new Set<string>();
@@ -282,7 +283,7 @@ function answeredSince(t: number): Set<string> {
 
 // Today's prep words not answered yet, in order
 export function prepLeftToday(): PrepItem[] {
-  const answered = answeredSince(studyDay());
+  const answered = answeredSince(studyDayStart());
   return todaysPrep().filter((i) => !answered.has(i.id));
 }
 

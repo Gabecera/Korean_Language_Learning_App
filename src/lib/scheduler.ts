@@ -1,7 +1,7 @@
 import { createEmptyCard, fsrs, generatorParameters, Rating, State, type Card, type Grade } from 'ts-fsrs';
 import { isKept, type Word } from '../data/words';
 import { countToday, db, loadSavedCard, loadSavedCards, logReview, newToday, saveCard, wordsInOpenHomework, type LogMode } from './db';
-import { studyDay, studyDayEnd } from './day';
+import { studyDay, studyDayEnd, studyDayStart } from './day';
 import { getNewPerDay, getReviewsPerDay, getTargetRecall } from './settings';
 import { comebackCap } from './comeback';
 import { t } from './i18n';
@@ -35,9 +35,10 @@ function revive(json: string): Card {
   return { ...c, due: new Date(c.due), last_review: c.last_review ? new Date(c.last_review) : undefined };
 }
 
-// The start of today's study day (4 AM rule, lib/day.ts): local midnight of the night you're studying
+// The start of today's study day (4 AM rule, lib/day.ts): 4 AM, so last night's answers after midnight
+// belong to last night. A time, not a day key: for keys (localStorage marks) use studyDay()
 export function startOfToday(): number {
-  return studyDay();
+  return studyDayStart();
 }
 
 // The scheduler's state for a word (a fresh card if you've never seen it)
