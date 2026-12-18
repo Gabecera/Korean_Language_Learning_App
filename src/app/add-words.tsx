@@ -60,7 +60,7 @@ export default function AddWordsScreen() {
 
   // Leaving with words that aren't added yet (✕ or swiping the screen down): ask first
   const unsaved = useWordList(list, unsavedWords);
-  const close = useLeaveGuard(unsaved > 0, (leave) => {
+  const { close } = useLeaveGuard(unsaved > 0, (leave) => {
     Alert.alert(t('Leave without adding?', '추가하지 않고 나갈까요?'),
       t(`${unsaved} ${unsaved === 1 ? 'word isn’t' : 'words aren’t'} added yet.`, `아직 추가하지 않은 단어가 ${unsaved}개 있어요.`), [
         { text: t('Keep editing', '계속 편집'), style: 'cancel' },

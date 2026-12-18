@@ -87,7 +87,7 @@ export default function CourseSettingsScreen() {
   }
 
   // Leaving with unsaved changes (✕ or swiping the screen down): ask first
-  const close = useLeaveGuard(dirty, (leave) => {
+  const { close } = useLeaveGuard(dirty, (leave) => {
     Alert.alert(tr('Save your changes?', '변경 내용을 저장할까요?'), tr('You changed some settings for this course.', '이 과정의 설정을 바꿨어요.'), [
       { text: tr('Keep editing', '계속 편집'), style: 'cancel' },
       { text: tr('Discard', '취소'), style: 'destructive', onPress: leave },
