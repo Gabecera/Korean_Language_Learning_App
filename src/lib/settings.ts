@@ -101,6 +101,15 @@ export function getMasteryPerDay(): number {
 export function setMasteryPerDay(n: number) {
   write('masteryPerDay', String(Math.min(MASTERY_PER_DAY_MAX, Math.max(0, Math.round(n)))));
 }
+// Use your tricky words (lib/use-tricky.ts): how many a night
+export const DEFAULT_USE_TRICKY = 5;
+export const USE_TRICKY_MAX = 10;
+export function getUseTrickyCount(): number {
+  return readNumber('useTrickyCount', DEFAULT_USE_TRICKY, 1, USE_TRICKY_MAX);
+}
+export function setUseTrickyCount(n: number) {
+  write('useTrickyCount', String(Math.min(USE_TRICKY_MAX, Math.max(1, Math.round(n)))));
+}
 export function getMasteryReplays(): number {
   return readNumber('masteryReplays', DEFAULT_MASTERY_REPLAYS, MASTERY_REPLAYS_MIN, MASTERY_REPLAYS_MAX);
 }

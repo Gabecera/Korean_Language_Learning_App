@@ -23,6 +23,7 @@ import {
   setMasteryPerDay, setMasteryReplays,
   getUserName, getUserNameKo, setUserName, setUserNameKo, getCompanion,
   getDailyGoal, setDailyGoal, DAILY_GOAL_MAX, getStarterWords, setStarterWords,
+  USE_TRICKY_MAX, getUseTrickyCount, setUseTrickyCount,
 } from '../lib/settings';
 import { resetTodayGoals } from '../lib/daily-goal';
 import { reloadAppAsync } from 'expo';
@@ -55,6 +56,7 @@ export default function SettingsScreen() {
   const [newPerDay, setNew] = useState(() => getNewPerDay());
   const [reviewLimit, setReviewLimit] = useState(() => getReviewsPerDay());
   const [starter, setStarter] = useState(() => getStarterWords());
+  const [useTricky, setUseTricky] = useState(() => getUseTrickyCount());
   const [targetRecall, setRecall] = useState(() => getTargetRecall());
   function changeRecall(n: number) {
     setTargetRecall(n);
@@ -276,6 +278,17 @@ export default function SettingsScreen() {
               '자동: 다음 시험 목표까지 남은 양을 주마다 고르게 나누고, 이번 주 몫을 남은 공부 날에 나눕니다. 평소의 1.5배를 넘지 않고, 최소 1단어예요.')
             : t(`${goalText} ${goalText === '1' ? 'word' : 'words'} a day ready for your next exam (words you’d remember on exam day), every study day (Progress → THIS WEEK).`,
               `공부하는 날마다 다음 시험에 대비한 단어(시험 날 기억할 단어) 하루 ${goalText}개 (진도 → 이번 주).`)}
+        </Text>
+
+        <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
+
+        <View style={row}>
+          <Text style={{ ...textStyle.small, color: c.ink, flexShrink: 1 }}>{t('Tricky words to use', '써 볼 어려운 단어')}</Text>
+          {stepper(useTricky, (n) => { setUseTrickyCount(n); setUseTricky(getUseTrickyCount()); }, 1, 1, USE_TRICKY_MAX, t('tricky words to use', '써 볼 어려운 단어'))}
+        </View>
+        <Text style={{ ...textStyle.note, color: c.textSecondary }}>
+          {t('How many of your most-missed words to write sentences with each night. Once tonight’s words are picked, a change starts tomorrow.',
+            '가장 많이 틀린 단어 중 매일 밤 문장으로 써 볼 개수예요. 오늘 단어가 이미 정해졌으면 내일부터 바뀌어요.')}
         </Text>
 
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />

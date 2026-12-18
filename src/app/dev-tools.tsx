@@ -12,6 +12,7 @@ import { isDev } from '../lib/dev';
 import { getPretendShort, getPreviewGain, setPretendShort, setPreviewGain } from '../lib/exam-projection';
 import { allWords } from '../lib/groups';
 import { setMissCountForTest } from '../lib/third-miss';
+import { forgetTrickyPick, trickyToUseForTest } from '../lib/use-tricky';
 import { lookKey, type GrowthLook, getPreviewStage, getPreviewStep, setPreviewMoment, setPreviewStage, STAGES, STEPS, type GrowthStep } from '../lib/growth';
 import { clearTestWords, clipState, masteryDue, masteryReady, masteryToday, prepareMasteryClips, queueTestWords } from '../lib/mastery';
 import { nav } from '../lib/nav';
@@ -188,6 +189,19 @@ export default function DevTools() {
           <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Third miss: set a word’s count to 2</Text>
           <Text style={{ ...textStyle.caption, color: c.textSecondary, marginTop: 2 }}>Your most-missed tricky word that’s due tonight. One more miss asks “What’s going on with this word?”. Also clears tonight’s question.</Text>
         </Pressable>
+        <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
+        <Pressable accessibilityRole="button" onPress={() => {
+          const picks = trickyToUseForTest();
+          Alert.alert(
+            picks.length ? 'Tonight’s tricky words to use' : 'No words to use tonight',
+            picks.length ? picks.map((p, i) => `${i + 1}. ${p.word.word} · ${p.misses} misses · stability ${p.stability.toFixed(1)}`).join('\n') : 'No word is tricky now with 3 or more misses.',
+            [{ text: 'Pick again', onPress: forgetTrickyPick }, { text: 'OK', style: 'cancel' }],
+          );
+        }}>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Use your tricky words: tonight’s pick</Text>
+          <Text style={{ ...textStyle.caption, color: c.textSecondary, marginTop: 2 }}>The words and the numbers they’re ranked by. Pick again forgets tonight’s pick, so the next look makes a new one.</Text>
+        </Pressable>
+        <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
         <Pressable accessibilityRole="button" onPress={() => {
           // One word in two units, Part 1 (docs/plans/word-in-two-units.md): until Add words has the button
           Alert.prompt('Link a word', 'Type a word you added (e.g. 식당). Then pick the unit it should also be in.', (typed?: string) => {
