@@ -197,7 +197,7 @@ export default function SettingsScreen() {
           {stepper(newPerDay, changeNew, NEW_PER_DAY_STEP, 0, NEW_PER_DAY_MAX, t('new words a day', '하루 새 단어'))}
         </View>
         <Text style={{ ...textStyle.note, color: c.textSecondary }}>
-          {t('How many words you haven’t studied yet are added to each day’s review.', '아직 공부하지 않은 단어를 하루 복습에 몇 개씩 넣을지 정합니다.')}
+          {t('How many words you haven’t studied yet are added to each day’s review. Homework words aren’t included.', '아직 공부하지 않은 단어를 하루 복습에 몇 개씩 넣을지 정해요. 숙제 단어는 포함되지 않아요.')}
         </Text>
 
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />

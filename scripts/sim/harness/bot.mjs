@@ -27,6 +27,7 @@ import { recallChance, replayEarned } from '../../../src/lib/scheduler';
 import { getCourseSettings } from '../../../src/lib/course-settings';
 import { getMaxStage, getNewPerDay, getReviewsPerDay } from '../../../src/lib/settings';
 import { studyDay, studyDayEnd, studyDayStart } from '../../../src/lib/day';
+import { reviewSecondsPerCard } from '../../../src/lib/timing';
 import { blockSpentSec, boostMinutes, closedWaves, homeworkMinutes } from '../../../src/lib/night';
 import { examPrep, prepWindowDays, todaysPrep } from '../../../src/lib/prep';
 import { todaysWaves } from '../../../src/lib/budget';
@@ -450,7 +451,41 @@ const homeOffers = []; // what Home and the Tonight screen's homework lists offe
 const examYesDates = new Set();
 // Study nights the bot tapped "Get ahead · 5 min" and answered something (Batch 5): also a choice to go over
 const aheadDates = new Set();
+// --split-homework (docs/plans/split-homework.md): the reviews waiting take longer than a usual night (the middle one
+// of the last 14 studied nights) → half of the set tonight, at least 4 words. Not with a test within 2 days.
+// Returns how many words to do tonight, or null = the whole set.
+const splitLog = []; // { date, set, due, dueMin, usualMin, left, part }
+let splitNight = null; // the study night a part was done: homework is over for tonight
+function usualNightMin() {
+  const rows = db.getAllSync('SELECT reviewed_at AS t FROM review_log WHERE reviewed_at < ? ORDER BY reviewed_at DESC LIMIT 6000', [studyDay()]);
+  const nights = new Map();
+  rows.forEach((r, i) => {
+    const d = studyDay(r.t);
+    const gap = i + 1 < rows.length ? r.t - rows[i + 1].t : Infinity;
+    nights.set(d, (nights.get(d) ?? 0) + (gap > 120_000 ? 15_000 : gap));
+  });
+  const last = [...nights].slice(0, 14).map(([, ms]) => ms / 60_000).sort((a, b) => a - b);
+  return last.length >= 3 ? last[Math.floor(last.length / 2)] : null;
+}
+function homeworkPartTonight() {
+  const hw = tonight();
+  const usual = usualNightMin();
+  if (!process.env.SIM_SPLIT || !hw || usual === null) return null;
+  const due = keepDueBefore(Date.now());
+  const dueMin = (due * reviewSecondsPerCard()) / 60;
+  if (dueMin <= usual && process.env.SIM_SPLIT !== 'always') return null;
+  if (hw.examDate !== null && hw.examDate - dayStart(Date.now()) <= 2.5 * 86_400_000) return null;
+  const part = Math.max(4, Math.ceil((hw.words + hw.doneCount) / 2));
+  if (part >= hw.words) return null;
+  splitLog.push({ date: todayIso(), set: hw.title, due, dueMin: Math.round(dueMin), usualMin: Math.round(usual), left: hw.words, part });
+  note('split-homework', `${due} reviews waiting (about ${Math.round(dueMin)} min, a usual night is ${Math.round(usual)}): ${part} of ${hw.words} homework words tonight.`);
+  return part;
+}
 async function reviewScreen(params, decideFn, o) {
+  if (params?.mode === 'homework' && params.unit !== 'catchup') {
+    const part = homeworkPartTonight();
+    if (part) { o = { ...o, part }; splitNight = studyDay(); }
+  }
   const night = todayIso(studyDay()); // check 4 counts by study night (4 AM to 4 AM)
   const r = await screen.review(params, decideFn, o);
   if (r.examYes) examYesDates.add(night);
@@ -690,7 +725,10 @@ async function session(minutes, date, life = { cramFor: [] }) {
       const hw = tonight();
       const key = `${hw?.unitId ?? 'none'}:${todayIso()}`; // decided each day
       if (!homeworkChoice.has(key)) homeworkChoice.set(key, habit('homework')() < persona.homework);
-      if (skipsSet(hw?.unitId)) {
+      if (splitNight === studyDay()) {
+        if (!h.t.meter.some((m) => !m.done)) break; // tonight's part is done: only the reviews are left
+        params = screen.orWaves();
+      } else if (skipsSet(hw?.unitId)) {
         // The variant: she leaves the hospital week's set alone, every day
         if (!diary.some((x) => x.kind === 'missed-homework' && x.note.includes('never doing'))) note('missed-homework', `Never doing ${hw.title}: I missed that week.`);
         if (h.t.meter.some((m) => !m.done)) params = screen.orWaves();
@@ -913,7 +951,7 @@ function reportData(left, sync) {
   }
   return {
     bot: BOT, seed: SEED, variant: VARIANT, scenario, start: cal.start, finalTz: process.env.TZ, days, away, awayDays, exams: examLog,
-    limits: { newPerDay: getNewPerDay(), reviewsPerDay: getReviewsPerDay(), byDate: limits, changes: adjustLog },
+    limits: { newPerDay: getNewPerDay(), reviewsPerDay: getReviewsPerDay(), byDate: limits, changes: adjustLog, splits: splitLog },
     streakKeys: keys, timings, homeOffers, sets,
     batch6: {
       examMoves, homeworkStarts: screen.homeworkStarts, makeups: makeupLog, shorts: shortLog, goalAsks: goalLog, planLines, courseEnds: courseEndLog, breaks: breakLog, goalFixes: goalFixLog, knownLeft: knownLeftLog, trip: tripLog.map(({ dueIds, ...x }) => ({ ...x, dueDuring: dueIds.length })), crams: cramLog.map(({ words, measured, ...c }) => c), cramFollowUp: cramFollowUp(), boostNights, weekLines,

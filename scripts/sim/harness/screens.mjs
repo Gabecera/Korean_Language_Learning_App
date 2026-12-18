@@ -477,9 +477,12 @@ export async function review(p, decide, opts = {}) {
   };
 
   let queue;
+  let heldBack = [];
   if (pile) {
     const byId = new Map(wholeGroup.words.map((w) => [w.id, w]));
     queue = (hw?.state.queue ?? []).map((id) => byId.get(id)).filter(Boolean);
+    // --split-homework: only the pile's first `part` words tonight; the rest stay in the saved pile
+    if (opts.part && homework) { heldBack = queue.slice(opts.part).map((w) => w.id); queue = queue.slice(0, opts.part); }
   } else if (waves) queue =(startAt === 'bonus' ? waves.bonus : waves.required).map((w) => w.word);
   else if (makeupMode) {
     const byId = new Map(wholeGroup.words.map((w) => [w.id, w]));
@@ -593,7 +596,7 @@ export async function review(p, decide, opts = {}) {
       lastAnswerAt = now;
       noteAnswer(card.id, choice, examMode ? 'exam' : 'homework', state.misses[card.id] ?? 0);
       if (wordDone && homework) markHomeworkDone(card.id);
-      saveSession(hw.id, state);
+      saveSession(hw.id, heldBack.length ? { ...state, queue: [...state.queue, ...heldBack] } : state);
       hw = { ...hw, state };
       const byId = new Map(queue.map((w) => [w.id, w]));
       queue = state.queue.map((id) => byId.get(id)).filter(Boolean);
