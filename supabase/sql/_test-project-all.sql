@@ -1,4 +1,4 @@
--- All schema scripts 01–29 for the TEST project, in number order.
+-- All schema scripts 01–31 for the TEST project, in number order.
 -- Made from the files in supabase/sql. Left out: 03 and 11 (the background job scripts),
 -- 22-dev-account.sql (test accounts must never get the developer flag), the make-audio job
 -- at the end of 21-dictionary-voice.sql, and one comment in 10 about running script 11.
