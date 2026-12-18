@@ -13,6 +13,7 @@ import { CloseButton, glassCard, glassInput } from '../components/glass/form';
 import { WarriorFigure } from '../components/home/warrior-figure';
 import { clearReports, hiddenVoiceCount, listReports, restoreHiddenVoices } from '../lib/db';
 import { audioStorage } from '../lib/server-audio';
+import { ReminderCard } from '../components/reminder-card';
 import { AccountCard } from '../components/account-card';
 import {
   DEFAULT_REVIEW_LIMIT, DEFAULT_TARGET_RECALL, NEW_PER_DAY_MAX, NEW_PER_DAY_STEP, REVIEW_LIMIT_MAX, REVIEW_LIMIT_STEP,
@@ -287,6 +288,9 @@ export default function SettingsScreen() {
             '앱에 들어 있는 연습용 단어예요. 시간 날 때 해 보세요. 꺼 두어도 진도는 남아 있어요.')}
         </Text>
       </View>
+
+      <Text style={label}>{t('REMINDER', '알림')}</Text>
+      <ReminderCard c={c} />
 
       <Text style={label}>{t('MEMORY', '기억')}</Text>
       <View style={[card, { gap: 10 }]}>

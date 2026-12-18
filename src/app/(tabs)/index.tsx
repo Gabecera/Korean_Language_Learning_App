@@ -23,6 +23,9 @@ import { trophyToShow } from '../../lib/trophy';
 import { MakeupLine } from '../../components/home/makeup-card';
 import { GoalQuestion } from '../../components/home/goal-question';
 import { CourseEndCard } from '../../components/home/course-end-card';
+import { ReminderQuestion } from '../../components/home/reminder-question';
+import { reminderOffer } from '../../lib/reminder-plan';
+import { rebuildReminders } from '../../lib/reminder';
 import { homeMakeupLine, settleMakeups } from '../../lib/makeup';
 import { noteGain } from '../../lib/daily-goal';
 import { cramBelow, cramChip, cramToday, cramWords, settleCrams } from '../../lib/cram';
@@ -49,15 +52,18 @@ export default function HomeScreen() {
   const [back, setBack] = useState(() => !!welcomeBack()); // the first day after away days
   const [makeup, setMakeup] = useState(() => homeMakeupLine()); // a missed day spread over 3 nights (study schedule Batch 5)
 
+  const [offer, setOffer] = useState(() => reminderOffer()); // "Remind you every day at 7:30 PM?", asked once
+
   // Fresh numbers every time Home appears (e.g. after a review, or a name typed in Settings)
   const refresh = useCallback(() => {
     settleMakeups(); // a lone missed day is spread; a finished make-up fills its day in, before the streak is read
     settleCrams(); // words crammed for an exam that's over come back within 3 days
-    setG(growth()); setT(today()); setExam(examStatus()); setSt(streak()); setBack(!!welcomeBack()); setMakeup(homeMakeupLine());
+    setG(growth()); setT(today()); setExam(examStatus()); setSt(streak()); setBack(!!welcomeBack()); setMakeup(homeMakeupLine()); setOffer(reminderOffer());
     setName({ en: getUserName(), ko: getUserNameKo() });
   }, []);
   useFocusEffect(useCallback(() => {
     refresh(); void prefetchHanja(); void prepareMasteryClips();
+    setTimeout(rebuildReminders, 1000); // the next 7 days' reminders, once Home has settled
     setTimeout(() => noteGain(), 0); // today's exam points (Progress's THIS WEEK), after the screen appears
     // "Choose what grows", once, until a choice is saved
     if (!getCompanionChosen()) nav.push('/choose-companion');
@@ -136,7 +142,7 @@ export default function HomeScreen() {
             </Glass>
           )}
           {next.kind === 'done' ? (
-            <DoneCard onOpenTonight={openTonight} optional={t.optional} onOpen={(o) => nav.push(o.href)} note={t.note} backlog={t.backlog} comeback={t.comeback} shortNight={t.shortNight} planLine={t.planLine}
+            <DoneCard question={offer !== null ? <ReminderQuestion time={offer} /> : null} onOpenTonight={openTonight} optional={t.optional} onOpen={(o) => nav.push(o.href)} note={t.note} backlog={t.backlog} comeback={t.comeback} shortNight={t.shortNight} planLine={t.planLine}
               goOverAgain={t.goOverAgain ? () => nav.push(t.goOverAgain!) : null} />
           ) : (
             <NextCard step={next} onOpenTonight={openTonight} onGo={() => go()} onSkip={skip} onShort={() => go(true)} note={t.note} comeback={t.comeback} night={t.night} planLine={t.planLine} />

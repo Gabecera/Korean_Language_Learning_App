@@ -50,6 +50,7 @@ import { WaveMoment, type WaveMomentInfo } from '../components/wave-moment';
 import { growth, rememberedCount } from '../lib/growth';
 import { homeworkSecondsPerWord, reviewSecondsPerCard } from '../lib/timing';
 import { markStreakDay } from '../lib/streak';
+import { rebuildReminders } from '../lib/reminder';
 import { homeworkPart, type MeterPart } from '../lib/today';
 import { catchupOverLimit } from '../lib/catchup';
 import { TonightSummary } from '../components/tonight-summary';
@@ -541,6 +542,7 @@ export default function ReviewScreen() {
   }, [sessionIds]);
 
   // Leaving the screen: stop and free the players
+  useEffect(() => () => { setTimeout(rebuildReminders, 0); }, []); // the session is over: fresh reminder minutes
   useEffect(() => holdAudioSession(), []); // sound stays on between cards
   useEffect(() => () => {
     playId.current++;

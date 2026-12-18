@@ -7,14 +7,17 @@ import { thisWeek } from './daily-goal';
 import { studyDay, studyDayEnd } from './day';
 import { db, loadSavedCards, wordsInOpenHomework } from './db';
 import { awayDays, busyTonight } from './events';
-import { daysUntil, getExam } from './exams';
+import { catchupWords } from './catchup';
+import { getExam, listExams } from './exams';
 import { allWords } from './groups';
-import { boostMinutes, planLimits, testTomorrow } from './night';
+import { tonight } from './homework';
+import { boostMinutes, planLimits, testTomorrow, type BlockKind } from './night';
 import { prepExams, todaysPrep } from './prep';
 import { onAnswer, recallChance, startOfToday, type AnswerEvent } from './scheduler';
 import { getReviewsPerDay } from './settings';
 import { homeworkPart, today } from './today';
 import { allTricky } from './tricky';
+import { listUserGroups } from './user-words';
 import { atRiskLine } from './waves';
 
 // What tonight did (Dec 18): the card on the night's last done screen (components/tonight-summary.tsx).
@@ -73,7 +76,14 @@ function examWordsTonight(): number {
 // your real seconds per card and inside the night's block limits (night.ts). Homework isn't counted, also not the
 // minutes it would take from the reviews. null = tomorrow is an away day.
 export function tomorrowMinutes(now = Date.now()): number | null {
-  const at = studyDayEnd(now) + 8 * 3_600_000; // noon tomorrow
+  return dayPlan(studyDayEnd(now) + 8 * 3_600_000, false)?.min ?? null; // noon tomorrow
+}
+
+// A coming study day's plan, guessed from today (`at` = noon of that day). The daily reminder (reminder-plan.ts)
+// asks for it with homework: the waiting set and late homework's few words, whose minutes come first, as on a real
+// night. first = the block the night starts with. null = an away day.
+export type DayPlan = { min: number; first: { kind: BlockKind; n: number } | null };
+export function dayPlan(at: number, withHomework: boolean): DayPlan | null {
   const day = studyDay(at);
   if (awayDays().has(day)) return null;
   const end = studyDayEnd(at);
@@ -90,7 +100,7 @@ export function tomorrowMinutes(now = Date.now()): number | null {
   const line = atRiskLine();
   const n = { exam: 0, tricky: 0, check: 0, fresh: 0 };
   const prep = new Set(prepExams().length
-    ? todaysPrep().filter((i) => { const e = getExam(i.exam); return !!e && e.date !== null && daysUntil(e.date) >= 2; }).map((i) => i.id)
+    ? todaysPrep().filter((i) => { const e = getExam(i.exam); return !!e && e.date !== null && e.date > day; }).map((i) => i.id)
     : []);
   n.exam = prep.size;
   for (const w of tonightWords(allWords(), light)) {
@@ -101,18 +111,29 @@ export function tomorrowMinutes(now = Date.now()): number | null {
     else if (status) n.check++;
     else if (recallChance(card.fsrs, end) < line) n.fresh++;
   }
+  const hw = withHomework && !rest ? tonight() : null;
+  const late = withHomework && !rest && !busy ? catchupWords() : null;
   const limits = planLimits({
     nightMin: rest ? rest.min : busy ? getCourseSettings(busy.groupId).busyBudget : s.vocabBudget,
-    vocabMin: rest ? 45 : s.vocabBudget, homeworkMin: 0, kind: rest ? 'rest' : busy ? 'busy' : 'normal',
-    demandSec: { exam: n.exam * sec, tricky: n.tricky * sec, check: n.check * sec, fresh: n.fresh * sec, catchup: 0, early: 0 },
-    boostMin: 0, testTomorrow: false, ahead: !busy && !!coursePlan(b.groupId)?.ahead,
+    vocabMin: rest ? 45 : s.vocabBudget, homeworkMin: hw?.minutes ?? 0, kind: rest ? 'rest' : busy ? 'busy' : 'normal',
+    demandSec: { exam: n.exam * sec, tricky: n.tricky * sec, check: n.check * sec, fresh: n.fresh * sec, catchup: late ? late.ids.length * late.secPerWord : 0, early: 0 },
+    boostMin: 0, testTomorrow: false, catchupTest: !!late?.testSoon, ahead: !busy && !!coursePlan(b.groupId)?.ahead,
   });
   let min = limits.order.reduce((a, k) => a + limits.plannedMin[k], 0);
   // "+N min a night" comes on top, but only as many words as it really found tonight (the shaky ones run out)
   if (!testTomorrow()) min += Math.min(boostMinutes(), (Math.max(0, examWordsTonight() - prep.size) * sec) / 60);
   const cap = getReviewsPerDay();
   if (cap !== null) min = Math.min(min, (cap * sec) / 60);
-  return min <= 0 ? 0 : Math.max(1, Math.round(min));
+  min += hw?.minutes ?? 0;
+  // The first block: homework, except that exam words go first the night before a test (night.ts)
+  const testNext = withHomework && listUserGroups().some((g) => listExams(g.id).some((e) => e.date !== null && e.date > day && e.date <= studyDayEnd(at)));
+  const block = limits.order.find((k) => limits.plannedMin[k] > 0) ?? null;
+  const first: DayPlan['first'] = hw && !(testNext && block === 'exam') ? { kind: 'homework', n: hw.words }
+    : block ? { kind: block, n: Math.max(1, Math.min(
+      block === 'catchup' ? late!.ids.length : block === 'early' ? 1 : n[block],
+      Math.round((limits.plannedMin[block] * 60) / (block === 'catchup' ? Math.max(1, late!.secPerWord) : sec)))) }
+    : null;
+  return { min: min <= 0 ? 0 : Math.max(1, Math.round(min)), first };
 }
 
 export type TonightSummary = {

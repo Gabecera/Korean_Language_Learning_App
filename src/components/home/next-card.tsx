@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import type { Href } from 'expo-router';
@@ -123,7 +124,7 @@ function NoteLine({ text, icon = 'calendar' }: { text: string; icon?: 'calendar'
   );
 }
 
-export function DoneCard({ onOpenTonight, optional, onOpen, goOverAgain, note, backlog, comeback = null, shortNight = null, planLine = null }: { onOpenTonight: () => void; optional: Optional[]; onOpen: (o: Optional) => void; goOverAgain: (() => void) | null; note: string | null; backlog?: string | null; comeback?: string | null; shortNight?: string | null; planLine?: string | null }) {
+export function DoneCard({ onOpenTonight, optional, onOpen, goOverAgain, note, backlog, comeback = null, shortNight = null, planLine = null, question = null }: { onOpenTonight: () => void; question?: ReactNode; optional: Optional[]; onOpen: (o: Optional) => void; goOverAgain: (() => void) | null; note: string | null; backlog?: string | null; comeback?: string | null; shortNight?: string | null; planLine?: string | null }) {
   const c = useTheme();
   return (
     <Glass style={{ padding: 18, gap: 12 }}>
@@ -158,6 +159,7 @@ export function DoneCard({ onOpenTonight, optional, onOpen, goOverAgain, note, b
       {comeback && <NoteLine text={comeback} icon="arrow.uturn.backward" />}
       {planLine && <NoteLine text={planLine} icon="chart.line.uptrend.xyaxis" />}
       {note && <NoteLine text={note} />}
+      {question}
       {/* New words piling up faster than you learn them: a quiet line, tap = Settings (New words a day) */}
       {backlog && (
         <Pressable onPress={() => nav.push('/settings')} accessibilityRole="button" accessibilityHint={t('Opens Settings, where you can change new words a day', '설정에서 하루 새 단어 수를 바꿀 수 있어요')}
