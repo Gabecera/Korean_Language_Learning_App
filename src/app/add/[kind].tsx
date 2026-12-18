@@ -9,7 +9,8 @@ import { AuroraBackground } from '../../components/glass/aurora-background';
 import { GlowButton } from '../../components/glass/glow-button';
 import { capsule, chipStyle, chipText, glassCard, glassInput } from '../../components/glass/form';
 import { ExamTimeRow } from '../../components/exam-time';
-import { PasteList } from '../../components/paste-list';
+import { FooterScroll } from '../../components/footer-scroll';
+import { WordBox, WordListButton, WordRows, useNewWordList } from '../../components/paste-list';
 import { COURSE_LEVELS, getCourseSettings, setCourseSetting, type CourseLevel } from '../../lib/course-settings';
 import { addExam, dayStart, deleteExam, suggestQuiz } from '../../lib/exams';
 import { offerUndo } from '../../lib/undo';
@@ -44,22 +45,34 @@ export default function AddSheet() {
 
 // ---------- Shared pieces ----------
 
-function Shell({ title, children, note, button }: { title: string; children: ReactNode; note?: string; button?: ReactNode }) {
+function Shell({ title, children, note, button, sticky = false }: { title: string; children: ReactNode; note?: string; button?: ReactNode; sticky?: boolean }) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
+  const header = (
+    <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 32, marginBottom: 6 }}>
+      <Pressable onPress={() => nav.back()} hitSlop={10} accessibilityRole="button" style={{ width: 70 }}>
+        <Text style={{ ...textStyle.body, color: c.textSecondary }}>{t('Cancel', '취소')}</Text>
+      </Pressable>
+      <Text accessibilityRole="header" numberOfLines={1} style={{ ...textStyle.body, fontFamily: font.semibold, flex: 1, textAlign: 'center', color: c.ink }}>{title}</Text>
+      <View style={{ width: 70 }} />
+    </View>
+  );
+  // sticky: the button stays above the keyboard (Add homework's word list)
+  if (sticky) {
+    return (
+      <FooterScroll footer={button} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 24, paddingBottom: 20, gap: 18 }}>
+        {header}
+        {children}
+      </FooterScroll>
+    );
+  }
   return (
     <View style={{ flex: 1, paddingBottom: Math.max(insets.bottom, 16) }}>
       {/* The header scrolls with the fields, in normal flow (nothing absolute), so the course chips
           can never slide under Cancel */}
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets
         contentInsetAdjustmentBehavior="never" contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 24, paddingBottom: 20, gap: 18 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 32, marginBottom: 6 }}>
-          <Pressable onPress={() => nav.back()} hitSlop={10} accessibilityRole="button" style={{ width: 70 }}>
-            <Text style={{ ...textStyle.body, color: c.textSecondary }}>{t('Cancel', '취소')}</Text>
-          </Pressable>
-          <Text accessibilityRole="header" numberOfLines={1} style={{ ...textStyle.body, fontFamily: font.semibold, flex: 1, textAlign: 'center', color: c.ink }}>{title}</Text>
-          <View style={{ width: 70 }} />
-        </View>
+        {header}
         {children}
       </ScrollView>
       {(note || button) && (
@@ -68,7 +81,6 @@ function Shell({ title, children, note, button }: { title: string; children: Rea
           {button}
         </View>
       )}
-      {/* Paste a list's "Move it here" / "Delete the original" offer Undo here */}
       <UndoToast />
     </View>
   );
@@ -298,6 +310,16 @@ function HomeworkSheet({ title }: { title: string }) {
   const [unitId, setUnitId] = useState(() => newestUnit(groupId));
   const [added, setAdded] = useState<{ n: number; groupId: string; key: string; setName: string } | null>(null);
   const [todayStart] = useState(() => dayStart(Date.now()));
+  const course = getCourseSettings(groupId ?? '');
+  const list = useNewWordList({
+    resolveTarget: () => (!groupId ? null : !unitId ? { groupId, unitId: null } : { groupId, unitId, setId: todaysSet(unitId).id }),
+    onAdded: (words, gid) => {
+      const set = unitId ? todaysSet(unitId) : null;
+      setAdded({ n: words.length, groupId: gid, key: set?.id ?? 'none', setName: set?.name ?? t('No unit', '단원 없음') });
+    },
+    defaultTrack: course.defaultTrack,
+    courseLevel: course.courseLevel,
+  });
   if (!groupId) return <NoCourse title={title} />;
 
   const today = unitId ? listSets(unitId).find((s) => s.day === todayStart) : undefined;
@@ -327,22 +349,13 @@ function HomeworkSheet({ title }: { title: string }) {
     );
   }
 
-  const course = getCourseSettings(groupId);
-  const resolveTarget = () => {
-    if (!unitId) return { groupId, unitId: null };
-    return { groupId, unitId, setId: todaysSet(unitId).id };
-  };
-  const onAdded = (words: { id: string }[], gid: string) => {
-    const set = unitId ? todaysSet(unitId) : null;
-    setAdded({ n: words.length, groupId: gid, key: set?.id ?? 'none', setName: set?.name ?? t('No unit', '단원 없음') });
-  };
   return (
-    <Shell title={title}>
+    <Shell title={title} sticky button={<WordListButton list={list} />}>
       <CoursePicker groups={groups} groupId={groupId} onPick={(id) => { setGroupId(id); setUnitId(newestUnit(id)); }} />
       <UnitPicker groupId={groupId} unitId={unitId} onPick={setUnitId} />
       <Text style={{ ...textStyle.note, color: c.muted }}>{setLine}</Text>
-      <PasteList resolveTarget={resolveTarget} target={{ groupId, unitId: unitId ?? null }} onAdded={onAdded}
-        defaultTrack={course.defaultTrack} courseLevel={course.courseLevel} />
+      <WordBox list={list} />
+      <WordRows list={list} peek={{ groupId, unitId: unitId ?? null }} defaultTrack={course.defaultTrack} courseLevel={course.courseLevel} />
       <Text style={{ ...textStyle.note, color: c.muted, textAlign: 'center' }}>{t('Meanings, examples and voices fill in by themselves.', '뜻, 예문, 목소리는 자동으로 채워져요.')}</Text>
     </Shell>
   );

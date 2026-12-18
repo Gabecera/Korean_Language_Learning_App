@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Switch, View } from 'react-native';
-import { useLocalSearchParams, useNavigation, usePreventRemove } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { nav } from '../lib/nav';
 import { typography, useTheme } from '../constants/colors';
 import { AuroraBackground } from '../components/glass/aurora-background';
 import { Glass } from '../components/glass/glass';
 import { GlowButton } from '../components/glass/glow-button';
+import { useLeaveGuard } from '../components/leave-guard';
 import { chipStyle, chipText, CloseButton, glassCard } from '../components/glass/form';
 import { getGroups } from '../lib/groups';
 import {
@@ -87,12 +87,11 @@ export default function CourseSettingsScreen() {
   }
 
   // Leaving with unsaved changes (✕ or swiping the screen down): ask first
-  const navigation = useNavigation();
-  usePreventRemove(dirty, ({ data }) => {
+  const close = useLeaveGuard(dirty, (leave) => {
     Alert.alert(tr('Save your changes?', '변경 내용을 저장할까요?'), tr('You changed some settings for this course.', '이 과정의 설정을 바꿨어요.'), [
       { text: tr('Keep editing', '계속 편집'), style: 'cancel' },
-      { text: tr('Discard', '취소'), style: 'destructive', onPress: () => navigation.dispatch(data.action) },
-      { text: tr('Save', '저장'), onPress: () => { save(); navigation.dispatch(data.action); } },
+      { text: tr('Discard', '취소'), style: 'destructive', onPress: leave },
+      { text: tr('Save', '저장'), onPress: () => { save(); leave(); } },
     ]);
   });
 
@@ -155,7 +154,7 @@ export default function CourseSettingsScreen() {
           <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{tr('Course settings', '과정 설정')}</Text>
           <Text style={{ ...textStyle.small, color: c.textSecondary }} numberOfLines={1}>{groupName}</Text>
         </View>
-        <CloseButton c={c} onPress={() => nav.back()} />
+        <CloseButton c={c} onPress={close} />
       </View>
 
       <Text style={label}>{tr('HOMEWORK', '숙제')}</Text>

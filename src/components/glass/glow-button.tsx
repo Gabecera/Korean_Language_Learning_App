@@ -49,7 +49,7 @@ export function GlowButton({ label, onPress, icon, disabled = false, size = 'md'
           flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 24,
         }}>
         {icon && <SymbolView name={icon} size={15} tintColor={c.onPrimary} />}
-        <Text style={{ ...textStyle.button, color: c.onPrimary }} numberOfLines={1}>{label}</Text>
+        <Text style={{ ...textStyle.button, color: c.onPrimary }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{label}</Text>
       </Pressable>
     </Animated.View>
   );
