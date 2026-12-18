@@ -64,6 +64,23 @@ export const SCENARIOS = {
   ava: { moveExam: { id: 'ava-ex8', earlier: 2 } },
 };
 
+// --adjust (Dec 18): settings a real student would change along the way. Worked out before each study session;
+// `s` = { week, due (reviews waiting now), back (first session after the break), bigExamIn (days to the next midterm or
+// final, or null), newPerDay, reviewsPerDay }. Returns only what it wants set: vocabBudget (minutes, Course settings),
+// newPerDay and reviewsPerDay (Settings; null = no limit). Bots not listed change nothing.
+export const ADJUST = {
+  // 15-minute lunch breaks. Back after 3 weeks away: 5 new words and no review limit, until the pile is gone
+  tom: (s) => ({
+    vocabBudget: 15,
+    ...(s.back ? { newPerDay: 5, reviewsPerDay: null } : s.newPerDay === 5 && s.due <= 20 ? { newPerDay: 15 } : {}),
+  }),
+  rosa: () => ({ vocabBudget: 20 }),
+  // Burns out in week 5
+  priya: (s) => ({ newPerDay: s.week === 5 ? 20 : 50 }),
+  // Little time, more in the week before a midterm or the final
+  marcus: (s) => ({ vocabBudget: s.bigExamIn !== null && s.bigExamIn <= 7 ? 45 : 20 }),
+};
+
 // Life events. `match` finds the catalog line in the course file's persona.life_events.
 export const EVENTS = {
   ava: [{ id: 'flu', match: /Flu in week 6/, week: 6, missDays: 3, effort: 0.5 }],

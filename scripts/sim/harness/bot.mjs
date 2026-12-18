@@ -8,7 +8,7 @@ import { basename, join } from 'node:path';
 import { setAppState } from './shims/react-native.mjs';
 import { supabase, signInBot } from './fakes/supabase.mjs';
 import { hash, makeRng } from './rng.mjs';
-import { PERSONAS, EVENTS, SCENARIOS, checkCatalog } from './personas.mjs';
+import { ADJUST, PERSONAS, EVENTS, SCENARIOS, checkCatalog } from './personas.mjs';
 import { makeMemory } from './memory.mjs';
 import { makeCalendar, localAt, todayIso } from './calendar.mjs';
 import * as screen from './screens.mjs';
@@ -889,6 +889,7 @@ function reportData(left, sync) {
   const limits = [...byDate.values()].map((x) => ({
     date: x.date, tz: x.tz, new: x.newWords.size, reviews: [...x.reviewed].filter((id) => !x.newWords.has(id)).length,
     examYes: examYesDates.has(x.date), aheadYes: aheadDates.has(x.date),
+    newLimit: limitsOn.get(x.date)?.newPerDay ?? getNewPerDay(), reviewLimit: limitsOn.has(x.date) ? limitsOn.get(x.date).reviewsPerDay : getReviewsPerDay(),
   }));
   // Streak days are date keys (UTC midnight of the date, streak.ts dateKey()): the same in every time zone
   const keys = db.getAllSync('SELECT day FROM streak_days ORDER BY day').map((r) => {
@@ -912,7 +913,7 @@ function reportData(left, sync) {
   }
   return {
     bot: BOT, seed: SEED, variant: VARIANT, scenario, start: cal.start, finalTz: process.env.TZ, days, away, awayDays, exams: examLog,
-    limits: { newPerDay: getNewPerDay(), reviewsPerDay: getReviewsPerDay(), byDate: limits },
+    limits: { newPerDay: getNewPerDay(), reviewsPerDay: getReviewsPerDay(), byDate: limits, changes: adjustLog },
     streakKeys: keys, timings, homeOffers, sets,
     batch6: {
       examMoves, homeworkStarts: screen.homeworkStarts, makeups: makeupLog, shorts: shortLog, goalAsks: goalLog, planLines, courseEnds: courseEndLog, breaks: breakLog, goalFixes: goalFixLog, knownLeft: knownLeftLog, trip: tripLog.map(({ dueIds, ...x }) => ({ ...x, dueDuring: dueIds.length })), crams: cramLog.map(({ words, measured, ...c }) => c), cramFollowUp: cramFollowUp(), boostNights, weekLines,
@@ -1066,6 +1067,33 @@ function savePhone(date) {
   log(`saved phone: phones/${BOT}-${date}.db (${wallClock} ${process.env.TZ})`);
 }
 
+// ---------- --adjust: the bot changes its settings before a session (personas.mjs ADJUST) ----------
+const adjustLog = [];
+const limitsOn = new Map(); // study day → the limits in force (checks 4 and 7)
+function adjustSettings(date) {
+  const want = process.env.SIM_ADJUST === '1' ? ADJUST[BOT] : null;
+  const gone = event('gone');
+  if (want && groupId) {
+    const big = cal.exams.filter((e) => ['midterm', 'final'].includes(e.type) && e.date >= date).sort((a, b) => (a.date < b.date ? -1 : 1))[0];
+    const daysTo = big ? Math.round((Date.parse(big.date) - Date.parse(date)) / 86_400_000) : null;
+    const afterBreak = !!gone && cal.weekOf(date) > Math.max(...gone.weeks);
+    const change = want({
+      week: cal.weekOf(date), due: keepDueBefore(Date.now()), back: afterBreak && !adjustLog.some((x) => x.back),
+      bigExamIn: daysTo, newPerDay: getNewPerDay(), reviewsPerDay: getReviewsPerDay(),
+    });
+    const now = { vocabBudget: getCourseSettings(groupId).vocabBudget, newPerDay: getNewPerDay(), reviewsPerDay: getReviewsPerDay() };
+    for (const [k, v] of Object.entries(change)) {
+      if (now[k] === v) continue;
+      if (k === 'vocabBudget') screen.setVocabTime(groupId, v);
+      else if (k === 'newPerDay') screen.setNewWordsADay(v);
+      else screen.setReviewLimit(v);
+      adjustLog.push({ date, key: k, from: now[k], to: v, due: keepDueBefore(Date.now()), back: afterBreak });
+      note('settings', `Changed ${k}: ${now[k] ?? 'no limit'} → ${v ?? 'no limit'}.`);
+    }
+  }
+  limitsOn.set(date, { newPerDay: getNewPerDay(), reviewsPerDay: getReviewsPerDay() });
+}
+
 // ---------- Main ----------
 async function main() {
   const cat = checkCatalog(BOT, plan);
@@ -1165,6 +1193,7 @@ async function main() {
         if (d === 1 && built.import_on_day_1) await importList();
         await addDueWords(date);
         addDueExams(date);
+        adjustSettings(date);
         await session(Math.max(5, minutes), date, life);
       }
     }

@@ -85,6 +85,10 @@ export function newGroup(name, level) {
 export function setGoalGrade(groupId, grade) {
   setCourseSetting(groupId, 'goalGrade', grade);
 }
+// ---------- Course settings → Vocab time stepper: src/app/course-settings.tsx (--adjust) ----------
+export function setVocabTime(groupId, minutes) {
+  setCourseSetting(groupId, 'vocabBudget', minutes);
+}
 // ---------- Home's target question → Yes: src/components/home/goal-question.tsx ----------
 export function goalYes(q) {
   startBoost(q.exam, q.minutes);

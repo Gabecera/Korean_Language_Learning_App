@@ -21,6 +21,9 @@
 // --past-final <n>                  with --until-final: keep going n more days after the final (Batch 8)
 // --after-final light|stop          Batch 8: the answer the bots tap on Home's course-end card (none = leave it)
 // --parts recall,ahead              study schedule Batch 6: only these parts on (goal, recall, ahead, known, thirdmiss (Batch 7); none = all off)
+// --adjust                          bots change their settings as they go, like a real student (personas.mjs ADJUST):
+//                                   Tom, Rosa and Marcus set Vocab time, Tom and Priya change New words a day, Tom drops
+//                                   his review limit after his break; Ava and Danny change nothing (the comparison)
 // --priya-aplus                     study schedule Batch 6: Priya's course aims at A+ and she says Yes to the target question
 // --save-phone <bot>@<date>         (repeatable) at the end of that study day, a copy of the bot's phone database in
 //                                   runs/<run>/phones/<bot>-<date>.db + .json (date, time zone, localStorage), for the
@@ -43,7 +46,7 @@ import { reviewsMd } from './harness/reviews.mjs';
 import { compareRuns } from './harness/compare.mjs';
 
 const DEFAULT_START = '2026-09-07'; // a Monday, for courses without real dates (week numbers and weekdays are kept)
-const FLAGS = ['--bot', '--days', '--start', '--seed', '--all', '--until-final', '--keep-remote', '--check-adds', '--no-restore', '--no-repeat', '--rosa-skips-hospital-homework', '--marcus-no-cram', '--ava-joins-late', '--ava-five-min', '--ava-repeats', '--rosa-trip', '--rosa-break', '--past-final', '--after-final', '--priya-aplus', '--parts', '--compare', '--save-phone'];
+const FLAGS = ['--bot', '--days', '--start', '--seed', '--all', '--until-final', '--keep-remote', '--check-adds', '--no-restore', '--no-repeat', '--rosa-skips-hospital-homework', '--marcus-no-cram', '--ava-joins-late', '--ava-five-min', '--ava-repeats', '--rosa-trip', '--rosa-break', '--past-final', '--after-final', '--priya-aplus', '--adjust', '--parts', '--compare', '--save-phone'];
 const argv = process.argv.slice(2);
 const opt = (name) => {
   const i = argv.indexOf(`--${name}`);
@@ -93,6 +96,7 @@ if (repeats && !bots.includes('ava')) stop('--ava-repeats needs Ava in the run (
 // --priya-aplus = Priya's course aims at A+ and she says Yes to the target question
 const parts = opt('parts') ?? null;
 if (parts !== null && !/^(goal|recall|ahead|known|thirdmiss|none)(,(goal|recall|ahead|known|thirdmiss))*$/.test(parts)) stop('--parts takes a comma list of goal, recall, ahead, known, thirdmiss (or none).');
+const adjust = has('adjust');
 const priyaAplus = has('priya-aplus');
 if (priyaAplus && !bots.includes('priya')) stop('--priya-aplus needs Priya in the run (--bot priya).');
 const rosaTrip = has('rosa-trip');
@@ -154,7 +158,7 @@ if (Object.keys(savePhones).length && checkAdds) stop('--save-phone can\'t be us
 
 // One bundle for this run, in runs/<today>-seed<n>/ (-2, -3… if that exists)
 const localToday = new Date().toLocaleDateString('en-CA');
-const baseId = checkAdds ? `${localToday}-check-adds` : `${localToday}-seed${seed}${rosaSkips ? '-rosa-skips-hospital-homework' : ''}${noCram ? '-marcus-no-cram' : ''}${lateJoin ? '-ava-joins-late' : ''}${fiveMin ? '-ava-five-min' : ''}${repeats ? '-ava-repeats' : ''}${rosaTrip ? '-rosa-trip' : ''}${rosaBreak ? '-rosa-break' : ''}${pastFinal ? `-past-final-${pastFinal}` : ''}${afterFinal ? `-after-final-${afterFinal}` : ''}${priyaAplus ? '-priya-aplus' : ''}${parts !== null ? `-parts-${parts.replace(/,/g, '+')}` : ''}`;
+const baseId = checkAdds ? `${localToday}-check-adds` : `${localToday}-seed${seed}${rosaSkips ? '-rosa-skips-hospital-homework' : ''}${noCram ? '-marcus-no-cram' : ''}${lateJoin ? '-ava-joins-late' : ''}${fiveMin ? '-ava-five-min' : ''}${repeats ? '-ava-repeats' : ''}${rosaTrip ? '-rosa-trip' : ''}${rosaBreak ? '-rosa-break' : ''}${pastFinal ? `-past-final-${pastFinal}` : ''}${afterFinal ? `-after-final-${afterFinal}` : ''}${priyaAplus ? '-priya-aplus' : ''}${adjust ? '-adjust' : ''}${parts !== null ? `-parts-${parts.replace(/,/g, '+')}` : ''}`;
 let runId = baseId;
 for (let n = 2; existsSync(join(ROOT, 'scripts', 'sim', 'runs', runId)); n++) runId = `${baseId}-${n}`;
 const runDir = join(ROOT, 'scripts', 'sim', 'runs', runId);
@@ -199,6 +203,7 @@ function child(bot, { mode = 'run', outDir = runDir, dbDir, startAt, tz, log, ex
         ...(rosaBreak && bot === 'rosa' ? { SIM_VARIANT: 'rosa-break' } : {}),
         ...(afterFinal ? { SIM_AFTER_FINAL: afterFinal } : {}),
         ...(priyaAplus && bot === 'priya' ? { SIM_VARIANT: 'priya-aplus' } : {}),
+        ...(adjust ? { SIM_ADJUST: '1' } : {}),
         ...(parts !== null ? { SIM_PARTS: parts } : {}),
         NODE_NO_WARNINGS: '1',
         ...(process.env.SIM_DEBUG ? { SIM_DEBUG: '1' } : {}),

@@ -114,8 +114,8 @@ export function checkLimits(reports) {
   const problems = [];
   const chosen = [];
   for (const r of reports) {
-    const { newPerDay, reviewsPerDay, byDate } = r.limits;
-    for (const d of byDate) {
+    for (const d of r.limits.byDate) {
+      const { newLimit: newPerDay, reviewLimit: reviewsPerDay } = d; // the limits in force that day (--adjust changes them)
       if (d.new > newPerDay) problems.push(`${r.bot} ${d.date}: ${d.new} new words in Today's review (limit ${newPerDay})`);
       // Over the review limit is fine only when the bot chose it: it took the "N exam words left · do them
       // tonight?" bonus, or a "+5 min a night" was on (bot findings Batch 3), or it tapped Get ahead (Dec 16)
@@ -129,7 +129,7 @@ export function checkLimits(reports) {
   const lines = BREAKS.map(([bot, reason]) => reports.find((r) => r.bot === bot) && backlogLine(backlog(reports.find((r) => r.bot === bot), reason))).filter(Boolean);
   // Tom sets a review limit (Settings → Limit reviews, 40): it has to be there and hold every day
   const tom = reports.find((r) => r.bot === 'tom');
-  if (tom && tom.limits.reviewsPerDay == null) problems.push('tom: no review limit set, so it can\'t be tested');
+  if (tom && !tom.limits.byDate.some((d) => d.reviewLimit != null)) problems.push('tom: no review limit set, so it can\'t be tested');
   const limited = reports.filter((r) => r.limits.reviewsPerDay != null)
     .map((r) => `${r.bot} at most ${Math.max(0, ...r.limits.byDate.map((d) => d.reviews))} reviews a day (limit ${r.limits.reviewsPerDay}, as Today's review counts them)`);
   const maxRev = Math.max(0, ...reports.filter((r) => r.limits.reviewsPerDay == null).flatMap((r) => r.limits.byDate.map((d) => d.reviews)));
@@ -552,7 +552,7 @@ export function checkExams(reports) {
 function checkDanny(reports, { maskTimings }) {
   const r = reports.find((x) => x.bot === 'danny');
   if (!r) return skip('Danny not in this run.');
-  const over = r.limits.byDate.filter((d) => d.new > r.limits.newPerDay);
+  const over = r.limits.byDate.filter((d) => d.new > d.newLimit);
   const first = r.timings.filter((t) => t.first).map((t) => t.ms);
   const max = Math.max(...first);
   const words = r.sync.find((t) => t.local === 'user_words')?.localRows ?? r.words.inApp; // every word added in the app
