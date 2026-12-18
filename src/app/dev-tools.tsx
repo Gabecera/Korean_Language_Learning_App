@@ -12,7 +12,7 @@ import { isDev } from '../lib/dev';
 import { getPretendShort, getPreviewGain, setPretendShort, setPreviewGain } from '../lib/exam-projection';
 import { allWords } from '../lib/groups';
 import { setMissCountForTest } from '../lib/third-miss';
-import { forgetTrickyPick, trickyToUseForTest } from '../lib/use-tricky';
+import { forgetTrickyPick, trickyToUseForTest, trickyButtonWhy } from '../lib/use-tricky';
 import { lookKey, type GrowthLook, getPreviewStage, getPreviewStep, setPreviewMoment, setPreviewStage, STAGES, STEPS, type GrowthStep } from '../lib/growth';
 import { clearTestWords, clipState, masteryDue, masteryReady, masteryToday, prepareMasteryClips, queueTestWords } from '../lib/mastery';
 import { nav } from '../lib/nav';
@@ -194,7 +194,7 @@ export default function DevTools() {
           const picks = trickyToUseForTest();
           Alert.alert(
             picks.length ? 'Tonight’s tricky words to use' : 'No words to use tonight',
-            picks.length ? picks.map((p, i) => `${i + 1}. ${p.word.word} · ${p.misses} misses · stability ${p.stability.toFixed(1)}`).join('\n') : 'No word is tricky now with 3 or more misses.',
+            `${picks.length ? picks.map((p, i) => `${i + 1}. ${p.word.word} · ${p.misses} misses · stability ${p.stability.toFixed(1)}`).join('\n') : 'No word is tricky now with 3 or more misses.'}\n\n${trickyButtonWhy()}`,
             [{ text: 'Pick again', onPress: forgetTrickyPick }, { text: 'OK', style: 'cancel' }],
           );
         }}>

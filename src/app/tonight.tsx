@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { Fragment, useCallback, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -9,12 +9,14 @@ import { AuroraBackground } from '../components/glass/aurora-background';
 import { Glass } from '../components/glass/glass';
 import { GlowButton } from '../components/glass/glow-button';
 import { GoalSection } from '../components/review/goal-section';
+import { UseTrickyButton } from '../components/tonight/use-tricky-button';
 import { goalReviews } from '../lib/goal-review';
 import { lateHomework, tonight, upcomingHomework, type Tonight } from '../lib/homework';
 import { t } from '../lib/i18n';
 import { nav } from '../lib/nav';
 import { shortNightToday } from '../lib/night';
 import { nextBlock, nextHref, nextLabel, today } from '../lib/today';
+import { trickyToUseTonight } from '../lib/use-tricky';
 import { getSet } from '../lib/user-words';
 import { Text } from '@/components/ui/text';
 import { textStyle, font } from '@/constants/typography';
@@ -26,7 +28,7 @@ import { textStyle, font } from '@/constants/typography';
 // 3. Coming up (the next homework sets), then Late (late sets; a row opens the set's page)
 // 4. the optional extras
 // A section with nothing in it isn't shown.
-const load = () => ({ td: today(), hw: tonight(), fixes: goalReviews(), next: upcomingHomework(), late: lateHomework(), short: shortNightToday() });
+const load = () => ({ td: today(), hw: tonight(), fixes: goalReviews(), next: upcomingHomework(), late: lateHomework(), short: shortNightToday(), use: trickyToUseTonight() });
 
 export default function TonightScreen() {
   const c = useTheme();
@@ -65,7 +67,8 @@ export default function TonightScreen() {
               const unit = b.kind === 'homework' ? (b.left === 1 ? t('word', '단어') : t('words', '단어')) : b.left === 1 ? t('card', '카드') : t('cards', '카드');
               const set = b.kind === 'homework' && !b.done && hw ? hw.title + (hw.examLabel ? ` · ${hw.examLabel}` : '') : null;
               return (
-                <View key={b.kind} accessible
+                <Fragment key={b.kind}>
+                <View accessible
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 22, borderCurve: 'continuous', borderWidth: 1,
                     borderColor: isNow ? c.goodEdge : 'transparent', backgroundColor: isNow ? c.glassChip : 'transparent' }}
                   accessibilityLabel={t(`${b.name}${set ? `, ${set}` : ''}: ${b.done ? `done, ${b.minutes} minutes` : `${b.left} ${unit}, about ${b.minutes} minutes`}${isNow ? ', next' : ''}`, `${b.name}${set ? `, ${set}` : ''}: ${b.done ? `완료, ${b.minutes}분` : `${unit} ${b.left}개, 약 ${b.minutes}분`}${isNow ? ', 다음' : ''}`)}>
@@ -94,6 +97,8 @@ export default function TonightScreen() {
                     {b.done ? t(`Done · ${b.minutes} min`, `완료 · ${b.minutes}분`) : t(`${b.left} ${unit} · ${b.minutes} min`, `${unit} ${b.left}개 · ${b.minutes}분`)}
                   </Text>
                 </View>
+                {b.kind === 'tricky' && data.use.length > 0 && <UseTrickyButton words={data.use} />}
+                </Fragment>
               );
             })}
           </Glass>
@@ -106,6 +111,13 @@ export default function TonightScreen() {
             {/* Not one of the blocks (new words, a warm-up, marking missed words): say what it is first */}
             {!now && <Text style={{ ...textStyle.small, color: c.textSecondary, textAlign: 'center' }}>{step.title} · {step.detail}</Text>}
             <GlowButton label={nextLabel(step, td.night)} icon={step.kind === 'quiz' ? undefined : step.kind === 'start' ? 'plus' : 'play.fill'} size="lg" onPress={go} />
+          </View>
+        )}
+        {/* No tricky cards due tonight, so no Tricky row to put it under: its own small section, optional */}
+        {data.use.length > 0 && !blocks.some((b) => b.kind === 'tricky') && (
+          <View style={{ gap: 10 }}>
+            <Text style={{ ...typography.label, color: c.muted }}>{t('Tricky, if you have time', '어려운 단어 (선택)')}</Text>
+            <UseTrickyButton words={data.use} inCard={false} />
           </View>
         )}
         {short && (
