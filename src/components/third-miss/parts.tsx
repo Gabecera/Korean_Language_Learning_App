@@ -3,6 +3,8 @@ import { Pressable, View } from 'react-native';
 
 import { useTheme } from '../../constants/colors';
 import { t } from '../../lib/i18n';
+import { wordSpans } from '../../lib/korean-match';
+import { ACTIVITY_SEC, type Reason } from '../../lib/tricky';
 import { capsule } from '../glass/form';
 import { Text } from '@/components/ui/text';
 import { textStyle, font } from '@/constants/typography';
@@ -36,24 +38,35 @@ export function Capsule({ label, onPress, accessibilityLabel }: { label: string;
   );
 }
 
-// Where the word sits in a sentence (its stem for -다 words), for highlighting; null = not found
+// Where the word sits in a sentence, for highlighting; null = not found. Its spaced word first (any verb form:
+// 가리키다 → 가리켜요), narrowed to the word or its stem when that's written as it is (회의가 → 회의).
 export function findWord(sentence: string, word: string): [number, number] | null {
   const w = word.replace(/\s/g, '');
   const tries = [w];
   if (w.endsWith('다') && w.length >= 2) tries.push(w.slice(0, -1));
   if (w.endsWith('하다') && w.length >= 3) tries.push(w.slice(0, -2));
+  const spans = wordSpans(sentence, word);
+  const span = w.endsWith('다') ? spans[spans.length - 1] : spans[0]; // 그림을 그려요: the verb is the later one
+  const [from, to] = span ?? [0, sentence.length];
+  const part = sentence.slice(from, to);
   for (const s of tries) {
-    const i = sentence.indexOf(s);
-    if (s && i >= 0) return [i, i + s.length];
+    const i = part.indexOf(s);
+    if (s && i >= 0) return [from + i, from + i + s.length];
   }
-  return null;
+  return span ?? null;
+}
+
+// "about 2 min", for an activity's header
+export function activityTime(reason: Reason): string {
+  const min = Math.round(ACTIVITY_SEC[reason] / 60);
+  return t(`about ${min} min`, `약 ${min}분`);
 }
 
 // The sentence with the word in green
-export function Highlighted({ sentence, word, size = 20 }: { sentence: string; word: string; size?: number }) {
+export function Highlighted({ sentence, word, size = 20, center = false }: { sentence: string; word: string; size?: number; center?: boolean }) {
   const c = useTheme();
   const at = findWord(sentence, word);
-  const style = { color: c.ink, fontFamily: font.regular, fontSize: size, lineHeight: size * 1.5 }; // a Korean sentence: 1.5 × line height
+  const style = { color: c.ink, fontFamily: font.regular, fontSize: size, lineHeight: size * 1.5, textAlign: center ? 'center' as const : undefined }; // a Korean sentence: 1.5 × line height
   if (!at) return <Text style={style} lineBreakStrategyIOS="hangul-word">{sentence}</Text>;
   return (
     <Text style={style} lineBreakStrategyIOS="hangul-word">

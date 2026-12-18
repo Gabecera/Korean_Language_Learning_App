@@ -133,3 +133,45 @@ export function usesWord(text: string, rawWord: string): boolean {
   if (stemForms(w).some((form) => matchesForm(t, { ...form, startOfWord: form.startOfWord && !spaced }))) return true;
   return spaced && phraseUsed(text, rawWord);
 }
+
+// ---------- Where a word sits in a sentence ----------
+
+const NOUN_ENDING = /^(들)?(에서|에게|한테|까지|부터|보다|처럼|마다|하고|으로|이나|이랑|이에요|예요|을|를|이|가|은|는|에|로|과|와|도|의|만|나|랑|께)*(요)?$/;
+
+// The spaced words of a sentence that are this word, ending or particle included and punctuation left out:
+// 가리키다 in "손가락으로 문을 가리켜요." → 가리켜요. Empty = not found (always for phrases and patterns).
+export function wordSpans(sentence: string, rawWord: string): [number, number][] {
+  const word = rawWord.trim();
+  if (!word || /[\s\-~]/.test(word)) return [];
+  const tokens = [...sentence.matchAll(/[\p{L}\p{N}]+(?:[^\s\p{L}\p{N}]+[\p{L}\p{N}]+)*/gu)].map((m) => ({ text: m[0], at: m.index }));
+  // The surest matches win: the word + a particle (배가), then a word starting with it, then any form of it
+  const tries = [
+    (s: string) => s.startsWith(word) && NOUN_ENDING.test(s.slice(word.length)),
+    (s: string) => s.startsWith(word),
+    (s: string) => usesWord(s, word),
+  ];
+  for (const fits of tries) {
+    const found = tokens.filter((x) => fits(x.text));
+    if (found.length) return found.map((x) => [x.at, x.at + x.text.length]);
+  }
+  return [];
+}
+
+export const BLANK = '____'; // always the same length, so it gives nothing away
+
+// The sentence with the word blanked out, or null when that wouldn't make a fair question: the word isn't found,
+// it's found twice (verbs), part of it would still be showing, or the other word is in the sentence too.
+export function blankOut(sentence: string, word: string, other: string): string | null {
+  const spans = wordSpans(sentence, word);
+  if (!spans.length || wordSpans(sentence, other).length) return null;
+  if (word.endsWith('다') && spans.length > 1) return null; // 그림을 그려요: both look like 그리다
+  let out = '';
+  let from = 0;
+  for (const [a, b] of spans) {
+    out += sentence.slice(from, a) + BLANK;
+    from = b;
+  }
+  out += sentence.slice(from);
+  const core = word.endsWith('다') && word.length > 2 ? word.slice(0, -1) : word;
+  return out.includes(core) || !/[가-힣]/.test(out) ? null : out;
+}

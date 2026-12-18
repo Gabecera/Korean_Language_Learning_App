@@ -8,12 +8,11 @@ import type { Word } from '../../data/words';
 import { shortMeaning, type Hint } from '../../lib/hanja';
 import { josa, t } from '../../lib/i18n';
 import { usesWord } from '../../lib/korean-match';
-import { ACTIVITY_SEC } from '../../lib/tricky';
 import { hookReady, loadHook, photoSearchUrl, pickHook, type HookName, type Picked } from '../../lib/word-hook';
 import { glassInput } from '../glass/form';
 import { GlowButton } from '../glass/glow-button';
 import { PlayButton } from '../glass/play-button';
-import { ActivityHeader, Capsule, Card, Highlighted } from './parts';
+import { ActivityHeader, activityTime, Capsule, Card, Highlighted } from './parts';
 import { useWordAudio } from './use-word-audio';
 import { Text, TextInput } from '@/components/ui/text';
 import { textStyle, font } from '@/constants/typography';
@@ -37,7 +36,6 @@ export function MeaningStep({ word, onDone, onBrowserTime }: { word: Word; onDon
   const [text, setText] = useState('');
   const used = text.trim() ? usesWord(text, word.word) : false;
   const hook: HookName = picked?.hooks[at] ?? 'plain';
-  const time = t(`about ${Math.round(ACTIVITY_SEC.meaning / 60)} min`, `약 ${Math.round(ACTIVITY_SEC.meaning / 60)}분`);
 
   useEffect(() => {
     if (picked) return;
@@ -59,7 +57,7 @@ export function MeaningStep({ word, onDone, onBrowserTime }: { word: Word; onDon
 
   return (
     <View style={{ gap: 16 }}>
-      <ActivityHeader title={t('Make it stick', '뜻 익히기')} step={`${writing ? t('2 of 2', '2/2') : t('1 of 2', '1/2')} · ${time}`} onSkip={() => { audio.stop(); onDone({ hook, skipped: true }); }} />
+      <ActivityHeader title={t('Make it stick', '뜻 익히기')} step={`${writing ? t('2 of 2', '2/2') : t('1 of 2', '1/2')} · ${activityTime('meaning')}`} onSkip={() => { audio.stop(); onDone({ hook, skipped: true }); }} />
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14 }}>
         <Text style={[typography.title, { color: c.ink }]} maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word">{word.word}</Text>
         <PlayButton size={52} playing={audio.playing} onPress={() => audio.play(word, 'word')} accessibilityLabel={t('Play the word', '단어 듣기')} />

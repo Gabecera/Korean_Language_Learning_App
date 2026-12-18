@@ -26,6 +26,7 @@ export default function ThirdMissTest() {
   });
   const [step, setStep] = useState<'question' | Reason>('question');
   const [run, setRun] = useState(0);
+  const [others, setOthers] = useState<Record<string, string>>({}); // the word each one was mixed up with, until you leave
   const [query, setQuery] = useState('');
   const q = query.trim();
   const found = q ? allWords().filter((w) => w.word.includes(q)).sort((a, b) => a.word.length - b.word.length).slice(0, 6) : [];
@@ -61,7 +62,7 @@ export default function ThirdMissTest() {
               <ThirdMissQuestion word={word} onPick={(r) => { if (r !== 'unsure') { setStep(r); setRun((n) => n + 1); } }} />
             ) : (
               <ScrollView contentContainerStyle={{ paddingVertical: 8 }} keyboardShouldPersistTaps="handled">
-                <TrickyActivity key={run} word={word} reason={step} test onDone={() => setStep('question')} />
+                <TrickyActivity key={run} word={word} reason={step} test testOther={others[word.id]} onTestOther={(id) => setOthers((o) => ({ ...o, [word.id]: id }))} onDone={() => setStep('question')} />
               </ScrollView>
             )}
           </KeyboardAvoidingView>
