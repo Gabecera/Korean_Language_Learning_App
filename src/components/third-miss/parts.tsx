@@ -14,7 +14,7 @@ export function ActivityHeader({ title, step, onSkip }: { title: string; step?: 
   const c = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-      <Text style={{ ...textStyle.small, fontFamily: font.semibold, flex: 1, color: c.textSecondary, letterSpacing: 0.6 }} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+      <Text style={{ ...textStyle.small, fontFamily: font.semibold, flex: 1, color: c.textSecondary, letterSpacing: 0.6 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.3}>
         {title.toUpperCase()}{step ? ` · ${step}` : ''}
       </Text>
       {onSkip && (

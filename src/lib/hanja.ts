@@ -107,6 +107,17 @@ export function hintsFor(ws: Word[]): Hint[] {
   });
 }
 
+// A character's first one or two meanings, for a quick look: "power, capability, influence; Kangxi radical 19"
+// → "power, capability". Commas inside brackets don't split; radical and trigram notes are left out.
+export function shortMeaning(meaning: string): string {
+  return meaning
+    .split(/[;,](?![^(]*\))/)
+    .map((m) => m.trim())
+    .filter((m) => m && !/\bradical\b|\btrigram\b|\bhexagram\b/i.test(m))
+    .slice(0, 2)
+    .join(', ');
+}
+
 // The hints screen is waiting: background lookups pause so its words go first
 let urgent = 0;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));

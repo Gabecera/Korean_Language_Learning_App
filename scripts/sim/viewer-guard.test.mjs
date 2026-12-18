@@ -47,6 +47,7 @@ const ENTRY = `
   import { pushQueue, startSync, downloadVoices, fetchAudioFor } from '${LIB}/sync';
   import { searchWord, sentencesWith } from '${LIB}/krdict';
   import { explainWord } from '${LIB}/explain-word';
+  import { prepareHook } from '${LIB}/word-hook';
   import { sendReportsSoon, refreshReports, allReports } from '${LIB}/reports';
   import { getAccount, sendCode, confirmCode } from '${LIB}/account';
   import { sendRestoreCode, confirmRestoreCode, recoverInterruptedRestore, applyRestore, undoRestore } from '${LIB}/restore';
@@ -60,6 +61,7 @@ const ENTRY = `
     const tries = [
       () => startSync(), () => pushQueue(), () => downloadVoices(['w1']), () => fetchAudioFor(['w1']),
       () => searchWord('사과'), () => sentencesWith('사과'), () => explainWord('사과하다', '중급'),
+      () => prepareHook({ id: 'w1', word: '사과', meaning: 'apple', sentenceKo: '', sentenceEn: '' }),
       () => sendReportsSoon(), () => refreshReports(), () => allReports('all'),
       () => getAccount(), () => sendCode('a@example.com'), () => confirmCode('a@example.com', '123456'),
       () => sendRestoreCode('a@example.com'), () => confirmRestoreCode('a@example.com', '123456'),
