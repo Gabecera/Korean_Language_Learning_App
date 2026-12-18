@@ -6,7 +6,7 @@ import { dataChanged } from './data-version';
 import { db, wordsInOpenHomework } from './db';
 import { getNewPerDay } from './settings';
 import { trimLead } from './trim-mp3';
-import type { AudioVariant } from './voice-picker';
+import type { AudioVariant, Gender } from './voice-picker';
 import { VOICES } from './voices';
 import { viewing } from './viewer/state';
 
@@ -38,6 +38,14 @@ for (const t of ['ready_audio', 'server_audio']) {
     db.execSync(`ALTER TABLE ${t} ADD COLUMN dict INTEGER NOT NULL DEFAULT 0`);
   }
 }
+// 해요체 form (SQL 31): ready_haeyo = the form Supabase has 2 recordings of (achernar-haeyo.mp3, charon-haeyo.mp3);
+// server_audio.haeyo = the form whose recordings are on this phone, in the word's folder. Both only count while they
+// match the word's saved form, so nothing needs clearing when you fix one. (Its own table: forgetAudio empties
+// ready_audio when the sentence changes, and the form's recordings are still good then.)
+db.execSync('CREATE TABLE IF NOT EXISTS ready_haeyo (word_id TEXT PRIMARY KEY NOT NULL, form TEXT NOT NULL)');
+if (!db.getAllSync<{ name: string }>('PRAGMA table_info(server_audio)').some((c) => c.name === 'haeyo')) {
+  db.execSync('ALTER TABLE server_audio ADD COLUMN haeyo TEXT');
+}
 // Before this rule, everything was downloaded: those words are all ready on Supabase too
 db.execSync('INSERT OR IGNORE INTO ready_audio (word_id, version) SELECT word_id, version FROM server_audio');
 
@@ -52,6 +60,8 @@ const BUCKET = 'word-audio';
 const KINDS = ['word', 'sentence'] as const;
 const fileName = (voice: string, kind: string) => `${voice.toLowerCase()}-${kind}.mp3`;
 const DICT_FILE = 'dictionary-word.mp3';
+// The same two voices as HAEYO_VOICES in supabase/functions/make-audio: one female, one male
+const HAEYO_VOICES = VOICES.filter((v) => v.name === 'Achernar' || v.name === 'Charon');
 const audioRoot = () => new Directory(Paths.document, 'word-audio');
 const wordFolder = (wordId: string) => new Directory(Paths.document, 'word-audio', wordId);
 const versionFolder = (wordId: string, version: string) => new Directory(Paths.document, 'word-audio', wordId, version);
@@ -89,6 +99,16 @@ export function dictionaryWordFor(wordId: string): string | null {
   if (!row?.dict) return null;
   const file = new File(versionFolder(wordId, row.version), DICT_FILE);
   return file.exists ? file.uri : null;
+}
+
+// The recordings of a word's 해요체 form on this phone: female and male, or [] (then the iPhone voice says it)
+export function haeyoAudioFor(wordId: string, form: string): { gender: Gender; uri: string }[] {
+  const row = db.getFirstSync<{ version: string; haeyo: string | null }>('SELECT version, haeyo FROM server_audio WHERE word_id = ?', [wordId]);
+  if (!row?.haeyo || row.haeyo !== form) return [];
+  return HAEYO_VOICES
+    .map((v) => ({ gender: v.gender, file: new File(versionFolder(wordId, row.version), fileName(v.name, 'haeyo')) }))
+    .filter((x) => x.file.exists)
+    .map((x) => ({ gender: x.gender, uri: x.file.uri }));
 }
 
 // Deletes the phone's copy (Supabase still has them, so they can be downloaded again)
@@ -177,6 +197,14 @@ export function wordsWaitingForVoices(): boolean {
   );
 }
 
+// Any saved 해요체 form Supabase hasn't recorded yet (its word's voices are done)?
+export function formsWaitingForVoices(): boolean {
+  return !!db.getFirstSync(
+    `SELECT 1 FROM user_words w JOIN ready_audio r ON r.word_id = w.id LEFT JOIN ready_haeyo h ON h.word_id = w.id
+     WHERE w.haeyo != '' AND h.form IS NOT w.haeyo LIMIT 1`,
+  );
+}
+
 // What to download now: due in the next few days, the next new words, exams soon and homework soon.
 // (Words without recordings on Supabase are skipped by ensureAudio.)
 export function audioToDownload(): string[] {
@@ -200,7 +228,9 @@ export function offlineSnapshot(): OfflineSnapshot {
     // Same lists as audioToDownload, except due words still waiting for voices count too.
     // (Words that will never get voices, like Settings' test words, don't push new words out.)
     soon: new Set([...dueWithin(AHEAD_DAYS, true), ...nextNewWords(), ...examWordsSoon(), ...homeworkWordsSoon(), ...addedRecently()]),
-    onPhone: col('SELECT word_id AS id FROM server_audio'),
+    // A word whose 해요체 form is recorded but not downloaded yet isn't complete
+    onPhone: col(`SELECT s.word_id AS id FROM server_audio s LEFT JOIN user_words w ON w.id = s.word_id LEFT JOIN ready_haeyo h ON h.word_id = s.word_id
+                  WHERE NOT (w.haeyo IS NOT NULL AND w.haeyo != '' AND h.form IS w.haeyo AND s.haeyo IS NOT w.haeyo)`),
     ready: col('SELECT word_id AS id FROM ready_audio'),
   };
 }
@@ -321,6 +351,39 @@ export async function pullAudio(client: SupabaseClient, userId: string, full = f
   }
 }
 
+// The same for recordings of 해요체 forms, with its own bookmark: they finish after the word's voices, and again when
+// you fix a form. Asked separately, so a problem here never holds back the voices.
+const haeyoBookmark = (userId: string) => `audio.haeyoUntil.${userId}`;
+export async function pullHaeyoAudio(client: SupabaseClient, userId: string, full = false) {
+  if (viewing()) return; // a simulator bot's phone is open (lib/viewer)
+  const START = '1970-01-01T00:00:00Z';
+  let from = full ? START : (localStorage.getItem(haeyoBookmark(userId)) ?? START);
+  for (;;) {
+    const { data, error } = await client
+      .from('user_words')
+      .select('id, haeyo_audio, haeyo_audio_at')
+      .eq('user_id', userId)
+      .gte('haeyo_audio_at', from)
+      .order('haeyo_audio_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(0, PAGE_SIZE - 1);
+    if (error) throw new Error(`Checking for 해요체 recordings: ${error.message}`);
+    const rows = (data ?? []) as { id: string; haeyo_audio: string; haeyo_audio_at: string }[];
+    let changed = false;
+    for (const r of rows) {
+      const { changes } = db.runSync(
+        `INSERT INTO ready_haeyo (word_id, form) VALUES (?, ?)
+         ON CONFLICT(word_id) DO UPDATE SET form = excluded.form WHERE form != excluded.form`, [r.id, r.haeyo_audio]);
+      if (changes) changed = true;
+      localStorage.setItem(haeyoBookmark(userId), r.haeyo_audio_at);
+    }
+    if (changed) audioChanged();
+    const last = rows[rows.length - 1]?.haeyo_audio_at;
+    if (rows.length < PAGE_SIZE || !last || last === from) return;
+    from = last;
+  }
+}
+
 // One finished word: save its translation and note which recordings are ready
 function noteReadyWord(r: ReadyRow) {
   const local = db.getFirstSync<{ word: string; sentence_ko: string; sentence_en_auto: string | null }>(
@@ -399,6 +462,12 @@ export async function ensureAudio(client: SupabaseClient, userId: string, wordId
     } catch (e) {
       firstError ??= e;
     }
+    // The 2 recordings of its 해요체 form (extra: without them the iPhone voice says it)
+    try {
+      await ensureHaeyo(client, userId, wordId);
+    } catch (e) {
+      firstError ??= e;
+    }
   }
   if (firstError) throw firstError;
 }
@@ -449,7 +518,7 @@ async function download(
   // All 12 are on the phone: switch to this version and remove older ones
   db.runSync(
     `INSERT INTO server_audio (word_id, version, dict) VALUES (?, ?, ?)
-     ON CONFLICT(word_id) DO UPDATE SET version = excluded.version, dict = excluded.dict`,
+     ON CONFLICT(word_id) DO UPDATE SET version = excluded.version, dict = excluded.dict, haeyo = NULL`, // a new folder: the form's files come next
     [wordId, version, dict],
   );
   audioChanged();
@@ -473,4 +542,27 @@ async function fetchDictionaryFile(client: SupabaseClient, userId: string, wordI
   if (!dir.exists) return false;
   await File.downloadFileAsync(data.signedUrl, new File(dir, DICT_FILE), { idempotent: true });
   return true;
+}
+
+// The 2 recordings of the word's 해요체 form, when Supabase has them for the form you saved and the phone doesn't
+async function ensureHaeyo(client: SupabaseClient, userId: string, wordId: string) {
+  const need = db.getFirstSync<{ version: string; form: string }>(
+    `SELECT s.version, w.haeyo AS form FROM server_audio s JOIN user_words w ON w.id = s.word_id JOIN ready_haeyo h ON h.word_id = s.word_id
+     WHERE s.word_id = ? AND w.haeyo != '' AND h.form = w.haeyo AND s.haeyo IS NOT w.haeyo`, [wordId]);
+  if (!need) return;
+  const dir = versionFolder(wordId, need.version);
+  if (!dir.exists) return;
+  const names = HAEYO_VOICES.map((v) => fileName(v.name, 'haeyo'));
+  const { data, error } = await client.storage.from(BUCKET).createSignedUrls(names.map((n) => `${userId}/${wordId}/${n}`), 300);
+  if (error) throw new Error(`Download links for ${wordId}: ${error.message}`);
+  if (names.some((_, i) => !data[i]?.signedUrl)) throw new Error(`The 해요체 recordings for ${wordId} are missing`);
+  // An older form's files are replaced: not played until both new ones are here
+  db.runSync('UPDATE server_audio SET haeyo = NULL WHERE word_id = ?', [wordId]);
+  for (const [i, name] of names.entries()) {
+    const file = new File(dir, name);
+    await File.downloadFileAsync(data[i].signedUrl!, file, { idempotent: true });
+    await trimFile(file);
+  }
+  db.runSync('UPDATE server_audio SET haeyo = ? WHERE word_id = ? AND version = ?', [need.form, wordId, need.version]);
+  audioChanged();
 }

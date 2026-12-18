@@ -22,6 +22,9 @@ export function variantsFor(wordId) {
 export async function pullAudio() {
   return { fake: true };
 }
+export async function pullHaeyoAudio() {
+  return { fake: true };
+}
 export async function ensureAudio() {
   return { fake: true };
 }

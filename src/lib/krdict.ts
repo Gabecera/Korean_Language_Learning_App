@@ -172,8 +172,9 @@ export async function examplesFor(sense: Sense, matchWord = sense.word): Promise
 }
 
 // ---------- The 해요체 form of verbs and adjectives (듣다 → 들어요) ----------
-// Only ever the dictionary's own form (활용) + 요, never worked out from the spelling.
-// Tested by scripts/test-haeyo.mjs.
+// The dictionary's own form (활용) + 요. Tested by scripts/test-haeyo.mjs. One thing is worked out: the dictionary leaves
+// the forms out of many compounds (퇴근하다, 시작되다, 교육시키다), and those always follow their last verb, so they get
+// 하다 → 해요, 되다 → 돼요, 시키다 → 시켜요. Anything else without a form stays empty.
 
 const squash = (s: string) => s.replace(/\s/g, '');
 // A verb or adjective entry spelled exactly like the word (드시다 is listed under 들다: not its form)
@@ -182,18 +183,25 @@ const conjugates = (s: Sense, word: string) =>
 
 // The dictionary doesn't label its forms (듣는, 들어, 들으니, 듣습니다), so the 아/어 form is known by its ending:
 // no final consonant, one of the vowels an 아/어 form can end in (ㅏㅐㅑㅒㅓㅔㅕㅖㅘㅙㅝㅞ), and not -니다
+// or the commands -너라 / -거라 (들어오너라, 데려가거라)
 const AEO_VOWELS = new Set([0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 14, 15]);
 function isAeo(form: string): boolean {
   const n = form.charCodeAt(form.length - 1) - 0xac00;
-  return n >= 0 && n < 11172 && n % 28 === 0 && AEO_VOWELS.has(Math.floor(n / 28) % 21) && !form.endsWith('니다');
+  return n >= 0 && n < 11172 && n % 28 === 0 && AEO_VOWELS.has(Math.floor(n / 28) % 21) && !/(니다|너라|거라)$/.test(form);
 }
 
 // The entry's 아/어 form (its short form, 준말, when it has one: 마시어 → 마셔) + 요. '' = none, or two that differ.
-function haeyoFrom(view: string): string {
+const COMPOUND: [string, string][] = [['하다', '해요'], ['되다', '돼요'], ['시키다', '시켜요']];
+function haeyoFrom(view: string, word: string): string {
   const forms = new Set<string>();
   for (const c of blocks(view, 'conju_info')) {
     const full = field(c, 'conjugation');
     if (isAeo(full)) forms.add(field(c, 'abbreviation') || full);
+  }
+  if (!forms.size) {
+    const w = squash(word);
+    const last = COMPOUND.find(([verb]) => w.endsWith(verb));
+    return last ? w.slice(0, -last[0].length) + last[1] : '';
   }
   return forms.size === 1 ? `${[...forms][0]}요` : '';
 }
@@ -201,7 +209,7 @@ function haeyoFrom(view: string): string {
 // The 해요체 form for the dictionary entry you picked. null = not a verb or adjective; '' = the dictionary
 // doesn't give one. Throws when the dictionary can't be reached.
 export async function haeyoFor(sense: Sense, word: string): Promise<string | null> {
-  return conjugates(sense, word) ? haeyoFrom(await viewEntry(sense.code)) : null;
+  return conjugates(sense, word) ? haeyoFrom(await viewEntry(sense.code), word) : null;
 }
 
 const SMALL_WORDS = new Set(['a', 'an', 'the', 'to', 'of', 'in', 'on', 'at', 'up', 'be', 'is', 'or', 'and', 'for', 'with', 'one', 'not', 'something', 'someone']);

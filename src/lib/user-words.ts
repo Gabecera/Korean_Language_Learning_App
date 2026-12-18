@@ -495,6 +495,13 @@ export function setTrack(wordIds: string[], track: Track) {
 
 // ---------- 해요체 forms ----------
 
+// Once (Dec 18): the first version missed 하다 / 되다 / 시키다 compounds (퇴근하다) and verbs like 들어오다, 데려가다, and
+// saved them as "no form". Those are asked again.
+if (!localStorage.getItem('haeyo.again')) {
+  db.runSync(`UPDATE user_words SET haeyo = NULL WHERE haeyo = '' AND (word LIKE '%하다' OR word LIKE '%되다' OR word LIKE '%시키다' OR word LIKE '%오다' OR word LIKE '%가다')`);
+  localStorage.setItem('haeyo.again', '1');
+}
+
 // Verbs and adjectives whose 해요체 form was never checked, newest first (Settings → Check 해요체 forms).
 // Phrases and grammar patterns are left out: the dictionary has no forms for them.
 export function uncheckedHaeyo(): { id: string; word: string; meaning: string }[] {

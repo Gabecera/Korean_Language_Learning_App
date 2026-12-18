@@ -3,7 +3,7 @@ import { AppState } from 'react-native';
 import { dataChanged } from './data-version';
 import { db } from './db';
 import { clipsWaiting, pullClips } from './clip-audio';
-import { audioToDownload, ensureAudio, pullAudio, trimAudio, wordsWaitingForVoices } from './server-audio';
+import { audioToDownload, ensureAudio, formsWaitingForVoices, pullAudio, pullHaeyoAudio, trimAudio, wordsWaitingForVoices } from './server-audio';
 import { supabase } from './supabase';
 import { getCaptchaToken } from './captcha';
 import { newId } from './new-id';
@@ -105,6 +105,7 @@ function pushSoon() {
 // Call once when the app starts
 let started = false;
 let fullCheckDone = false; // see pushOnce
+let fullHaeyoCheckDone = false;
 export function startSync() {
   if (!supabase || started) return;
   started = true;
@@ -118,7 +119,7 @@ export function startSync() {
     if (AppState.currentState === 'active' && db.getFirstSync('SELECT 1 FROM sync_queue LIMIT 1')) void pushQueue();
   }, 2 * 60_000);
   // Words still waiting for voices from last time? Keep an eye out for them
-  if (wordsWaitingForVoices() || clipsWaiting()) checkBackLater();
+  if (stillMaking()) checkBackLater();
 }
 
 let pushing = false;
@@ -479,6 +480,13 @@ async function pushOnce() {
   } catch (e) {
     log('Checking for recordings failed, will retry', e instanceof Error ? e.message : e);
   }
+  // Recordings of 해요체 forms (들어요), on their own
+  try {
+    await pullHaeyoAudio(client, userId, !fullHaeyoCheckDone);
+    fullHaeyoCheckDone = true;
+  } catch (e) {
+    log('Checking for 해요체 recordings failed, will retry', e instanceof Error ? e.message : e);
+  }
 
   // Keep only what's needed soon: download words due in the next few days, delete far-off ones
   try {
@@ -552,12 +560,13 @@ const CHECK_EVERY_MS = 20_000;
 const CHECK_FOR_MS = 5 * 60_000;
 let checkTimer: ReturnType<typeof setTimeout> | undefined;
 let checkUntil = 0;
+const stillMaking = () => wordsWaitingForVoices() || formsWaitingForVoices() || clipsWaiting();
 function checkBackLater() {
   checkUntil = Date.now() + CHECK_FOR_MS;
   if (checkTimer) return; // already checking; the 5 minutes now count from here
   const tick = () => {
     checkTimer = undefined;
-    if (Date.now() > checkUntil || !(wordsWaitingForVoices() || clipsWaiting())) return;
+    if (Date.now() > checkUntil || !stillMaking()) return;
     void pushQueue().finally(() => {
       checkTimer = setTimeout(tick, CHECK_EVERY_MS);
     });

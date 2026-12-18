@@ -1,4 +1,6 @@
 // Test: can 한국어기초사전 give us the 해요체 form of a verb or adjective (듣다 → 들어요)?
+// Shows only what the dictionary itself says: the app (src/lib/krdict.ts) also fills in 하다 / 되다 / 시키다 compounds
+// the dictionary leaves empty (퇴근하다 → 퇴근해요).
 // Changes nothing. Reads KRDICT_API_KEY from .env.local and never prints it.
 //
 //   node scripts/test-haeyo.mjs                 → the 10 test words, then some harder ones
@@ -40,12 +42,12 @@ async function api(kind, params) {
 }
 
 // The dictionary doesn't label its forms (듣는, 들어, 들으니, 듣습니다), so the 아/어 form is known by its ending:
-// no final consonant, one of the vowels an 아/어 form can end in, and not -니다.
+// no final consonant, one of the vowels an 아/어 form can end in, and not -니다, -너라 or -거라.
 const AEO_VOWELS = new Set([...'ㅏㅐㅑㅒㅓㅔㅕㅖㅘㅙㅝㅞ']);
 const VOWELS = [...'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ'];
 function isAeo(form) {
   const n = (form.codePointAt(form.length - 1) ?? 0) - 0xac00;
-  return n >= 0 && n < 11172 && n % 28 === 0 && AEO_VOWELS.has(VOWELS[Math.floor(n / 28) % 21]) && !form.endsWith('니다');
+  return n >= 0 && n < 11172 && n % 28 === 0 && AEO_VOWELS.has(VOWELS[Math.floor(n / 28) % 21]) && !/(니다|너라|거라)$/.test(form);
 }
 
 // A recording is a link to the dictionary's sound page inside <pronunciation_info> (make-audio uses the same rule)

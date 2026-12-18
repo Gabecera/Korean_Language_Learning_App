@@ -224,6 +224,7 @@ export async function applyRestore(): Promise<Result> {
     localStorage.setItem('sync.progressFor', user);
     localStorage.setItem('sync.lastBackupAt', String(Date.now()));
     localStorage.removeItem(`audio.checkedUntil.${user}`); // check every word's voices again
+    localStorage.removeItem(`audio.haeyoUntil.${user}`);
     if (backup.logDevice) localStorage.setItem('sync.device', backup.logDevice);
     await removeOtherDevices(backup);
     dataChanged();

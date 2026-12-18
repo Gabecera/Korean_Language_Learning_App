@@ -6,6 +6,10 @@
 // Dictionary voice (SQL 21): also saves 한국어기초사전's recording of the word (a real person) as
 // dictionary-word.mp3 when the dictionary has one (user_words.dict_audio = 'yes' / 'none').
 // Words finished before that get theirs looked up a few at a time (DICT_BACKFILL per run).
+//
+// 해요체 form (SQL 31): for verbs and adjectives with a saved form (듣다 → 들어요) it also makes 2 recordings,
+// achernar-haeyo.mp3 and charon-haeyo.mp3. Done after the words, a few per run, on their own: a problem here
+// never holds back a word's voices, and its other files are never made again for it.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 // Same voices as scripts/generate-audio.mjs
@@ -19,6 +23,10 @@ const WORDS_PER_RUN = 8;
 const DAILY_WORD_CAP = 200;
 const PARALLEL_REQUESTS = 4;
 const DICT_BACKFILL = 5;
+// 해요체 forms: one female and one male voice, 5 words (10 requests) per run, at most 300 forms per 24 hours
+const HAEYO_VOICES = ['Achernar', 'Charon'];
+const HAEYO_PER_RUN = 5;
+const DAILY_HAEYO_CAP = 300;
 
 type Row = {
   user_id: string;
@@ -89,7 +97,14 @@ Deno.serve(async (req) => {
       dict.push({ id: w.id, error: true });
     }
   }
-  return json({ processed: results, dictionary: dict, ...(room > 0 ? {} : { skipped: `daily cap of ${DAILY_WORD_CAP} words reached` }) });
+
+  let haeyo: unknown[] = [];
+  try {
+    haeyo = await makeHaeyo(db, since);
+  } catch (e) {
+    console.error(`haeyo: ${e instanceof Error ? e.message : e}`); // e.g. SQL 31 not run yet: everything else still works
+  }
+  return json({ processed: results, dictionary: dict, haeyo, ...(room > 0 ? {} : { skipped: `daily cap of ${DAILY_WORD_CAP} words reached` }) });
 });
 
 async function makeWord(db: SupabaseClient, w: Row) {
@@ -133,6 +148,44 @@ async function makeWord(db: SupabaseClient, w: Row) {
     await db.from('user_words').update({ audio_error: message.slice(0, 500) }).eq('user_id', w.user_id).eq('id', w.id);
     return { id: w.id, ok: false, error: message };
   }
+}
+
+// ---------- 해요체 form (들어요) ----------
+
+async function makeHaeyo(db: SupabaseClient, since: string) {
+  const { count, error: countError } = await db
+    .from('user_words')
+    .select('id', { count: 'exact', head: true })
+    .gte('haeyo_audio_at', since);
+  if (countError) throw new Error(countError.message);
+  const room = Math.min(HAEYO_PER_RUN, DAILY_HAEYO_CAP - (count ?? 0));
+  if (room <= 0) return [];
+  const { data, error } = await db.rpc('claim_haeyo_jobs', { max_words: room });
+  if (error) throw new Error(error.message);
+
+  const out: { id: string; ok: boolean }[] = [];
+  for (const w of (data ?? []) as { user_id: string; id: string; haeyo: string }[]) {
+    try {
+      // Both voices first, then both uploads: a Google problem leaves the files as they were
+      const made = await Promise.all(HAEYO_VOICES.map(async (voice) => ({ voice, mp3: await synth(w.haeyo, voice) })));
+      for (const { voice, mp3 } of made) {
+        const path = `${w.user_id}/${w.id}/${voice.toLowerCase()}-haeyo.mp3`;
+        const { error: upError } = await db.storage.from(BUCKET).upload(path, mp3, { contentType: 'audio/mpeg', upsert: true });
+        if (upError) throw new Error(`Upload ${path}: ${upError.message}`);
+      }
+      // Only if the form wasn't fixed while we were working (then the next run makes the new one)
+      const { error: saveError } = await db
+        .from('user_words')
+        .update({ haeyo_audio: w.haeyo, haeyo_audio_at: new Date().toISOString(), haeyo_tries: 0, haeyo_claimed_at: null })
+        .eq('user_id', w.user_id).eq('id', w.id).eq('haeyo', w.haeyo);
+      if (saveError) throw new Error(`Saving status: ${saveError.message}`);
+      out.push({ id: w.id, ok: true });
+    } catch (e) {
+      console.error(`haeyo ${w.id}: ${e instanceof Error ? e.message : e}`); // tried again in 10 minutes
+      out.push({ id: w.id, ok: false });
+    }
+  }
+  return out;
 }
 
 // ---------- Google ----------
