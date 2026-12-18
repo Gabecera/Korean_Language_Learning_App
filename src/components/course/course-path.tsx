@@ -16,12 +16,12 @@ const RAIL = 30; // width of the line's column
 const NODE = 26; // a stop's circle
 
 // One row of the path: the line (from the top unless first, to the bottom unless last) and its node
-export function PathRow({ node, first, last, children, dim = false }: {
-  node: ReactNode; first?: boolean; last?: boolean; children: ReactNode; dim?: boolean;
+export function PathRow({ node, first, last, children, dim = false, onTop }: {
+  node: ReactNode; first?: boolean; last?: boolean; children: ReactNode; dim?: boolean; onTop?: (y: number) => void; // where the row starts in the path
 }) {
   const c = useTheme();
   return (
-    <View style={{ flexDirection: 'row', gap: 10 }}>
+    <View style={{ flexDirection: 'row', gap: 10 }} onLayout={onTop ? (e) => onTop(e.nativeEvent.layout.y) : undefined}>
       <View style={{ width: RAIL, alignItems: 'center' }}>
         <View style={{ position: 'absolute', width: 2, left: RAIL / 2 - 1, top: first ? 14 : 0, ...(last ? { height: 14 } : { bottom: 0 }), backgroundColor: c.glassEdge }} />
         <View style={{ marginTop: 1, width: NODE, height: NODE, alignItems: 'center', justifyContent: 'center' }}>{node}</View>

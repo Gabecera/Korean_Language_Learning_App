@@ -15,9 +15,31 @@ export function searchRank(key: string, w: { word: string; meaning: string; haey
   if (word.startsWith(key)) return 1;
   if (form.startsWith(key)) return 2;
   if (word.includes(key)) return 3;
-  const meaning = plain(w.meaning);
-  for (let at = meaning.indexOf(key); at !== -1; at = meaning.indexOf(key, at + 1)) {
-    if (at === 0 || !/[\p{L}\p{N}]/u.test(meaning[at - 1])) return 4;
+  return startsAWord(plain(w.meaning), key) ? 4 : null;
+}
+
+// How well a unit, homework set or exam fits. Its name counts from the start of any word in it. The word for what it is
+// works too ("homework", "quiz", "단원"): alone it finds all of them, and with more typed the rest may also be in where
+// it belongs ("unit 2 homework" = the sets of Unit 2).
+export function itemRank(key: string, name: string, where: string, kinds: string[]): number | null {
+  if (!key) return null;
+  const n = plain(name);
+  if (n === key) return 0;
+  if (n.startsWith(key)) return 1;
+  if (startsAWord(n, key)) return 2;
+  const typed = key.split(/\s+/);
+  // A whole kind word, or the last one half typed (3+ letters)
+  const isKind = (w: string, last: boolean) => kinds.some((k) => plain(k) === w || (last && w.length >= 3 && plain(k).startsWith(w)));
+  const rest = typed.filter((w, i) => !isKind(w, i === typed.length - 1));
+  if (rest.length === typed.length) return null;
+  const left = rest.join(' ');
+  if (!left) return 4;
+  return startsAWord(n, left) || startsAWord(plain(where), left) ? 3 : null;
+}
+
+function startsAWord(text: string, key: string): boolean {
+  for (let at = text.indexOf(key); at !== -1; at = text.indexOf(key, at + 1)) {
+    if (at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1]) || (/\p{N}/u.test(text[at - 1]) !== /\p{N}/u.test(key[0]))) return true;
   }
-  return null;
+  return false;
 }

@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionSheetIOS, Alert, LayoutAnimation, Pressable, ScrollView, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -48,7 +48,7 @@ export default function GroupScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, unit: unitParam } = useLocalSearchParams<{ id: string; unit?: string }>(); // unit = open this one and scroll to it (Library search)
   const [groups, setGroups] = useState(() => getGroups());
   const [units, setUnits] = useState(() => listUnits(id));
   const [sets, setSets] = useState(() => listGroupSets(id));
@@ -72,7 +72,16 @@ export default function GroupScreen() {
   useFocusEffect(refresh);
   const [scrolled, setScrolled] = useState(false);
   const [pastTitle, setPastTitle] = useState(false);
-  const [openPick, setOpenPick] = useState<string | null | undefined>(undefined); // undefined = the current unit
+  const [openPick, setOpenPick] = useState<string | null | undefined>(() => (unitParam && units.some((u) => u.id === unitParam) ? unitParam : undefined)); // undefined = the current unit
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const jump = useRef<{ path?: number; row?: number; done?: boolean }>({});
+  const jumpTo = (part: { path?: number; row?: number }) => {
+    const j = Object.assign(jump.current, part);
+    if (!unitParam || j.done || j.path === undefined || j.row === undefined) return;
+    j.done = true; // once: later layout changes don't move the page
+    const y = Math.max(0, j.path + j.row - 12);
+    requestAnimationFrame(() => scroller.current?.scrollTo({ y, animated: !reduceMotion }));
+  };
   const [dating, setDating] = useState<string | null>(null); // the unit whose quiz date is being set
   const [draftDate, setDraftDate] = useState(new Date());
 
@@ -412,7 +421,7 @@ export default function GroupScreen() {
       );
     }
     return (
-      <PathRow key={key} first={first} last={last} dim={dim} node={<Ring share={share} glow={isOpen} />}>
+      <PathRow key={key} first={first} last={last} dim={dim} node={<Ring share={share} glow={isOpen} />} onTop={key === unitParam ? (y) => jumpTo({ row: y }) : undefined}>
         {body}
       </PathRow>
     );
@@ -481,6 +490,7 @@ export default function GroupScreen() {
       </View>
 
       <ScrollView
+        ref={scroller}
         contentInsetAdjustmentBehavior="never"
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 48 + insets.bottom, gap: 18 }}
         scrollEventThrottle={16}
@@ -568,7 +578,7 @@ export default function GroupScreen() {
         {main}
 
         {/* The path */}
-        <View>
+        <View onLayout={unitParam ? (e) => jumpTo({ path: e.nativeEvent.layout.y }) : undefined}>
           {units.length === 0 && noUnitWords.length === 0 && (
             <Text style={{ ...textStyle.small, color: c.textSecondary, marginBottom: 12 }}>
               {t('Start with a unit (like “Unit 1” or “1과”), then add its words. Each day’s words become a homework set.', '먼저 단원(예: “1과”)을 만들고 단어를 추가하세요. 하루에 추가한 단어가 숙제 세트 하나가 돼요.')}
