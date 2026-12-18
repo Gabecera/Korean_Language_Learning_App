@@ -14,14 +14,14 @@ import { allWords, getGroups, inPile, originalWord, placesOf } from '../lib/grou
 import { dictionaryWordFor, holdAudio, variantsFor } from '../lib/server-audio';
 import { fetchAudioFor } from '../lib/sync';
 import { pickVariant, type AudioVariant } from '../lib/voice-picker';
-import { addReport, heardVoices, hiddenVoices, hideVoice, lastHeardGender, loadSavedCards, recordHeard, resetWords } from '../lib/db';
+import { addReport, heardVoices, hiddenVoices, hideVoice, lastHeardGender, loadSavedCards, recordHeard } from '../lib/db';
 import { applyRating, buildSession, cardFor, formatInterval, logAnswer, newWordStatus, nextDueIn, previewIntervals, stillLearning, type Choice } from '../lib/scheduler';
 import { answer, getSession, markHomeworkDone, markKnown, unmarkKnown, pileName, saveSession, shakyWords, startSession, trickyWords } from '../lib/homework';
 import { examSessionSettings, getCourseSettings } from '../lib/course-settings';
 import { CHECKPOINTS, earnedGear, pct, pctNum, projection, tonightGain } from '../lib/exam-projection';
 import { examStatus, examTitle, windowExam } from '../lib/exam-status';
 import { getExam } from '../lib/exams';
-import { forgetTricky, noteAnswer } from '../lib/tricky';
+import { noteAnswer } from '../lib/tricky';
 import { examPrep, forecastLine, prepExams, prepLeftToday, readiness } from '../lib/prep';
 import { ReadinessBar } from '../components/readiness-bar';
 import { todaysWaves } from '../lib/budget';
@@ -1255,17 +1255,6 @@ export default function ReviewScreen() {
               <Text style={[styles.capsuleText, { color: c.ink }]}>{tr(`Practice all ${words.length} anyway`, `그래도 ${words.length}개 모두 연습하기`)}</Text>
             </Pressable>
           )}
-          <Pressable style={styles.textButton} onPress={() =>
-            Alert.alert(tr('Reset progress?', '진도를 초기화할까요?'), tr(`Forget all ratings for ${group.name}? Every word will be new again.`, `${group.name}의 모든 평가를 지울까요? 모든 단어가 다시 새 단어가 돼요.`), [
-              { text: tr('Cancel', '취소'), style: 'cancel' },
-              { text: tr('Reset', '초기화'), style: 'destructive', onPress: () => {
-                resetWords(words.map((w) => w.id));
-                forgetTricky(words.map((w) => w.id));
-                nav.replace({ pathname: '/review', params: { group: group.id, ...unitParam } });
-              } },
-            ])}>
-            <Text style={{ color: c.danger, fontWeight: '600' }}>{tr('Reset this folder\'s progress', '이 폴더 진도 초기화')}</Text>
-          </Pressable>
         </View>
         </ScrollView>
       </View>
@@ -1520,7 +1509,6 @@ const styles = StyleSheet.create({
   input: { ...textStyle.body, fontFamily: font.medium, minHeight: 54, borderWidth: 1, borderRadius: 18, borderCurve: 'continuous', paddingHorizontal: 18 },
   capsule: { minHeight: 52, borderRadius: 26, borderCurve: 'continuous', borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
   capsuleText: { ...textStyle.small, fontFamily: font.semibold },
-  textButton: { alignItems: 'center', paddingVertical: 14 },
   word: { ...textStyle.word }, // the Korean word: 40 Bold
   answerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', alignSelf: 'stretch', borderWidth: 1, borderRadius: 16, borderCurve: 'continuous', paddingHorizontal: 14, paddingVertical: 10 },
   exampleHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

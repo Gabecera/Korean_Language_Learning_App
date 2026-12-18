@@ -27,7 +27,8 @@ import {
 import { courseHomework, finishedHomework, openSession, pileName, startSession } from '../../lib/homework';
 import { EXAM_KINDS, coversAll, dayStart, examUnits, examWhen, listExams, relativeDay, setUnitQuiz, unitQuiz, type Exam } from '../../lib/exams';
 import { examHeading, pct, projection, realPct, realScore, type Projection } from '../../lib/exam-projection';
-import { allTricky } from '../../lib/tricky';
+import { resetWords } from '../../lib/db';
+import { allTricky, forgetTricky } from '../../lib/tricky';
 import { offerUndo } from '../../lib/undo';
 import { writingCount } from '../../lib/writing';
 import { setMenu, type CourseCtx } from '../../lib/course-menus';
@@ -121,6 +122,22 @@ export default function GroupScreen() {
   function startHomework(key: string, sessionId: string | null) {
     const session = sessionId ?? startSession(group!.id, key, group!.words.filter((w) => (inSet(w, key) || (key === 'none' && noUnitWords.includes(w))) && w.track !== 'known').map((w) => w.id));
     nav.push({ pathname: '/review', params: { mode: 'homework', group: group!.id, unit: key, session } });
+  }
+
+  // Reset progress (⋯): only words that live in this folder. A word linked here from another course (one word in
+  // two units) keeps its progress, since it has one schedule shared by both.
+  function confirmResetProgress() {
+    const ids = group!.words.filter((w) => !w.homeGroupId).map((w) => w.id);
+    Alert.alert(t(`Reset ${group!.name}?`, `${group!.name}: 진도를 초기화할까요?`),
+      t(`Forget all ratings for the ${ids.length} ${ids.length === 1 ? 'word' : 'words'} in ${group!.name}? Every word will be new again. You can’t undo this.`,
+        `${group!.name}의 단어 ${ids.length}개의 모든 평가를 지울까요? 모든 단어가 다시 새 단어가 되고 되돌릴 수 없어요.`), [
+      { text: t('Cancel', '취소'), style: 'cancel' },
+      { text: t('Reset', '초기화'), style: 'destructive', onPress: () => {
+        resetWords(ids);
+        forgetTricky(ids);
+        refresh();
+      } },
+    ]);
   }
 
   function confirmDeleteGroup() {
@@ -477,6 +494,9 @@ export default function GroupScreen() {
                 <UIButton label={t('Course settings', '과정 설정')} systemImage="slider.horizontal.3" onPress={() => nav.push({ pathname: '/course-settings', params: { group: group.id } })} />
                 <UIButton label={t('Add exam or event', '시험이나 일정 추가')} systemImage="calendar.badge.plus" onPress={addExamMenu} />
                 <UIButton label={t('New unit', '새 단원')} systemImage="plus.rectangle.on.rectangle" onPress={newUnit} />
+                {group.words.some((w) => !w.homeGroupId) && (
+                  <UIButton label={t('Reset progress', '진도 초기화')} systemImage="arrow.counterclockwise" role="destructive" onPress={confirmResetProgress} />
+                )}
                 <UIButton label={t('Delete course', '과정 삭제')} systemImage="trash" role="destructive" onPress={confirmDeleteGroup} />
               </Menu>
             </Host>
