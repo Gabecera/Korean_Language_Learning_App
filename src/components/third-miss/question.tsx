@@ -3,6 +3,7 @@ import { ScrollView, View } from 'react-native';
 
 import { typography, useTheme } from '../../constants/colors';
 import type { Word } from '../../data/words';
+import { loadPron } from '../../lib/hanja';
 import { t } from '../../lib/i18n';
 import type { Reason } from '../../lib/tricky';
 import { reasonOrder } from '../../lib/third-miss';
@@ -16,8 +17,8 @@ import { textStyle } from '@/constants/typography';
 export function ThirdMissQuestion({ word, onPick }: { word: Word; onPick: (r: Reason) => void }) {
   const c = useTheme();
   const order = reasonOrder(word.id);
-  // Gets the "Make it stick" hint ready while you choose (asked once per word)
-  useEffect(() => { void prepareHook(word); }, [word]);
+  // Gets the "Make it stick" hint and the "Hear it" pronunciation ready while you choose (asked once per word)
+  useEffect(() => { void prepareHook(word); void loadPron(word); }, [word]);
   return (
     <ScrollView contentContainerStyle={{ padding: 20, gap: 14, flexGrow: 1, justifyContent: 'center' }}>
       <Text style={{ ...textStyle.small, color: c.textSecondary, textAlign: 'center' }} maxFontSizeMultiplier={1.3}>

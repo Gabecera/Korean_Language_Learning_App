@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useNetworkState } from 'expo-network';
-import * as WebBrowser from 'expo-web-browser';
 
 import { typography, useTheme } from '../../constants/colors';
 import type { Word } from '../../data/words';
@@ -12,7 +11,7 @@ import { hookReady, loadHook, photoSearchUrl, pickHook, type HookName, type Pick
 import { glassInput } from '../glass/form';
 import { GlowButton } from '../glass/glow-button';
 import { PlayButton } from '../glass/play-button';
-import { ActivityHeader, activityTime, Capsule, Card, Highlighted } from './parts';
+import { ActivityHeader, activityTime, Capsule, Card, Highlighted, openPage } from './parts';
 import { useWordAudio } from './use-word-audio';
 import { Text, TextInput } from '@/components/ui/text';
 import { textStyle, font } from '@/constants/typography';
@@ -46,13 +45,9 @@ export function MeaningStep({ word, onDone, onBrowserTime }: { word: Word; onDon
     return () => { alive = false; clearTimeout(timer); };
   }, [picked, word]);
 
-  async function seePhotos() {
+  function seePhotos() {
     audio.stop();
-    const opened = Date.now();
-    try {
-      await WebBrowser.openBrowserAsync(photoSearchUrl(word)); // on iOS it comes back when the page is closed
-    } catch {} // already open (a double tap)
-    onBrowserTime(Date.now() - opened);
+    void openPage(photoSearchUrl(word), onBrowserTime);
   }
 
   return (
@@ -75,7 +70,7 @@ export function MeaningStep({ word, onDone, onBrowserTime }: { word: Word; onDon
                   {hook === 'scene' ? t('Imagine this', '이런 장면을 떠올려 보세요') : t('Picture this', '이런 모습을 떠올려 보세요')}
                 </Text>
                 <Text style={{ ...textStyle.body, color: c.ink }}>{picked.picture}</Text>
-                {hook === 'photo' && online && <Capsule label={t('See photos', '사진 보기')} onPress={() => void seePhotos()} />}
+                {hook === 'photo' && online && <Capsule label={t('See photos', '사진 보기')} onPress={seePhotos} />}
               </>
             ) : <WordParts hint={picked.hint} />}
             {!!picked && picked.hooks.length > 1 && (

@@ -22,6 +22,11 @@ db.execSync(`
     checked_at INTEGER NOT NULL
   );
 `);
+// How the dictionary says the word is pronounced (협력 → 혐녁), saved by the same lookup. null = looked up before
+// this was saved (asked again when it's needed), '' = the dictionary doesn't say.
+if (!db.getAllSync<{ name: string }>('PRAGMA table_info(word_hanja)').some((c) => c.name === 'pron')) {
+  db.execSync('ALTER TABLE word_hanja ADD COLUMN pron TEXT');
+}
 
 // Character readings and meanings (350 KB): loaded the first time a hint is shown, not at launch
 let table: Record<string, [string, string]> | null = null;
@@ -47,11 +52,11 @@ function savedOrigin(w: Word): string | null {
   return row && row.word === w.word ? row.origin : null;
 }
 
-function save(w: Word, origin: string) {
+function save(w: Word, origin: string, pron: string) {
   db.runSync(
-    `INSERT INTO word_hanja (word_id, word, origin, checked_at) VALUES (?, ?, ?, ?)
-     ON CONFLICT(word_id) DO UPDATE SET word = excluded.word, origin = excluded.origin, checked_at = excluded.checked_at`,
-    [w.id, w.word, origin, Date.now()],
+    `INSERT INTO word_hanja (word_id, word, origin, checked_at, pron) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(word_id) DO UPDATE SET word = excluded.word, origin = excluded.origin, checked_at = excluded.checked_at, pron = excluded.pron`,
+    [w.id, w.word, origin, Date.now(), pron],
   );
 }
 
@@ -71,11 +76,47 @@ function pickOrigin(senses: Sense[], w: Word): string {
   return best.origin.split('/')[0].trim();
 }
 
-// Looks up one word in the dictionary and saves its hanja. Throws if offline.
+// The pronunciation of the entry that matches the word's meaning best. Length marks are left out (사ː과 = 사과) and two
+// ways to say it are both kept (효ː과/효ː꽈 → 효과/효꽈). Entries that match equally well but sound different = ''.
+// Only ever the dictionary's own answer: never worked out from the spelling.
+export function pickPron(senses: Sense[], w: Pick<Word, 'word' | 'meaning'>): string {
+  const mine = words(w.meaning);
+  let best = -1;
+  let prons = new Set<string>();
+  for (const s of senses) {
+    if (s.word.replace(/\s/g, '') !== w.word.replace(/\s/g, '')) continue;
+    const theirs = words(`${s.en} ${s.enDef}`);
+    const score = [...mine].filter((x) => theirs.has(x)).length;
+    if (score < best) continue;
+    if (score > best) { best = score; prons = new Set(); }
+    prons.add([...new Set((s.pron ?? '').replace(/[ː:]/g, '').split('/').map((p) => p.trim()).filter(Boolean))].join('/'));
+  }
+  return prons.size === 1 ? [...prons][0] : '';
+}
+
+// Looks up one word in the dictionary and saves its hanja and pronunciation. Throws if offline.
 async function lookUp(w: Word): Promise<string> {
-  const origin = pickOrigin(await searchWord(w.word), w);
-  save(w, origin);
+  const senses = await searchWord(w.word);
+  const origin = pickOrigin(senses, w);
+  save(w, origin, pickPron(senses, w));
   return origin;
+}
+
+function savedPron(w: Word): string | null {
+  const row = db.getFirstSync<{ word: string; pron: string | null }>('SELECT word, pron FROM word_hanja WHERE word_id = ?', [w.id]);
+  return row && row.word === w.word ? row.pron : null;
+}
+
+// Gets a word's pronunciation if it isn't on the phone yet. Never throws (offline = another time).
+export async function loadPron(w: Word): Promise<void> {
+  if (savedPron(w) !== null) return;
+  await lookUp(w).catch(() => {});
+}
+
+// How it really sounds (혐녁), from what's on the phone; null = as it's spelled, or not known
+export function soundsLike(w: Word): string | null {
+  const pron = savedPron(w);
+  return pron && pron.split('/').some((p) => p.replace(/\s/g, '') !== w.word.replace(/\s/g, '')) ? pron : null;
 }
 
 // Hints for words, from what's saved on the phone (no internet needed)

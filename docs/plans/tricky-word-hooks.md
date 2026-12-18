@@ -1,6 +1,6 @@
 # Plan: better fixes for tricky words
 
-Status: **Part 1 built Dec 18; Part 2 built Dec 18; Part 3 not started.** Planned with Gabe, Dec 18, 2026. Build **one part at a time**: show a short plan, wait for
+Status: **All 3 parts built Dec 18.** Planned with Gabe, Dec 18, 2026. Build **one part at a time**: show a short plan, wait for
 Gabe's OK, build it, tell him what to tap on his iPhone, commit only after he says it works.
 
 ## The goal

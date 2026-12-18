@@ -8,7 +8,7 @@ import { MeaningStep } from './meaning-step';
 import { MixupStep } from './mixup-step';
 import { QuickRounds } from './quick-rounds';
 
-// Time in a browser (See photos) counts for at most this long, so a forgotten page can't close the Tricky block
+// Time in a browser (See photos, Hear real people say it) counts for at most this long, so a forgotten page can't close the Tricky block
 const BROWSER_MAX_MS = 60_000;
 
 // The third-miss activity for a word (study schedule Batch 7), in place of its card in the Tricky block.
@@ -27,8 +27,9 @@ export function TrickyActivity({ word, reason, onDone, test = false, testOther, 
     } else if (otherId) onTestOther?.(otherId);
     onDone();
   }
-  if (reason === 'hear') return <HearRounds word={word} onDone={done} />;
-  if (reason === 'meaning') return <MeaningStep word={word} onDone={done} onBrowserTime={(ms) => { browserMs.current += ms; }} />;
+  const onBrowserTime = (ms: number) => { browserMs.current += ms; };
+  if (reason === 'hear') return <HearRounds word={word} onDone={done} onBrowserTime={onBrowserTime} />;
+  if (reason === 'meaning') return <MeaningStep word={word} onDone={done} onBrowserTime={onBrowserTime} />;
   if (reason === 'mixup') return <MixupStep word={word} known={testOther ?? confusedWith(word.id)} onDone={done} />;
   if (reason === 'slow') return <QuickRounds word={word} onDone={done} />;
   return null;

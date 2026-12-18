@@ -157,6 +157,14 @@ export function wordSpans(sentence: string, rawWord: string): [number, number][]
   return [];
 }
 
+// The form a word has in a sentence (읽다 in "책을 읽어요." → 읽어요), or null. A verb that matches twice is the later
+// one (그림을 그려요 → 그려요).
+export function formIn(sentence: string, word: string): string | null {
+  const spans = wordSpans(sentence, word);
+  const span = word.endsWith('다') ? spans[spans.length - 1] : spans[0];
+  return span ? sentence.slice(...span) : null;
+}
+
 export const BLANK = '____'; // always the same length, so it gives nothing away
 
 // The sentence with the word blanked out, or null when that wouldn't make a fair question: the word isn't found,

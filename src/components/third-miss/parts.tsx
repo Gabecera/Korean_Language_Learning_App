@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
 
 import { useTheme } from '../../constants/colors';
 import { t } from '../../lib/i18n';
@@ -54,6 +55,15 @@ export function findWord(sentence: string, word: string): [number, number] | nul
     if (s && i >= 0) return [from + i, from + i + s.length];
   }
   return span ?? null;
+}
+
+// Opens a web page over the app and tells the activity how long it was open (activity.tsx counts 60 s at most)
+export async function openPage(url: string, onBrowserTime: (ms: number) => void) {
+  const opened = Date.now();
+  try {
+    await WebBrowser.openBrowserAsync(url); // on iOS it comes back when the page is closed
+  } catch {} // already open (a double tap)
+  onBrowserTime(Date.now() - opened);
 }
 
 // "about 2 min", for an activity's header
