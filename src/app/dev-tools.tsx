@@ -186,7 +186,7 @@ export default function DevTools() {
             { text: 'Remove', style: 'destructive', onPress: () => { for (const l of links) unlinkWord(l.id); redrawQueue((n) => n + 1); } },
           ]);
         }}>
-          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Remove all word links</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.danger }}>Remove all word links</Text>
         </Pressable>
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
         <Pressable onPress={() => nav.push('/third-miss-test' as Href)} accessibilityRole="button">
@@ -211,7 +211,7 @@ export default function DevTools() {
         </Pressable>
         {testGroups > 0 && (
           <Pressable onPress={() => { removeTestGroups(); setTestGroups(testGroupCount()); }}>
-            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.amberText }}>Remove test groups</Text>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.danger }}>Remove test groups</Text>
           </Pressable>
         )}
         <Text style={{ ...textStyle.small, color: c.textSecondary }}>
@@ -233,7 +233,7 @@ export default function DevTools() {
             <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Queue 3 words for testing</Text>
           </Pressable>
           <Pressable onPress={() => { clearTestWords(); redrawQueue((n) => n + 1); Alert.alert('Test words cleared'); }}>
-            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.amberText }}>Clear</Text>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.danger }}>Clear</Text>
           </Pressable>
         </View>
         <Text style={{ ...textStyle.small, color: c.textSecondary }}>

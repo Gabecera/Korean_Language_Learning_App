@@ -212,7 +212,7 @@ export default function ExamScreen() {
       )}
       {existing && (
         <Pressable onPress={remove} style={{ alignItems: 'center', paddingVertical: 12 }}>
-          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.amberText }}>{t('Delete exam', '시험 삭제')}</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.danger }}>{t('Delete exam', '시험 삭제')}</Text>
         </Pressable>
       )}
     </ScrollView>

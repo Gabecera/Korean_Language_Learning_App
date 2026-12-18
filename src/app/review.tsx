@@ -1264,7 +1264,7 @@ export default function ReviewScreen() {
                 nav.replace({ pathname: '/review', params: { group: group.id, ...unitParam } });
               } },
             ])}>
-            <Text style={{ color: c.amberText, fontWeight: '600' }}>{tr('Reset this folder\'s progress', '이 폴더 진도 초기화')}</Text>
+            <Text style={{ color: c.danger, fontWeight: '600' }}>{tr('Reset this folder\'s progress', '이 폴더 진도 초기화')}</Text>
           </Pressable>
         </View>
         </ScrollView>

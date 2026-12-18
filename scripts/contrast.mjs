@@ -21,7 +21,7 @@ const lum = (rgb) => {
 const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
 
 // [token, minimum]: text tokens need 4.5, icon / line tokens 3
-const CHECKS = [['ink', 4.5], ['textSecondary', 4.5], ['muted', 4.5], ['goodText', 4.5], ['milestoneText', 4.5], ['boostText', 4.5], ['boostLine', 3], ['missText', 4.5], ['missLine', 3], ['gradeC', 3], ['gradeB', 3], ['gradeA', 3], ['gradeAPlus', 3], ['amberText', 4.5], ['good', 3], ['amberLine', 3], ['milestone', 3], ['foe', 3], ['goalLine', 3], ['catchUpLine', 3], ['actHomework', 3], ['actReviews', 3], ['actCram', 3], ['actExtra', 3]];
+const CHECKS = [['ink', 4.5], ['textSecondary', 4.5], ['muted', 4.5], ['goodText', 4.5], ['milestoneText', 4.5], ['boostText', 4.5], ['boostLine', 3], ['missText', 4.5], ['missLine', 3], ['gradeC', 3], ['gradeB', 3], ['gradeA', 3], ['gradeAPlus', 3], ['amberText', 4.5], ['danger', 4.5], ['good', 3], ['amberLine', 3], ['milestone', 3], ['foe', 3], ['goalLine', 3], ['catchUpLine', 3], ['actHomework', 3], ['actReviews', 3], ['actCram', 3], ['actExtra', 3]];
 let failed = 0;
 for (const mode of ['light', 'dark']) {
   const b = block(mode);

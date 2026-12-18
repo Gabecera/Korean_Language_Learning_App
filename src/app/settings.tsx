@@ -330,7 +330,7 @@ export default function SettingsScreen() {
             { text: t('Cancel', '취소'), style: 'cancel' },
             { text: t('Clear', '지우기'), style: 'destructive', onPress: () => { clearReports(); setReports([]); } },
           ])}>
-            <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.amberText }}>{t('Clear', '지우기')}</Text>
+            <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.danger }}>{t('Clear', '지우기')}</Text>
           </Pressable>
         )}
       </View>

@@ -288,7 +288,7 @@ export default function EditWordScreen() {
         <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.textSecondary }}>⚑ {tr('Report a problem', '문제 신고')}</Text>
       </Pressable>
       <Pressable onPress={remove} style={{ alignItems: 'center', paddingVertical: 14 }}>
-        <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.amberText }}>{tr('Delete word', '단어 삭제')}</Text>
+        <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.danger }}>{tr('Delete word', '단어 삭제')}</Text>
       </Pressable>
     </ScrollView>
     </AuroraBackground>

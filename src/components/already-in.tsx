@@ -48,7 +48,7 @@ export function AlreadyIn({ word, where, onMove, onDelete, linkTo, onLink, here 
         </Pressable>
         <Pressable onPress={onDelete} accessibilityRole="button" accessibilityHint={t(`Deletes ${word} from ${where} so you can add it again`, `${where}에서 ${josa(word, '을', '를')} 지워서 다시 추가할 수 있어요`)}
           style={({ pressed }) => [canLink ? { minHeight: 34, justifyContent: 'center', paddingHorizontal: 4 } : btn, { opacity: pressed ? 0.6 : 1 }]}>
-          <Text style={{ ...(canLink ? { ...textStyle.label, fontFamily: font.semibold } : txt), color: c.amberText }}>{t('Delete the original', '원래 단어 삭제')}</Text>
+          <Text style={{ ...(canLink ? { ...textStyle.label, fontFamily: font.semibold } : txt), color: c.danger }}>{t('Delete the original', '원래 단어 삭제')}</Text>
         </Pressable>
       </View>
     </View>

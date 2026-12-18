@@ -34,6 +34,7 @@ export const palette = {
     dropEmpty: '#C9BFB3',
     success: '#1E9E62',
     error: '#C93434',
+    danger: '#A82020',       // text of every button that deletes something (Dec 18; error is too faint for small text)
     warning: '#9A5B00',      // review wave 2 (once tricky)
     // Glass (redesign): whitish frosted surfaces over the sage page
     glassFill: 'rgba(255,255,255,0.45)',
@@ -118,6 +119,7 @@ export const palette = {
     dropEmpty: '#6B6B73',
     success: '#3DD07A',
     error: '#FF6B6B',
+    danger: '#FF6B6B',
     warning: '#F2B33D',
     // Glass (redesign, YourHome2.dc.html): frosted surfaces over the aurora
     glassFill: 'rgba(255,255,255,0.07)',

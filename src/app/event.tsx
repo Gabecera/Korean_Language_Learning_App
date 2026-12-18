@@ -148,7 +148,7 @@ export default function EventScreen() {
       <GlowButton label={existing ? t('Save', '저장') : away ? t('Add away days', '자리 비움 추가') : isBreak ? t('Add school break', '방학 추가') : t(`Add ${eventLabel(draft.kind).toLowerCase()}`, `${eventLabel(draft.kind)} 추가`)} onPress={save} disabled={!draft.name.trim()} />
       {existing && (
         <Pressable onPress={remove} style={{ alignItems: 'center', paddingVertical: 12 }}>
-          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.amberText }}>{t('Delete', '삭제')}</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.danger }}>{t('Delete', '삭제')}</Text>
         </Pressable>
       )}
     </ScrollView>

@@ -383,7 +383,7 @@ export default function GroupScreen() {
               <View style={{ flex: 1 }} />
               {quiz && (
                 <Pressable onPress={() => { setUnitQuiz(u, null); setDating(null); refresh(); }} hitSlop={8}>
-                  <Text style={{ ...textStyle.small, color: c.amberText }}>{t('Remove', '삭제')}</Text>
+                  <Text style={{ ...textStyle.small, color: c.danger }}>{t('Remove', '삭제')}</Text>
                 </Pressable>
               )}
               <Pressable onPress={() => { setUnitQuiz(u, dayStart(draftDate.getTime())); setDating(null); refresh(); }} hitSlop={8}>
