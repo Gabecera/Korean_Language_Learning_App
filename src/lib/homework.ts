@@ -340,7 +340,7 @@ function candidates(only?: string): Candidate[] {
 
 const plain = ({ position: _p, started: _s, ...rest }: Candidate): Tonight => rest;
 
-// Home's homework, the Homework tab's Coming up and Late: computed together
+// Home's homework, the Tonight screen's Coming up and Late: computed together
 function homeworkLists(only?: string): { tonight: Tonight | null; upcoming: Tonight[]; late: Tonight[] } {
   const list = candidates(only);
   // Home: a late set is never tonight's homework (Batch 4: it comes back as Catch-up). One course's page
@@ -364,13 +364,13 @@ export function tonight(): Tonight | null {
   return homeworkLists().tonight;
 }
 
-// The Homework tab's "Coming up": the next homework in the same order, without tonight's and late sets
+// The Tonight screen's "Coming up": the next homework in the same order, without tonight's and late sets
 export function upcomingHomework(limit = 5): Tonight[] {
   return homeworkLists().upcoming.slice(0, limit);
 }
 
-// Late sets (their quiz passed, not finished), newest first, without tonight's: the Homework tab's
-// "Late" list and Home's small "1 late set" line
+// Late sets (their quiz passed, not finished), newest first, without tonight's: the Tonight screen's
+// "Late" list
 export function lateHomework(): Tonight[] {
   return homeworkLists().late;
 }

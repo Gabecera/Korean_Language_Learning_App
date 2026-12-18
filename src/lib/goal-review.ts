@@ -11,7 +11,7 @@ import { reviewSecondsPerCard } from './timing';
 import { nowTricky } from './tricky';
 import { listUnits, listUserGroups, type Unit } from './user-words';
 
-// "To reach your goal" (Review tab, Dec 16): a unit whose quiz came back under the course's Target grade
+// "To reach your goal" (the Tonight screen, Dec 16): a unit whose quiz came back under the course's Target grade
 // (a real result: a typed score, or missed words marked) gets its own optional review, as long as a midterm /
 // final / other exam still to come covers that unit. Its words, in this order:
 // 1. missed on the quiz, until you've answered them Okay or Easy since

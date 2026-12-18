@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { useFocusEffect, type Href } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { typography, useTheme } from '../../constants/colors';
@@ -12,8 +12,7 @@ import { growth } from '../../lib/growth';
 import { prefetchHanja } from '../../lib/hanja';
 import { prepareMasteryClips } from '../../lib/mastery';
 import { nav } from '../../lib/nav';
-import { skipQuizMisses, skipWarmup, startHomeworkHref, startWarmupHref, today } from '../../lib/today';
-import { startCatchupHref } from '../../lib/catchup';
+import { nextHref, skipQuizMisses, skipWarmup, today } from '../../lib/today';
 import { earnedGear, examHeadingShort } from '../../lib/exam-projection';
 import { examStatus } from '../../lib/exam-status';
 import { welcomeBack } from '../../lib/events';
@@ -36,7 +35,8 @@ import { textStyle, font } from '@/constants/typography';
 
 // Home (screen 14, docs/plans/simple-home-and-add.md): progress and what to do, nothing else.
 // Date + avatar, the growing companion, today's waves as water drops, and the one Next thing.
-// Groups are on the Groups tab, adding is under +, stats are in Progress (avatar).
+// Tapping the top of the Next / Done card opens the Tonight screen (app/tonight.tsx).
+// Groups are on the Library tab, adding is under +, stats are in Progress (avatar).
 // Glass look (Part 2, YourHome2.dc.html): the tabs' aurora behind, greeting, bigger plant, Next card at the bottom.
 export default function HomeScreen() {
   const c = useTheme();
@@ -77,15 +77,10 @@ export default function HomeScreen() {
 
   // short = Only 5 minutes (study schedule Batch 5): the same session, stopped after 5 minutes
   function go(short = false) {
-    if (next.kind === 'done') return;
-    const href = next.kind === 'homework' ? startHomeworkHref()
-      : next.kind === 'warmup' ? startWarmupHref(next.examId)
-      : next.kind === 'catchup' ? startCatchupHref()
-      : next.href;
-    if (!href) return;
-    if (!short) nav.push(href);
-    else if (typeof href === 'object' && 'params' in href) nav.push({ ...href, params: { ...(href.params as Record<string, string>), short: '1' } } as Href);
+    const href = nextHref(next, short);
+    if (href) nav.push(href);
   }
+  const openTonight = () => nav.push('/tonight');
   function skip() {
     if (next.kind === 'quiz') skipQuizMisses(next.examId);
     if (next.kind === 'warmup') skipWarmup(next.examId);
@@ -141,10 +136,10 @@ export default function HomeScreen() {
             </Glass>
           )}
           {next.kind === 'done' ? (
-            <DoneCard optional={t.optional} onOpen={(o) => nav.push(o.href)} note={t.note} backlog={t.backlog} comeback={t.comeback} shortNight={t.shortNight} planLine={t.planLine}
+            <DoneCard onOpenTonight={openTonight} optional={t.optional} onOpen={(o) => nav.push(o.href)} note={t.note} backlog={t.backlog} comeback={t.comeback} shortNight={t.shortNight} planLine={t.planLine}
               goOverAgain={t.goOverAgain ? () => nav.push(t.goOverAgain!) : null} />
           ) : (
-            <NextCard step={next} onGo={() => go()} onSkip={skip} onShort={() => go(true)} note={t.note} comeback={t.comeback} night={t.night} planLine={t.planLine} />
+            <NextCard step={next} onOpenTonight={openTonight} onGo={() => go()} onSkip={skip} onShort={() => go(true)} note={t.note} comeback={t.comeback} night={t.night} planLine={t.planLine} />
           )}
           {makeup && <MakeupLine m={makeup} onChange={refresh} />}
           {t.goalAsk && <GoalQuestion q={t.goalAsk} onChange={refresh} />}

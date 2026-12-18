@@ -590,7 +590,7 @@ function checkRosa(reports) {
       problems.push(`${s.id} never made it into the app`);
       continue;
     }
-    // Batch 4: a set with a newer one is late; it comes back as Catch-up (and stays in the Homework tab's Late list)
+    // Batch 4: a set with a newer one is late; it comes back as Catch-up (and stays in the Tonight screen's Late list)
     const listed = firstBack && s.app.some((id) => id === firstBack.tonight || firstBack.upcoming.includes(id) || (firstBack.late ?? []).includes(id));
     const how = !firstBack ? '' : s.app.some((id) => id === firstBack.tonight) ? 'as tonight\'s homework' : s.app.some((id) => firstBack.upcoming.includes(id)) ? 'under Coming up' : 'as late homework (Catch-up)';
     detail.push(`${s.id} (${short(s.date)}): ${listed ? `still listed ${how} on her first day back (${short(firstBack.date)})` : 'not listed on her first day back'}`);

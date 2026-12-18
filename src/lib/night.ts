@@ -14,7 +14,7 @@ import type { RequiredWave } from './waves';
 // blocks, each with its minutes and a limit. This file is the only place they're worked out:
 //   - planLimits(): every review block's limit tonight, from the course's Vocab time (45 min) minus homework
 //   - capsFor(): turns the limits into how many cards each wave may hold (buildWaves' `caps`, budget.ts)
-//   - nightPlan(): the blocks in tonight's order for Home, the Review tab and the end-of-wave moment
+//   - nightPlan(): the blocks in tonight's order for Home, the Tonight screen and the end-of-wave moment
 // Homework (due tomorrow) is never limited: its minutes come first and the reviews fit into what's left.
 // A review block's limit is real: review.tsx closes a block once its time tonight reaches the limit
 // (closeBlock), and the cards left wait for tomorrow.

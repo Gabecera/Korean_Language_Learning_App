@@ -13,7 +13,7 @@ import { textStyle, font } from '@/constants/typography';
 
 const DOTS = 12; // unit rings shown on a course card
 
-// One group in the Groups tab (glass Part 4a): a solid glass card (it's in a list, so no blur) with a
+// One group in the Library tab (glass Part 4a): a solid glass card (it's in a list, so no blur) with a
 // badge (graduation cap = a course: units or exams; stack = a plain word group), the name, a drop-blue
 // "n due" capsule, "450 words · 6 units · Midterm Thu 12/10", a course's unit rings (a small copy of
 // its path: homework done per unit), the Ready offline line and a thin green bar (learned ÷ total).

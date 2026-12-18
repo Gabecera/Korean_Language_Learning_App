@@ -12,14 +12,12 @@ import { Text } from '@/components/ui/text';
 import { font, textStyle } from '@/constants/typography';
 
 // The tab bar (glass redesign Part 2, docs/design/glass/YourHome2.dc.html): a frosted glass pill with
-// Home · Review · Homework · Exams · Groups, and a separate round glass + that opens the Add menu (plus-menu.tsx).
+// Home · Exams · Library, and a separate round glass + that opens the Add menu (plus-menu.tsx).
 // It sits below the screens in the normal layout, over the tabs' shared aurora ((tabs)/_layout.tsx), so it
 // looks like it floats while tab screens still need no extra bottom padding.
 
 export const TABS: { name: string; label: string; icon: SFSymbol; selected: SFSymbol }[] = [
   { name: 'index', label: t('Home', '홈'), icon: 'house', selected: 'house.fill' },
-  { name: 'review-tab', label: t('Review', '복습'), icon: 'rectangle.portrait.on.rectangle.portrait.angled', selected: 'rectangle.portrait.on.rectangle.portrait.angled.fill' },
-  { name: 'homework', label: t('Homework', '숙제'), icon: 'book.closed', selected: 'book.closed.fill' },
   { name: 'exams', label: t('Exams', '시험'), icon: 'graduationcap', selected: 'graduationcap.fill' },
   { name: 'groups', label: t('Library', '보관함'), icon: 'books.vertical', selected: 'books.vertical.fill' },
 ];

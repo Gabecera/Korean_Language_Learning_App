@@ -341,16 +341,16 @@ export function skip(next) {
   if (next.kind === 'quiz') skipQuizMisses(next.examId);
   if (next.kind === 'warmup') skipWarmup(next.examId);
 }
-// The Homework tab's Tonight button (src/app/(tabs)/homework.tsx start())
-export function homeworkTab() {
+// Tonight's homework started directly (as from its set's page), whatever Home suggests
+export function homeworkDirect() {
   const hw = tonight();
   if (!hw) return null;
   const session = hw.sessionId ?? startSession(hw.groupId, hw.unitId, unitWords(hw.groupId, hw.unitId).map((w) => w.id));
   noteHomeworkStart(hw, session);
   return { pathname: '/review', mode: 'homework', group: hw.groupId, unit: hw.unitId, session };
 }
-// The Review tab's button (src/app/(tabs)/review-tab.tsx): tonight's waves, whatever Home suggests
-export const reviewTab = () => ({ pathname: '/review', group: 'all' });
+// Home's "Or: Tricky · 3 cards" line under the homework button: tonight's waves, homework left for later
+export const orWaves = () => ({ pathname: '/review', group: 'all' });
 
 export function paramsOf(href) {
   if (!href) return null;

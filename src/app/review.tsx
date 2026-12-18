@@ -304,7 +304,7 @@ export default function ReviewScreen() {
   const loadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const card = queue[0];
-  // To reach your goal: the Review tab shows "Reviewed today ✓" for this unit once the pile is done
+  // To reach your goal: the Tonight screen shows "Reviewed today ✓" for this unit once the pile is done
   useEffect(() => { if (goalMode && !card && unitId && doneCount > 0) markGoalReviewDone(unitId); }, [goalMode, card, unitId, doneCount]);
   // Recorded voices for this card, minus any you reported as "Audio sounds wrong"
   const variants = useMemo(() => {

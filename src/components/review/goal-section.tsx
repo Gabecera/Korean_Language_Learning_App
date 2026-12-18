@@ -11,7 +11,7 @@ import type { UnitFix } from '../../lib/goal-review';
 import { Text } from '@/components/ui/text';
 import { textStyle, font } from '@/constants/typography';
 
-// "To reach your goal" on the Review tab (Dec 16, lib/goal-review.ts): one card per unit whose quiz came back
+// "To reach your goal" on the Tonight screen (Dec 16, lib/goal-review.ts): one card per unit whose quiz came back
 // under the course's Target grade, grouped by the midterm / final that still covers it. Says which words and
 // why (missed on the quiz, tricky now, shaky by the exam), how much they can add, and starts an optional review.
 export function GoalSection({ fixes }: { fixes: UnitFix[] }) {
@@ -20,7 +20,7 @@ export function GoalSection({ fixes }: { fixes: UnitFix[] }) {
   const byTarget = new Map<string, UnitFix[]>();
   for (const f of fixes) byTarget.set(f.target.id, [...(byTarget.get(f.target.id) ?? []), f]);
   return (
-    <View style={{ gap: 10, marginTop: 8 }}>
+    <View style={{ gap: 10 }}>
       <Text style={{ ...typography.label, color: c.muted }}>{t('TO REACH YOUR GOAL', '목표를 위해')}</Text>
       {[...byTarget.values()].map((list) => {
         const target = list[0].target;

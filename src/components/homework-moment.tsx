@@ -15,7 +15,7 @@ import { finishedHomework } from '../lib/homework';
 import { nav } from '../lib/nav';
 import { streak } from '../lib/streak';
 import { nightFinished } from '../lib/tonight-summary';
-import { startHomeworkHref, startWarmupHref, today } from '../lib/today';
+import { nextHref, today } from '../lib/today';
 import { getSet, listUnits } from '../lib/user-words';
 import { writeHref } from '../lib/writing';
 import { t as tr } from '../lib/i18n';
@@ -95,16 +95,9 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
   const allDone = t.finished;
   const [writeLink] = useState(() => writeHref(groupId, pileKey));
   function goNext() {
-    if (next.kind === 'done') return nav.back();
-    if (next.kind === 'homework') {
-      const href = startHomeworkHref();
-      return href ? nav.replace(href) : nav.back();
-    }
-    if (next.kind === 'warmup') {
-      const href = startWarmupHref(next.examId);
-      return href ? nav.replace(href) : nav.back();
-    }
-    nav.replace(next.href);
+    const href = nextHref(next); // the same step as Home's Continue
+    if (href) nav.replace(href);
+    else nav.back();
   }
   const nextLabel = next.kind === 'done' ? (allDone ? tr('All done tonight ✓', '오늘 밤 할 일 끝 ✓') : tr('Done', '완료'))
     : next.kind === 'wave' ? `${next.title} · ${next.detail.split(' · ').pop()}`

@@ -5,8 +5,8 @@ import { allWords } from './groups';
 import { todaysWaves } from './budget';
 import { newWordBacklog } from './stats';
 import { newWordsSession, requiredReviewedToday, type RequiredWave, type Wave } from './waves';
-import { nightPlan, shortNightToday, type NightPlan } from './night';
-import { catchupTonight } from './catchup';
+import { BLOCK_NAMES, nightPlan, shortNightToday, type Block, type NightPlan } from './night';
+import { catchupTonight, startCatchupHref } from './catchup';
 import { AHEAD_MIN, aheadIds, earlyTonight } from './early';
 import { homeworkDoneToday, startSession, tonight, unitWords } from './homework';
 import { daysUntil, examHappenedAt, examWords, getExam, listExams, scopeLabel, type Exam } from './exams';
@@ -84,13 +84,42 @@ export type NextStep =
 // question: shown after the minutes ("12 exam words left · 3 min · do them tonight?")
 export type Optional = { label: string; minutes: number; href: Href; icon: 'bolt.fill' | 'headphones' | 'calendar' | 'graduationcap.fill'; question?: string };
 
+// Continue, everywhere (Home, the Tonight screen, the homework done screen): where the next step goes. Makes
+// the homework / catch-up / warm-up session, so call it on tap only. null = nothing to start.
+// short = Only 5 minutes (study schedule Batch 5): the same session, stopped after 5 minutes
+export function nextHref(next: NextStep, short = false): Href | null {
+  if (next.kind === 'done') return null;
+  const href: Href | null = next.kind === 'homework' ? startHomeworkHref()
+    : next.kind === 'warmup' ? startWarmupHref(next.examId)
+    : next.kind === 'catchup' ? startCatchupHref()
+    : next.href;
+  if (!href || !short) return href;
+  return typeof href === 'object' && 'params' in href
+    ? ({ ...href, params: { ...(href.params as Record<string, string>), short: '1' } } as Href) : null;
+}
+
+// The block Continue opens: homework when the next step is homework (another set can wait after one is done
+// tonight), else the first review block not done. null = the next step isn't one of tonight's blocks.
+export function nextBlock(next: NextStep, night: NightPlan): Block | null {
+  const { kind } = next;
+  if (kind === 'homework' || kind === 'catchup' || kind === 'early') return night.blocks.find((b) => b.kind === kind) ?? null;
+  return kind === 'wave' ? (night.blocks.find((b) => !b.done && b.wave !== null) ?? null) : null;
+}
+// The button's text: "Continue: Tricky", or the step's own ("Add words", "Mark missed words")
+export function nextLabel(next: Exclude<NextStep, { kind: 'done' }>, night: NightPlan): string {
+  const block = nextBlock(next, night);
+  if (!block && next.kind !== 'homework') return next.button;
+  const name = block?.name ?? BLOCK_NAMES.homework;
+  return t(`Continue: ${name}`, `계속하기: ${name}`);
+}
+
 export type Today = {
   meter: MeterPart[];
   wavesDone: number;
   scene: MeterPart[];        // Home's plant / warrior: tonight's homework (if any) first, then the waves
   sceneDone: number;         // parts of the scene done
   next: NextStep;
-  optional: Optional[];      // at most two small pills (Home: done state only; Review tab: always)
+  optional: Optional[];      // at most two small pills (Home: done state only; the Tonight screen: always)
   goOverAgain: Href | null;  // done state: quiet link
   finished: boolean;         // today's tasks done: every wave + homework (a session finished today counts,
                              // even if another set is waiting). Knocks the warrior's dummy / boss down.
@@ -100,7 +129,7 @@ export type Today = {
   shortNight: string | null; // after Only 5 minutes (Batch 5): "Short night ✓ · the rest moves to the next 2 nights"
   planLine: string | null;   // Batch 6 (course-plan.ts): "Words come back a little sooner until your next test."
   goalAsk: GoalAsk | null;   // Batch 6: "You're on track for a B. Add 5 minutes a night to reach an A?"
-  night: NightPlan;          // tonight's blocks with minutes (night.ts): Home's Next card and the Review tab
+  night: NightPlan;          // tonight's blocks with minutes (night.ts): Home's Next card and the Tonight screen
   courseEnd: { groupId: string; name: string; examName: string } | null; // Batch 8: a course's last final is over: light review or stop?
   restLine: string | null;   // Batch 8: "School break until Jan 4 · review only (6 min)" / "Light review today · 5 min"
 };
@@ -289,7 +318,7 @@ export function today(): Today {
     kind: 'homework', title: t('Next: homework', '숙제'),
     detail: t(`${h.title} · ${h.words} ${h.sessionId ? 'left' : 'words'} · about ${h.minutes} min`,
       `${h.title} · ${h.sessionId ? '남은 단어' : '단어'} ${h.words}개 · 약 ${h.minutes}분`),
-    button: t('Continue', '계속하기'), href: '/homework', // replaced on tap by startHomeworkHref()
+    button: t('Continue', '계속하기'), href: '/', // replaced on tap by startHomeworkHref()
     // Homework stays first, but a waiting wave gets a quiet second choice, so the meter never counts a
     // wave Home gives no way into ("Or: Tricky · 1 card · 1 min")
     also: wave ? alsoWave(wave.wave, wave.left, mins(wave.left * sec), { pathname: '/review', params: { group: 'all' } })
@@ -369,7 +398,7 @@ export function today(): Today {
   }
 
   // Optional extras: Get ahead (easy words, then the next 2 days' words) and a real-speech check, if any. Home shows them on
-  // the Done card only; the Review tab lists them any time
+  // the Done card only; the Tonight screen lists them any time
   const optional: Optional[] = [];
   const bonus = waves.leftover.length + waves.bonus.length;
   {

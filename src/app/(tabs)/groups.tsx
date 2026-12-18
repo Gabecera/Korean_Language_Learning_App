@@ -12,7 +12,7 @@ import { t } from '../../lib/i18n';
 import { Text, TextInput } from '@/components/ui/text';
 import { textStyle } from '@/constants/typography';
 
-// The Groups tab (glass Part 4a): every group as a solid glass card, with a glass search field.
+// The Library tab (glass Part 4a): every group as a solid glass card, with a glass search field.
 // Courses (units or exams) first, then plain word groups, each most recently studied or added first.
 export default function AllGroupsScreen() {
   const c = useTheme();

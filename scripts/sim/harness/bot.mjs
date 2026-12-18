@@ -439,7 +439,7 @@ let lastStreak = { days: 0, restUsed: false };
 const boosted = new Set();
 const day = { answers: 0, pile: 0, minutes: 0, studied: false, done: false, boostSeen: 0, reviewPlan: null };
 const timings = []; // how long today() took on each Home visit (real ms)
-const homeOffers = []; // what Home and the Homework tab offered at the first look of each session
+const homeOffers = []; // what Home and the Tonight screen's homework lists offered at the first look of each session
 // Calendar days the bot chose to go over the review limit for exam words (check 4): it took the
 // "N exam words left · do them tonight?" bonus, or a "+5 min a night" was on (counts as yes)
 const examYesDates = new Set();
@@ -572,7 +572,7 @@ async function session(minutes, date, life = { cramFor: [] }) {
       if (APLUS && h.t.goalAsk.canAdd) { screen.goalYes(h.t.goalAsk); note('goal', `Said yes: ${h.t.goalAsk.text}`); }
     }
     if (h.t.planLine && step === 0) planLines.push({ date, text: h.t.planLine });
-    // To reach your goal (Review tab, Dec 16): units offered after a quiz under the target, as Home appears
+    // To reach your goal (the Tonight screen, Dec 16): units offered after a quiz under the target, as Home appears
     if (step === 0) for (const f of goalReviews()) goalFixLog.push({ date, unit: f.unit.name, quiz: f.quiz.name, real: f.real, target: f.target.name, words: f.ids.length, missed: f.missed, tricky: f.tricky, shaky: f.shaky, gain: f.gain });
     // Batch 8: the course-end card. The bot taps --after-final's answer, else leaves it
     if (h.t.courseEnd && step === 0) {
@@ -662,13 +662,13 @@ async function session(minutes, date, life = { cramFor: [] }) {
         continue;
       }
       // The quiz hasn't happened yet (shouldn't happen since Batch 1: Home asks only once it's over): leave the card alone
-      // and use the Homework tab, then the Review tab
+      // and start tonight's homework, then the waves
       if (!quizEarly.has(next.examId)) {
         quizEarly.add(next.examId);
         note('confusing', `Home asked me to mark missed words for ${getExam(next.examId)?.name} before I'd taken it.`);
       }
-      const tab = habit('homework')() < persona.homework && !skipsSet(tonight()?.unitId) ? screen.homeworkTab() : null;
-      params = tab ?? (h.t.meter.some((m) => !m.done) ? screen.reviewTab() : null);
+      const tab = habit('homework')() < persona.homework && !skipsSet(tonight()?.unitId) ? screen.homeworkDirect() : null;
+      params = tab ?? (h.t.meter.some((m) => !m.done) ? screen.orWaves() : null);
       if (!params) break;
       const r = await reviewScreen(params, decide, opts);
       answers.push(...r.answers);
@@ -688,10 +688,10 @@ async function session(minutes, date, life = { cramFor: [] }) {
       if (skipsSet(hw?.unitId)) {
         // The variant: she leaves the hospital week's set alone, every day
         if (!diary.some((x) => x.kind === 'missed-homework' && x.note.includes('never doing'))) note('missed-homework', `Never doing ${hw.title}: I missed that week.`);
-        if (h.t.meter.some((m) => !m.done)) params = screen.reviewTab();
+        if (h.t.meter.some((m) => !m.done)) params = screen.orWaves();
         else break;
       } else if (homeworkChoice.get(key)) params = screen.go(next, life.fiveMin);
-      else if (h.t.meter.some((m) => !m.done)) params = screen.reviewTab(); // skips homework: Review tab instead
+      else if (h.t.meter.some((m) => !m.done)) params = screen.orWaves(); // skips homework: Home's "Or:" line instead
       else {
         note('missed-homework', `Skipped the homework for ${hw?.title ?? 'a set'}.`);
         break;

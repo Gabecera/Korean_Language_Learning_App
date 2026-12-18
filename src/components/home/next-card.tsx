@@ -3,8 +3,8 @@ import { SymbolView } from 'expo-symbols';
 import type { Href } from 'expo-router';
 
 import { typography, useTheme } from '../../constants/colors';
-import type { Optional, NextStep } from '../../lib/today';
-import { BLOCK_NAMES, type NightPlan } from '../../lib/night';
+import { nextBlock, nextLabel, type Optional, type NextStep } from '../../lib/today';
+import type { NightPlan } from '../../lib/night';
 import { Glass } from '../glass/glass';
 import { GlowButton } from '../glass/glow-button';
 import { nav } from '../../lib/nav';
@@ -17,22 +17,18 @@ import { textStyle, font } from '@/constants/typography';
 // small glass pills, a quiet link.
 // Study schedule Batch 2: when the next thing is tonight's homework or a review block, the card lists
 // tonight's blocks with their minutes ("TONIGHT · 14 min"; done = ✓ + the real minutes) above the button.
-export function NextCard({ step, onGo, onSkip, onShort, note, comeback = null, night = null, planLine = null }: { step: Exclude<NextStep, { kind: 'done' }>; onGo: () => void; onSkip: () => void; onShort?: () => void; note: string | null; comeback?: string | null; night?: NightPlan | null; planLine?: string | null }) {
+// The top of both cards opens the Tonight screen (app/tonight.tsx); a small chevron says so.
+export function NextCard({ step, onOpenTonight, onGo, onSkip, onShort, note, comeback = null, night = null, planLine = null }: { step: Exclude<NextStep, { kind: 'done' }>; onOpenTonight: () => void; onGo: () => void; onSkip: () => void; onShort?: () => void; note: string | null; comeback?: string | null; night?: NightPlan | null; planLine?: string | null }) {
   const c = useTheme();
   const block = step.kind === 'homework' || step.kind === 'wave' || step.kind === 'catchup' || step.kind === 'early';
   const list = night && block && night.blocks.some((b) => !b.done) ? night : null;
-  // The row the button opens: homework when the next step is homework (another set can wait after one is
-  // done tonight), else the first block not done
-  const current = !list ? null
-    : step.kind === 'homework' ? (list.blocks.find((b) => b.kind === 'homework') ?? null)
-    : step.kind === 'catchup' ? (list.blocks.find((b) => b.kind === 'catchup') ?? null)
-    : step.kind === 'early' ? (list.blocks.find((b) => b.kind === 'early') ?? null)
-    : (list.blocks.find((b) => !b.done && b.kind !== 'homework' && b.kind !== 'catchup' && b.kind !== 'early') ?? null);
+  const current = list ? nextBlock(step, list) : null; // the row the button opens
   return (
     <Glass style={{ padding: 18, gap: 4 }}>
+      {/* The rows open it too, but VoiceOver gets the heading as the button and still reads each row */}
       {list ? (
-        <>
-          <Text style={{ ...typography.label, color: c.muted }}>{t(`Tonight · ${list.totalMin} min`, `오늘 밤 · ${list.totalMin}분`)}</Text>
+        <Pressable accessible={false} onPress={onOpenTonight} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+          <CardTop label={t(`Tonight · ${list.totalMin} min`, `오늘 밤 · ${list.totalMin}분`)} onPress={onOpenTonight} />
           <View style={{ gap: 2, marginTop: 4, marginBottom: 12 }}>
             {list.blocks.map((b, i) => {
               const isNow = b === current;
@@ -53,15 +49,15 @@ export function NextCard({ step, onGo, onSkip, onShort, note, comeback = null, n
               );
             })}
           </View>
-        </>
+        </Pressable>
       ) : (
-        <>
-          <Text style={{ ...typography.label, color: c.muted }}>{t('Up next', '다음 할 일')}</Text>
+        <Pressable accessible={false} onPress={onOpenTonight} style={({ pressed }) => ({ gap: 4, opacity: pressed ? 0.6 : 1 })}>
+          <CardTop label={t('Up next', '다음 할 일')} onPress={onOpenTonight} />
           <Text style={{ ...textStyle.heading, color: c.ink }}>{upNextTitle(step.title)}</Text>
           <Text style={{ ...textStyle.small, color: c.textSecondary, marginBottom: 12 }} numberOfLines={2}>{step.detail}</Text>
-        </>
+        </Pressable>
       )}
-      <GlowButton label={list ? t(`Continue: ${current?.name ?? BLOCK_NAMES.homework}`, `계속하기: ${current?.name ?? BLOCK_NAMES.homework}`) : step.button}
+      <GlowButton label={list ? nextLabel(step, list) : step.button}
         icon={step.kind === 'quiz' ? undefined : step.kind === 'start' ? 'plus' : 'play.fill'} onPress={onGo} />
       {/* Only 5 minutes (study schedule Batch 5): 5 minutes of the block the button opens */}
       {block && onShort && (
@@ -80,6 +76,19 @@ export function NextCard({ step, onGo, onSkip, onShort, note, comeback = null, n
       {planLine && <NoteLine text={planLine} icon="chart.line.uptrend.xyaxis" />}
       {note && <NoteLine text={note} />}
     </Glass>
+  );
+}
+
+// The card's small label with a chevron: opens the Tonight screen
+function CardTop({ label, onPress }: { label: string; onPress: () => void }) {
+  const c = useTheme();
+  return (
+    <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" accessibilityLabel={label}
+      accessibilityHint={t('Shows everything for tonight', '오늘 밤 할 일을 모두 보여 줘요')}
+      style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+      <Text style={{ ...typography.label, color: c.muted }}>{label}</Text>
+      <SymbolView name="chevron.right" size={12} weight="semibold" tintColor={c.muted} />
+    </Pressable>
   );
 }
 
@@ -114,14 +123,17 @@ function NoteLine({ text, icon = 'calendar' }: { text: string; icon?: 'calendar'
   );
 }
 
-export function DoneCard({ optional, onOpen, goOverAgain, note, backlog, comeback = null, shortNight = null, planLine = null }: { optional: Optional[]; onOpen: (o: Optional) => void; goOverAgain: (() => void) | null; note: string | null; backlog?: string | null; comeback?: string | null; shortNight?: string | null; planLine?: string | null }) {
+export function DoneCard({ onOpenTonight, optional, onOpen, goOverAgain, note, backlog, comeback = null, shortNight = null, planLine = null }: { onOpenTonight: () => void; optional: Optional[]; onOpen: (o: Optional) => void; goOverAgain: (() => void) | null; note: string | null; backlog?: string | null; comeback?: string | null; shortNight?: string | null; planLine?: string | null }) {
   const c = useTheme();
   return (
     <Glass style={{ padding: 18, gap: 12 }}>
-      <View style={{ alignItems: 'center', gap: 2 }}>
+      <Pressable onPress={onOpenTonight} accessibilityRole="button" accessibilityLabel={t('Done for today', '오늘 할 일 끝')}
+        accessibilityHint={t('Shows everything for tonight', '오늘 밤 할 일을 모두 보여 줘요')}
+        style={({ pressed }) => ({ alignItems: 'center', gap: 2, opacity: pressed ? 0.6 : 1 })}>
         <Text maxFontSizeMultiplier={1.3} style={{ ...textStyle.title, color: c.ink }}>수고했어요!</Text>
         <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{t('Done for today ✓', '오늘 할 일 끝 ✓')}</Text>
-      </View>
+        <SymbolView name="chevron.right" size={12} weight="semibold" tintColor={c.muted} style={{ position: 'absolute', right: 0, top: 4 }} />
+      </Pressable>
       {optional.length > 0 && (
         <View style={{ gap: 8 }}>
           <Text style={{ ...textStyle.note, color: c.muted }}>{t('Optional, if you have time', '시간이 있으면 해 보세요 (선택)')}</Text>

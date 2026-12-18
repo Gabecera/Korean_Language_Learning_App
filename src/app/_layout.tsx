@@ -71,6 +71,7 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="review" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="add-words" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="tonight" />
         <Stack.Screen name="group/[id]" />
         <Stack.Screen name="set/[id]" />
         <Stack.Screen name="edit-word" options={{ presentation: 'modal' }} />
