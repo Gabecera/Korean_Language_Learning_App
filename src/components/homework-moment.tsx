@@ -24,6 +24,7 @@ import { Glass } from './glass/glass';
 import { GlowButton } from './glass/glow-button';
 import { Flame } from './home/header-pills';
 import { TonightSummary } from './tonight-summary';
+import { StepLine, useStepMoment } from './home/step-moment';
 import { Training } from './home/training';
 import { PlantWatering } from './home/watering';
 import { Text, AnimatedText } from '@/components/ui/text';
@@ -73,6 +74,15 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
   const [pop] = useState(() => new Animated.Value(1));
   const [landed, setLanded] = useState(false);
   const [flame] = useState(() => new Animated.Value(0));
+
+  // Tonight's last task: a growth step reached in stage 1 plays after the hit / drop (or after 2.5 s when
+  // there was nothing left to land)
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setWaited(true), 2500);
+    return () => clearTimeout(timer);
+  }, []);
+  const stepMoment = useStepMoment(g, data.summary && (landed || waited), pop, { delay: 500 });
 
   // The title springs in with a success tap; the streak chip pops once the hit / drop has landed
   const [titleIn] = useState(() => new Animated.Value(0.85));
@@ -127,16 +137,17 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
 
           {/* 1. The homework hit / drop */}
           <Glass radius={36} style={{ marginTop: 10, width: 320, height: 250, alignItems: 'center', justifyContent: 'center' }}>
-            <View accessible accessibilityLabel={growthLabel(g)}>
+            <View accessible accessibilityLabel={growthLabel({ ...g, step: stepMoment.step })}>
             {warrior ? (
-              <Training parts={t.scene} done={t.sceneDone} stage={g.stage} belt={g.step} pop={pop} scale={1.1}
+              <Training parts={t.scene} done={t.sceneDone} stage={g.stage} belt={stepMoment.step} pop={pop} scale={1.1}
                 boss={!!buds} gear={gear} finished={t.finished} onLanded={() => setLanded(true)} />
             ) : (
-              <PlantWatering parts={t.scene} done={t.sceneDone} art={g.art} step={g.step} tree={g.stage === 5} pop={pop} scale={1.1}
+              <PlantWatering parts={t.scene} done={t.sceneDone} art={g.art} step={stepMoment.step} tree={g.stage === 5} pop={pop} scale={1.1}
                 buds={buds} budKind={g.stage <= 2 ? 'dew' : 'bud'} onLanded={() => setLanded(true)} />
             )}
             </View>
           </Glass>
+          {data.summary && <StepLine line={stepMoment.line} on={stepMoment.on} />}
 
           {/* 2. What it earned (tonight's last task: the What tonight did card instead of "N words done") */}
           {data.summary && <View style={{ alignSelf: 'stretch', marginTop: 10 }}><TonightSummary /></View>}

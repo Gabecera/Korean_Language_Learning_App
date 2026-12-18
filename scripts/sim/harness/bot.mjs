@@ -34,7 +34,7 @@ import { coursePlan } from '../../../src/lib/course-plan';
 import { allWords, getGroups } from '../../../src/lib/groups';
 import { loadSavedCards } from '../../../src/lib/db';
 import { strongerTonight, tomorrowMinutes } from '../../../src/lib/tonight-summary';
-import { rememberedCount } from '../../../src/lib/growth';
+import { rememberedCount, safeCount } from '../../../src/lib/growth';
 import { restoreCheck } from './restore-check.mjs';
 import { courseState } from '../../../src/lib/course-state';
 import { goalReviews } from '../../../src/lib/goal-review';
@@ -839,7 +839,7 @@ function recordDay(date, life) {
     dueLeft: keepDueBefore(Math.max(Date.now(), localAt(cal.addDays(date, 1), '00:00'))),
     streak: st.days, streakTodayDone: st.todayDone, appToday: todayIso(),
     nextExam: e?.name ?? null, forecast: p ? p.score : null,
-    stage: getMaxStage(), remembered: rememberedCount(),
+    stage: getMaxStage(), remembered: rememberedCount(), safeWeek: safeCount(),
     stronger: day.studied ? strongerTonight().length : null, // What tonight did (tonight-summary.ts)
     reviewPlan: day.studied ? day.reviewPlan : null,
     tomorrowMin: day.studied ? tomorrowMinutes() : null,

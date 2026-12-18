@@ -54,6 +54,8 @@ export default function HomeScreen() {
 
   const [offer, setOffer] = useState(() => reminderOffer()); // "Remind you every day at 7:30 PM?", asked once
 
+  const [play, setPlay] = useState(false); // Home is on screen with nothing opening over it: a growth step may play
+
   // Fresh numbers every time Home appears (e.g. after a review, or a name typed in Settings)
   const refresh = useCallback(() => {
     settleMakeups(); // a lone missed day is spread; a finished make-up fills its day in, before the streak is read
@@ -68,7 +70,12 @@ export default function HomeScreen() {
     // "Choose what grows", once, until a choice is saved
     if (!getCompanionChosen()) nav.push('/choose-companion');
     // An exam just finished: its trophy, once (docs/plans/warrior-trophy.md)
-    else { const tr = trophyToShow(); if (tr) nav.push({ pathname: '/trophy', params: { exam: tr.exam.id } }); }
+    else {
+      const tr = trophyToShow();
+      if (tr) nav.push({ pathname: '/trophy', params: { exam: tr.exam.id } });
+      else setPlay(true);
+    }
+    return () => setPlay(false);
   }, [refresh]));
 
   const date = new Date().toLocaleDateString(isKo() ? 'ko-KR' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' });
@@ -123,7 +130,7 @@ export default function HomeScreen() {
           <Text style={{ ...textStyle.small, color: c.textSecondary, marginTop: 2 }}>{hello.line}</Text>
         </View>
 
-        <GrowthSection g={g} meter={t.scene} wavesDone={t.sceneDone} finished={t.finished}
+        <GrowthSection g={g} meter={t.scene} wavesDone={t.sceneDone} finished={t.finished} play={play}
           buds={exam ? earnedGear(exam.earned) : null} />
 
         {/* The Next card sits at the bottom, just above the tab bar (scrolls on a short phone) */}

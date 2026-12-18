@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Redirect, useFocusEffect, type Href } from 'expo-router';
+import { Redirect, router, useFocusEffect, type Href } from 'expo-router';
 import { ActionSheetIOS, Alert, Pressable, ScrollView, Switch, View } from 'react-native';
 
 import { typography, useTheme } from '../constants/colors';
@@ -12,7 +12,7 @@ import { isDev } from '../lib/dev';
 import { getPretendShort, getPreviewGain, setPretendShort, setPreviewGain } from '../lib/exam-projection';
 import { allWords } from '../lib/groups';
 import { setMissCountForTest } from '../lib/third-miss';
-import { getPreviewStage, getPreviewStep, setPreviewStage, STAGES, STEPS, type GrowthStep } from '../lib/growth';
+import { getPreviewStage, getPreviewStep, setPreviewMoment, setPreviewStage, STAGES, STEPS, type GrowthStep } from '../lib/growth';
 import { clearTestWords, clipState, masteryDue, masteryReady, masteryToday, prepareMasteryClips, queueTestWords } from '../lib/mastery';
 import { nav } from '../lib/nav';
 import { sendTestReminder } from '../lib/reminder';
@@ -129,6 +129,23 @@ export default function DevTools() {
             );
           })}
         </View>
+        <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
+        <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Growth step reached</Text>
+        <Text style={{ ...textStyle.caption, color: c.textSecondary }}>The moment at 1, 5 and 10 words safe for a week: on the night&apos;s last screen, or on Home. Nothing is saved.</Text>
+        {(['plant', 'warrior', 'home'] as const).map((where) => (
+          <View key={where} style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+            {([1, 2, 3] as GrowthStep[]).map((step) => (
+              <Pressable key={step} accessibilityRole="button" style={{ ...chipStyle(c, false), paddingHorizontal: 12, paddingVertical: 6 }}
+                onPress={() => {
+                  if (where !== 'home') { nav.push({ pathname: '/wave-moment-test' as never, params: { companion: where, wave: '3', step: String(step) } }); return; }
+                  setPreviewMoment(step);
+                  if (router.canDismiss()) router.dismissAll(); // Settings is opened from Home, so this lands there
+                }}>
+                <Text style={chipText(c, false)}>{where === 'plant' ? 'Plant' : where === 'warrior' ? 'Warrior' : 'Home'} · {STEPS[step].min}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ))}
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
         <Pressable onPress={() => nav.push('/training-test' as Href)} accessibilityRole="button">
           <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Test the warrior and plant animations</Text>

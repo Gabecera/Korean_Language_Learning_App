@@ -12,7 +12,7 @@ import { addUserGroup, addUnit, addUserWord, linkCheck, linkWord, moveWordHere }
 import { setCourseSetting, getCourseSettings, examSessionSettings } from '../../../src/lib/course-settings';
 import { allWords, existingWord, getGroups } from '../../../src/lib/groups';
 import { searchWord, examplesFor } from '../../../src/lib/krdict';
-import { growth, rememberedCount } from '../../../src/lib/growth';
+import { growth, markStepShown, rememberedCount } from '../../../src/lib/growth';
 import { today, homeworkPart, startHomeworkHref, startWarmupHref, skipQuizMisses, skipWarmup } from '../../../src/lib/today';
 import { examStatus, forgetExamStatus, windowExam } from '../../../src/lib/exam-status';
 import { projection, startBoost, tonightGain, setPretendShort } from '../../../src/lib/exam-projection';
@@ -287,6 +287,7 @@ export function homeFocus({ first = false } = {}) {
   const filled = settleMakeups(); // refresh(): a finished make-up fills its day in, before the streak is read
   settleCrams(); // Home focus: words crammed for an exam that's over come back within 3 days
   const g = growth();
+  if (g.newStep !== null) markStepShown(g.newStep); // the step's moment plays on Home (step-moment.tsx)
   const t0 = performance.now(); // real time (the fake clock leaves performance alone): how long today() takes
   const t = today();
   const todayMs = performance.now() - t0;

@@ -171,13 +171,20 @@ export function getMaxStep(): number {
 export function setMaxStep(n: number) {
   write('growthMaxStep', String(Math.min(3, Math.max(0, Math.round(n)))));
 }
-// Words remembered at the start of today (for Home's "+3 today"); day = local midnight
-export function getGrowthBaseline(): { day: number; count: number } | null {
+// The highest step whose moment has played (components/home/step-moment.tsx); behind growthMaxStep = one is waiting
+export function getStepShown(): number {
+  return readNumber('growthStepShown', 0, 0, 3);
+}
+export function setStepShown(n: number) {
+  write('growthStepShown', String(Math.min(3, Math.max(getStepShown(), Math.round(n)))));
+}
+// Words remembered (and safe for a week, stage 1) at the start of today (for Home's "+3 today"); day = local midnight
+export function getGrowthBaseline(): { day: number; count: number; safe: number | null } | null {
   const v = read('growthBaseline');
   if (!v) return null;
-  const [day, count] = v.split(':').map(Number);
-  return Number.isFinite(day) && Number.isFinite(count) ? { day, count } : null;
+  const [day, count, safe] = v.split(':').map(Number);
+  return Number.isFinite(day) && Number.isFinite(count) ? { day, count, safe: Number.isFinite(safe) ? safe : null } : null;
 }
-export function setGrowthBaseline(day: number, count: number) {
-  write('growthBaseline', `${day}:${count}`);
+export function setGrowthBaseline(day: number, count: number, safe: number) {
+  write('growthBaseline', `${day}:${count}:${safe}`);
 }
