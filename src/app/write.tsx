@@ -12,6 +12,7 @@ import { GlowButton } from '../components/glass/glow-button';
 import { CloseButton, capsule, chipStyle, chipText } from '../components/glass/form';
 import { UndoToast } from '../components/undo-toast';
 import type { Word } from '../data/words';
+import { holdAudioSession } from '../lib/audio-mode';
 import { cachedSource } from '../lib/audio-cache';
 import { getCourseSettings } from '../lib/course-settings';
 import { allWords } from '../lib/groups';
@@ -168,6 +169,7 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
       try { (p as unknown as { release?: () => void }).release?.(); } catch {}
     }
   }
+  useEffect(() => holdAudioSession(), []);
   useEffect(() => stopAudio, []);
 
   function listen(w: Word, kind: 'word' | 'sentence') {

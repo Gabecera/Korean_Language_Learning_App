@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
-import { audioModeReady } from '../lib/audio-mode';
+import { audioModeReady, holdAudioSession } from '../lib/audio-mode';
 import * as Speech from 'expo-speech';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -201,6 +201,7 @@ function WordCheck({ id, fromCard, queued, step, onDone }: {
     return () => clearTimeout(t);
   });
 
+  useEffect(() => holdAudioSession(), []);
   useEffect(() => () => { run.current++; Speech.stop(); }, []);
 
   // ---------- Buttons ----------

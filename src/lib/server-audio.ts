@@ -5,6 +5,7 @@ import { audio } from '../data/audio-manifest';
 import { dataChanged } from './data-version';
 import { db, wordsInOpenHomework } from './db';
 import { getNewPerDay } from './settings';
+import { trimLead } from './trim-mp3';
 import type { AudioVariant } from './voice-picker';
 import { VOICES } from './voices';
 import { viewing } from './viewer/state';
@@ -345,6 +346,39 @@ function noteReadyWord(r: ReadyRow) {
   audioChanged();
 }
 
+// ---------- Trimming ----------
+
+// Cuts the silence before the voice (lib/trim-mp3.ts). Written next to the file first and then swapped in, so a
+// recording is never half-written. Any problem = the recording stays as it was.
+export async function trimFile(file: File) {
+  try {
+    const trimmed = trimLead(await file.bytes());
+    if (!trimmed) return;
+    const tmp = new File(file.parentDirectory, `${file.name}.tmp`);
+    await tmp.write(trimmed);
+    tmp.moveSync(new File(file.uri), { overwrite: true });
+  } catch {}
+}
+
+// Recordings downloaded before they were trimmed (Dec 18): done once, a word at a time, in the background.
+// Words being studied right now are left for the next launch.
+const TRIMMED = 'audio.trimmed';
+export async function trimSavedAudio() {
+  if (viewing() || localStorage.getItem(TRIMMED)) return; // a bot's phone is open: never touch your recordings
+  let left = false;
+  for (const { word_id, version } of db.getAllSync<{ word_id: string; version: string }>('SELECT word_id, version FROM server_audio')) {
+    const dir = versionFolder(word_id, version);
+    for (const v of VOICES) {
+      for (const k of KINDS) {
+        if (inUse.has(word_id)) { left = true; continue; }
+        const file = new File(dir, fileName(v.name, k));
+        if (file.exists) await trimFile(file);
+      }
+    }
+  }
+  if (!left) localStorage.setItem(TRIMMED, '1');
+}
+
 // ---------- Downloading ----------
 
 // Downloads the recordings these words need (if Supabase has them and the phone doesn't).
@@ -390,7 +424,9 @@ async function download(
     Array.from({ length: 4 }, async () => {
       while (queue.length) {
         const j = queue.shift()!;
-        await File.downloadFileAsync(j.url!, new File(dir, j.name), { idempotent: true });
+        const file = new File(dir, j.name);
+        await File.downloadFileAsync(j.url!, file, { idempotent: true });
+        await trimFile(file);
       }
     }),
   );

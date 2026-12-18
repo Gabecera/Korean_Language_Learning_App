@@ -66,7 +66,8 @@ async function synth(text, voice, key) {
 
 // Trim silence at the start (so taps play instantly) and keep a short tail.
 // Needs ffmpeg (brew install ffmpeg); without it the files are kept as Google sends them.
-const TRIM = 'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,areverse,' +
+// (-38 dB at the start: some voices breathe or hum at about -42 before the word)
+const TRIM = 'silenceremove=start_periods=1:start_threshold=-38dB:start_silence=0.12,areverse,' +
   'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,areverse,apad=pad_dur=0.2';
 const hasFfmpeg = await run('ffmpeg', ['-version']).then(() => true, () => false);
 async function trimSilence(file) {

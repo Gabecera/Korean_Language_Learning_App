@@ -2,6 +2,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { db } from './db';
+import { trimFile } from './server-audio';
 import { viewing } from './viewer/state';
 
 // Mastery test clips (audio-only layout): what's on the phone, and downloading them.
@@ -126,6 +127,7 @@ async function download(client: SupabaseClient, userId: string, c: Clip) {
   dir.create({ intermediates: true, idempotent: true });
   for (let i = 0; i < data.length; i++) {
     await File.downloadFileAsync(data[i].signedUrl!, lineFile(c.id, i), { idempotent: true });
+    await trimFile(lineFile(c.id, i)); // no silence before the voice
   }
   // Skipped while downloading? Then don't keep it
   const now = getClip(c.id);

@@ -9,7 +9,8 @@ import { nav } from '../lib/nav';
 import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
-import { audioModeReady } from '../lib/audio-mode';
+import { audioModeReady, holdAudioSession } from '../lib/audio-mode';
+import { sayKorean, spokenMs } from '../lib/phone-voice';
 import { isKept, type Group, type Word } from '../data/words';
 import { allWords, getGroups, inPile, originalWord, placesOf } from '../lib/groups';
 import { dictionaryWordFor, holdAudio, variantsFor } from '../lib/server-audio';
@@ -294,6 +295,8 @@ export default function ReviewScreen() {
   const [sweep] = useState(() => new Animated.Value(0));
   const [playing, setPlaying] = useState(false);
   const reduceMotion = useReduceMotion();
+  const playId = useRef(0);                              // each play gets a number: an older one never starts late
+  const stopVoice = useRef<(() => void) | null>(null);  // stops the iPhone voice, also before it has started
   const sweepTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // A recording that hasn't loaded after this long is replaced by the iPhone voice (never a silent card)
   const loadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -347,8 +350,19 @@ export default function ReviewScreen() {
       .start(() => setPlaying(false)); // also runs when stopped early (stopAll)
   }
 
+  // The sound has ended: the wave is full, whatever its length was guessed to be
+  function endSweep() {
+    sweep.stopAnimation();
+    if (sweepTimer.current) { clearTimeout(sweepTimer.current); sweepTimer.current = null; }
+    sweep.setValue(1);
+    setPlaying(false);
+  }
+
   // Stop anything that is playing or about to play
   function stopAll() {
+    playId.current++;
+    stopVoice.current?.();
+    stopVoice.current = null;
     sweep.stopAnimation();
     if (sweepTimer.current) { clearTimeout(sweepTimer.current); sweepTimer.current = null; setTimeout(() => setPlaying(false), 0); }
     if (loadTimer.current) { clearTimeout(loadTimer.current); loadTimer.current = null; }
@@ -376,9 +390,23 @@ export default function ReviewScreen() {
   }
 
   // Play from the very beginning (wait for the rewind before pressing play)
-  async function start(p: AudioPlayer, isSlow: boolean) {
+  // onPlaying runs when the sound really starts (the sound wave follows it)
+  async function start(p: AudioPlayer, isSlow: boolean, onPlaying?: () => void) {
+    const id = playId.current;
     p.setPlaybackRate(isSlow ? 0.75 : 1);
     await p.seekTo(0);
+    if (playId.current !== id) return; // another card or another tap came first
+    if (onPlaying) {
+      let told = false;
+      const tell = () => {
+        if (told) return;
+        told = true;
+        sub.remove();
+        if (playId.current === id) onPlaying();
+      };
+      const sub = p.addListener('playbackStatusUpdate', (st) => { if (st.playing) tell(); });
+      setTimeout(tell, 500); // no update came: start the wave anyway
+    }
     p.play();
   }
 
@@ -386,13 +414,19 @@ export default function ReviewScreen() {
   function play(kind: Kind, isSlow = slow) {
     if (!card) return;
     stopAll();
+    const id = playId.current;
+    if (kind === 'word') sweep.setValue(0); // the wave waits, empty, until the sound starts
     const ps = players.current;
     const orig = originalWord(card.id);
     const edited = !!orig && (kind === 'word' ? orig.word !== card.word : orig.sentenceKo !== card.sentenceKo);
     const text = kind === 'word' ? card.word : card.sentenceKo;
     const phoneVoice = () => {
-      Speech.speak(text, { language: 'ko-KR', rate: isSlow ? 0.75 : 1 });
-      if (kind === 'word') runSweep(isSlow ? 1600 : 1200); // the iPhone voice has no length to read: about this long
+      const mine = () => playId.current === id && kind === 'word';
+      stopVoice.current = sayKorean(text, {
+        slow: isSlow,
+        onStart: () => { if (mine()) runSweep(spokenMs(text, isSlow)); },
+        onEnd: () => { if (mine()) endSweep(); },
+      });
     };
     if (ps && !edited) {
       const p = ps[kind];
@@ -408,8 +442,7 @@ export default function ReviewScreen() {
       }
       whenLoaded(p, () => {
         if (loadTimer.current) { clearTimeout(loadTimer.current); loadTimer.current = null; }
-        start(p, isSlow);
-        if (kind === 'word') runSweep(Math.max(400, ((p.duration || 1.2) * 1000) / (isSlow ? 0.75 : 1)));
+        void start(p, isSlow, kind === 'word' ? () => runSweep(Math.max(400, ((p.duration || 1.2) * 1000) / (isSlow ? 0.75 : 1))) : undefined);
       });
     } else {
       phoneVoice();
@@ -492,7 +525,10 @@ export default function ReviewScreen() {
   }, [sessionIds]);
 
   // Leaving the screen: stop and free the players
+  useEffect(() => holdAudioSession(), []); // sound stays on between cards
   useEffect(() => () => {
+    playId.current++;
+    stopVoice.current?.();
     Speech.stop();
     waiting.current?.remove();
     if (sweepTimer.current) clearTimeout(sweepTimer.current);

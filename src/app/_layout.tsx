@@ -10,6 +10,7 @@ import { setCurrentPath } from '@/lib/nav';
 import { palette } from '@/constants/colors';
 import { startHanjaPrefetch } from '@/lib/hanja';
 import { startSync } from '@/lib/sync';
+import { trimSavedAudio } from '@/lib/server-audio';
 import { startDevCheck } from '@/lib/dev';
 import { recoverInterruptedRestore } from '@/lib/restore';
 import { CaptchaHost } from '@/components/captcha-host';
@@ -51,6 +52,7 @@ export default function RootLayout() {
       return;
     }
     void recoverInterruptedRestore().finally(startSync); // a restore cut short goes back to this phone's login first
+    void trimSavedAudio(); // once: cuts the silence before the voice in recordings already on the phone
     startHanjaPrefetch(); // looks up hanja for hints in the background, so they work offline
     startMasteryPrep(); // makes clips for today's real-speech checks ahead of time
     void audioModeReady(); // play even on silent; set now so the first card's word isn't held back
