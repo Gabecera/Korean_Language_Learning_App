@@ -22,7 +22,7 @@ export default function WaveMomentTest() {
     growth: { companion, stage, name: STAGES[stage - 1][companion], art: PLACEHOLDER[companion][stage - 1], remembered: 180, today: 2, stageUp: false },
     rescued: 4, gained: 1, minutesLeft: minutes.slice(wave).reduce((a, b) => a + b, 0),
     next: wave === 1 ? 'Quick check' : wave === 2 ? 'Words to keep fresh' : null,
-    exam: null, boss: null, test: true,
+    exam: null, boss: null, test: true, finished: wave === 3,
   };
   return <WaveMoment key={`${companion}${wave}`} info={info} onNext={() => nav.back()} onDone={() => nav.back()} bonus={null} />;
 }

@@ -14,6 +14,7 @@ import { growth } from '../lib/growth';
 import { finishedHomework } from '../lib/homework';
 import { nav } from '../lib/nav';
 import { streak } from '../lib/streak';
+import { nightFinished } from '../lib/tonight-summary';
 import { startHomeworkHref, startWarmupHref, today } from '../lib/today';
 import { getSet, listUnits } from '../lib/user-words';
 import { writeHref } from '../lib/writing';
@@ -22,6 +23,7 @@ import { AuroraBackground } from './glass/aurora-background';
 import { Glass } from './glass/glass';
 import { GlowButton } from './glass/glow-button';
 import { Flame } from './home/header-pills';
+import { TonightSummary } from './tonight-summary';
 import { Training } from './home/training';
 import { PlantWatering } from './home/watering';
 import { Text, AnimatedText } from '@/components/ui/text';
@@ -63,7 +65,7 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
       const n = words.filter((w) => done.has(w.id)).length;
       if (words.length) examLine = tr(`${examWhen(exam)}: ${n} of ${words.length} words practised`, `${examWhen(exam)}: 단어 ${words.length}개 중 ${n}개 연습`);
     }
-    return { t, g, buds, examLine, streakDays: t.finished ? streak().days : 0 };
+    return { t, g, buds, examLine, summary: nightFinished(), streakDays: t.finished ? streak().days : 0 };
   });
   const { t, g, buds } = data;
   const warrior = g.companion === 'warrior';
@@ -141,9 +143,10 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
             )}
           </Glass>
 
-          {/* 2. What it earned */}
+          {/* 2. What it earned (tonight's last task: the What tonight did card instead of "N words done") */}
+          {data.summary && <View style={{ alignSelf: 'stretch', marginTop: 10 }}><TonightSummary /></View>}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 8 }}>
-            {chip(tr(`${wordsDone} ${wordsDone === 1 ? 'word' : 'words'} done`, `단어 ${wordsDone}개 끝`), true)}
+            {!data.summary && chip(tr(`${wordsDone} ${wordsDone === 1 ? 'word' : 'words'} done`, `단어 ${wordsDone}개 끝`), true)}
             {chip(tr(`${minutes} min`, `${minutes}분`))}
             {tricky.length > 0 && chip(tr(`${tricky.length} tricky ${tricky.length === 1 ? 'word' : 'words'} caught`, `어려운 단어 ${tricky.length}개 찾음`))}
             {data.examLine && chip(data.examLine)}

@@ -81,8 +81,8 @@ export function deleteEvent(id: string) {
 
 // Tonight is a busy night: the nearest project / presentation in any course that's
 // 1..busyNights days away (its own course's setting). A busy class makes the whole night busy.
-export function busyTonight(): CourseEvent | null {
-  const today = dayStart(Date.now());
+export function busyTonight(at = Date.now()): CourseEvent | null {
+  const today = dayStart(at);
   const rows = db.getAllSync<Row>(
     "SELECT * FROM course_events WHERE kind IN ('project', 'presentation') AND event_date > ? AND event_date <= ? ORDER BY event_date, created_at",
     [today, today + 3 * DAY], // 3 = the most busyNights allows

@@ -75,7 +75,7 @@ export const lightDay = (day = studyDay()) => LIGHT_DAYS.includes(new Date(day).
 
 // Tonight's words: stopped courses' words out, light courses' words out on other days, and never-studied
 // words of any course that isn't active out (no new words, homework or catch-up from it)
-export function tonightWords(all: Word[]): Word[] {
+export function tonightWords(all: Word[], light = lightDay()): Word[] {
   // Fast path (Home calls this a few times per look): every course active = nothing to leave out
   const resting = new Set(listUserGroups().map((g) => g.id).filter((id) => courseState(id) !== 'active'));
   if (!resting.size) return all;
@@ -85,7 +85,6 @@ export function tonightWords(all: Word[]): Word[] {
   for (const g of getGroups()) if (!resting.has(g.id)) for (const w of g.words) active.add(w.id);
   for (const g of getGroups()) if (resting.has(g.id)) for (const w of g.words) if (!active.has(w.id) && !w.homeGroupId) groupOf.set(w.id, g.id);
   const cards = loadSavedCards();
-  const light = lightDay();
   return all.filter((w) => {
     const gid = groupOf.get(w.id);
     if (!gid) return true;
@@ -99,7 +98,7 @@ export function tonightWords(all: Word[]): Word[] {
 
 // The night when no course is active: minutes of review allowed, and why. Null = a normal night.
 export type RestNight = { min: number; why: 'break' | 'ask' | 'light' | 'off'; until: number | null };
-export function restNight(): RestNight | null {
+export function restNight(light = lightDay()): RestNight | null {
   const groups = getGroups().filter((g) => isUserGroup(g.id) && g.words.length > 0);
   if (!groups.length) return null;
   // Built-in words you study (Starter words) are always "active"
@@ -113,7 +112,7 @@ export function restNight(): RestNight | null {
   }
   // A course waiting for its answer after the final gets the break's few minutes until then
   if (states.some((s) => s.state === 'ask')) return { min: BREAK_MIN, why: 'ask', until: null };
-  if (states.some((s) => s.state === 'light') && lightDay()) return { min: LIGHT_MIN, why: 'light', until: null };
+  if (states.some((s) => s.state === 'light') && light) return { min: LIGHT_MIN, why: 'light', until: null };
   return { min: 0, why: 'off', until: null };
 }
 

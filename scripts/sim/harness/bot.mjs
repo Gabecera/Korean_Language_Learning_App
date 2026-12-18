@@ -33,6 +33,7 @@ import { todaysWaves } from '../../../src/lib/budget';
 import { coursePlan } from '../../../src/lib/course-plan';
 import { allWords, getGroups } from '../../../src/lib/groups';
 import { loadSavedCards } from '../../../src/lib/db';
+import { strongerTonight, tomorrowMinutes } from '../../../src/lib/tonight-summary';
 import { rememberedCount } from '../../../src/lib/growth';
 import { restoreCheck } from './restore-check.mjs';
 import { courseState } from '../../../src/lib/course-state';
@@ -436,7 +437,7 @@ const homeworkChoice = new Map(); // set id + day → does the bot do it today
 const quizEarly = new Set();
 let lastStreak = { days: 0, restUsed: false };
 const boosted = new Set();
-const day = { answers: 0, pile: 0, minutes: 0, studied: false, done: false, boostSeen: 0 };
+const day = { answers: 0, pile: 0, minutes: 0, studied: false, done: false, boostSeen: 0, reviewPlan: null };
 const timings = []; // how long today() took on each Home visit (real ms)
 const homeOffers = []; // what Home and the Homework tab offered at the first look of each session
 // Calendar days the bot chose to go over the review limit for exam words (check 4): it took the
@@ -562,6 +563,8 @@ async function session(minutes, date, life = { cramFor: [] }) {
     const h = screen.homeFocus({ first: step === 0 });
     day.boostSeen = Math.max(day.boostSeen, boostMinutes()); // "+N min a night" can switch itself off later tonight
     noteFilled(h.filled);
+    // The review minutes tonight asks for at the day's first look (against last night's "Tomorrow: about N min")
+    if (step === 0 && day.reviewPlan == null) day.reviewPlan = h.t.night.blocks.filter((b) => b.wave !== null).reduce((a, b) => a + b.minutes, 0);
     if (step === 0) for (const b of screen.boostNight()) boostNights.push({ date, ...b });
     // Batch 6: the target question under the Next card. Priya (A+ variant) says Yes; the others leave it
     if (h.t.goalAsk && step === 0) {
@@ -837,6 +840,9 @@ function recordDay(date, life) {
     streak: st.days, streakTodayDone: st.todayDone, appToday: todayIso(),
     nextExam: e?.name ?? null, forecast: p ? p.score : null,
     stage: getMaxStage(), remembered: rememberedCount(),
+    stronger: day.studied ? strongerTonight().length : null, // What tonight did (tonight-summary.ts)
+    reviewPlan: day.studied ? day.reviewPlan : null,
+    tomorrowMin: day.studied ? tomorrowMinutes() : null,
   });
 }
 
@@ -1092,7 +1098,7 @@ async function main() {
     }
     weekNo = wk;
     week.days++;
-    Object.assign(day, { answers: 0, pile: 0, minutes: 0, studied: false, done: false, boostSeen: 0 });
+    Object.assign(day, { answers: 0, pile: 0, minutes: 0, studied: false, done: false, boostSeen: 0, reviewPlan: null });
     const wd = cal.weekday(date);
     const life = lifeToday(date, wk, wd);
     const flight = event('flight');

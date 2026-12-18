@@ -67,6 +67,13 @@ db.execSync(`
     word_id TEXT PRIMARY KEY NOT NULL,
     finished_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS tonight_words (  -- what tonight did (lib/tonight-summary.ts; phone only)
+    day INTEGER NOT NULL,      -- study day (lib/day.ts)
+    word_id TEXT NOT NULL,
+    before REAL NOT NULL,      -- stability before its first answer that night (0 = new)
+    after REAL NOT NULL,       -- after its latest answer
+    PRIMARY KEY (day, word_id)
+  );
 `);
 
 // Tricky word history (Phase 3 part 2): one row per word you've struggled with. Never deleted,
@@ -261,6 +268,7 @@ export function resetWords(wordIds: string[]) {
     db.runSync(`DELETE FROM review_log WHERE word_id IN (${marks})`, wordIds);
     db.runSync(`DELETE FROM heard WHERE word_id IN (${marks})`, wordIds);
     db.runSync(`DELETE FROM homework_done WHERE word_id IN (${marks})`, wordIds);
+    db.runSync(`DELETE FROM tonight_words WHERE word_id IN (${marks})`, wordIds);
     db.runSync(`DELETE FROM tricky_words WHERE word_id IN (${marks})`, wordIds); // callers queue the Supabase delete
   });
 }

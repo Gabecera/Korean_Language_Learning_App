@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Pressable, View, useColorScheme } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Pressable, ScrollView, View, useColorScheme } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,6 +8,7 @@ import { earnedGear, type GearKey, type TonightGain } from '../lib/exam-projecti
 import type { Growth } from '../lib/growth';
 import type { MeterPart } from '../lib/today';
 import { FoeMeter } from './foe-meter';
+import { TonightSummary } from './tonight-summary';
 import { Training } from './home/training';
 import { PlantWatering, newestWave, soilBandCenter, wateredLine } from './home/watering';
 import { gearLabel } from './exam-gear';
@@ -41,6 +42,7 @@ export type WaveMomentInfo = {
   next: string | null;        // the next wave's name ("Quick check")
   exam: TonightGain | null;   // last wave in an exam window: tonight's readiness gain, once a night (3c-4)
   boss: { name: string; gear: GearKey[] } | null; // exam window: the Warrior faces this boss ("Midterm")
+  finished?: boolean;         // that was tonight's last task: the What tonight did card takes the chips' place
   practice?: boolean;         // going over today's words again: same scene, nothing saved or marked on Home
   test?: boolean;             // dev test screen: real copy, but Home's pours / hits are never marked as seen
 };
@@ -207,7 +209,9 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
     <AuroraBackground>
     <Animated.View style={{ flex: 1, opacity: fade, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 12, paddingHorizontal: 20 }}>
       {/* Tap anywhere above the buttons skips to the end */}
-      <Pressable style={{ flex: 1, alignItems: 'center', gap: 6 }} onPress={() => setSkip(true)}
+      {/* Scrolls only when it doesn't fit (the What tonight did card, Larger Text) */}
+      <ScrollView style={{ flex: 1, marginHorizontal: -20 }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 20, paddingBottom: 12 }} alwaysBounceVertical={false}>
+      <Pressable style={{ flexGrow: 1, alignItems: 'center', gap: 6 }} onPress={() => setSkip(true)}
         accessibilityHint={t('Skips the animation', '애니메이션 건너뛰기')}>
         <Text accessibilityRole="header" style={{ ...textStyle.title, letterSpacing: -0.5, color: c.ink, textAlign: 'center' }}>{title}</Text>
         <Text style={{ ...textStyle.small, color: c.textSecondary, textAlign: 'center' }}>{sub}</Text>
@@ -276,8 +280,8 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
         {info.exam && <ReadyGain g={info.exam} boss={warrior} />}
         {under && <Text style={{ ...textStyle.small, color: c.textSecondary, marginTop: 10 }}>{under}</Text>}
 
-        {/* Progress chips: hidden when 0 */}
-        {!isBonus && (info.rescued > 0 || info.gained > 0 || !!info.exam?.earned.length) && (
+        {/* Progress chips: hidden when 0 (the night's last screen: only the gear, the card says the rest) */}
+        {!isBonus && ((!info.finished && (info.rescued > 0 || info.gained > 0)) || !!info.exam?.earned.length) && (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 8 }}>
             {/* A gear checkpoint crossed tonight (announced once) */}
             {info.exam?.earned.map((k) => (
@@ -285,19 +289,26 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
                 <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.goodText }}>{t(`${gearLabel(k, !warrior)} earned ✓`, `${gearLabel(k, !warrior)} 획득 ✓`)}</Text>
               </View>
             ))}
-            {info.rescued > 0 && (
+            {!info.finished && info.rescued > 0 && (
               <View style={{ backgroundColor: c.goodBg, borderWidth: 1, borderColor: c.goodEdge, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 }}>
                 <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.goodText }}>{t(`${info.rescued} ${info.rescued === 1 ? 'word' : 'words'} rescued`, `단어 ${info.rescued}개 구출`)}</Text>
               </View>
             )}
-            {info.gained > 0 && (
+            {!info.finished && info.gained > 0 && (
               <Glass radius={10} blur={false} style={{ paddingHorizontal: 10, paddingVertical: 5 }}>
                 <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.textSecondary }}>{t(`+${info.gained} remembered`, `+${info.gained} 기억함`)}</Text>
               </Glass>
             )}
           </View>
         )}
+        {/* What tonight did, after the scene (fades up with the meter) */}
+        {info.finished && (
+          <Animated.View style={{ alignSelf: 'stretch', marginTop: 12, opacity: meter }}>
+            <TonightSummary hideExam={!!info.exam} />
+          </Animated.View>
+        )}
       </Pressable>
+      </ScrollView>
 
       {/* One button; everything else is quiet */}
       <View style={{ gap: 8 }}>

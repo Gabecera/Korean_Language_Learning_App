@@ -182,7 +182,7 @@ const LOCAL_TABLES = [
   'tricky_words', 'mastery_checks', 'writing_entries', 'cards', 'review_log', 'homework_sessions', 'homework_done', 'app_settings',
 ] as const;
 // Phone-only tables that point at the replaced data: emptied (rebuilt or no longer meaningful)
-const CLEAR_ALWAYS = ['pending_deletes', 'pending_group_deletes', 'prep_days'];
+const CLEAR_ALWAYS = ['pending_deletes', 'pending_group_deletes', 'prep_days', 'tonight_words'];
 const CLEAR_OTHER_ACCOUNT = ['mastery_later', 'prep_known', 'quiz_misses', 'exam_readiness', 'heard', 'tricky_activities'];
 
 const ms = (v: unknown): number | null => (v === null || v === undefined ? null : typeof v === 'number' ? v : Date.parse(String(v)));

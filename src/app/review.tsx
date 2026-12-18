@@ -49,6 +49,8 @@ import { homeworkSecondsPerWord, reviewSecondsPerCard } from '../lib/timing';
 import { markStreakDay } from '../lib/streak';
 import { homeworkPart, type MeterPart } from '../lib/today';
 import { catchupOverLimit } from '../lib/catchup';
+import { TonightSummary } from '../components/tonight-summary';
+import { nightFinished } from '../lib/tonight-summary';
 import { HomeworkMoment } from '../components/homework-moment';
 import { isDev } from '../lib/dev';
 import { CRAM_COMES_BACK, cramWords } from '../lib/cram';
@@ -550,6 +552,7 @@ export default function ReviewScreen() {
       minutesLeft: parts.filter((p) => !p.done && !p.homework).reduce((m, p) => m + p.minutes, 0),
       next: nextWave !== null && nextWave < 4 ? WAVE_NAMES[nextWave] : null,
       exam: last && !practice ? tonightGain(windowExam()) : null, // once a night, only when it went up
+      finished: last && !practice && nightFinished(),
       practice,
       boss: st ? { name: examTitle(st.exam), gear: CHECKPOINTS.filter((_, i) => earnedGear(share)[i]).map((cp) => cp.key) } : null,
     };
@@ -914,6 +917,7 @@ export default function ReviewScreen() {
               ))}
             </View>
           )}
+          {hw?.kind === 'catchup' && <TonightSummary />}
           {hw && (
             <Glass radius={24} blur={false} style={{ alignSelf: 'stretch', padding: 16, gap: 10 }}>
               <Text style={{ ...typography.label, color: c.muted }}>{examMode ? tr('Still shaky', '아직 불안한 단어') : tr('Tricky words', '어려운 단어')} ({tricky.length})</Text>
@@ -1053,6 +1057,7 @@ export default function ReviewScreen() {
               ? tr(`${hwMin} min of homework left, due tomorrow.`, `숙제 ${hwMin}분 남았어요. 내일까지예요.`)
               : tr('The rest moves to the next 2 nights. Today counts for your streak.', '나머지는 이틀에 나눠서 해요. 오늘도 연속 기록에 들어가요.')}
           </Text>
+          <View style={{ alignSelf: 'stretch', marginTop: 8 }}><TonightSummary always /></View>
         </View>
         <GlowButton label={tr('Back to home', '홈으로')} onPress={() => nav.back()} />
       </View>
@@ -1098,6 +1103,7 @@ export default function ReviewScreen() {
           <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
             {tr(`${doneCount} ${doneCount === 1 ? 'word' : 'words'} that would have come up while you're away.`, `자리 비울 때 나올 단어 ${doneCount}개를 미리 했어요.`)}
           </Text>
+          <View style={{ alignSelf: 'stretch', marginTop: 8 }}><TonightSummary /></View>
         </View>
         <GlowButton label={tr('Back to home', '홈으로')} onPress={() => nav.back()} />
       </View>
@@ -1164,6 +1170,7 @@ export default function ReviewScreen() {
     const fresh = newWordStatus(words);
     const blockedByLimit = newMode && fresh.waiting > 0 && fresh.limitReached;
     const newLeft = wavesMode ? newWordsSession(tonightWords(words)).length : 0;
+    const newLeftHere = newMode ? newWordsSession(tonightWords(allWords())).length : 0; // New words left anywhere = tonight isn't finished
     const r = wavesMode && total > 0 ? readiness() : null; // after this session's answers
     const againIds = practice && idsParam ? idsParam.split(',') : wavesMode ? requiredReviewedToday(words) : newMode ? reviewedIds : [];
     const bonus = !bonusOffered ? []
@@ -1211,6 +1218,7 @@ export default function ReviewScreen() {
                 ? tr(`You finished today's ${total} cards in ${group.name}.`, `${group.name}의 오늘 카드 ${total}장을 끝냈어요.`)
                 : tr(`Nothing is due in ${group.name} right now.`, `${group.name}에 지금 할 복습이 없어요.`)}
           </Text>
+          {newMode && total > 0 && newLeftHere === 0 && <View style={{ alignSelf: 'stretch', marginTop: 4 }}><TonightSummary /></View>}
           {r && <View style={{ alignSelf: 'stretch', marginTop: 4 }}><ReadinessBar r={r} /></View>}
           {wavesMode && phase === 'required' && !!waves?.leftover && waves.budget && (
             <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
