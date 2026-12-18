@@ -36,7 +36,12 @@
       "expo-audio",
       "expo-sqlite",
       "expo-asset",
-      ["expo-notifications", { "enableRemoteNotifications": false }],
+      [
+        "expo-notifications",
+        {
+          "enableRemoteNotifications": false
+        }
+      ],
       [
         "expo-font",
         {
@@ -47,7 +52,8 @@
             "./assets/fonts/pretendard/Pretendard-Bold.otf"
           ]
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true,
