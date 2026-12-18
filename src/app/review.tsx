@@ -36,6 +36,8 @@ import { RELEARN_WINDOW_MS, SUPPORT_EMAIL } from '../lib/settings';
 import { cachedSource, prefetchAll } from '../lib/audio-cache';
 import { typography, useTheme } from '../constants/colors';
 import { SymbolView } from 'expo-symbols';
+import { Button as UIButton, Host, Image as UIImage, Menu } from '@expo/ui/swift-ui';
+import { accessibilityLabel as uiLabel, contentShape, frame, shapes } from '@expo/ui/swift-ui/modifiers';
 import { SrsButton } from '../components/SrsButton';
 import { MEMORY_WAIT_MS, MemoryBar, type MemoryResult } from '../components/memory-bar';
 import { SoundWave } from '../components/sound-wave';
@@ -831,7 +833,7 @@ export default function ReviewScreen() {
     setTurn((t) => t + 1);
   }
 
-  // "I know it ✓" (study schedule Batch 1): the word becomes an Already-know word (track 'known'), so it
+  // "I know it" under ••• (study schedule Batch 1): the word becomes an Already-know word (track 'known'), so it
   // leaves homework and Today's review for good. No rating. Undo puts the track and the card back.
   function markKnownHere() {
     if (flushHeld() || !card) return;
@@ -1350,7 +1352,8 @@ export default function ReviewScreen() {
     );
   }
 
-  const voiceNumber = variant ? variants.findIndex((v) => v.id === variant.id) + 1 : 0;
+  // "I know it": words you added (not built-in), in Today's review, New words, homework and prep
+  const canKnow = !noSave && card.id.startsWith('u') && card.track !== 'known' && (wavesMode || newMode || homework || prepMode);
 
   // Progress and button hints: homework counts finished words, Review counts cards
   const progressDone = hw ? hw.state.done.length : doneCount;
@@ -1372,7 +1375,7 @@ export default function ReviewScreen() {
     <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <Stack.Screen options={{ headerShown: false }} />
 
-      {/* Top row: glass ✕, the group in a glass pill, glass ✎ (written side only, so the audio side never gives the word away) */}
+      {/* Top row: glass ✕, the group in a glass pill, glass ••• (written side only, so the audio side never gives the word away) */}
       <View style={styles.nav}>
         <Glass radius={20} onPress={close} accessibilityRole="button" accessibilityLabel={tr('Close', '닫기')} hitSlop={8}
           style={styles.roundButton}>
@@ -1381,10 +1384,24 @@ export default function ReviewScreen() {
         <Glass radius={16} style={{ flexShrink: 1, paddingHorizontal: 14, paddingVertical: 7 }}>
           <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{group.name}</Text>
         </Glass>
+        {/* Each choice first saves a rating that's still waiting (once); the card is then gone, so the choice does nothing */}
         {side === 'written' ? (
-          <Glass radius={20} onPress={() => { if (!flushHeld()) nav.push({ pathname: '/edit-word', params: { id: card.id } }); }} accessibilityRole="button"
-            accessibilityLabel={tr('Edit word', '단어 수정')} hitSlop={8} style={styles.roundButton}>
-            <SymbolView name="pencil" size={16} weight="semibold" tintColor={c.ink} />
+          <Glass radius={20} style={styles.roundButton}>
+            <Host matchContents>
+              <Menu modifiers={[uiLabel(tr('More options', '더 보기'))]}
+                label={<UIImage systemName="ellipsis" size={17} color={c.ink} modifiers={[frame({ width: 40, height: 40 }), contentShape(shapes.circle())]} />}>
+                {canKnow && <UIButton label={tr('I know it', '알아요')} systemImage="checkmark.circle" onPress={markKnownHere} />}
+                <UIButton label={showTranslation ? tr('Hide translation', '번역 숨기기') : tr('Show translation', '번역 보기')} systemImage="character.bubble"
+                  onPress={() => { if (!flushHeld()) setShowTranslation((v) => !v); }} />
+                <UIButton label={tr('Hint', '힌트')} systemImage="lightbulb" onPress={() => { if (!flushHeld()) nav.push({ pathname: '/hints', params: { ids: card.id } }); }} />
+                <UIButton label={tr('Real speech', '실제 말하기')} systemImage="headphones"
+                  onPress={() => { if (flushHeld()) return; stopAll(); nav.push({ pathname: '/mastery', params: { id: card.id, from: 'review' } }); }} />
+                <UIButton label={tr('Edit word', '단어 수정')} systemImage="pencil" onPress={() => { if (!flushHeld()) nav.push({ pathname: '/edit-word', params: { id: card.id } }); }} />
+                <UIButton label={tr('Report a problem', '문제 신고')} systemImage="flag" onPress={() => { if (!flushHeld()) report(); }} />
+              </Menu>
+            </Host>
+            {/* While the bar shows what the rating did: a tap here saves it instead of opening the menu */}
+            {memory && <Pressable accessible={false} onPress={() => flushHeld()} style={StyleSheet.absoluteFill} />}
           </Glass>
         ) : <View style={{ width: 40 }} />}
       </View>
@@ -1490,31 +1507,12 @@ export default function ReviewScreen() {
         // ---------- 02 · Written side ----------
         <View style={styles.body}>
           <ScrollView contentContainerStyle={{ alignItems: 'center', gap: 12, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
-            <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>{card.word}</Text>
-            <Glass radius={16} blur={false} onPress={() => play('word')} accessibilityRole="button" accessibilityLabel={tr('Replay the word', '단어 다시 듣기')}
-              style={styles.smallPill}>
-              <SymbolView name="speaker.wave.2.fill" size={13} tintColor={c.ink} />
-              <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{tr('Replay', '다시 듣기')}</Text>
-            </Glass>
-            <Text style={{ ...textStyle.note, color: c.textSecondary }}>
-              {!variant ? tr('Phone voice (recordings not made yet)', '휴대폰 음성 (녹음이 아직 없어요)')
-                : voiceNumber === 0 ? tr(variant.label, `사전 · 예문 ${voiceName(variant.label.replace(/^Dictionary · sentence /, ''))}`) // the dictionary voice (not one of the numbered voices)
-                : tr(`${variant.label} · voice ${voiceNumber} of ${variants.length}`, `${voiceName(variant.label)} · 목소리 ${voiceNumber}/${variants.length}`)}
-            </Text>
-            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
-              <Glass radius={16} blur={false} onPress={() => nav.push({ pathname: '/hints', params: { ids: card.id } })}
-                accessibilityRole="button" accessibilityLabel={tr('Hint: hanja for this word', '힌트: 이 단어의 한자')} style={styles.smallPill}>
-                <SymbolView name="lightbulb" size={13} tintColor={c.ink} />
-                <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{tr('Hint', '힌트')}</Text>
-              </Glass>
-              <Glass radius={16} blur={false} onPress={() => { stopAll(); nav.push({ pathname: '/mastery', params: { id: card.id, from: 'review' } }); }}
-                accessibilityRole="button" accessibilityLabel={tr('Test this word in real speech', '실제 말하기에서 이 단어 확인')} style={styles.smallPill}>
-                <SymbolView name="headphones" size={13} tintColor={c.ink} />
-                <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{tr('Real speech', '실제 말하기')}</Text>
-              </Glass>
-              <Glass radius={16} blur={false} onPress={report} accessibilityRole="button" accessibilityLabel={tr('Report a problem', '문제 신고')} style={styles.smallPill}>
-                <SymbolView name="flag" size={13} tintColor={c.textSecondary} />
-                <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.textSecondary }}>{tr('Report', '신고')}</Text>
+            {/* The word with a small replay button; everything else about the word is under ••• */}
+            <View style={styles.wordRow}>
+              <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink, flexShrink: 1, textAlign: 'center' }]}>{card.word}</Text>
+              <Glass radius={18} blur={false} onPress={() => play('word')} hitSlop={6} accessibilityRole="button" accessibilityLabel={tr('Replay the word', '단어 다시 듣기')}
+                style={styles.iconButton}>
+                <SymbolView name="speaker.wave.2.fill" size={15} tintColor={c.ink} />
               </Glass>
             </View>
             <Text style={{ ...textStyle.body, color: c.ink, textAlign: 'center' }}>{card.meaning}</Text>
@@ -1534,36 +1532,21 @@ export default function ReviewScreen() {
             <Glass radius={24} blur={false} style={{ alignSelf: 'stretch', padding: 16, gap: 8 }}>
               <View style={styles.exampleHead}>
                 <Text style={{ ...typography.label, color: c.muted }}>{tr('Example', '예문')}</Text>
-                <Glass radius={14} blur={false} onPress={() => play('sentence')} accessibilityRole="button" accessibilityLabel={tr('Play sentence', '예문 듣기')}
-                  style={[styles.smallPill, { paddingVertical: 5 }]}>
-                  <SymbolView name="play.fill" size={11} tintColor={c.ink} />
-                  <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{tr('Play sentence', '예문 듣기')}</Text>
+                <Glass radius={18} blur={false} onPress={() => play('sentence')} hitSlop={6} accessibilityRole="button" accessibilityLabel={tr('Play sentence', '예문 듣기')}
+                  style={styles.iconButton}>
+                  <SymbolView name="play.fill" size={13} tintColor={c.ink} />
                 </Glass>
               </View>
               <Text style={{ ...textStyle.sentence, color: c.ink }}>{card.sentenceKo}</Text>
               {showTranslation && (
                 <Text selectable style={{ ...textStyle.small, color: c.textSecondary }}>
-                  {card.sentenceEn || tr('No translation yet. Add one with ✎ Edit.', '아직 번역이 없어요. ✎ 수정에서 추가하세요.')}
+                  {card.sentenceEn || tr('No translation yet. Add one with ••• → Edit word.', '아직 번역이 없어요. ••• → 단어 수정에서 추가하세요.')}
                 </Text>
               )}
-              <Pressable onPress={() => setShowTranslation((v) => !v)} hitSlop={8} accessibilityRole="button">
-                <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.textSecondary }}>
-                  {showTranslation ? tr('Hide translation', '번역 숨기기') : tr('Show translation (English)', '번역 보기 (영어)')}
-                </Text>
-              </Pressable>
             </Glass>
           </ScrollView>
 
           <View style={{ gap: 8, paddingTop: 8 }}>
-            {/* I know it ✓: words you added (not built-in), in Today's review, New words, homework and prep */}
-            {card && !noSave && card.id.startsWith('u') && card.track !== 'known' && (wavesMode || newMode || homework || prepMode) && (
-              <Glass radius={18} blur={false} onPress={markKnownHere}
-                accessibilityRole="button"
-                accessibilityLabel={tr('I know it: this word won\'t come up anymore', '알아요: 이 단어는 이제 안 나와요')}
-                style={{ alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 16 }}>
-                <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{tr('I know it ✓', '알아요 ✓')}</Text>
-              </Glass>
-            )}
             {movesSchedule && sched && (
               <MemoryBar key={`${card.id}-${turn}`} days={sched.isNew ? 0 : sched.card.stability} isNew={sched.isNew} result={memory} />
             )}
@@ -1598,7 +1581,8 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14 },
   hint: { ...textStyle.small },
   row: { flexDirection: 'row', gap: 8 },
-  smallPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 13, paddingVertical: 7 },
+  wordRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, alignSelf: 'stretch' },
+  iconButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   input: { ...textStyle.body, fontFamily: font.medium, minHeight: 54, borderWidth: 1, borderRadius: 18, borderCurve: 'continuous', paddingHorizontal: 18 },
   capsule: { minHeight: 52, borderRadius: 26, borderCurve: 'continuous', borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
   capsuleText: { ...textStyle.small, fontFamily: font.semibold },
