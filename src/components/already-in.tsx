@@ -8,11 +8,12 @@ import { font, textStyle } from '@/constants/typography';
 // "식당 is already in 발음 연습 · Unit 2." (Add words, Dec 13; one word in two units, Dec 17):
 // - linkTo set (the word can also go where you're adding): the main choice "Add to Unit 5 too" keeps one word
 //   and one card in both units; Move it here and Delete the original stay as smaller choices.
-// - here: it's already in this unit, so nothing to choose.
+// - here = where you're adding ("발음 연습 · Unit 2", or just the folder when it has no unit): it's already there, so
+//   nothing to choose.
 // All choices offer Undo.
-export function AlreadyIn({ word, where, onMove, onDelete, linkTo, onLink, here = false, small = false }: {
+export function AlreadyIn({ word, where, onMove, onDelete, linkTo, onLink, here = null, small = false }: {
   word: string; where: string; onMove: () => void; onDelete: () => void;
-  linkTo?: string | null; onLink?: () => void; here?: boolean; small?: boolean;
+  linkTo?: string | null; onLink?: () => void; here?: string | null; small?: boolean;
 }) {
   const c = useTheme();
   const btn = { ...capsule(c), minHeight: small ? 34 : 40, paddingHorizontal: small ? 12 : 16 };
@@ -22,7 +23,7 @@ export function AlreadyIn({ word, where, onMove, onDelete, linkTo, onLink, here 
     return (
       <View style={{ borderRadius: 16, borderCurve: 'continuous', ...box }}>
         <Text selectable style={{ ...(small ? textStyle.note : textStyle.small), color: c.amberText }}>
-          {t(`${word} is already in this unit.`, `${josa(word, '은', '는')} 이미 이 단원에 있어요.`)}
+          {t(`${word} is already in ${here}.`, `${josa(word, '은', '는')} 이미 ${here}에 있어요.`)}
         </Text>
       </View>
     );

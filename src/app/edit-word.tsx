@@ -10,13 +10,14 @@ import { GlowButton } from '../components/glass/glow-button';
 import { CloseButton, capsule, glassCard, glassInput } from '../components/glass/form';
 import { audio } from '../data/audio-manifest';
 import { getGroups, originalWord, placeName } from '../lib/groups';
-import { deleteWordSoon, getSet, isUserWord, saveWordEdit, setTrack, undoDeleteWord, wordPlaces } from '../lib/user-words';
+import { deleteWordSoon, getSet, haeyoChecked, isUserWord, saveWordEdit, setTrack, undoDeleteWord, wordPlaces } from '../lib/user-words';
+import { HaeyoField } from '../components/haeyo-field';
 import { TRACKS, TrackPicker } from '../components/track-picker';
 import type { Track } from '../data/words';
 import { offerUndo } from '../lib/undo';
 import { addReport } from '../lib/db';
 import { SUPPORT_EMAIL } from '../lib/settings';
-import { examplesFor, searchWord, senseMeaning, sentencesWith, type Sense } from '../lib/krdict';
+import { examplesFor, haeyoByMeaning, haeyoFor, searchWord, senseMeaning, sentencesWith, type Sense } from '../lib/krdict';
 import { pastChecks, type MasteryCheck } from '../lib/mastery';
 import { josa, locale, t as tr } from '../lib/i18n';
 import { Text, TextInput } from '@/components/ui/text';
@@ -41,6 +42,11 @@ export default function EditWordScreen() {
   const [problem, setProblem] = useState<string | null>(null);
   // Keep / Quiz only / Already know: only words you added in the app
   const [userWord] = useState(() => (found ? isUserWord(found.w.id) : false));
+  // Its 해요체 form (text null = not a verb or adjective), and the word it belongs to: after the word changes the old
+  // form is never shown or saved. forWord null = never checked, so the first lookup fills it in.
+  const [haeyo, setHaeyo] = useState<{ forWord: string | null; text: string | null; options: string[] }>(() => ({
+    forWord: found && haeyoChecked(found.w.id) ? found.w.word : null, text: found?.w.haeyo ?? '', options: [],
+  }));
   // Every unit the word is in (one word in two units): "발음 연습 · Unit 2 · Set 1"
   const [places] = useState(() => (found ? wordPlaces(found.w.id).map((p) => {
     const set = p.setId ? getSet(p.setId) : null;
@@ -59,6 +65,10 @@ export default function EditWordScreen() {
   // Dictionary sentences from any entry that use the word (also works for phrases and idioms)
   const [usedIn, setUsedIn] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const haeyoNow = haeyo.forWord === word.trim();
+  // Shown for verbs and adjectives: not for a noun that ends in 다 (바다), unless it has a form saved
+  const verbNow = word.trim().endsWith('다') && !(haeyoNow && haeyo.text === null)
+    && ((haeyoNow && !!haeyo.text) || !senses.length || senses.some((s) => s.pos === '동사' || s.pos === '형용사'));
   const lookupId = useRef(0); // ignores answers to older lookups after you keep typing
   const lookedUp = useRef<string | null>(null);
   const [lookupNote, setLookupNote] = useState<string | null>(null);
@@ -78,6 +88,12 @@ export default function EditWordScreen() {
       if (id !== lookupId.current) return;
       setSenses(found);
       setUsedIn(sentences);
+      if (userWord && found.length && q.trim() !== haeyo.forWord) {
+        haeyoByMeaning(found, q, meaning).then(({ form, options }) => {
+          // Unless you typed one for this word in the meantime
+          if (id === lookupId.current) setHaeyo((h) => (h.forWord === q.trim() ? h : { forWord: q.trim(), text: form, options }));
+        }, () => {});
+      }
       if (!found.length) {
         setLookupNote(sentences.length
           ? tr('Not a word in 한국어기초사전, but these dictionary sentences use it.', '한국어기초사전에 없는 단어지만, 이 단어를 쓴 사전 예문이 있어요.')
@@ -105,6 +121,10 @@ export default function EditWordScreen() {
     const pron = s.pron && s.pron.replace(/\s/g, '') !== word.trim().replace(/\s/g, '') ? `  [${s.pron}]` : '';
     setMeaning(`${senseMeaning(s)}${pron}`);
     loadExamples(s);
+    // The form of the entry you picked (걷다 walk → 걸어요, roll up → 걷어요)
+    const q = word.trim();
+    const id = lookupId.current;
+    if (userWord) haeyoFor(s, q).then((form) => { if (form !== null && id === lookupId.current) setHaeyo({ forWord: q, text: form, options: [] }); }, () => {});
   }
 
   if (!found) {
@@ -144,7 +164,8 @@ export default function EditWordScreen() {
       setProblem(tr('The word, meaning and example sentence can’t be empty.', '단어, 뜻, 예문은 비워 둘 수 없어요.'));
       return;
     }
-    saveWordEdit(found!.w.id, { word, meaning, sentenceKo, sentenceEn });
+    // Not looked up yet for this word = null: Settings → Check 해요체 forms asks later
+    saveWordEdit(found!.w.id, { word, meaning, sentenceKo, sentenceEn, haeyo: haeyoNow ? haeyo.text ?? '' : null });
     if (userWord) setTrack([found!.w.id], track);
     nav.back();
   }
@@ -206,6 +227,10 @@ export default function EditWordScreen() {
         autoCorrect={false} autoCapitalize="none" style={[input, { ...textStyle.heading, fontFamily: font.semibold }]} />
       <Text style={label}>{tr('MEANING', '뜻')}</Text>
       <TextInput value={meaning} onChangeText={setMeaning} style={input} />
+      {userWord && verbNow && (
+        <HaeyoField value={haeyoNow ? haeyo.text ?? '' : ''} options={haeyoNow ? haeyo.options : []}
+          onChange={(text) => setHaeyo((h) => ({ forWord: word.trim(), text, options: h.options }))} />
+      )}
       <Text style={label}>{tr('EXAMPLE SENTENCE (해요체)', '예문 (해요체)')}</Text>
       <TextInput value={sentenceKo} onChangeText={setSentenceKo} multiline style={[input, textStyle.sentenceSmall, { minHeight: 60 }]} />
 

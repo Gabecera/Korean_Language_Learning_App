@@ -25,6 +25,7 @@ import {
   getDailyGoal, setDailyGoal, DAILY_GOAL_MAX, getStarterWords, setStarterWords,
   USE_TRICKY_MAX, getUseTrickyCount, setUseTrickyCount,
 } from '../lib/settings';
+import { uncheckedHaeyo } from '../lib/user-words';
 import { resetTodayGoals } from '../lib/daily-goal';
 import { reloadAppAsync } from 'expo';
 import { getUiLanguage, setUiLanguage, type UiLanguage } from '../lib/settings';
@@ -56,6 +57,9 @@ export default function SettingsScreen() {
   const [newPerDay, setNew] = useState(() => getNewPerDay());
   const [reviewLimit, setReviewLimit] = useState(() => getReviewsPerDay());
   const [starter, setStarter] = useState(() => getStarterWords());
+  // Verbs and adjectives without a checked 해요체 form (counted again when you come back from the list)
+  const [haeyoLeft, setHaeyoLeft] = useState(() => uncheckedHaeyo().length);
+  useFocusEffect(useCallback(() => setHaeyoLeft(uncheckedHaeyo().length), []));
   const [useTricky, setUseTricky] = useState(() => getUseTrickyCount());
   const [targetRecall, setRecall] = useState(() => getTargetRecall());
   function changeRecall(n: number) {
@@ -312,6 +316,19 @@ export default function SettingsScreen() {
           {t('Practice words that come with the app, for free time. Your progress on them is kept when they’re off.',
             '앱에 들어 있는 연습용 단어예요. 시간 날 때 해 보세요. 꺼 두어도 진도는 남아 있어요.')}
         </Text>
+
+        {haeyoLeft > 0 && (
+          <>
+            <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
+            <Pressable onPress={() => nav.push('/haeyo-forms' as Href)} accessibilityRole="button"
+              style={({ pressed }) => [row, { minHeight: 36, opacity: pressed ? 0.6 : 1 }]}>
+              <Text style={{ ...textStyle.small, color: c.ink, flex: 1 }}>
+                {t('Check 해요체 forms', '해요체 형태 확인')} <Text style={{ color: c.textSecondary }}>{t(`· ${haeyoLeft} verb${haeyoLeft === 1 ? '' : 's'}`, `· 동사 ${haeyoLeft}개`)}</Text>
+              </Text>
+              <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
+            </Pressable>
+          </>
+        )}
       </View>
 
       <Text style={label}>{t('REMINDER', '알림')}</Text>

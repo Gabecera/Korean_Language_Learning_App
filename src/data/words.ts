@@ -16,6 +16,7 @@ export type Word = {
   meaning: string;
   sentenceKo: string; // 해요체
   sentenceEn: string;
+  haeyo?: string; // a verb's or adjective's 해요체 form (듣다 → 들어요); only words added in the app, missing = none saved
   unitId?: string | null; // words added in the app: which unit of the group (null = "No unit")
   setId?: string | null; // and which homework set of that unit (null only for "No unit" words)
   track?: Track; // words added in the app; missing = 'keep'

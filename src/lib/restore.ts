@@ -255,10 +255,10 @@ function insertAll(b: Backup) {
     (r) => [text(r.id), text(r.group_id), text(r.name), Number(r.position ?? 0), ms(r.quiz_date), text(r.book), ms(r.created_at), ms(r.updated_at) ?? now]);
   run('INSERT INTO homework_sets (id, group_id, unit_id, name, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)', t.user_homework_sets,
     (r) => [text(r.id), text(r.group_id), text(r.unit_id), text(r.name), Number(r.position ?? 0), ms(r.created_at), ms(r.updated_at) ?? now]);
-  run(`INSERT INTO user_words (id, group_id, unit_id, set_id, track, word, meaning, sentence_ko, sentence_en, sentence_en_auto, level, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.user_words,
+  run(`INSERT INTO user_words (id, group_id, unit_id, set_id, track, word, meaning, sentence_ko, sentence_en, sentence_en_auto, level, haeyo, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.user_words,
     (r) => [text(r.id), text(r.group_id), text(r.unit_id), text(r.set_id), text(r.track) ?? 'keep', text(r.word), text(r.meaning) ?? '',
-      text(r.sentence_ko) ?? '', text(r.sentence_en) ?? '', text(r.sentence_en_auto), text(r.level), ms(r.created_at)]);
+      text(r.sentence_ko) ?? '', text(r.sentence_en) ?? '', text(r.sentence_en_auto), text(r.level), text(r.haeyo), ms(r.created_at)]);
   run('INSERT INTO word_links (id, word_id, group_id, unit_id, set_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', t.user_word_links,
     (r) => [text(r.id), text(r.word_id), text(r.group_id), text(r.unit_id), text(r.set_id), ms(r.created_at) ?? now]);
   run('INSERT INTO word_overrides (word_id, word, meaning, sentence_ko, sentence_en, deleted) VALUES (?, ?, ?, ?, ?, ?)', t.word_edits,

@@ -8,7 +8,8 @@ import { supabase } from './supabase';
 import { t } from './i18n';
 
 // origin = 원어: hanja for Sino-Korean words (e.g. 學校), the source word for loanwords, '' for native words
-export type Sense = { code: string; word: string; order: string; en: string; enDef: string; ko: string; pron: string; level: string; origin: string };
+// pos = 품사 (동사, 형용사, 명사…)
+export type Sense = { code: string; word: string; pos: string; order: string; en: string; enDef: string; ko: string; pron: string; level: string; origin: string };
 
 // The English meaning to show for a sense. For endings and other affixes (-래요, -댁) the dictionary's
 // short "translation" is only the romanization (-raeyo), so use the English definition instead.
@@ -81,6 +82,7 @@ export async function searchWord(word: string): Promise<Sense[]> {
     blocks(item, 'sense').map((s) => ({
       code: field(item, 'target_code'),
       word: field(item, 'word'),
+      pos: field(item, 'pos'),
       order: field(s, 'sense_order'),
       en: field(s, 'trans_word'),
       enDef: field(s, 'trans_dfn'),
@@ -120,11 +122,23 @@ export async function sentencesWith(text: string): Promise<string[]> {
   return [];
 }
 
+// One dictionary entry in full. The last few are kept, so a word's examples and its 해요체 form are one lookup.
+const views = new Map<string, Promise<string>>();
+function viewEntry(code: string): Promise<string> {
+  const saved = views.get(code);
+  if (saved) return saved;
+  const xml = call('view', { method: 'target_code', q: code });
+  views.set(code, xml);
+  xml.catch(() => views.delete(code)); // a failed lookup is asked again
+  if (views.size > 20) views.delete(views.keys().next().value!);
+  return xml;
+}
+
 // Every example of one dictionary entry, meaning by meaning, in the dictionary's order.
 // type: 문장 (sentence), 대화 (one line of a dialogue; a dialogue's lines come one after another), 구 (phrase)…
 export type EntryExample = { type: string; text: string };
 export async function entryExamples(code: string): Promise<{ order: string; en: string; examples: EntryExample[] }[]> {
-  const xml = await call('view', { method: 'target_code', q: code });
+  const xml = await viewEntry(code);
   return blocks(xml, 'sense_info').map((s) => ({
     order: field(s, 'sense_order'),
     en: field(s, 'trans_word'),
@@ -141,7 +155,7 @@ export async function examplesWith(text: string): Promise<{ code: string; text: 
 // Example sentences for one meaning, 해요체 ones first
 // matchWord: the word the sentence must contain (defaults to the dictionary headword)
 export async function examplesFor(sense: Sense, matchWord = sense.word): Promise<string[]> {
-  const xml = await call('view', { method: 'target_code', q: sense.code });
+  const xml = await viewEntry(sense.code);
   const infos = blocks(xml, 'sense_info');
   const info =
     infos.find((s) => sense.order && field(s, 'sense_order') === sense.order) ??
@@ -155,4 +169,61 @@ export async function examplesFor(sense: Sense, matchWord = sense.word): Promise
     .filter((t) => containsWord(t, matchWord.replace(/^-|-$/g, '')));
   const haeyo = sentences.filter((t) => /요[.?!]?$/.test(t));
   return [...haeyo, ...sentences.filter((t) => !haeyo.includes(t))];
+}
+
+// ---------- The 해요체 form of verbs and adjectives (듣다 → 들어요) ----------
+// Only ever the dictionary's own form (활용) + 요, never worked out from the spelling.
+// Tested by scripts/test-haeyo.mjs.
+
+const squash = (s: string) => s.replace(/\s/g, '');
+// A verb or adjective entry spelled exactly like the word (드시다 is listed under 들다: not its form)
+const conjugates = (s: Sense, word: string) =>
+  (s.pos === '동사' || s.pos === '형용사') && squash(s.word) === squash(word) && s.word !== '이다' && s.word !== '아니다';
+
+// The dictionary doesn't label its forms (듣는, 들어, 들으니, 듣습니다), so the 아/어 form is known by its ending:
+// no final consonant, one of the vowels an 아/어 form can end in (ㅏㅐㅑㅒㅓㅔㅕㅖㅘㅙㅝㅞ), and not -니다
+const AEO_VOWELS = new Set([0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 14, 15]);
+function isAeo(form: string): boolean {
+  const n = form.charCodeAt(form.length - 1) - 0xac00;
+  return n >= 0 && n < 11172 && n % 28 === 0 && AEO_VOWELS.has(Math.floor(n / 28) % 21) && !form.endsWith('니다');
+}
+
+// The entry's 아/어 form (its short form, 준말, when it has one: 마시어 → 마셔) + 요. '' = none, or two that differ.
+function haeyoFrom(view: string): string {
+  const forms = new Set<string>();
+  for (const c of blocks(view, 'conju_info')) {
+    const full = field(c, 'conjugation');
+    if (isAeo(full)) forms.add(field(c, 'abbreviation') || full);
+  }
+  return forms.size === 1 ? `${[...forms][0]}요` : '';
+}
+
+// The 해요체 form for the dictionary entry you picked. null = not a verb or adjective; '' = the dictionary
+// doesn't give one. Throws when the dictionary can't be reached.
+export async function haeyoFor(sense: Sense, word: string): Promise<string | null> {
+  return conjugates(sense, word) ? haeyoFrom(await viewEntry(sense.code)) : null;
+}
+
+const SMALL_WORDS = new Set(['a', 'an', 'the', 'to', 'of', 'in', 'on', 'at', 'up', 'be', 'is', 'or', 'and', 'for', 'with', 'one', 'not', 'something', 'someone']);
+const englishWords = (s: string) => new Set((s.toLowerCase().match(/[a-z]+/g) ?? []).filter((x) => !SMALL_WORDS.has(x)));
+
+// The same when no entry was picked (words already in the app, a pasted list): the entry whose English matches
+// the word's meaning. Several verbs can be spelled the same (걷다 → 걸어요 walk, 걷어요 roll up): when the meaning
+// doesn't tell which one and their forms differ, form is '' and options has the forms to choose from.
+export async function haeyoByMeaning(senses: Sense[], word: string, meaning: string): Promise<{ form: string | null; options: string[] }> {
+  const mine = englishWords(meaning);
+  const scores = new Map<string, number>(); // entry → how many of your words its best meaning has
+  const first = new Map<string, Sense>();
+  for (const s of senses) {
+    if (!conjugates(s, word)) continue;
+    if (!first.has(s.code)) first.set(s.code, s);
+    const n = [...englishWords(s.en || s.enDef)].filter((x) => mine.has(x)).length;
+    scores.set(s.code, Math.max(scores.get(s.code) ?? 0, n));
+  }
+  if (!first.size) return { form: null, options: [] };
+  const best = Math.max(...scores.values());
+  const forms: string[] = [];
+  for (const [code, s] of first) if (scores.get(code) === best) forms.push((await haeyoFor(s, word)) ?? '');
+  const different = [...new Set(forms)];
+  return different.length === 1 ? { form: different[0], options: [] } : { form: '', options: different.filter(Boolean) };
 }

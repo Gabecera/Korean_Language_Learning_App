@@ -8,11 +8,12 @@ import { existingWord, placeName, type ExistingWord } from '../lib/groups';
 import { addUserWord, deleteWordSoon, linkCheck, linkWord, moveWordHere, undoDeleteWord } from '../lib/user-words';
 import { offerUndo } from '../lib/undo';
 import { AlreadyIn } from './already-in';
+import { HaeyoField } from './haeyo-field';
 import type { Track, Word } from '../data/words';
 import { suggestTrack, type CourseLevel } from '../lib/course-settings';
 import { TRACKS, TrackPicker } from './track-picker';
 import { keepCost } from '../lib/stats';
-import { examplesFor, searchWord, senseMeaning, type Sense } from '../lib/krdict';
+import { examplesFor, haeyoByMeaning, haeyoFor, searchWord, senseMeaning, type Sense } from '../lib/krdict';
 
 import { josa, t as tr } from '../lib/i18n';
 import { Text, TextInput } from '@/components/ui/text';
@@ -30,6 +31,8 @@ type Row = {
   examples: string[];
   meaning: string;
   sentenceKo: string;
+  haeyo?: string | null;  // undefined = not looked up (checked later from Settings), null = not a verb or adjective
+  haeyoOptions?: string[]; // several verbs spelled the same and your English doesn't tell which
   level?: string;
   track: Track;
   on: boolean;
@@ -209,7 +212,7 @@ export function PasteList({ resolveTarget, target: peek, onAdded, defaultTrack, 
       update(r.key, { status: 'exists', ex, note: undefined, on: false });
       return;
     }
-    update(r.key, { status: 'loading', note: undefined, ex: undefined });
+    update(r.key, { status: 'loading', note: undefined, ex: undefined, haeyo: undefined, haeyoOptions: undefined });
     try {
       let senses = await searchWithRetry(r.word);
       let foundAs: string | undefined;
@@ -226,16 +229,21 @@ export function PasteList({ resolveTarget, target: peek, onAdded, defaultTrack, 
       const sense = bestSense(senses, r.hint, r.word);
       if (!sense) {
         const why = errors.length ? ` (${errors.join('; ')})` : '';
-        update(r.key, { status: 'missing', note: tr(`Looked up ${tried.join(', ')} in 한국어기초사전: nothing found${why}. Tap Try again, or fill in the meaning and sentence yourself.`, `한국어기초사전에서 ${josa(tried.join(', '), '을', '를')} 찾았지만 결과가 없어요${why}. 다시 시도를 누르거나 뜻과 예문을 직접 입력하세요.`), meaning: r.hint, on: false });
+        update(r.key, { status: 'missing', note: tr(`Looked up ${tried.join(', ')} in 한국어기초사전: nothing found${why}. Tap Try again, or fill in the meaning and sentence yourself.`, `한국어기초사전에서 ${josa(tried.join(', '), '을', '를')} 찾았지만 결과가 없어요${why}. 다시 시도를 누르거나 뜻과 예문을 직접 입력하세요.`), meaning: r.hint, haeyo: null, on: false });
         return;
       }
       const { examples, borrowed } = await examplesWithFallback(sense, senses, r.word);
+      // Your own English decides between verbs spelled the same (걷다, to walk → 걸어요)
+      const haeyo = await (r.hint.trim()
+        ? haeyoByMeaning(senses, r.word, r.hint)
+        : haeyoFor(sense, r.word).then((form) => ({ form, options: [] as string[] }))).catch(() => null);
       const asNote = foundAs ? tr(`Found under ${foundAs} (${r.word} is its polite form).`, `${josa(foundAs, '으로', '로')} 찾았어요 (${josa(r.word, '은', '는')} 높임말이에요).`) : undefined;
       update(r.key, {
         status: 'ready', senses, sense, examples,
         // Your English if you typed one; otherwise the dictionary's
         meaning: r.hint.trim() || meaningFor(sense, r.word),
         sentenceKo: examples[0] ?? '',
+        haeyo: haeyo?.form, haeyoOptions: haeyo?.options,
         level: sense.level || undefined,
         note: [asNote, !examples.length
           ? tr(`The dictionary has no example using ${r.word}. Type a sentence.`, `사전에 ${josa(r.word, '을', '를')} 쓴 예문이 없어요. 문장을 입력하세요.`)
@@ -266,13 +274,17 @@ export function PasteList({ resolveTarget, target: peek, onAdded, defaultTrack, 
   }
 
   async function chooseSense(r: Row, s: Sense) {
-    update(r.key, { sense: s, meaning: meaningFor(s, r.word), level: s.level || undefined, open: false, examples: [], sentenceKo: '' });
+    update(r.key, { sense: s, meaning: meaningFor(s, r.word), level: s.level || undefined, open: false, examples: [], sentenceKo: '', haeyo: undefined, haeyoOptions: undefined });
     const { examples, borrowed } = await examplesWithFallback(s, r.senses, r.word);
-    update(r.key, {
+    const haeyo = await haeyoFor(s, r.word).catch(() => undefined);
+    // Skipped if you've picked another meaning since
+    setRows((rs) => rs.map((x) => (x.key !== r.key || x.sense !== s ? x : {
+      ...x,
+      haeyo,
       examples, sentenceKo: examples[0] ?? '',
       note: !examples.length ? tr('The dictionary has no example for this meaning. Type a sentence.', '사전에 이 뜻의 예문이 없어요. 문장을 입력하세요.')
         : borrowed ? tr('This meaning has no example, so these are from another meaning. Check it fits.', '이 뜻에는 예문이 없어서 다른 뜻의 예문을 가져왔어요. 맞는지 확인하세요.') : undefined,
-    });
+    })));
   }
 
   const chosen = rows.filter((r) => r.on);
@@ -289,7 +301,7 @@ export function PasteList({ resolveTarget, target: peek, onAdded, defaultTrack, 
     const words = chosen.map((r) =>
       addUserWord(
         target.groupId,
-        { word: r.word, meaning: r.meaning.trim(), sentenceKo: r.sentenceKo.trim(), sentenceEn: '', level: r.level, track: r.track },
+        { word: r.word, meaning: r.meaning.trim(), sentenceKo: r.sentenceKo.trim(), sentenceEn: '', level: r.level, track: r.track, haeyo: r.haeyo === null ? '' : r.haeyo },
         target.unitId,
         target.setId,
       ),
@@ -366,7 +378,7 @@ export function PasteList({ resolveTarget, target: peek, onAdded, defaultTrack, 
           </View>
           {r.note && <Text style={{ ...textStyle.note, color: r.status === 'moved' ? c.goodText : c.amberText }}>{r.note}</Text>}
           {r.status === 'exists' && r.ex && (
-            <AlreadyIn small word={r.word} where={r.ex.where} here={linkInfo(r).check === 'here'} linkTo={linkInfo(r).to}
+            <AlreadyIn small word={r.word} where={r.ex.where} here={linkInfo(r).check === 'here' && peek ? placeName(peek.groupId, peek.unitId) : null} linkTo={linkInfo(r).to}
               onLink={() => linkRow(r)} onMove={() => moveRow(r)} onDelete={() => deleteOriginalRow(r)} />
           )}
           {(r.status === 'missing' || r.status === 'error') && !busy && (
@@ -378,6 +390,9 @@ export function PasteList({ resolveTarget, target: peek, onAdded, defaultTrack, 
             <>
               <TextInput value={r.meaning} onChangeText={(v) => update(r.key, { meaning: v })} placeholder={tr('Meaning in English', '영어 뜻')}
                 placeholderTextColor={c.muted} style={input} />
+              {typeof r.haeyo === 'string' && (
+                <HaeyoField value={r.haeyo} options={r.haeyoOptions} onChange={(v) => update(r.key, { haeyo: v })} />
+              )}
               <TextInput value={r.sentenceKo} onChangeText={(v) => update(r.key, { sentenceKo: v, on: r.on || !!v.trim() })} multiline
                 placeholder={tr('Example sentence (해요체)', '예문 (해요체)')} placeholderTextColor={c.muted} style={[input, textStyle.sentenceSmall]} />
               <View style={{ flexDirection: 'row', gap: 16 }}>

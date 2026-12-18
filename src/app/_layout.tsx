@@ -80,6 +80,7 @@ export default function RootLayout() {
         <Stack.Screen name="set/[id]" />
         <Stack.Screen name="edit-word" options={{ presentation: 'modal' }} />
         <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="haeyo-forms" options={{ presentation: 'modal' }} />
         <Stack.Screen name="progress" options={{ presentation: 'modal' }} />
         <Stack.Screen name="profile" options={{ presentation: 'modal' }} />
         <Stack.Screen name="add/[kind]" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.92] }} />

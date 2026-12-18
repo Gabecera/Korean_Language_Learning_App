@@ -16,8 +16,9 @@ import { AlreadyIn } from '../components/already-in';
 import { UndoToast } from '../components/undo-toast';
 import { offerUndo } from '../lib/undo';
 import type { Track, Word } from '../data/words';
-import { examplesFor, searchWord, senseMeaning, type Sense } from '../lib/krdict';
+import { examplesFor, haeyoFor, searchWord, senseMeaning, type Sense } from '../lib/krdict';
 import { explainWord } from '../lib/explain-word';
+import { HaeyoField } from '../components/haeyo-field';
 import { PasteList } from '../components/paste-list';
 import { groupSummaries, newWordBacklog } from '../lib/stats';
 import { t } from '../lib/i18n';
@@ -73,6 +74,9 @@ export default function AddWordsScreen() {
   const [sentenceKo, setSentenceKo] = useState('');
   const [sentenceEn, setSentenceEn] = useState('');
   const [level, setLevel] = useState<string | undefined>();
+  // 해요체 form: undefined = not looked up (checked later from Settings), null = not a verb or adjective
+  const [haeyo, setHaeyo] = useState<string | null | undefined>();
+  const choice = useRef(0); // ignores answers for a meaning or word you've already left
   // The chosen group's settings (a new group: the defaults) and this word's track
   const course = groupId === NEW ? COURSE_DEFAULTS : getCourseSettings(groupId);
   const [trackChoice, setTrackChoice] = useState<Track | null>(null); // null = the course's default
@@ -92,33 +96,29 @@ export default function AddWordsScreen() {
   const input = { ...glassInput(c), ...textStyle.small };
   const label = { ...typography.label, color: c.muted } as const;
 
-  async function choose(s: Sense) {
+  async function choose(s: Sense, q = word) {
+    const mine = ++choice.current;
     setPicked(s);
+    setHaeyo(undefined);
+    haeyoFor(s, q).then((form) => { if (mine === choice.current) setHaeyo(form); }, () => {});
     const pron = s.pron && s.pron.replace(/\s/g, '') !== query.trim().replace(/\s/g, '') ? `  [${s.pron}]` : '';
     setMeaning(`${senseMeaning(s)}${pron}`);
     setLevel(s.level || undefined);
     try {
       const ex = await examplesFor(s);
+      if (mine !== choice.current) return;
       setExamples(ex);
       setSentenceKo(ex[0] ?? '');
     } catch {
-      setExamples([]);
+      if (mine === choice.current) setExamples([]);
     }
   }
-
-  // Opened with a word: look it up once
-  const lookedUpParam = useRef(false);
-  useEffect(() => {
-    if (!params.word || lookedUpParam.current) return;
-    lookedUpParam.current = true;
-    void lookUp(params.word);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.word]);
 
   async function lookUp(word?: string) {
     const q = (word ?? query).trim();
     if (!q) return;
     setProblem(null); setAiNote(null); setSenses([]); setPicked(null); setExamples([]); setShowAll(false); setDupe(null);
+    choice.current++; setHaeyo(undefined);
     setWord(q); setMeaning(''); setSentenceKo(''); setSentenceEn(''); setLevel(undefined);
     const ex = existingWord(q);
     if (ex) { setDupe(ex); return; }
@@ -138,13 +138,22 @@ export default function AddWordsScreen() {
         }
       }
       setSenses(found);
-      if (found[0]) await choose(found[0]);
+      if (found[0]) await choose(found[0], q);
     } catch (e) {
       setProblem(t(`${(e as Error).message} You can still fill it in yourself below.`, `${(e as Error).message} 아래에 직접 입력할 수도 있어요.`));
     } finally {
       setBusy(false);
     }
   }
+
+  // Opened with a word: look it up once
+  const lookedUpParam = useRef(false);
+  useEffect(() => {
+    if (!params.word || lookedUpParam.current) return;
+    lookedUpParam.current = true;
+    void lookUp(params.word);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.word]);
 
   function add() {
     if (!word.trim() || !meaning.trim() || !sentenceKo.trim()) {
@@ -157,13 +166,14 @@ export default function AddWordsScreen() {
       targetId = createGroup();
     }
     const inUnit = targetId === groupId ? unitId : null;
-    const w = addUserWord(targetId, { word, meaning, sentenceKo, sentenceEn, level, track }, inUnit, inUnit ? setIdForAdd : undefined);
+    const w = addUserWord(targetId, { word, meaning, sentenceKo, sentenceEn, level, track, haeyo: haeyo === null ? '' : haeyo }, inUnit, inUnit ? setIdForAdd : undefined);
     setTrackChoice(null);
     setGroups(getGroups());
     setGroupId(targetId);
     setAdded((a) => [{ id: w.id, word: w.word, groupId: targetId }, ...a]);
     setBacklog(newWordBacklog());
     // Clear for the next word
+    choice.current++; setHaeyo(undefined);
     setQuery(''); setWord(''); setMeaning(''); setSentenceKo(''); setSentenceEn('');
     setSenses([]); setPicked(null); setExamples([]); setProblem(null); setAiNote(null); setLevel(undefined);
   }
@@ -441,7 +451,7 @@ export default function AddWordsScreen() {
         const linkTo = check !== 'yes' ? null
           : peek ? placeName(peek.groupId, peek.unitId, peek.groupId === dupe.groupId)
           : newGroupName.trim() || t('the new folder', '새 폴더');
-        return <AlreadyIn word={dupe.word.word} where={dupe.where} here={check === 'here'} linkTo={linkTo} onLink={linkHere} onMove={moveHere} onDelete={deleteOriginal} />;
+        return <AlreadyIn word={dupe.word.word} where={dupe.where} here={check === 'here' && peek ? placeName(peek.groupId, peek.unitId) : null} linkTo={linkTo} onLink={linkHere} onMove={moveHere} onDelete={deleteOriginal} />;
       })()}
       {aiNote && (
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start', padding: 12, borderRadius: 16, borderCurve: 'continuous', backgroundColor: c.amberBg, borderWidth: 1, borderColor: c.amberEdge }}>
@@ -483,6 +493,7 @@ export default function AddWordsScreen() {
           <Text style={label}>{t('CARD · TAP TO EDIT', '카드 · 눌러서 편집')}</Text>
           <TextInput value={meaning} onChangeText={setMeaning} placeholder={t('Meaning in English', '영어 뜻')}
             placeholderTextColor={c.muted} style={input} />
+          {typeof haeyo === 'string' && <HaeyoField value={haeyo} onChange={setHaeyo} />}
           <TextInput value={sentenceKo} onChangeText={setSentenceKo} placeholder={t('Example sentence (해요체)', '예문 (해요체)')} multiline
             placeholderTextColor={c.muted} style={[input, textStyle.sentenceSmall, { minHeight: 60 }]} />
           {examples.length > 1 && (

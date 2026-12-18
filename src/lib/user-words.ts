@@ -34,6 +34,9 @@ if (!wordColumns.includes('unit_id')) db.execSync('ALTER TABLE user_words ADD CO
 if (!wordColumns.includes('set_id')) db.execSync('ALTER TABLE user_words ADD COLUMN set_id TEXT');
 // Phase 4: keep (Today's review) / quiz (homework + exams only) / known (exams only)
 if (!wordColumns.includes('track')) db.execSync("ALTER TABLE user_words ADD COLUMN track TEXT NOT NULL DEFAULT 'keep'");
+// The 해요체 form of a verb or adjective (듣다 → 들어요). null = not checked yet (Settings → Check 해요체 forms),
+// '' = checked: not a verb or adjective, or no form
+if (!wordColumns.includes('haeyo')) db.execSync('ALTER TABLE user_words ADD COLUMN haeyo TEXT');
 
 // Units: a group split the way the textbook is (Group → Unit → words). Only groups made in the app.
 db.execSync(`
@@ -246,7 +249,7 @@ export function unlinkWord(linkId: string) {
 
 type Row = {
   id: string; group_id: string; word: string; meaning: string;
-  sentence_ko: string; sentence_en: string; sentence_en_auto: string | null; unit_id: string | null; set_id: string | null; track: Track;
+  sentence_ko: string; sentence_en: string; sentence_en_auto: string | null; unit_id: string | null; set_id: string | null; track: Track; haeyo: string | null;
 };
 
 // (A group waiting to be deleted, with Undo still possible, is left out)
@@ -256,11 +259,12 @@ export function listUserGroups(): { id: string; name: string }[] {
 
 export function listUserWords(): (Word & { groupId: string })[] {
   return db
-    .getAllSync<Row>('SELECT id, group_id, word, meaning, sentence_ko, sentence_en, sentence_en_auto, unit_id, set_id, track FROM user_words ORDER BY created_at')
+    .getAllSync<Row>('SELECT id, group_id, word, meaning, sentence_ko, sentence_en, sentence_en_auto, unit_id, set_id, track, haeyo FROM user_words ORDER BY created_at')
     .map((r) => ({
       id: r.id, groupId: r.group_id, unitId: r.unit_id, setId: r.set_id, track: r.track, word: r.word, meaning: r.meaning, sentenceKo: r.sentence_ko,
       // Your own translation if you typed one, else the automatic one
       sentenceEn: r.sentence_en || r.sentence_en_auto || '',
+      ...(r.haeyo ? { haeyo: r.haeyo } : {}),
     }));
 }
 
@@ -273,18 +277,19 @@ export function addUserGroup(name: string): Group {
 
 // Adds a word to a group, and to a unit and one of its sets. Without a set it goes into
 // the unit's set made today (a new set is started if there isn't one yet).
+// haeyo: null or missing = not checked yet, '' = none.
 export function addUserWord(
-  groupId: string, w: Omit<Word, 'id'> & { level?: string }, unitId: string | null = null, setId?: string,
+  groupId: string, w: Omit<Word, 'id' | 'haeyo'> & { level?: string; haeyo?: string | null }, unitId: string | null = null, setId?: string,
 ): Word {
   const id = newId('u');
   const set = unitId ? (setId ?? todaysSet(unitId).id) : null;
   const track = w.track ?? 'keep';
   db.runSync(
-    'INSERT INTO user_words (id, group_id, unit_id, set_id, word, meaning, sentence_ko, sentence_en, level, track, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [id, groupId, unitId, set, w.word.trim(), w.meaning.trim(), w.sentenceKo.trim(), w.sentenceEn.trim(), w.level ?? null, track, Date.now()],
+    'INSERT INTO user_words (id, group_id, unit_id, set_id, word, meaning, sentence_ko, sentence_en, level, track, haeyo, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, groupId, unitId, set, w.word.trim(), w.meaning.trim(), w.sentenceKo.trim(), w.sentenceEn.trim(), w.level ?? null, track, w.haeyo?.trim() ?? null, Date.now()],
   );
   queueChange('word', id, 'upsert');
-  return { id, unitId, setId: set, track, word: w.word, meaning: w.meaning, sentenceKo: w.sentenceKo, sentenceEn: w.sentenceEn };
+  return { id, unitId, setId: set, track, word: w.word, meaning: w.meaning, sentenceKo: w.sentenceKo, sentenceEn: w.sentenceEn, ...(w.haeyo?.trim() ? { haeyo: w.haeyo.trim() } : {}) };
 }
 
 // "Already in another group" on Add words (Dec 13): Move it here keeps the word and its progress.
@@ -488,6 +493,34 @@ export function setTrack(wordIds: string[], track: Track) {
   });
 }
 
+// ---------- 해요체 forms ----------
+
+// Verbs and adjectives whose 해요체 form was never checked, newest first (Settings → Check 해요체 forms).
+// Phrases and grammar patterns are left out: the dictionary has no forms for them.
+export function uncheckedHaeyo(): { id: string; word: string; meaning: string }[] {
+  return db.getAllSync(
+    `SELECT id, word, meaning FROM user_words
+     WHERE haeyo IS NULL AND word LIKE '%다' AND word NOT LIKE '% %' AND word NOT LIKE '-%' AND word NOT IN ('이다', '아니다')
+       AND id NOT LIKE 'utest%' AND id NOT IN (SELECT word_id FROM pending_deletes)
+       AND group_id NOT IN (SELECT group_id FROM pending_group_deletes)
+     ORDER BY created_at DESC, id DESC`,
+  );
+}
+
+export function haeyoChecked(id: string): boolean {
+  return !!db.getFirstSync('SELECT 1 FROM user_words WHERE id = ? AND haeyo IS NOT NULL', [id]);
+}
+
+// Saves checked forms ('' = none, so it isn't asked again)
+export function saveHaeyo(forms: { id: string; haeyo: string }[]) {
+  db.withTransactionSync(() => {
+    for (const f of forms) {
+      const r = db.runSync('UPDATE user_words SET haeyo = ? WHERE id = ? AND haeyo IS NOT ?', [f.haeyo.trim(), f.id, f.haeyo.trim()]);
+      if (r.changes) queueChange('word', f.id, 'upsert');
+    }
+  });
+}
+
 // ---------- Homework sets ----------
 
 export type HomeworkSet = { id: string; groupId: string; unitId: string; name: string; position: number; day: number };
@@ -649,7 +682,8 @@ db.execSync(`
   );
 `);
 
-export type WordEdit = { word: string; meaning: string; sentenceKo: string; sentenceEn: string };
+// haeyo: missing = leave it as it is (a changed word is then checked again), null = not checked, '' = none
+export type WordEdit = { word: string; meaning: string; sentenceKo: string; sentenceEn: string; haeyo?: string | null };
 type OverrideRow = { word_id: string; word: string | null; meaning: string | null; sentence_ko: string | null; sentence_en: string | null; deleted: number };
 
 export function listOverrides(): Map<string, OverrideRow> {
@@ -671,10 +705,11 @@ export function saveWordEdit(id: string, e: WordEdit) {
     const sentenceChanged = v[2] !== old.sentence_ko;
     // The edit screen shows the automatic translation; saving it unchanged doesn't make it yours
     if (!old.sentence_en && old.sentence_en_auto && v[3] === old.sentence_en_auto.trim()) v[3] = '';
+    const haeyo = e.haeyo !== undefined ? (e.haeyo?.trim() ?? null) : v[0] === old.word ? old.haeyo : null;
     db.runSync(
-      `UPDATE user_words SET word = ?, meaning = ?, sentence_ko = ?, sentence_en = ?,
+      `UPDATE user_words SET word = ?, meaning = ?, sentence_ko = ?, sentence_en = ?, haeyo = ?,
          sentence_en_auto = CASE WHEN ? THEN NULL ELSE sentence_en_auto END WHERE id = ?`,
-      [...v, sentenceChanged ? 1 : 0, id],
+      [...v, haeyo, sentenceChanged ? 1 : 0, id],
     );
     // New text: the recordings no longer match (phone voice until Supabase makes new ones)
     if (sentenceChanged || v[0] !== old.word) forgetAudio(id);

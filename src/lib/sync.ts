@@ -233,9 +233,9 @@ const TABLES = {
       db
         .getAllSync<{
           id: string; group_id: string; unit_id: string | null; set_id: string | null; track: string; word: string; meaning: string;
-          sentence_ko: string; sentence_en: string; level: string | null; created_at: number;
+          sentence_ko: string; sentence_en: string; level: string | null; haeyo: string | null; created_at: number;
         }>(
-          `SELECT id, group_id, unit_id, set_id, track, word, meaning, sentence_ko, sentence_en, level, created_at
+          `SELECT id, group_id, unit_id, set_id, track, word, meaning, sentence_ko, sentence_en, level, haeyo, created_at
            FROM user_words WHERE id IN (${marks(ids)})`,
           ids,
         )
