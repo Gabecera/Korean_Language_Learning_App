@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Animated, AppState, Easing, Keyboard, Linking, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { HaeyoPill, SentenceWithForm } from '../components/haeyo-pill';
 import { UndoToast } from '../components/undo-toast';
 import { MasteryStep } from '../components/mastery-step';
 import { nav } from '../lib/nav';
@@ -13,7 +14,7 @@ import { audioModeReady, holdAudioSession } from '../lib/audio-mode';
 import { sayKorean, spokenMs } from '../lib/phone-voice';
 import { isKept, type Group, type Word } from '../data/words';
 import { allWords, getGroups, inPile, originalWord, placesOf } from '../lib/groups';
-import { dictionaryWordFor, holdAudio, variantsFor } from '../lib/server-audio';
+import { dictionaryWordFor, haeyoAudioFor, holdAudio, variantsFor } from '../lib/server-audio';
 import { fetchAudioFor } from '../lib/sync';
 import { pickVariant, type AudioVariant } from '../lib/voice-picker';
 import { addReport, heardVoices, hiddenVoices, hideVoice, lastHeardGender, loadSavedCards, recordHeard } from '../lib/db';
@@ -320,6 +321,9 @@ export default function ReviewScreen() {
   // Old players are released, so audio from a previous card can never overlap.
   const players = useRef<{ word: AudioPlayer; sentence: AudioPlayer } | null>(null);
   const waiting = useRef<{ remove: () => void } | null>(null);
+  // The 해요체 form's own player (made on tap), and who said a form last: female and male take turns
+  const haeyoPlayer = useRef<AudioPlayer | null>(null);
+  const haeyoGender = useRef<string | null>(null);
 
   // The scheduler's saved state for this card, and what each button would do
   const sched = useMemo(() => (card ? cardFor(card.id) : null), [card?.id, turn]);
@@ -375,6 +379,7 @@ export default function ReviewScreen() {
     waiting.current = null;
     players.current?.word.pause();
     players.current?.sentence.pause();
+    if (haeyoPlayer.current) { release(haeyoPlayer.current); haeyoPlayer.current = null; }
   }
 
   // Run fn once the player's file has loaded (right away if it already has)
@@ -451,6 +456,32 @@ export default function ReviewScreen() {
     } else {
       phoneVoice();
     }
+  }
+
+  // Play the 해요체 form: the female and male recordings take turns. None on the phone yet, or one that won't
+  // play: the iPhone's voice, so a tap is never silent.
+  function playHaeyo() {
+    const form = card?.haeyo;
+    if (!card || !form) return;
+    stopAll();
+    const id = playId.current;
+    const phoneVoice = () => { if (playId.current === id) stopVoice.current = sayKorean(form, { slow }); };
+    const found = haeyoAudioFor(card.id, form);
+    const next = found.find((x) => x.gender !== haeyoGender.current) ?? found[0];
+    if (!next) { phoneVoice(); return; }
+    haeyoGender.current = next.gender;
+    const p = createAudioPlayer({ uri: next.uri });
+    haeyoPlayer.current = p;
+    loadTimer.current = setTimeout(() => {
+      loadTimer.current = null;
+      waiting.current?.remove();
+      waiting.current = null;
+      phoneVoice();
+    }, LOAD_WAIT_MS);
+    whenLoaded(p, () => {
+      if (loadTimer.current) { clearTimeout(loadTimer.current); loadTimer.current = null; }
+      start(p, slow).catch(phoneVoice);
+    });
   }
 
   // New card: pick a different speaker than last time, load both recordings, play the word
@@ -552,6 +583,7 @@ export default function ReviewScreen() {
     if (sweepTimer.current) clearTimeout(sweepTimer.current);
     if (loadTimer.current) clearTimeout(loadTimer.current);
     sweep.stopAnimation();
+    if (haeyoPlayer.current) { release(haeyoPlayer.current); haeyoPlayer.current = null; }
     if (players.current) {
       release(players.current.word);
       release(players.current.sentence);
@@ -1531,6 +1563,7 @@ export default function ReviewScreen() {
                 <SymbolView name="speaker.wave.2.fill" size={15} tintColor={c.ink} />
               </Glass>
             </View>
+            {!!card.haeyo && <HaeyoPill form={card.haeyo} onPress={playHaeyo} />}
             <Text style={{ ...textStyle.body, color: c.ink, textAlign: 'center' }}>{card.meaning}</Text>
 
             {/* Your answer: correct = green edge + glow, otherwise amber (never red) */}
@@ -1553,7 +1586,7 @@ export default function ReviewScreen() {
                   <SymbolView name="play.fill" size={13} tintColor={c.ink} />
                 </Glass>
               </View>
-              <Text style={{ ...textStyle.sentence, color: c.ink }}>{card.sentenceKo}</Text>
+              <SentenceWithForm sentence={card.sentenceKo} form={card.haeyo} />
               {showTranslation && (
                 <Text selectable style={{ ...textStyle.small, color: c.textSecondary }}>
                   {card.sentenceEn || tr('No translation yet. Add one with ••• → Edit word.', '아직 번역이 없어요. ••• → 단어 수정에서 추가하세요.')}

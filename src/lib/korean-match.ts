@@ -165,6 +165,17 @@ export function formIn(sentence: string, word: string): string | null {
   return span ? sentence.slice(...span) : null;
 }
 
+// Where exactly this form stands as a word of its own (들어요 in "음악을 들어요.", not in "만들어요"): start and end
+export function exactSpans(sentence: string, form: string): [number, number][] {
+  const out: [number, number][] = [];
+  if (!form) return out;
+  const letter = (ch: string | undefined) => !!ch && /[\p{L}\p{N}]/u.test(ch);
+  for (let at = sentence.indexOf(form); at !== -1; at = sentence.indexOf(form, at + form.length)) {
+    if (!letter(sentence[at - 1]) && !letter(sentence[at + form.length])) out.push([at, at + form.length]);
+  }
+  return out;
+}
+
 export const BLANK = '____'; // always the same length, so it gives nothing away
 
 // The sentence with the word blanked out, or null when that wouldn't make a fair question: the word isn't found,

@@ -61,6 +61,7 @@ export const palette = {
     goodBg: 'rgba(30,138,82,0.12)',
     goodEdge: 'rgba(30,138,82,0.35)',
     goodText: '#155C37',
+    haeyoText: '#155C37',  // a verb's 해요체 form: the pill on the card and the same form in the sentence
     onGood: '#FFFFFF',       // icon on a filled `good` circle (earned gear)
     amberLine: '#56647F',
     amberEdge: 'rgba(58,71,99,0.30)',
@@ -145,6 +146,7 @@ export const palette = {
     goodBg: 'rgba(124,227,166,0.14)',
     goodEdge: 'rgba(124,227,166,0.38)',
     goodText: '#C9FFE0',
+    haeyoText: '#7CE3A6',
     onGood: '#04201A',
     amberLine: '#AEBBD8',
     amberEdge: 'rgba(180,195,225,0.40)',
