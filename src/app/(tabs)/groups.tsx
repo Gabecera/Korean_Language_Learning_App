@@ -1,29 +1,38 @@
 import { useCallback, useState } from 'react';
 import { UndoToast } from '../../components/undo-toast';
-import { SectionList, View } from 'react-native';
+import { Pressable, SectionList, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { typography, useTheme } from '../../constants/colors';
-import { groupSummaries } from '../../lib/stats';
+import { groupSummaries, type GroupSummary } from '../../lib/stats';
+import { searchWords, type FoundWord } from '../../lib/word-search';
+import { nav } from '../../lib/nav';
 import { GroupCard } from '../../components/group-card';
 import { groupOffline, useOfflineSnapshot } from '../../components/offline-status';
 import { t } from '../../lib/i18n';
 import { Text, TextInput } from '@/components/ui/text';
-import { textStyle } from '@/constants/typography';
+import { font, textStyle } from '@/constants/typography';
 
 // The Library tab (glass Part 4a): every group as a solid glass card, with a glass search field.
 // Courses (units or exams) first, then plain word groups, each most recently studied or added first.
+// Searching also finds words in every folder (Korean, 해요체 form or English meaning); tap one = Edit word.
+const MAX_WORDS = 50; // more than this = type a little more
+type Row = { kind: 'group'; g: GroupSummary } | { kind: 'word'; f: FoundWord };
+
 export default function AllGroupsScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const [groups, setGroups] = useState(() => groupSummaries());
-  const refresh = useCallback(() => setGroups(groupSummaries()), []);
-  useFocusEffect(refresh);
-  const offline = useOfflineSnapshot();
   const [query, setQuery] = useState('');
+  const [words, setWords] = useState<FoundWord[]>([]);
+  const refresh = useCallback(() => { setGroups(groupSummaries()); setWords(searchWords(query)); }, [query]);
+  useFocusEffect(refresh); // also runs when the search changes
+  const offline = useOfflineSnapshot();
   const q = query.trim().toLowerCase();
   const shown = q ? groups.filter((g) => g.name.toLowerCase().includes(q)) : groups;
+
+  const firstKey = shown.some((g) => g.course) ? 'courses' : shown.length ? 'groups' : 'words';
 
   return (
     <View style={{ flex: 1 }}>
@@ -34,32 +43,58 @@ export default function AllGroupsScreen() {
           borderCurve: 'continuous', backgroundColor: c.glassFill, boxShadow: c.glassShadow, paddingHorizontal: 14, height: 44,
         }}>
           <SymbolView name="magnifyingglass" size={16} tintColor={c.muted} />
-          <TextInput value={query} onChangeText={setQuery} placeholder={t('Search your library', '보관함 검색')} placeholderTextColor={c.muted}
+          <TextInput value={query} onChangeText={setQuery} placeholder={t('Search folders and words', '폴더와 단어 검색')} placeholderTextColor={c.muted}
             autoCorrect={false} clearButtonMode="while-editing" returnKeyType="search"
             style={{ ...textStyle.small, flex: 1, height: 44, color: c.ink }} />
         </View>
       </View>
       <SectionList
         sections={[
-          { key: 'courses', title: t('Courses', '과정'), data: shown.filter((g) => g.course) },
-          { key: 'groups', title: t('Folders', '폴더'), data: shown.filter((g) => !g.course) },
+          { key: 'courses', title: t('Courses', '과정'), count: shown.filter((g) => g.course).length, data: shown.filter((g) => g.course).map((g): Row => ({ kind: 'group', g })) },
+          { key: 'groups', title: t('Folders', '폴더'), count: shown.filter((g) => !g.course).length, data: shown.filter((g) => !g.course).map((g): Row => ({ kind: 'group', g })) },
+          { key: 'words', title: t('Words', '단어'), count: words.length, data: words.slice(0, MAX_WORDS).map((f): Row => ({ kind: 'word', f })) },
         ].filter((s) => s.data.length > 0)}
-        keyExtractor={(g) => g.id}
+        keyExtractor={(r) => (r.kind === 'group' ? r.g.id : r.f.word.id)}
         stickySectionHeadersEnabled={false}
         renderSectionHeader={({ section }) => (
-          <Text style={{ ...typography.label, color: c.muted, paddingTop: section.key === 'courses' ? 0 : 22, paddingBottom: 10 }}>
-            {section.title} · {section.data.length}
+          <Text style={{ ...typography.label, color: c.muted, paddingTop: section.key === firstKey ? 0 : 22, paddingBottom: 10 }}>
+            {section.title} · {section.count}
           </Text>
         )}
-        renderItem={({ item }) => <GroupCard g={item} c={c} offline={groupOffline(item.id, offline)} />}
+        renderItem={({ item }) => (item.kind === 'group'
+          ? <GroupCard g={item.g} c={c} offline={groupOffline(item.g.id, offline)} />
+          : <WordResult f={item.f} />)}
         extraData={offline}
         ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 24 }}
+        ListFooterComponent={words.length > MAX_WORDS
+          ? <Text style={{ ...textStyle.note, color: c.textSecondary, paddingTop: 12 }}>{t(`${words.length - MAX_WORDS} more. Type a little more to narrow it down.`, `${words.length - MAX_WORDS}개 더 있어요. 조금 더 입력해 보세요.`)}</Text>
+          : undefined}
         ListEmptyComponent={<Text style={{ ...textStyle.small, color: c.textSecondary }}>{t(`Nothing matches “${query.trim()}”.`, `“${query.trim()}”에 맞는 것이 없어요.`)}</Text>}
       />
       <UndoToast onUndo={refresh} aboveTabBar />
     </View>
+  );
+}
+
+// A word found by the search: word (+ its 해요체 form), meaning, where it lives
+function WordResult({ f }: { f: FoundWord }) {
+  const c = useTheme();
+  const { word, meaning, haeyo, id } = f.word;
+  return (
+    <Pressable onPress={() => nav.push({ pathname: '/edit-word', params: { id } })} accessibilityRole="button"
+      accessibilityLabel={`${word}, ${haeyo ? `${haeyo}, ` : ''}${meaning}, ${f.place}`} accessibilityHint={t('Tap to edit', '누르면 수정')}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 20, borderCurve: 'continuous', borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassFill, opacity: pressed ? 0.7 : 1 })}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>
+          {word}{haeyo ? <Text style={{ ...textStyle.small, color: c.haeyoText }}>{`  ${haeyo}`}</Text> : null}
+        </Text>
+        <Text style={{ ...textStyle.note, color: c.textSecondary }} numberOfLines={1}>{meaning}</Text>
+        <Text style={{ ...textStyle.caption, color: c.textSecondary }} numberOfLines={2}>{f.place}</Text>
+      </View>
+      <SymbolView name="pencil" size={15} tintColor={c.muted} />
+    </Pressable>
   );
 }
