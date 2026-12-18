@@ -36,6 +36,7 @@
       "expo-audio",
       "expo-sqlite",
       "expo-asset",
+      ["expo-notifications", { "enableRemoteNotifications": false }],
       [
         "expo-font",
         {

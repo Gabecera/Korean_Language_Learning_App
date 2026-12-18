@@ -15,6 +15,7 @@ import { setMissCountForTest } from '../lib/third-miss';
 import { getPreviewStage, setPreviewStage, STAGES } from '../lib/growth';
 import { clearTestWords, clipState, masteryDue, masteryReady, masteryToday, prepareMasteryClips, queueTestWords } from '../lib/mastery';
 import { nav } from '../lib/nav';
+import { sendTestReminder } from '../lib/reminder';
 import { getCompanion } from '../lib/settings';
 import { addTestGroups, removeTestGroups, testGroupCount } from '../lib/test-data';
 import { isUserWord, linkWord, listUnits, listUserGroups, listWordLinks, unlinkWord } from '../lib/user-words';
@@ -37,6 +38,7 @@ export default function DevTools() {
   const [captchaResult, setCaptchaResult] = useState<string | null>(null);
   const [companion, setCompanionState] = useState(() => getCompanion());
   useFocusEffect(useCallback(() => setCompanionState(getCompanion()), []));
+  const [reminderLine, setReminderLine] = useState<string | null>(null);
   const [, redrawQueue] = useState(0); // the queue line is read on every draw
   const card = { ...glassCard(c), gap: 6 };
 
@@ -57,6 +59,16 @@ export default function DevTools() {
         <Text style={{ ...textStyle.caption, color: c.textSecondary }}>Set a status (Looking into it, Fixed, Won’t fix) and a reply. Users see it in their Settings.</Text>
       </Pressable>
       <BotPhoneCard />
+      <Pressable style={card} accessibilityRole="button" onPress={() => {
+        setReminderLine('Asking…');
+        void sendTestReminder().then(
+          (ok) => setReminderLine(ok ? 'Coming in 10 seconds. Lock the phone or leave the app.' : 'Not sent: notifications are off (iPhone Settings → Expo Go → Notifications), or a bot’s phone is open.'),
+          (e) => setReminderLine(`Didn’t work: ${String(e)}`),
+        );
+      }}>
+        <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Send a test reminder in 10 seconds</Text>
+        <Text style={{ ...textStyle.caption, color: c.textSecondary }}>{reminderLine ?? 'Tapping it does the same as Continue on Home.'}</Text>
+      </Pressable>
       <View style={card}>
         <Pressable onPress={() => nav.push({ pathname: '/review', params: { mode: 'test-waves', group: 'all' } })} accessibilityRole="button"
           accessibilityHint="Today's waves again, up to 3 words each, with the end-of-wave screens. Nothing is saved.">

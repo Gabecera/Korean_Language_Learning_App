@@ -7,6 +7,7 @@ import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { setCurrentPath } from '@/lib/nav';
+import { startReminders } from '@/lib/reminder';
 import { palette } from '@/constants/colors';
 import { startHanjaPrefetch } from '@/lib/hanja';
 import { startSync } from '@/lib/sync';
@@ -63,7 +64,10 @@ export default function RootLayout() {
   useEffect(() => {
     setCurrentPath(pathname);
   }, [pathname]);
-  if (!fontsLoaded && !fontError) return null;
+  // Taps on the daily reminder, also the one that opened the app (once the screens are there)
+  const ready = fontsLoaded || !!fontError;
+  useEffect(() => (ready ? startReminders() : undefined), [ready]);
+  if (!ready) return null;
   return (
     <ThemeProvider value={colorScheme === 'dark' ? navDark : navLight}>
       <AnimatedSplashOverlay />

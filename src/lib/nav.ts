@@ -35,6 +35,8 @@ export function setCurrentPath(path: string) {
   current = path;
 }
 
+export const currentPath = () => current;
+
 function once(go: () => void) {
   const now = Date.now();
   if (now - last < GAP_MS) return;
