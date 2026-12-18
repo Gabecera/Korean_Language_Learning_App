@@ -97,7 +97,7 @@ export default function TonightScreen() {
                     {b.done ? t(`Done · ${b.minutes} min`, `완료 · ${b.minutes}분`) : t(`${b.left} ${unit} · ${b.minutes} min`, `${unit} ${b.left}개 · ${b.minutes}분`)}
                   </Text>
                 </View>
-                {b.kind === 'tricky' && data.use.length > 0 && <UseTrickyButton words={data.use} />}
+                {b.kind === 'tricky' && data.use && <UseTrickyButton use={data.use} onChange={() => setData(load())} />}
                 </Fragment>
               );
             })}
@@ -114,10 +114,10 @@ export default function TonightScreen() {
           </View>
         )}
         {/* No tricky cards due tonight, so no Tricky row to put it under: its own small section, optional */}
-        {data.use.length > 0 && !blocks.some((b) => b.kind === 'tricky') && (
+        {data.use && !blocks.some((b) => b.kind === 'tricky') && (
           <View style={{ gap: 10 }}>
             <Text style={{ ...typography.label, color: c.muted }}>{t('Tricky, if you have time', '어려운 단어 (선택)')}</Text>
-            <UseTrickyButton words={data.use} inCard={false} />
+            <UseTrickyButton use={data.use} onChange={() => setData(load())} inCard={false} />
           </View>
         )}
         {short && (

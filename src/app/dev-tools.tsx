@@ -199,7 +199,7 @@ export default function DevTools() {
           );
         }}>
           <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Use your tricky words: tonight’s pick</Text>
-          <Text style={{ ...textStyle.caption, color: c.textSecondary, marginTop: 2 }}>The words and the numbers they’re ranked by. Pick again forgets tonight’s pick, so the next look makes a new one.</Text>
+          <Text style={{ ...textStyle.caption, color: c.textSecondary, marginTop: 2 }}>The words and the numbers they’re ranked by. Pick again forgets tonight’s pick, Done and its 5 minutes, so the next look starts over.</Text>
         </Pressable>
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
         <Pressable accessibilityRole="button" onPress={() => {

@@ -1,7 +1,7 @@
 import { isKept, type Word } from '../data/words';
 import { tonightWords } from './course-state';
 import { studyDay } from './day';
-import { loadSavedCards } from './db';
+import { db, loadSavedCards } from './db';
 import { allWords } from './groups';
 import { getUseTrickyCount } from './settings';
 import { trickyRoomSec } from './third-miss';
@@ -68,9 +68,51 @@ export function trickyToUse(): Word[] {
 // ---------- The button on the Tonight screen ----------
 export const USE_TRICKY_MIN = 5; // minutes of the Tricky block it takes
 
-// Tonight's words if the Tricky block still has room for this step (its limit is 10 minutes or less), else none
-export function trickyToUseTonight(): Word[] {
-  return trickyRoomSec() >= USE_TRICKY_MIN * 60 ? trickyToUse() : [];
+// Where tonight's step is (localStorage useTricky.step, this phone only): new → copied → done. "Copied" is kept,
+// so Done is still there after closing the app in between.
+export type UseStep = 'new' | 'copied' | 'done';
+const STEP_KEY = 'useTricky.step';
+const DOUBLE_TAP_MS = 1500; // Done takes the copy button's place: a double tap on copy mustn't count the time
+type SavedStep = { day: number; step: 'copied' | 'done'; at: number };
+
+function savedStep(): SavedStep | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(STEP_KEY) ?? 'null') as SavedStep | null;
+    return v && v.day === studyDay() ? v : null;
+  } catch {
+    return null;
+  }
+}
+function saveStep(step: SavedStep['step'], at: number) {
+  localStorage.setItem(STEP_KEY, JSON.stringify({ day: studyDay(at), step, at }));
+}
+
+// Tonight's words and the step, or null = nothing to show. A new step needs 5 minutes of room in the Tricky block
+// (its limit is 10 minutes or less); one already copied or done stays on screen.
+export function trickyToUseTonight(): { words: Word[]; step: UseStep } | null {
+  const step = savedStep()?.step ?? 'new';
+  if (step === 'new' && trickyRoomSec() < USE_TRICKY_MIN * 60) return null;
+  const words = trickyToUse();
+  return words.length || step !== 'new' ? { words, step } : null;
+}
+
+export function markCopied(at = Date.now()) {
+  if (savedStep()?.step !== 'done') saveStep('copied', at);
+}
+
+// Done: 5 minutes of tonight's Tricky time (night.ts blockSpentSec adds up tricky_activities), once a night.
+// No answer is logged and no card or tricky row changes: the words come back when they're due anyway.
+// Returns false when nothing was counted.
+export function finishUse(at = Date.now()): boolean {
+  const s = savedStep();
+  if (s?.step !== 'copied' || at - s.at < DOUBLE_TAP_MS) return false;
+  const seconds = USE_TRICKY_MIN * 60;
+  db.runSync(
+    'INSERT INTO tricky_activities (word_id, reason, day, started_at, finished_at, seconds, result) VALUES (?, ?, ?, ?, ?, ?, NULL)',
+    ['', 'use', studyDay(at), at - seconds * 1000, at, seconds], // word_id '' = the whole list
+  );
+  saveStep('done', at);
+  return true;
 }
 
 // What the button copies. The prompt stays in English in both app languages (Gabe's words).
@@ -94,6 +136,8 @@ export function trickyButtonWhy(): string {
   const tricky = today().night.blocks.find((b) => b.kind === 'tricky');
   const room = trickyRoomSec() / 60;
   const words = trickyToUse().length;
+  const step = savedStep()?.step ?? 'new';
+  if (step !== 'new') return `Tonight’s step: ${step}. Tricky has ${room.toFixed(1)} min left.`;
   const no = [
     ...(room < USE_TRICKY_MIN ? [`Tricky has ${room.toFixed(1)} min left, needs ${USE_TRICKY_MIN}`] : []),
     ...(!words ? ['no words picked'] : []),
@@ -103,4 +147,6 @@ export function trickyButtonWhy(): string {
 }
 export function forgetTrickyPick() {
   localStorage.removeItem(PICK_KEY);
+  localStorage.removeItem(STEP_KEY);
+  db.runSync(`DELETE FROM tricky_activities WHERE reason = 'use' AND day = ?`, [studyDay()]);
 }
