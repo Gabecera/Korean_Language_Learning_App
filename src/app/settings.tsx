@@ -138,6 +138,16 @@ export default function SettingsScreen() {
         <CloseButton c={c} onPress={() => nav.back()} />
       </View>
 
+      {isDev() && (
+        <Pressable style={card} onPress={() => nav.push('/dev-tools' as Href)} accessibilityRole="button">
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <SymbolView name="hammer.fill" size={16} tintColor={c.textSecondary} />
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, flex: 1, color: c.ink }}>{t('Developer tools', '개발자 도구')}</Text>
+            <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
+          </View>
+        </Pressable>
+      )}
+
       <AccountCard c={c} />
 
       <Text style={label}>{t('LANGUAGE', '언어')}</Text>
@@ -396,16 +406,6 @@ export default function SettingsScreen() {
             '사전 목소리: 국립국어원 한국어기초사전의 단어 녹음 (CC BY-SA 2.0 KR). 직접 추가한 단어가 4번째 나올 때마다 실제 사람이 읽어 줘요.')}
         </Text>
       </View>
-
-      {isDev() && (
-        <Pressable style={card} onPress={() => nav.push('/dev-tools' as Href)} accessibilityRole="button">
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <SymbolView name="hammer.fill" size={16} tintColor={c.textSecondary} />
-            <Text style={{ ...textStyle.small, fontFamily: font.semibold, flex: 1, color: c.ink }}>{t('Developer tools', '개발자 도구')}</Text>
-            <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
-          </View>
-        </Pressable>
-      )}
 
       <View style={{ paddingHorizontal: 4 }}>
         <Text style={{ ...textStyle.note, color: c.textSecondary }}>
