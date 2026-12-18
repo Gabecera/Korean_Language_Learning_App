@@ -171,12 +171,19 @@ export function getMaxStep(): number {
 export function setMaxStep(n: number) {
   write('growthMaxStep', String(Math.min(3, Math.max(0, Math.round(n)))));
 }
-// The highest step whose moment has played (components/home/step-moment.tsx); behind growthMaxStep = one is waiting
+// The highest step whose moment has played (components/home/growth-moment.tsx); behind growthMaxStep = one is waiting
 export function getStepShown(): number {
   return readNumber('growthStepShown', 0, 0, 3);
 }
 export function setStepShown(n: number) {
   write('growthStepShown', String(Math.min(3, Math.max(getStepShown(), Math.round(n)))));
+}
+// The highest stage whose moment has played; null = never saved (before Dec 18), growth() then starts it at the stage you have
+export function getStageShown(): number | null {
+  return read('growthStageShown') === null ? null : readNumber('growthStageShown', 1, 1, 5);
+}
+export function setStageShown(n: number) {
+  write('growthStageShown', String(Math.min(5, Math.max(getStageShown() ?? 1, Math.round(n)))));
 }
 // Words remembered (and safe for a week, stage 1) at the start of today (for Home's "+3 today"); day = local midnight
 export function getGrowthBaseline(): { day: number; count: number; safe: number | null } | null {

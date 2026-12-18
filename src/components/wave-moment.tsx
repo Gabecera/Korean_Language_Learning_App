@@ -9,7 +9,7 @@ import { growthLabel, type Growth } from '../lib/growth';
 import type { MeterPart } from '../lib/today';
 import { FoeMeter } from './foe-meter';
 import { TonightSummary } from './tonight-summary';
-import { StepLine, useStepMoment } from './home/step-moment';
+import { GrowthLine, useGrowthMoment } from './home/growth-moment';
 import { Training } from './home/training';
 import { PlantWatering, newestWave, soilBandCenter, wateredLine } from './home/watering';
 import { gearLabel } from './exam-gear';
@@ -125,8 +125,8 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
     if (skip || reduce) { meter.setValue(1); return; }
     Animated.timing(meter, { toValue: 1, duration: 350, useNativeDriver: true }).start();
   }, [meterShown, skip, reduce, meter]);
-  // The night's last screen: a growth step reached in stage 1 plays once the camera is back
-  const stepMoment = useStepMoment(info.growth, !!info.finished && meterShown, pop, { delay: skip ? 0 : 400, save: !info.test });
+  // The night's last screen: a new stage or step plays once the camera is back
+  const { g, ...grew } = useGrowthMoment(info.growth, !!info.finished && meterShown, pop, { delay: skip ? 0 : 400, save: !info.test });
   // The meter plays this wave's landing once it's on screen (the drop fills with a pop / the bar's chunk)
   const meterLanded = (landed || skip) && meterShown;
   const meterMoves = !skip && reduce === false;
@@ -231,14 +231,14 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
         <View accessible accessibilityLabel={(warrior
           ? (isBonus ? t('Bonus loot', '보너스 전리품') : t(`${done} of ${info.parts.length} hits landed`, `${info.parts.length}번 중 ${done}번 명중`))
           : (isBonus ? t('The plant in the sun', '햇살 받는 식물') : t(`${done} of ${info.parts.length} watered`, `${info.parts.length}개 중 ${done}개 물 주기 끝`)))
-          + (info.growth.step === null ? '' : `. ${growthLabel({ ...info.growth, step: stepMoment.step })}`)}>
+          + (g.step === null && !grew.on ? '' : `. ${growthLabel(g)}`)}>
           {warrior ? (
-            <Training parts={info.parts} done={done} stage={info.growth.stage} belt={stepMoment.step} pop={pop} scale={STAGE_SCALE}
+            <Training parts={info.parts} done={done} stage={g.stage} belt={g.step} pop={pop} scale={STAGE_SCALE}
               boss={!!boss} gear={boss?.gear ?? []} closeUp
               from={isBonus ? done : Math.max(0, done - 1)} skip={skip} onLanded={() => setLanded(true)} test={practice || !!info.test} />
           ) : (
-          <PlantWatering parts={info.parts} done={done} art={info.growth.art} step={stepMoment.step} tree={info.growth.companion === 'plant' && info.growth.stage === 5} pop={pop} scale={STAGE_SCALE} closeUp
-            buds={info.exam ? earnedGear(info.exam.after) : null} budKind={info.growth.stage <= 2 ? 'dew' : 'bud'}
+          <PlantWatering parts={info.parts} done={done} art={g.art} step={g.step} tree={g.companion === 'plant' && g.stage === 5} pop={pop} scale={STAGE_SCALE} closeUp
+            buds={info.exam ? earnedGear(info.exam.after) : null} budKind={g.stage <= 2 ? 'dew' : 'bud'}
             from={isBonus ? done : Math.max(0, done - 1)} skip={skip} onLanded={() => setLanded(true)} test={practice || !!info.test} />
           )}
           {showSparkle && (
@@ -253,7 +253,7 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
         </Animated.View>
         </View>
         </Glass>
-        {info.finished && <StepLine line={stepMoment.line} on={stepMoment.on} />}
+        {info.finished && <GrowthLine line={grew.line} on={grew.on} />}
 
         {/* The meter, faded up once the camera has pulled back (not after the bonus: nothing to fail).
             Plant: the day's drops sized by effort, this wave's filling when it lands, and "1 of 3 waves

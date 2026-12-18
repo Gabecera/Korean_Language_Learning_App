@@ -34,7 +34,7 @@ import { coursePlan } from '../../../src/lib/course-plan';
 import { allWords, getGroups } from '../../../src/lib/groups';
 import { loadSavedCards } from '../../../src/lib/db';
 import { strongerTonight, tomorrowMinutes } from '../../../src/lib/tonight-summary';
-import { rememberedCount, safeCount } from '../../../src/lib/growth';
+import { rememberedCount, safeCount, STAGES } from '../../../src/lib/growth';
 import { restoreCheck } from './restore-check.mjs';
 import { courseState } from '../../../src/lib/course-state';
 import { goalReviews } from '../../../src/lib/goal-review';
@@ -114,6 +114,11 @@ let weekNo = 0;
 function note(kind, text, report = false) {
   diary.push({ day: dayNo, week: weekNo, date: todayIso(), kind, note: text, ...(report ? { reported: true } : {}) });
   if (report) screen.fileReport(`[bot ${BOT}, day ${dayNo}] ${text}`); // the app's own problem report
+}
+
+// A new stage's moment just played on Home (homeFocus marks it shown)
+function noteGrowth(g) {
+  if (g.next && g.next.stage > 1) note('growth', `My ${g.companion} grew: stage ${g.next.stage} (${STAGES[g.next.stage - 1][g.companion][1]}).`);
 }
 
 // ---------- Course calendar: words, units, sets, exams ----------
@@ -608,7 +613,7 @@ async function session(minutes, date, life = { cramFor: [] }) {
       screen.chooseCompanion(persona.companion);
       continue;
     }
-    if (h.g.stageUp) note('growth', `My ${h.g.companion} grew: stage ${h.g.stage} (${h.g.name[1]}).`);
+    noteGrowth(h.g);
     if (h.trophy) {
       const sat = examLog.find((x) => x.appExam === h.trophy.exam.id);
       const typed = ENTERS_SCORE.has(BOT) && sat ? Math.round(sat.score * 100) : null;
@@ -711,7 +716,6 @@ async function session(minutes, date, life = { cramFor: [] }) {
       break;
     }
     for (const m of r.moments) {
-      if (m.stageUp) note('growth', `Stage ${m.stage} after a wave.`);
       if (m.exam) note('exam-gain', `${m.exam.exam.name} ready went ${pct(m.exam.before)} → ${pct(m.exam.after)} tonight${m.exam.earned.length ? ` (${m.exam.earned.join(', ')})` : ''}.`);
     }
     if (r.closed) {
@@ -723,6 +727,7 @@ async function session(minutes, date, life = { cramFor: [] }) {
   // The look at Home after the session settles make-ups too (a spread day finished tonight counts now)
   const afterLook = screen.homeFocus();
   noteFilled(afterLook.filled);
+  noteGrowth(afterLook.g);
   const after = afterLook.t;
   leftRequired = after.meter.reduce((n, m) => n + m.left, 0);
   // Did this session finish what the app asks for (the rule streak.ts describes)? Judged per session,

@@ -12,7 +12,7 @@ import { isDev } from '../lib/dev';
 import { getPretendShort, getPreviewGain, setPretendShort, setPreviewGain } from '../lib/exam-projection';
 import { allWords } from '../lib/groups';
 import { setMissCountForTest } from '../lib/third-miss';
-import { getPreviewStage, getPreviewStep, setPreviewMoment, setPreviewStage, STAGES, STEPS, type GrowthStep } from '../lib/growth';
+import { lookKey, type GrowthLook, getPreviewStage, getPreviewStep, setPreviewMoment, setPreviewStage, STAGES, STEPS, type GrowthStep } from '../lib/growth';
 import { clearTestWords, clipState, masteryDue, masteryReady, masteryToday, prepareMasteryClips, queueTestWords } from '../lib/mastery';
 import { nav } from '../lib/nav';
 import { sendTestReminder } from '../lib/reminder';
@@ -130,18 +130,18 @@ export default function DevTools() {
           })}
         </View>
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
-        <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Growth step reached</Text>
-        <Text style={{ ...textStyle.caption, color: c.textSecondary }}>The moment at 1, 5 and 10 words safe for a week: on the night&apos;s last screen, or on Home. Nothing is saved.</Text>
+        <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Growth moment</Text>
+        <Text style={{ ...textStyle.caption, color: c.textSecondary }}>A small step (1, 5, 10 words safe for a week) or a new stage was just reached: on the night&apos;s last screen, or on Home. Nothing is saved.</Text>
         {(['plant', 'warrior', 'home'] as const).map((where) => (
           <View key={where} style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
-            {([1, 2, 3] as GrowthStep[]).map((step) => (
-              <Pressable key={step} accessibilityRole="button" style={{ ...chipStyle(c, false), paddingHorizontal: 12, paddingVertical: 6 }}
+            {[...([1, 2, 3] as GrowthStep[]).map((step): GrowthLook => ({ stage: 1, step })), ...STAGES.slice(1).map((_, i): GrowthLook => ({ stage: i + 2, step: null }))].map((look) => (
+              <Pressable key={lookKey(look)} accessibilityRole="button" style={{ ...chipStyle(c, false), paddingHorizontal: 12, paddingVertical: 6 }}
                 onPress={() => {
-                  if (where !== 'home') { nav.push({ pathname: '/wave-moment-test' as never, params: { companion: where, wave: '3', step: String(step) } }); return; }
-                  setPreviewMoment(step);
+                  if (where !== 'home') { nav.push({ pathname: '/wave-moment-test' as never, params: { companion: where, wave: '3', to: lookKey(look) } }); return; }
+                  setPreviewMoment(look);
                   if (router.canDismiss()) router.dismissAll(); // Settings is opened from Home, so this lands there
                 }}>
-                <Text style={chipText(c, false)}>{where === 'plant' ? 'Plant' : where === 'warrior' ? 'Warrior' : 'Home'} · {STEPS[step].min}</Text>
+                <Text style={chipText(c, false)}>{where === 'plant' ? 'Plant' : where === 'warrior' ? 'Warrior' : 'Home'} · {look.step ? STEPS[look.step].min : STAGES[look.stage - 1][where === 'home' ? companion : where][0]}</Text>
               </Pressable>
             ))}
           </View>

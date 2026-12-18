@@ -3,8 +3,8 @@ import { State } from 'ts-fsrs';
 import { loadSavedCards } from './db';
 import { allWords } from './groups';
 import { studyDay } from './day';
-import { t } from './i18n';
-import { getCompanion, getGrowthBaseline, getMaxStage, getMaxStep, getStepShown, setGrowthBaseline, setMaxStage, setMaxStep, setStepShown, type Companion } from './settings';
+import { josa, t } from './i18n';
+import { getCompanion, getGrowthBaseline, getMaxStage, getMaxStep, getStageShown, getStepShown, setGrowthBaseline, setMaxStage, setMaxStep, setStageShown, setStepShown, type Companion } from './settings';
 import { isDev } from './dev';
 
 // The growth system (docs/plans/simple-home-and-add.md, "Growth system").
@@ -56,7 +56,8 @@ export const STAGES: { min: number; plant: [string, string]; warrior: [string, s
 // belt goes white → yellow → green → blue. Like the stage, a step never goes back (app_settings `growthMaxStep`).
 export const SAFE_STABILITY_DAYS = 7;
 export type GrowthStep = 0 | 1 | 2 | 3;
-// plant / warrior = what VoiceOver says, line = shown once when the step is reached (step-moment.tsx)
+const asStep = (n: number): GrowthStep => (n === 1 || n === 2 || n === 3 ? n : 0);
+// plant / warrior = what VoiceOver says, line = shown once when the step is reached (growth-moment.tsx)
 export const STEPS: { min: number; plant: string; warrior: string; line: Record<Companion, string> }[] = [
   { min: 0, plant: t('Seed', '씨앗'), warrior: t('Trainee with a white belt', '흰 띠를 맨 수련생'), line: { plant: '', warrior: '' } },
   { min: 1, plant: t('Seed, cracked open', '껍질이 갈라진 씨앗'), warrior: t('Trainee with a yellow belt', '노란 띠를 맨 수련생'),
@@ -94,18 +95,30 @@ function stableCounts(): { safe: number; remembered: number } {
 export const rememberedCount = (): number => stableCounts().remembered;
 export const safeCount = (): number => stableCounts().safe;
 
-export type Growth = {
+// A look = a stage, and inside stage 1 its small step (null from stage 2 on)
+export type GrowthLook = { stage: number; step: GrowthStep | null };
+export type Growth = GrowthLook & { // the look to draw: the last one shown, never lower than before
   companion: Companion;
-  stage: number;          // 1–5, never lower than before
-  step: GrowthStep | null; // the small step to draw inside stage 1 (the last one shown); null from stage 2 on
-  newStep: GrowthStep | null; // a higher step reached whose moment hasn't played yet (useStepMoment plays it)
+  next: GrowthLook | null; // a higher look reached whose moment hasn't played yet (useGrowthMoment plays it)
   name: [string, string]; // ['묘목', 'Sapling']
   art: string;            // placeholder emoji
   remembered: number;
-  safe: number;           // words safe for a week (7+ days): Home's line in stage 1
-  today: number;          // gained today, remembered or (stage 1) safe words (never negative; Home shows "+3 today" only when > 0)
-  stageUp: boolean;       // the stage went up just now (celebrate once)
+  safe: number;           // words safe for a week (7+ days): Home's line in stages 1 and 2
+  today: number;          // words newly remembered today (never negative; Home shows "+3 today" only when > 0)
+  safeToday: number;      // the same for safe words (stage 1)
 };
+
+// The line when a look is reached: "Your first leaf", "Your plant is a sapling now", "You are a Warrior now"
+export function growthLine(companion: Companion, look: GrowthLook): string {
+  if (look.step !== null) return STEPS[look.step].line[companion];
+  const [ko, en] = STAGES[look.stage - 1][companion];
+  return companion === 'plant'
+    ? t(`Your plant is a ${en.toLowerCase()} now`, `이제 ${josa(ko, '이에요', '예요')}`)
+    : t(`You are a ${en} now`, `이제 ${josa(ko, '이에요', '예요')}`);
+}
+// The look just before this one (dev previews)
+export const lookBefore = (l: GrowthLook): GrowthLook =>
+  l.step ? { stage: 1, step: asStep(l.step - 1) } : l.stage <= 2 ? { stage: 1, step: 3 } : { stage: l.stage - 1, step: null };
 
 // Dev only (Settings → Developer tools → Preview plant stage): show this stage (1–5) instead of the real
 // one. Nothing is saved: the real highest stage and the "stage up" moment are left alone.
@@ -122,30 +135,42 @@ export function setPreviewStage(stage: number | null, step: GrowthStep = 0) {
   else localStorage.removeItem(PREVIEW_STAGE_KEY);
   localStorage.setItem(PREVIEW_STEP_KEY, String(step));
 }
-const asStep = (n: number): GrowthStep => (n === 1 || n === 2 || n === 3 ? n : 0);
 
 // The companion as it was last worked out, without counting words (Settings, Choose what grows)
-export function growthLook(): { stage: number; step: GrowthStep | null } {
+export function growthLook(): GrowthLook {
   const preview = getPreviewStage();
-  const stage = preview ?? getMaxStage();
+  const stage = preview ?? getStageShown() ?? getMaxStage();
   return { stage, step: stage > 1 ? null : preview ? getPreviewStep() : asStep(getStepShown()) };
 }
-// Dev only: pretend this step was just reached, so its moment plays once on Home (Developer tools). Saves nothing.
+// Dev only: pretend this look was just reached, so its moment plays once on Home (Developer tools). Saves nothing.
+// Saved as "1.2" (stage 1, step 2) or "3" (stage 3)
 const PREVIEW_MOMENT_KEY = 'dev.growthMoment';
-export function setPreviewMoment(step: GrowthStep) {
-  localStorage.setItem(PREVIEW_MOMENT_KEY, String(step));
+export const lookKey = (l: GrowthLook) => (l.step ? `1.${l.step}` : String(l.stage));
+export function lookFromKey(key: string | null | undefined): GrowthLook | null {
+  const [stage, step] = (key ?? '').split('.').map(Number);
+  if (stage === 1) return asStep(step) ? { stage, step: asStep(step) } : null;
+  return stage >= 2 && stage <= STAGES.length ? { stage, step: null } : null;
 }
-const getPreviewMoment = (): GrowthStep => (isDev() ? asStep(Number(localStorage.getItem(PREVIEW_MOMENT_KEY))) : 0);
+export function setPreviewMoment(look: GrowthLook) {
+  localStorage.setItem(PREVIEW_MOMENT_KEY, lookKey(look));
+}
+const getPreviewMoment = () => (isDev() ? lookFromKey(localStorage.getItem(PREVIEW_MOMENT_KEY)) : null);
 
-// A step's moment just played: every screen draws the new step from now on
-export function markStepShown(step: GrowthStep) {
+// A look's moment just played: every screen draws it from now on
+export function markGrowthShown(look: GrowthLook) {
   if (getPreviewMoment()) localStorage.removeItem(PREVIEW_MOMENT_KEY);
-  else setStepShown(step);
+  else if (look.step !== null) setStepShown(look.step);
+  else setStageShown(look.stage);
 }
 
 // What VoiceOver says for the companion: its stage, or inside stage 1 its step
 export function growthLabel(g: Pick<Growth, 'companion' | 'step' | 'name'>): string {
   return g.step === null ? t(g.name[1], g.name[0]) : STEPS[g.step][g.companion];
+}
+
+// What to draw at a look (and its name)
+export function withLook(g: Growth, look: GrowthLook): Growth {
+  return { ...g, ...look, name: STAGES[look.stage - 1][g.companion], art: PLACEHOLDER[g.companion][look.stage - 1] };
 }
 
 export function growth(): Growth {
@@ -154,17 +179,20 @@ export function growth(): Growth {
   let byCount = 1;
   STAGES.forEach((s, i) => { if (remembered >= s.min) byCount = i + 1; });
   const before = getMaxStage();
-  const stage = Math.max(before, byCount);
-  if (stage > before) setMaxStage(stage);
-  let step: GrowthStep | null = null;
-  let newStep: GrowthStep | null = null;
-  if (stage === 1) {
+  const reached = Math.max(before, byCount);
+  if (reached > before) setMaxStage(reached);
+  // The first time after the update: the stage you already have isn't news
+  let shown = getStageShown();
+  if (shown === null) setStageShown(shown = before);
+  const stepShown = asStep(getStepShown());
+  // What's reached but not shown yet: only the highest (a stage outranks the steps inside stage 1)
+  let next: GrowthLook | null = null;
+  if (reached > shown) next = { stage: reached, step: null };
+  if (reached === 1) {
     const had = getMaxStep();
-    const reached = STEPS.reduce((n, s, i) => (safe >= s.min ? i : n), 0);
-    if (reached > had) setMaxStep(reached);
-    const top = Math.max(had, reached);
-    step = asStep(getStepShown());
-    if (top > step) newStep = asStep(top); // two at once: only the higher one
+    const top = Math.max(had, STEPS.reduce((n, s, i) => (safe >= s.min ? i : n), 0));
+    if (top > had) setMaxStep(top);
+    if (top > stepShown) next = { stage: 1, step: asStep(top) };
   }
   // Today's gain = now minus the count at the first look today. No bar toward the next stage:
   // a bar you can't fill in a day felt like falling short every night (Gabe, Dec 2026).
@@ -173,17 +201,13 @@ export function growth(): Growth {
   if (!base || base.day !== day) setGrowthBaseline(day, remembered, safe);
   else if (base.safe === null) setGrowthBaseline(day, base.count, safe); // saved before safe words were counted
   const since = (now: number, then: number | null) => (base && base.day === day && then !== null ? Math.max(0, now - then) : 0);
-  const gained = since(remembered, base?.count ?? null);
-  const gainedSafe = since(safe, base?.safe ?? null);
+  const g: Growth = {
+    companion, stage: 1, step: 0, next, name: STAGES[0][companion], art: '', remembered, safe,
+    today: since(remembered, base?.count ?? null), safeToday: since(safe, base?.safe ?? null),
+  };
   const moment = getPreviewMoment();
-  if (moment) {
-    return { companion, stage: 1, step: asStep(moment - 1), newStep: moment, name: STAGES[0][companion], art: PLACEHOLDER[companion][0], remembered, safe, today: gainedSafe, stageUp: false };
-  }
+  if (moment) return withLook({ ...g, next: moment }, lookBefore(moment));
   const preview = getPreviewStage();
-  if (preview) {
-    const p = STAGES[preview - 1];
-    return { companion, stage: preview, step: preview === 1 ? getPreviewStep() : null, newStep: null, name: p[companion], art: PLACEHOLDER[companion][preview - 1], remembered, safe, today: preview === 1 ? gainedSafe : gained, stageUp: false };
-  }
-  const here = STAGES[stage - 1];
-  return { companion, stage, step, newStep, name: here[companion], art: PLACEHOLDER[companion][stage - 1], remembered, safe, today: stage === 1 ? gainedSafe : gained, stageUp: stage > before };
+  if (preview) return withLook({ ...g, next: null }, { stage: preview, step: preview === 1 ? getPreviewStep() : null });
+  return withLook(g, { stage: shown, step: shown === 1 ? stepShown : null });
 }

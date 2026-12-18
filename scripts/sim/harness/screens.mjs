@@ -12,7 +12,7 @@ import { addUserGroup, addUnit, addUserWord, linkCheck, linkWord, moveWordHere }
 import { setCourseSetting, getCourseSettings, examSessionSettings } from '../../../src/lib/course-settings';
 import { allWords, existingWord, getGroups } from '../../../src/lib/groups';
 import { searchWord, examplesFor } from '../../../src/lib/krdict';
-import { growth, markStepShown, rememberedCount } from '../../../src/lib/growth';
+import { growth, markGrowthShown, rememberedCount } from '../../../src/lib/growth';
 import { today, homeworkPart, startHomeworkHref, startWarmupHref, skipQuizMisses, skipWarmup } from '../../../src/lib/today';
 import { examStatus, forgetExamStatus, windowExam } from '../../../src/lib/exam-status';
 import { projection, startBoost, tonightGain, setPretendShort } from '../../../src/lib/exam-projection';
@@ -287,7 +287,7 @@ export function homeFocus({ first = false } = {}) {
   const filled = settleMakeups(); // refresh(): a finished make-up fills its day in, before the streak is read
   settleCrams(); // Home focus: words crammed for an exam that's over come back within 3 days
   const g = growth();
-  if (g.newStep !== null) markStepShown(g.newStep); // the step's moment plays on Home (step-moment.tsx)
+  if (g.next) markGrowthShown(g.next); // a new stage or step plays its moment on Home (growth-moment.tsx)
   const t0 = performance.now(); // real time (the fake clock leaves performance alone): how long today() takes
   const t = today();
   const todayMs = performance.now() - t0;
@@ -507,9 +507,9 @@ export async function review(p, decide, opts = {}) {
     const nextWave = nextQueue.length ? (waveOf.get(nextQueue[0].id) ?? null) : null;
     const last = wave !== 4 && nextWave === null;
     examStatus();
-    const g = growth();
+    growth();
     const exam = last && !practice ? tonightGain(windowExam()) : null;
-    const m = { wave, last, rescued, gained, practice, stageUp: g.stageUp, stage: g.stage, exam };
+    const m = { wave, last, rescued, gained, practice, exam };
     moments.push(m);
     return m;
   }
