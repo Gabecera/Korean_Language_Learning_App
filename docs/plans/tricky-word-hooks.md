@@ -157,6 +157,6 @@ Then run npx tsc --noEmit, npx expo lint and check 22. Update CLAUDE.md.
 
 ## Not now
 - An emotional voice for feeling words (Gemini-TTS). Try it by hand first.
-- Saved pictures or your own photos on a card.
+- Your own photos on a card. (A Pixabay photo in "Make it stick" was added after Part 3, Dec 18.)
 - YouGlish inside the app (needs YouGlish's permission before sharing the app).
 - Comparing which kind of hint works best. The hint used is saved in Part 1, so this can come later.

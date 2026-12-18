@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { Image } from 'expo-image';
 import { useNetworkState } from 'expo-network';
 
 import { typography, useTheme } from '../../constants/colors';
@@ -7,7 +8,7 @@ import type { Word } from '../../data/words';
 import { shortMeaning, type Hint } from '../../lib/hanja';
 import { josa, t } from '../../lib/i18n';
 import { usesWord } from '../../lib/korean-match';
-import { hookReady, loadHook, photoSearchUrl, pickHook, type HookName, type Picked } from '../../lib/word-hook';
+import { hookReady, loadHook, photoSearchUrl, pickHook, removePhoto, type HookName, type Picked } from '../../lib/word-hook';
 import { glassInput } from '../glass/form';
 import { GlowButton } from '../glass/glow-button';
 import { PlayButton } from '../glass/play-button';
@@ -50,6 +51,16 @@ export function MeaningStep({ word, onDone, onBrowserTime }: { word: Word; onDon
     void openPage(photoSearchUrl(word), onBrowserTime);
   }
 
+  function seePhotoPage() {
+    if (!picked?.photo?.page) return;
+    audio.stop();
+    void openPage(picked.photo.page, onBrowserTime);
+  }
+  function wrongPhoto() {
+    removePhoto(word);
+    setPicked((p) => p && { ...p, photo: null });
+  }
+
   return (
     <View style={{ gap: 16 }}>
       <ActivityHeader title={t('Make it stick', '뜻 익히기')} step={`${writing ? t('2 of 2', '2/2') : t('1 of 2', '1/2')} · ${activityTime('meaning')}`} onSkip={() => { audio.stop(); onDone({ hook, skipped: true }); }} />
@@ -69,8 +80,21 @@ export function MeaningStep({ word, onDone, onBrowserTime }: { word: Word; onDon
                 <Text style={{ ...textStyle.small, color: c.textSecondary }}>
                   {hook === 'scene' ? t('Imagine this', '이런 장면을 떠올려 보세요') : t('Picture this', '이런 모습을 떠올려 보세요')}
                 </Text>
+                {hook === 'photo' && picked.photo && (
+                  <View style={{ gap: 6 }}>
+                    <Image source={{ uri: picked.photo.uri }} contentFit="cover" style={{ width: '100%', height: 190, borderRadius: 16 }} accessibilityLabel={picked.picture} />
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+                      <Pressable onPress={seePhotoPage} disabled={!online || !picked.photo.page} hitSlop={8} style={{ flexShrink: 1 }} accessibilityRole="link">
+                        <Text style={{ ...textStyle.note, color: c.textSecondary }} numberOfLines={1}>{t('Photo', '사진')}: {picked.photo.by ? `${picked.photo.by} / ` : ''}Pixabay</Text>
+                      </Pressable>
+                      <Pressable onPress={wrongPhoto} hitSlop={8} accessibilityRole="button">
+                        <Text style={{ ...textStyle.note, fontFamily: font.semibold, color: c.textSecondary }}>{t('Wrong photo', '사진이 달라요')}</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                )}
                 <Text style={{ ...textStyle.body, color: c.ink }}>{picked.picture}</Text>
-                {hook === 'photo' && online && <Capsule label={t('See photos', '사진 보기')} onPress={seePhotos} />}
+                {hook === 'photo' && !picked.photo && online && <Capsule label={t('See photos', '사진 보기')} onPress={seePhotos} />}
               </>
             ) : <WordParts hint={picked.hint} />}
             {!!picked && picked.hooks.length > 1 && (
