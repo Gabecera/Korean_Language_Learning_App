@@ -7,6 +7,7 @@ import { useTheme } from '../../constants/colors';
 import { t } from '../../lib/i18n';
 import type { GearKey } from '../../lib/exam-projection';
 import { studyDay } from '../../lib/day';
+import type { GrowthStep } from '../../lib/growth';
 import type { MeterPart } from '../../lib/today';
 import { GearIcon } from '../exam-gear';
 import { FoeBar } from '../foe-meter';
@@ -101,8 +102,9 @@ function Dummy({ boss }: { boss: boolean }) {
   );
 }
 
-export function Training({ parts, done, stage, pop, scale = 1, from, skip = false, onLanded, boss = false, gear = [], finished, test = false }: {
+export function Training({ parts, done, stage, belt, pop, scale = 1, from, skip = false, onLanded, boss = false, gear = [], finished, test = false }: {
   parts: MeterPart[]; done: number; stage: number; pop: Animated.Value;
+  belt?: GrowthStep | null; // stage 1: the trainee's belt (lib/growth.ts STEPS)
   scale?: number;          // 1 = Home size
   from?: number;           // finished waves already drained at the start (default: what Home last showed)
   skip?: boolean;          // jump to the end (tap to skip on the end-of-wave screen)
@@ -217,7 +219,7 @@ export function Training({ parts, done, stage, pop, scale = 1, from, skip = fals
         position: 'absolute', left: 30, bottom: 4, alignItems: 'center',
         transform: [{ translateX: lunge.interpolate({ inputRange: [0, 1], outputRange: [0, 36] }) }, { scale: pop }],
       }}>
-        <WarriorFigure stage={stage} />
+        <WarriorFigure stage={stage} belt={belt} />
       </Animated.View>
 
       {/* Earned gear (exam window), small, next to the warrior */}

@@ -147,6 +147,7 @@ export default function TrophyScreen() {
     : t.tier === 'bronze' ? tr('Bronze trophy. A solid exam.', '동 트로피. 탄탄한 시험이었어요.')
     : tr('Finisher ribbon. You saw it through.', '완주 리본. 끝까지 해냈어요.');
   const stage = test ? 5 : g.stage;
+  const step = test ? null : g.step;
 
   return (
     <AuroraBackground>
@@ -173,9 +174,9 @@ export default function TrophyScreen() {
           {/* The scene: the warrior over the fallen boss, or the plant watered in the sun */}
           <Glass radius={32} style={{ marginTop: 14, width: 300, height: 210, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
             {companion === 'warrior' ? (
-              <Training parts={DONE_PART} done={1} stage={stage} pop={pop} from={1} boss finished test />
+              <Training parts={DONE_PART} done={1} stage={stage} belt={step} pop={pop} from={1} boss finished test />
             ) : (
-              <PlantWatering parts={DONE_PART} done={1} art={PLACEHOLDER.plant[stage - 1]} tree={stage === 5} pop={pop} from={1} test />
+              <PlantWatering parts={DONE_PART} done={1} art={PLACEHOLDER.plant[stage - 1]} step={step} tree={stage === 5} pop={pop} from={1} test />
             )}
           </Glass>
 

@@ -164,6 +164,13 @@ export function getMaxStage(): number {
 export function setMaxStage(n: number) {
   write('growthMaxStage', String(Math.min(5, Math.max(1, Math.round(n)))));
 }
+// The highest small step reached inside stage 1 (0–3, lib/growth.ts STEPS): it never goes back either
+export function getMaxStep(): number {
+  return readNumber('growthMaxStep', 0, 0, 3);
+}
+export function setMaxStep(n: number) {
+  write('growthMaxStep', String(Math.min(3, Math.max(0, Math.round(n)))));
+}
 // Words remembered at the start of today (for Home's "+3 today"); day = local midnight
 export function getGrowthBaseline(): { day: number; count: number } | null {
   const v = read('growthBaseline');

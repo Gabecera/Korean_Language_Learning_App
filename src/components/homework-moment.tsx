@@ -10,7 +10,7 @@ import type { Word } from '../data/words';
 import { CHECKPOINTS, earnedGear } from '../lib/exam-projection';
 import { examStatus } from '../lib/exam-status';
 import { daysUntil, examWhen, examWords, nextExamFor } from '../lib/exams';
-import { growth } from '../lib/growth';
+import { growth, growthLabel } from '../lib/growth';
 import { finishedHomework } from '../lib/homework';
 import { nav } from '../lib/nav';
 import { streak } from '../lib/streak';
@@ -127,13 +127,15 @@ export function HomeworkMoment({ groupId, pileKey, title, wordsDone, minutes, tr
 
           {/* 1. The homework hit / drop */}
           <Glass radius={36} style={{ marginTop: 10, width: 320, height: 250, alignItems: 'center', justifyContent: 'center' }}>
+            <View accessible accessibilityLabel={growthLabel(g)}>
             {warrior ? (
-              <Training parts={t.scene} done={t.sceneDone} stage={g.stage} pop={pop} scale={1.1}
+              <Training parts={t.scene} done={t.sceneDone} stage={g.stage} belt={g.step} pop={pop} scale={1.1}
                 boss={!!buds} gear={gear} finished={t.finished} onLanded={() => setLanded(true)} />
             ) : (
-              <PlantWatering parts={t.scene} done={t.sceneDone} art={g.art} tree={g.stage === 5} pop={pop} scale={1.1}
+              <PlantWatering parts={t.scene} done={t.sceneDone} art={g.art} step={g.step} tree={g.stage === 5} pop={pop} scale={1.1}
                 buds={buds} budKind={g.stage <= 2 ? 'dew' : 'bud'} onLanded={() => setLanded(true)} />
             )}
+            </View>
           </Glass>
 
           {/* 2. What it earned (tonight's last task: the What tonight did card instead of "N words done") */}

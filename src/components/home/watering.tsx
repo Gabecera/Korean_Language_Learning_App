@@ -7,7 +7,9 @@ import { useTheme } from '../../constants/colors';
 import { t } from '../../lib/i18n';
 import { studyDay } from '../../lib/day';
 import type { MeterPart } from '../../lib/today';
+import type { GrowthStep } from '../../lib/growth';
 import { BlossomTree, TREE } from './blossom-tree';
+import { SEEDLING, Seedling } from './seedling';
 import { Text, AnimatedText } from '@/components/ui/text';
 import { font, textStyle, display } from '@/constants/typography';
 
@@ -74,9 +76,10 @@ export function wateredLine(parts: MeterPart[], done: number): string {
 // The pour: the can tilts in, the drop falls into the pot, its soil band turns wet, the plant bounces.
 // Used on Home (plays once per finished wave, remembered in localStorage) and, bigger, on the
 // end-of-wave screen (components/wave-moment.tsx), which starts from `from` and can `skip` to the end.
-export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale = 1, from: fromAll, skip = false, onLanded, buds, budKind = 'bud', tree = false, test = false, closeUp = false }: {
+export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale = 1, from: fromAll, skip = false, onLanded, buds, budKind = 'bud', tree = false, step = null, test = false, closeUp = false }: {
   parts: MeterPart[]; done: number; art: string; pop: Animated.Value;
   tree?: boolean;          // the last plant stage: the drawn blossom tree instead of the emoji
+  step?: GrowthStep | null; // the first plant stage: the drawn seed at this step instead of the emoji
   buds?: boolean[] | null;  // exam window (3c-4): one bud per gear checkpoint, open when earned
   budKind?: 'bud' | 'dew';  // seed and sprout can't flower: dew drops that light up instead
   scale?: number;          // 1 = Home size
@@ -246,7 +249,7 @@ export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale 
         <Animated.View style={{ position: 'absolute', left: (W - TREE.w) / 2, bottom: POT.h - 6, transform: [{ scale: pop }] }}>
           <BlossomTree />
         </Animated.View>
-      ) : (
+      ) : step !== null ? null : (
         <AnimatedText allowFontScaling={false} style={{ position: 'absolute', left: 0, right: 0, bottom: POT.h - 14, textAlign: 'center', ...display(78), transform: [{ scale: pop }] }}>
           {art}
         </AnimatedText>
@@ -347,6 +350,14 @@ export function PlantWatering({ parts: allParts, done: allDone, art, pop, scale 
           }} />
         );
       })()}
+
+      {/* The first stage's seed, drawn last so nothing covers it: it stands on the soil, and a falling drop
+          lands behind it. Its foot is a few points into the soil row, so the bands still show. */}
+      {!tree && step !== null && (
+        <Animated.View pointerEvents="none" style={{ position: 'absolute', left: (W - SEEDLING.w) / 2, bottom: POT.h - 9, transformOrigin: 'bottom', transform: [{ scale: pop }] }}>
+          <Seedling step={step} />
+        </Animated.View>
+      )}
     </View>
     </View>
   );

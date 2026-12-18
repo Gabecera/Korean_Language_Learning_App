@@ -12,7 +12,7 @@ import { isDev } from '../lib/dev';
 import { getPretendShort, getPreviewGain, setPretendShort, setPreviewGain } from '../lib/exam-projection';
 import { allWords } from '../lib/groups';
 import { setMissCountForTest } from '../lib/third-miss';
-import { getPreviewStage, setPreviewStage, STAGES } from '../lib/growth';
+import { getPreviewStage, getPreviewStep, setPreviewStage, STAGES, STEPS, type GrowthStep } from '../lib/growth';
 import { clearTestWords, clipState, masteryDue, masteryReady, masteryToday, prepareMasteryClips, queueTestWords } from '../lib/mastery';
 import { nav } from '../lib/nav';
 import { sendTestReminder } from '../lib/reminder';
@@ -32,6 +32,7 @@ export default function DevTools() {
   const [pretendShort, setPretendShortState] = useState(() => getPretendShort());
   const [previewGain, setPreviewGainState] = useState(() => getPreviewGain());
   const [previewStage, setPreviewStageState] = useState(() => getPreviewStage());
+  const [previewStep, setPreviewStepState] = useState(() => getPreviewStep());
   const [previewWarmup, setPreviewWarmupState] = useState(() => getPreviewWarmup());
   const [previewAlso, setPreviewAlsoState] = useState(() => getPreviewAlso());
   const [testGroups, setTestGroups] = useState(() => testGroupCount());
@@ -113,16 +114,16 @@ export default function DevTools() {
         </View>
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
         <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Preview growth stage</Text>
-        <Text style={{ ...textStyle.caption, color: c.textSecondary }}>Shows that stage on Home and after each wave. Nothing is saved.</Text>
+        <Text style={{ ...textStyle.caption, color: c.textSecondary }}>Shows that stage on Home, after each wave and in Choose what grows. The first stage has 4 steps: 0, 1, 5 and 10 words safe for a week. Nothing is saved.</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
-          {[null, ...STAGES.map((_, i) => i + 1)].map((n) => {
-            const on = previewStage === n;
+          {[{ n: null, step: 0 as GrowthStep }, ...STEPS.map((_, i) => ({ n: 1, step: i as GrowthStep })), ...STAGES.slice(1).map((_, i) => ({ n: i + 2, step: 0 as GrowthStep }))].map(({ n, step }) => {
+            const on = previewStage === n && (n !== 1 || previewStep === step);
             return (
-              <Pressable key={String(n)} onPress={() => { setPreviewStage(n); setPreviewStageState(n); }}
+              <Pressable key={`${n}.${step}`} onPress={() => { setPreviewStage(n, step); setPreviewStageState(n); setPreviewStepState(step); }}
                 accessibilityRole="button" accessibilityState={{ selected: on }}
                 style={[chipStyle(c, on), { paddingHorizontal: 12, paddingVertical: 6 }]}>
                 <Text style={[chipText(c, on), textStyle.label, { fontFamily: font.semibold }]}>
-                  {n ? STAGES[n - 1][companion][0] : 'Real'}
+                  {n === 1 ? `${STAGES[0][companion][0]} ${STEPS[step].min}` : n ? STAGES[n - 1][companion][0] : 'Real'}
                 </Text>
               </Pressable>
             );

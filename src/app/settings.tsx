@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect, type Href } from 'expo-router';
 import { Alert, Pressable, ScrollView, Switch, View } from 'react-native';
-import { PLACEHOLDER, getPreviewStage } from '../lib/growth';
+import { PLACEHOLDER, growthLook } from '../lib/growth';
+import { Seedling } from '../components/home/seedling';
 import { nav } from '../lib/nav';
 import { isDev } from '../lib/dev';
 import { REPORT_KIND, markReportsSeen, refreshReports } from '../lib/reports';
@@ -20,7 +21,7 @@ import {
   TARGET_RECALL_MAX, TARGET_RECALL_MIN, getNewPerDay, getReviewsPerDay, getTargetRecall, setNewPerDay, setReviewsPerDay,
   setTargetRecall, MASTERY_PER_DAY_MAX, MASTERY_REPLAYS_MAX, MASTERY_REPLAYS_MIN, getMasteryPerDay, getMasteryReplays,
   setMasteryPerDay, setMasteryReplays,
-  getUserName, getUserNameKo, setUserName, setUserNameKo, getCompanion, getMaxStage,
+  getUserName, getUserNameKo, setUserName, setUserNameKo, getCompanion,
   getDailyGoal, setDailyGoal, DAILY_GOAL_MAX, getStarterWords, setStarterWords,
 } from '../lib/settings';
 import { resetTodayGoals } from '../lib/daily-goal';
@@ -123,7 +124,7 @@ export default function SettingsScreen() {
   const card = { ...glassCard(c), gap: 6 };
   const field = { ...glassInput(c), ...textStyle.small, paddingVertical: 10 };
   // What grows, drawn small: the warrior figure, or the plant's stage
-  const growStage = getPreviewStage() ?? getMaxStage();
+  const { stage: growStage, step: growStep } = growthLook();
 
   return (
     <AuroraBackground variant="session">
@@ -179,7 +180,8 @@ export default function SettingsScreen() {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
           <View style={{ width: 52, height: 64, alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: c.glassChip }}>
             {companion === 'warrior'
-              ? <WarriorFigure stage={growStage} size={0.42} />
+              ? <WarriorFigure stage={growStage} belt={growStep} size={0.42} />
+              : growStep !== null ? <Seedling step={growStep} size={0.7} />
               : <Text allowFontScaling={false} style={{ ...textStyle.title, fontFamily: font.regular }}>{PLACEHOLDER.plant[growStage - 1]}</Text>}
           </View>
           <Text style={{ ...textStyle.small, fontFamily: font.semibold, flex: 1, color: c.ink }}>{companion === 'warrior' ? t('Warrior', '전사') : t('Plant', '식물')}</Text>

@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '../constants/colors';
 import { earnedGear, type GearKey, type TonightGain } from '../lib/exam-projection';
-import type { Growth } from '../lib/growth';
+import { growthLabel, type Growth } from '../lib/growth';
 import type { MeterPart } from '../lib/today';
 import { FoeMeter } from './foe-meter';
 import { TonightSummary } from './tonight-summary';
@@ -225,15 +225,16 @@ export function WaveMoment({ info, onNext, onDone, bonus }: {
         }} />
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 40, borderCurve: 'continuous', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
         <Animated.View style={{ transformOrigin: [spot.x * STAGE_SCALE, spot.y * STAGE_SCALE, 0], transform: [{ scale: cam }] }}>
-        <View accessible accessibilityLabel={warrior
+        <View accessible accessibilityLabel={(warrior
           ? (isBonus ? t('Bonus loot', '보너스 전리품') : t(`${done} of ${info.parts.length} hits landed`, `${info.parts.length}번 중 ${done}번 명중`))
-          : (isBonus ? t('The plant in the sun', '햇살 받는 식물') : t(`${done} of ${info.parts.length} watered`, `${info.parts.length}개 중 ${done}개 물 주기 끝`))}>
+          : (isBonus ? t('The plant in the sun', '햇살 받는 식물') : t(`${done} of ${info.parts.length} watered`, `${info.parts.length}개 중 ${done}개 물 주기 끝`)))
+          + (info.growth.step === null ? '' : `. ${growthLabel(info.growth)}`)}>
           {warrior ? (
-            <Training parts={info.parts} done={done} stage={info.growth.stage} pop={pop} scale={STAGE_SCALE}
+            <Training parts={info.parts} done={done} stage={info.growth.stage} belt={info.growth.step} pop={pop} scale={STAGE_SCALE}
               boss={!!boss} gear={boss?.gear ?? []} closeUp
               from={isBonus ? done : Math.max(0, done - 1)} skip={skip} onLanded={() => setLanded(true)} test={practice || !!info.test} />
           ) : (
-          <PlantWatering parts={info.parts} done={done} art={info.growth.art} tree={info.growth.companion === 'plant' && info.growth.stage === 5} pop={pop} scale={STAGE_SCALE} closeUp
+          <PlantWatering parts={info.parts} done={done} art={info.growth.art} step={info.growth.step} tree={info.growth.companion === 'plant' && info.growth.stage === 5} pop={pop} scale={STAGE_SCALE} closeUp
             buds={info.exam ? earnedGear(info.exam.after) : null} budKind={info.growth.stage <= 2 ? 'dew' : 'bud'}
             from={isBonus ? done : Math.max(0, done - 1)} skip={skip} onLanded={() => setLanded(true)} test={practice || !!info.test} />
           )}

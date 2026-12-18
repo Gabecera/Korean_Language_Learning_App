@@ -1,9 +1,11 @@
 import { View } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, G, Line, Path, RadialGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
 
+import type { GrowthStep } from '../../lib/growth';
+
 // The Warrior companion, drawn (instead of emoji): one Joseon-style warrior facing right (toward the
 // training dummy), gaining gear with each stage (lib/growth.ts STAGES):
-//   1 수련생 Trainee    cream clothes, red headband, wooden sword
+//   1 수련생 Trainee    cream clothes, red headband, wooden sword, and a belt by small step (`belt`, growth.ts STEPS)
 //   2 검객 Swordsman   indigo jacket, red sash, steel sword
 //   3 무사 Warrior     studded navy armor over red sleeves, dark trousers
 //   4 장수 Commander   + iron helmet with red plume, shoulder guards, red cape
@@ -35,6 +37,14 @@ const LOOKS: Look[] = [
     armor: { fill: '#C9A13B', studs: '#7A5A14', trim: '#9E1B25' }, helmet: { fill: '#C99A2E', rim: '#8A6A1E' },
     cape: { fill: '#9E1B25', edge: '#E8C25A' }, shoulders: '#D8B04A', banner: true, aura: true },
 ];
+
+// The trainee's belt by step: white, yellow, green, blue (a darker edge so white shows on cream clothes)
+const BELTS: Record<GrowthStep, { fill: string; edge: string }> = {
+  0: { fill: '#FFFFFF', edge: '#8F7F66' },
+  1: { fill: '#F5C52E', edge: '#8F6A0A' },
+  2: { fill: '#3FA35F', edge: '#1F5E36' },
+  3: { fill: '#2F73CC', edge: '#173F78' },
+};
 
 // Studs on the armor: a small grid inside the torso
 const STUDS: [number, number][] = [];
@@ -68,9 +78,10 @@ function Face({ stage }: { stage: number }) {
   );
 }
 
-export function WarriorFigure({ stage, size = 1 }: { stage: number; size?: number }) {
+export function WarriorFigure({ stage, belt, size = 1 }: { stage: number; belt?: GrowthStep | null; size?: number }) {
   stage = Math.min(LOOKS.length, Math.max(1, Math.round(stage)));
   const s = LOOKS[stage - 1];
+  const tied = stage === 1 ? BELTS[belt ?? 0] : null;
   const blade = s.sword === 'wood' ? '#B98552' : '#DDE3EA';
   return (
     <View style={{ width: FIGURE.w * size, height: FIGURE.h * size }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -131,6 +142,16 @@ export function WarriorFigure({ stage, size = 1 }: { stage: number; size?: numbe
           <G>
             <Rect x={35} y={80} width={30} height={5} rx={2} fill={s.sash} />
             <Path d="M38 84 L34 98 L39 97 L41 85 Z" fill={s.sash} />
+          </G>
+        )}
+
+        {/* The trainee's belt: band, two hanging ends, knot */}
+        {tied && (
+          <G fill={tied.fill} stroke={tied.edge} strokeWidth={1.1} strokeLinejoin="round">
+            <Path d="M53 84 L48 99 L53.5 100.5 L57 86 Z" />
+            <Path d="M56 84 L60 98 L65 96 L60 84 Z" />
+            <Path d="M35 79.5 Q50 82.5 65 79.5 L65.6 86.5 Q50 89.5 34.4 86.5 Z" />
+            <Rect x={51.5} y={79.5} width={8.5} height={8.5} rx={2.4} />
           </G>
         )}
 

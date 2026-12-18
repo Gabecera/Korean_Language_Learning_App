@@ -9,7 +9,8 @@ import { AuroraBackground } from '../components/glass/aurora-background';
 import { Glass } from '../components/glass/glass';
 import { GlowButton } from '../components/glass/glow-button';
 import { WarriorFigure } from '../components/home/warrior-figure';
-import { PLACEHOLDER, STAGES } from '../lib/growth';
+import { Seedling } from '../components/home/seedling';
+import { growthLook, PLACEHOLDER, STAGES, STEPS } from '../lib/growth';
 import { nav } from '../lib/nav';
 import { getCompanion, setCompanion, setCompanionChosen, type Companion } from '../lib/settings';
 import { t } from '../lib/i18n';
@@ -28,6 +29,8 @@ export default function ChooseCompanion() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const { from } = useLocalSearchParams<{ from?: string }>();
+  // Still in stage 1: what you really have now (your seed or belt); later: the stage 3 picture, as a preview
+  const [{ step }] = useState(() => growthLook());
   const [pick, setPick] = useState<Companion>(() => getCompanion());
 
   function save() {
@@ -56,7 +59,7 @@ export default function ChooseCompanion() {
             const on = pick === o.key;
             return (
               <Glass key={o.key} radius={28} onPress={() => setPick(o.key)} selected={on}
-                accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${o.title}: ${o.range}`}
+                accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${o.title}: ${o.range}${step === null ? '' : `. ${t('Now', '지금')}: ${STEPS[step][o.key]}`}`}
                 style={[{ flex: 1, padding: 16, alignItems: 'center', gap: 6 },
                   on && { borderColor: c.good, boxShadow: `0 0 18px ${c.goodEdge}` }]}>
                 <View style={{ alignSelf: 'flex-end', width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
@@ -64,7 +67,8 @@ export default function ChooseCompanion() {
                   {on && <SymbolView name="checkmark" size={12} weight="bold" tintColor={c.onGood} />}
                 </View>
                 {o.key === 'warrior'
-                  ? <WarriorFigure stage={3} size={0.62} />
+                  ? <WarriorFigure stage={step === null ? 3 : 1} belt={step} size={0.62} />
+                  : step !== null ? <View style={{ height: 87, justifyContent: 'flex-end' }}><Seedling step={step} size={1.15} /></View>
                   : <Text allowFontScaling={false} style={{ ...display(64), fontFamily: font.regular, lineHeight: 87 }}>{PLACEHOLDER.plant[2]}</Text>}
                 <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{o.title}</Text>
                 <Text style={{ ...textStyle.note, color: c.textSecondary, textAlign: 'center' }}>{o.range}</Text>

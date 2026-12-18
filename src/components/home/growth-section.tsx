@@ -4,7 +4,7 @@ import * as Haptics from 'expo-haptics';
 
 import { useTheme } from '../../constants/colors';
 import { isKo, t } from '../../lib/i18n';
-import type { Growth } from '../../lib/growth';
+import { growthLabel, type Growth } from '../../lib/growth';
 import type { MeterPart } from '../../lib/today';
 import { CHECKPOINTS } from '../../lib/exam-projection';
 import { Training, TrainingLabel } from './training';
@@ -14,7 +14,7 @@ import { textStyle, font } from '@/constants/typography';
 
 // Home's growth section (screen 14): the companion at its stage being watered by today's waves
 // (watering.tsx), "Sapling" / "묘목", "312 words remembered" (+ "+3 today"), "1 of 3 waves watered".
-// Art is a placeholder emoji until the Figma PNGs are in assets/growth/.
+// Art is a placeholder emoji until the Figma PNGs are in assets/growth/ (stage 1 is drawn: seedling.tsx).
 // During an exam window (3c-4): one bud per gear checkpoint, open when earned (`buds`); dew drops on a seed/sprout.
 export function GrowthSection({ g, meter, wavesDone, buds, finished }: {
   g: Growth; meter: MeterPart[]; wavesDone: number; buds?: boolean[] | null;
@@ -49,7 +49,7 @@ export function GrowthSection({ g, meter, wavesDone, buds, finished }: {
     : buds ? t(`, ${buds.filter(Boolean).length} of ${buds.length} ${dew ? 'dew drops lit' : 'buds open'}`, `, ${buds.length}개 중 ${buds.filter(Boolean).length}개 ${dew ? '이슬 빛남' : '꽃봉오리 핌'}`) : '';
   return (
     <View style={{ alignItems: 'center', gap: 4 }}>
-      <View style={{ alignSelf: 'stretch', height: STAGE_H, alignItems: 'center' }} accessible accessibilityLabel={`${isKo() ? g.name[0] : g.name[1]}${markers}`}>
+      <View style={{ alignSelf: 'stretch', height: STAGE_H, alignItems: 'center' }} accessible accessibilityLabel={`${growthLabel(g)}${markers}`}>
         <View pointerEvents="none" style={{ position: 'absolute', top: -10, bottom: -10, left: -20, right: -20, backgroundImage: glow }} />
         <View pointerEvents="none" style={{
           position: 'absolute', bottom: 2, width: 250, height: 46, borderRadius: 125,
@@ -57,8 +57,8 @@ export function GrowthSection({ g, meter, wavesDone, buds, finished }: {
           borderWidth: 1, borderColor: dark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.8)',
         }} />
         {warrior
-          ? <Training parts={meter} done={wavesDone} stage={g.stage} pop={pop} scale={SCALE} boss={!!buds} gear={gear} finished={finished} />
-          : <PlantWatering parts={meter} done={wavesDone} art={g.art} tree={g.stage === 5} pop={pop} scale={SCALE} buds={buds} budKind={dew ? 'dew' : 'bud'} />}
+          ? <Training parts={meter} done={wavesDone} stage={g.stage} belt={g.step} pop={pop} scale={SCALE} boss={!!buds} gear={gear} finished={finished} />
+          : <PlantWatering parts={meter} done={wavesDone} art={g.art} step={g.step} tree={g.stage === 5} pop={pop} scale={SCALE} buds={buds} budKind={dew ? 'dew' : 'bud'} />}
       </View>
 
       {/* Just the stage's name: no "3 of 5" (Gabe: users don't need to know how many stages there are) */}

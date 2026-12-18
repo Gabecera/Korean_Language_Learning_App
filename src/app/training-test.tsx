@@ -9,7 +9,7 @@ import { GlowButton } from '../components/glass/glow-button';
 import { CloseButton, capsule, chipStyle, chipText, glassCard } from '../components/glass/form';
 import { Training, TrainingLabel } from '../components/home/training';
 import { PlantWatering, WateringLabel } from '../components/home/watering';
-import { PLACEHOLDER, STAGES } from '../lib/growth';
+import { PLACEHOLDER, STAGES, STEPS, type GrowthStep } from '../lib/growth';
 import { homeworkDoneToday } from '../lib/homework';
 import { nav } from '../lib/nav';
 import { today, type MeterPart } from '../lib/today';
@@ -35,6 +35,7 @@ export default function TrainingTest() {
   const [plant, setPlant] = useState(false);
   const [boss, setBoss] = useState(false);
   const [stage, setStage] = useState(1);
+  const [step, setStep] = useState<GrowthStep>(0); // the small step inside stage 1
   const [run, setRun] = useState(0); // remounts the scene on Reset
   const [pop] = useState(() => new Animated.Value(1));
 
@@ -92,13 +93,13 @@ export default function TrainingTest() {
         <View style={[glassCard(c), { alignItems: 'center', paddingVertical: 20 }]}>
           {plant ? (
             <>
-              <PlantWatering key={`p${run}`} parts={parts} done={sceneDone} art={PLACEHOLDER.plant[stage - 1]}
+              <PlantWatering key={`p${run}`} parts={parts} done={sceneDone} art={PLACEHOLDER.plant[stage - 1]} step={stage === 1 ? step : null}
                 tree={stage === 5} pop={pop} scale={1.2} from={0} test />
               <WateringLabel parts={parts} done={sceneDone} />
             </>
           ) : (
             <>
-              <Training key={run} parts={parts} done={sceneDone} stage={stage} pop={pop} scale={1.2} from={0}
+              <Training key={run} parts={parts} done={sceneDone} stage={stage} belt={stage === 1 ? step : null} pop={pop} scale={1.2} from={0}
                 boss={boss} finished={finished} test />
               <TrainingLabel parts={parts} done={sceneDone} boss={boss} finished={finished} />
             </>
@@ -138,6 +139,12 @@ export default function TrainingTest() {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {STAGES.map((s, i) => chip(plant ? s.plant[0] : s.warrior[0], stage === i + 1, () => setStage(i + 1)))}
           </View>
+          {stage === 1 && <>
+            <Text style={label}>WORDS SAFE FOR A WEEK</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {STEPS.map((s, i) => chip(String(s.min), step === i, () => setStep(i as GrowthStep)))}
+            </View>
+          </>}
           {!plant && <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Exam boss instead of the dummy</Text>
             <Switch value={boss} onValueChange={(on) => { setBoss(on); setRun((r) => r + 1); setDone(0); }} accessibilityLabel="Exam boss" />
