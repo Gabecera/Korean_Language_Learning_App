@@ -817,7 +817,7 @@ export function statusText(p: Projection): { title: string; detail: string } {
     // Your real score, once it's in, is the headline: reached = 90% or more; under it, no congratulations,
     // just what happens next (the forecast aims lower, missed words come first)
     if (r !== null && r >= p.goal - 1e-9) {
-      return { title: t(`Your Grade ${letterOf(r)} · ${realPct(r)} · goal reached ✓`, `내 성적 ${letterOf(r)} · ${realPct(r)} · 목표 달성 ✓`), detail: t(`Expected ${pct(p.score)} on exam day · ${solid}. 수고했어요!`, `시험 날 예상 ${pct(p.score)} · ${solid}. 수고했어요!`) };
+      return { title: t(`Your Grade ${letterOf(r)} · ${realPct(r)} · goal reached ✓`, `내 성적 ${letterOf(r)} · ${realPct(r)} · 목표 달성 ✓`), detail: t(`Expected ${pct(p.score)} on exam day · ${solid}. Great work!`, `시험 날 예상 ${pct(p.score)} · ${solid}. 수고했어요!`) };
     }
     if (r !== null) {
       const marked = (quizMissCount(p.exam.id) ?? 0) > 0;
@@ -839,7 +839,7 @@ export function statusText(p: Projection): { title: string; detail: string } {
       detail: t(`The app expected ${letterOf(p.score)} · ${pct(p.score)} on exam day · ${solid}.`, `앱의 시험 날 예상은 ${letterOf(p.score)} · ${pct(p.score)}였어요 · ${solid}.`) + add,
     };
   }
-  if (p.days === 0) return { title: t(`Expected Grade today: ${pct(p.score)}`, `오늘 예상 성적: ${pct(p.score)}`), detail: t('화이팅!', '화이팅!') };
+  if (p.days === 0) return { title: t(`Expected Grade today: ${pct(p.score)}`, `오늘 예상 성적: ${pct(p.score)}`), detail: t('Good luck!', '화이팅!') };
   // Words never studied count 0: the extra minutes can't help them, homework does
   const unstudied = p.notStudied > 0 ? t(` ${p.notStudied} ${p.notStudied === 1 ? 'word isn’t' : 'words aren’t'} studied yet: homework brings ${p.notStudied === 1 ? 'it' : 'them'} in.`,
     ` 아직 공부하지 않은 단어 ${p.notStudied}개는 숙제로 배우게 돼요.`) : '';

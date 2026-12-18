@@ -137,7 +137,7 @@ export default function TrophyScreen() {
 
   const won = t.tier !== 'ribbon';
   const title = won
-    ? (companion === 'warrior' ? tr(`${t.name} boss defeated!`, `${t.name} 보스 격파!`) : tr(`${t.name} done! 수고했어요`, `${t.name} 끝! 수고했어요`))
+    ? (companion === 'warrior' ? tr(`${t.name} boss defeated!`, `${t.name} 보스 격파!`) : tr(`${t.name} done! Great work`, `${t.name} 끝! 수고했어요`))
     : tr(`${t.name} done ✓`, `${t.name} 끝 ✓`);
   const line = trophyBasisLine(t);
   const solid = tr(`${t.ready} of ${t.words} words solid on exam day${t.basis === 'score' ? ` · expected ${pct(t.expected)}` : ''}`,

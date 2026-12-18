@@ -400,7 +400,7 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
               value={text}
               onChangeText={setText}
               multiline
-              placeholder={start.format === 'paragraph' ? '단어를 사용해서 짧은 글을 써 보세요.' : '단어마다 한 문장씩 써 보세요.'}
+              placeholder={start.format === 'paragraph' ? tr('Write a short piece with the words.', '단어를 사용해서 짧은 글을 써 보세요.') : tr('Write one sentence for each word.', '단어마다 한 문장씩 써 보세요.')}
               placeholderTextColor={c.textSecondary}
               autoCorrect={false}
               spellCheck={false}
@@ -423,7 +423,7 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
 
           {/* Counts */}
           <Text style={{ ...textStyle.note, color: c.textSecondary }}>
-            {tr(`글자 수 ${checks.chars} · ${checks.sentences} sentence${checks.sentences === 1 ? '' : 's'} · ${usedCount}/${words.length} words`, `글자 수 ${checks.chars} · ${checks.sentences}문장 · 단어 ${usedCount}/${words.length}개`)}
+            {tr(`${checks.chars} character${checks.chars === 1 ? '' : 's'} · ${checks.sentences} sentence${checks.sentences === 1 ? '' : 's'} · ${usedCount}/${words.length} words`, `글자 수 ${checks.chars} · ${checks.sentences}문장 · 단어 ${usedCount}/${words.length}개`)}
           </Text>
           {!!checks.length && !!text.trim() && <Text style={{ ...textStyle.small, color: c.textSecondary }}>{checks.length}</Text>}
 

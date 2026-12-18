@@ -30,6 +30,18 @@ export function prefetch(mod: number): Promise<string | null> {
   return p;
 }
 
+// Not on the phone yet? (A built-in recording that hasn't been copied this launch; downloaded ones always are.)
+export const needsCopy = (mod: number | string): boolean => typeof mod === 'number' && !local.has(mod);
+
+// Copy one recording now and wait for it, but no longer than `ms`. False = not here in time
+export function copyNow(mod: number | string, ms: number): Promise<boolean> {
+  if (typeof mod === 'string') return Promise.resolve(true);
+  return Promise.race([
+    prefetch(mod).then((uri) => uri !== null),
+    new Promise<boolean>((done) => setTimeout(() => done(false), ms)),
+  ]);
+}
+
 // Prefetch many recordings, a few at a time, in the order given
 export async function prefetchAll(mods: number[], concurrency = 4) {
   const queue = [...mods];

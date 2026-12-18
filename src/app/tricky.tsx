@@ -131,7 +131,7 @@ export default function TrickyScreen() {
         {shown.length === 0 ? (
           <Text style={{ ...textStyle.small, color: c.textSecondary }}>
             {filter === 'now'
-              ? inScope.length > 0 ? t('Nothing tricky right now. 잘했어요! See “Was ever tricky” for the full history.', '지금은 어려운 단어가 없어요. 잘했어요! 전체 기록은 “어려웠던 단어”에서 보세요.') : t('No tricky words here yet.', '아직 어려운 단어가 없어요.')
+              ? inScope.length > 0 ? t('Nothing tricky right now. Well done! See “Was ever tricky” for the full history.', '지금은 어려운 단어가 없어요. 잘했어요! 전체 기록은 “어려웠던 단어”에서 보세요.') : t('No tricky words here yet.', '아직 어려운 단어가 없어요.')
               : t('No tricky words here yet. Words you miss in homework, Today’s review or an exam review show up here.', '아직 어려운 단어가 없어요. 숙제, 오늘의 복습, 시험 복습에서 틀린 단어가 여기에 나와요.')}
           </Text>
         ) : (

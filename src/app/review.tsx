@@ -33,7 +33,7 @@ import { buildWaves, newWordsSession, requiredReviewedToday, wavesToday, WAVE_NA
 import { blockSpentSec, closeBlock, markShortNight, SHORT_MIN } from '../lib/night';
 import { AHEAD_MIN, aheadIds, earlyLeft } from '../lib/early';
 import { RELEARN_WINDOW_MS, SUPPORT_EMAIL } from '../lib/settings';
-import { cachedSource, prefetchAll } from '../lib/audio-cache';
+import { cachedSource, copyNow, needsCopy, prefetch, prefetchAll } from '../lib/audio-cache';
 import { typography, useTheme } from '../constants/colors';
 import { SymbolView } from 'expo-symbols';
 import { Button as UIButton, Host, Image as UIImage, Menu } from '@expo/ui/swift-ui';
@@ -83,6 +83,7 @@ function lettersOff(a: string, b: string): number {
   return d[x.length][y.length];
 }
 
+const COPY_WAIT_MS = 1500; // how long a built-in recording may take to be copied before the iPhone voice steps in
 const LOAD_WAIT_MS = 2500; // how long a recording may take to load before the iPhone voice steps in
 
 export default function ReviewScreen() {
@@ -467,10 +468,23 @@ export default function ReviewScreen() {
     setVariant(v);
     stopAll();
     const old = players.current;
-    players.current = v
-      ? { word: createAudioPlayer(cachedSource(v.word)), sentence: createAudioPlayer(cachedSource(v.sentence)) }
-      : null;
+    const load = () => (v ? { word: createAudioPlayer(cachedSource(v.word)), sentence: createAudioPlayer(cachedSource(v.sentence)) } : null);
+    // A built-in recording not copied yet (the first card after the app opens): copy the small file first, then
+    // play it. Playing it straight from where it is (in Expo Go: the Mac, over Wi-Fi) started late.
+    const copying = !!v && needsCopy(v.word);
+    players.current = copying ? null : load();
     if (old) { release(old.word); release(old.sentence); }
+    if (v && copying) {
+      let gone = false;
+      const id = playId.current;
+      if (typeof v.sentence === 'number') void prefetch(v.sentence);
+      void Promise.all([copyNow(v.word, COPY_WAIT_MS), audioModeReady()]).then(([copied]) => {
+        if (gone) return; // another card, or the screen closed
+        if (copied) players.current = load(); // else no players: the iPhone voice says it
+        if (playId.current === id) play('word'); // not if you already tapped something
+      });
+      return () => { gone = true; };
+    }
     // Play once the app's audio mode is set (lib/audio-mode.ts: set at launch, so usually already done);
     // skipped if another card has loaded meanwhile
     const mine = players.current;
@@ -937,7 +951,7 @@ export default function ReviewScreen() {
       <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: 14, paddingVertical: 24 }}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink, textAlign: 'center' }]}>수고했어요!</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink, textAlign: 'center' }]}>{tr('Great work!', '수고했어요!')}</Text>
           <Text style={{ ...textStyle.heading, color: c.ink, textAlign: 'center' }}>
             {title}
           </Text>
@@ -1063,7 +1077,7 @@ export default function ReviewScreen() {
       <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.center}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>{total > 0 ? '수고했어요!' : '다 했어요!'}</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>{total > 0 ? tr('Great work!', '수고했어요!') : tr('All done!', '다 했어요!')}</Text>
           <Text style={[styles.hint, { color: c.ink, textAlign: 'center', fontWeight: '600' }]}>
             {total > 0 ? tr(`Today’s prep done ✓ (${total} word${total === 1 ? '' : 's'})`, `오늘의 시험 준비 끝 ✓ (단어 ${total}개)`) : tr('No prep left for today.', '오늘 남은 시험 준비가 없어요.')}
           </Text>
@@ -1088,7 +1102,7 @@ export default function ReviewScreen() {
       <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.center}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>수고했어요!</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>{tr('Great work!', '수고했어요!')}</Text>
           <Text style={{ ...textStyle.heading, color: c.ink, textAlign: 'center' }}>{tr(`${SHORT_MIN} minutes done ✓`, `${SHORT_MIN}분 끝 ✓`)}</Text>
           <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
             {hwMin
@@ -1112,7 +1126,7 @@ export default function ReviewScreen() {
       <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={[styles.center, { gap: 12 }]}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>수고했어요!</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>{tr('Great work!', '수고했어요!')}</Text>
           <Text style={{ ...textStyle.heading, color: c.ink, textAlign: 'center' }}>{tr(`${unitName ?? 'Unit'} reviewed ✓`, `${unitName ?? '단원'} 복습 끝 ✓`)}</Text>
           {goal && goalBefore && after && (
             <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
@@ -1136,7 +1150,7 @@ export default function ReviewScreen() {
       <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.center}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>수고했어요!</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>{tr('Great work!', '수고했어요!')}</Text>
           <Text style={{ ...textStyle.heading, color: c.ink, textAlign: 'center' }}>{tr('Early words done ✓', '미리 할 단어 끝 ✓')}</Text>
           <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
             {tr(`${doneCount} ${doneCount === 1 ? 'word' : 'words'} that would have come up while you're away.`, `자리 비울 때 나올 단어 ${doneCount}개를 미리 했어요.`)}
@@ -1158,7 +1172,7 @@ export default function ReviewScreen() {
       <View style={[styles.screen, { paddingTop: insets.top + 24, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={[styles.center, { gap: 12 }]}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>수고했어요!</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>{tr('Great work!', '수고했어요!')}</Text>
           <Text style={{ ...textStyle.heading, color: c.ink, textAlign: 'center' }}>{tr('Cram done ✓', '벼락치기 끝 ✓')}</Text>
           <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
             {tr(`${doneCount} ${doneCount === 1 ? 'word' : 'words'} right`, `${doneCount}개 맞힘`)} · {cramExam?.name ?? tr('Exam', '시험')}
@@ -1189,7 +1203,7 @@ export default function ReviewScreen() {
       <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.center}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>수고했어요!</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>{tr('Great work!', '수고했어요!')}</Text>
           <Text style={{ ...textStyle.heading, color: c.ink, textAlign: 'center' }}>{name ? tr(`${name} made up ✓`, `${name} 보충 끝 ✓`) : tr('That day made up ✓', '그날 보충 끝 ✓')}</Text>
           <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
             {tr(`${total} ${total === 1 ? 'card' : 'cards'} that were due ${name ? `on ${name}` : 'then'}. It counts for your streak this week.`,
@@ -1235,7 +1249,7 @@ export default function ReviewScreen() {
         <ScrollView style={{ marginHorizontal: -20 }} showsVerticalScrollIndicator={false}
           contentContainerStyle={{ flexGrow: 1, gap: 14, paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12 }}>
         <View style={[styles.center, { flex: undefined, flexGrow: 1 }]}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>{total > 0 ? '수고했어요!' : '다 했어요!'}</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>{total > 0 ? tr('Great work!', '수고했어요!') : tr('All done!', '다 했어요!')}</Text>
           {wavesMode && (
             <Text style={{ ...textStyle.heading, color: c.ink, textAlign: 'center' }}>
               {phase === 'bonus' ? (catchUp ? tr('Catch-up done ✓', '따라잡기 끝 ✓') : tr('Bonus done ✓', '보너스 끝 ✓')) : tr('Done for today ✓', '오늘 할 일 끝 ✓')}
@@ -1491,7 +1505,7 @@ export default function ReviewScreen() {
             <TextInput
               value={guess}
               onChangeText={setGuess}
-              placeholder="들은 단어를 써 보세요"
+              placeholder={tr('Write the word you heard', '들은 단어를 써 보세요')}
               placeholderTextColor={c.muted}
               autoCorrect={false}
               autoCapitalize="none"

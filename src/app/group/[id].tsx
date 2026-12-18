@@ -249,7 +249,7 @@ export default function GroupScreen() {
       const ok = real !== null ? real >= p.goal : !p.short;
       return `${shortDate(e.date)} · ${real !== null ? t(`your score ${realPct(real)}`, `내 점수 ${realPct(real)}`) : t(`expected ${pct(p.score)}`, `예상 ${pct(p.score)}`)}${ok ? ' ✓' : ''}`;
     }
-    if (p.days === 0) return t('Today · 화이팅!', '오늘 · 화이팅!');
+    if (p.days === 0) return t('Today · good luck!', '오늘 · 화이팅!');
     return `${relativeDay(e.date)} · ${p.amber ? t(`a little short (${pct(p.score)} of ${pct(p.goal)})`, `조금 부족 (${pct(p.score)} / ${pct(p.goal)})`) : `${pct(p.score)} ✓`}`;
   };
   // Where each exam's flag goes: after the last unit it covers; whole-course and undated exams at the end
@@ -511,7 +511,7 @@ export default function GroupScreen() {
               })}>
               <SymbolView name="graduationcap.fill" size={13} tintColor={nearestP.amber ? c.amberText : c.goodText} />
               <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ ...textStyle.label, fontFamily: font.semibold, flexShrink: 1, color: nearestP.amber ? c.amberText : c.goodText }}>
-                {examWhen(nearest)} · {nearestP.days === 0 ? '화이팅!' : nearestP.amber ? t('a little short', '조금 부족') : t('on track ✓', '순조로워요 ✓')}
+                {examWhen(nearest)} · {nearestP.days === 0 ? t('good luck!', '화이팅!') : nearestP.amber ? t('a little short', '조금 부족') : t('on track ✓', '순조로워요 ✓')}
               </Text>
             </Pressable>
           )}
