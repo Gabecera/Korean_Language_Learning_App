@@ -73,7 +73,7 @@ function statusOf(e: Exam | null): ExamStatus | null {
 export type PillTone = 'gray' | 'amber' | 'green';
 export function examPill(s: ExamStatus): { text: string; tone: PillTone } {
   const name = examTitle(s.exam);
-  if (s.days === 0) return { text: t(`${name} today · 화이팅!`, `오늘 ${name} · 화이팅!`), tone: 'green' };
+  if (s.days === 0) return { text: t(`${name} today · good luck!`, `오늘 ${name} · 화이팅!`), tone: 'green' };
   const when = s.days === 1 ? t(`${name} tomorrow`, `내일 ${name}`) : t(`${name} in ${s.days} days`, `${name} D-${s.days}`);
   const score = pct(s.score);
   if (s.boost?.on) return { text: `${when} · ${score} · ` + t(`+${s.boost.minutes} min a night ✓`, `매일 밤 +${s.boost.minutes}분 ✓`), tone: s.days <= 3 ? 'amber' : 'gray' };

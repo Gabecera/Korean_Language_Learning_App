@@ -111,10 +111,10 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* Greeting by time of day: "좋은 저녁이에요, 게이브" + "Good evening, Gabe. Your garden is waiting." */}
+        {/* Greeting by time of day, in the app's language: "Good evening, Gabe" + "Your garden is waiting." */}
         <View style={{ marginTop: 6 }}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.greeting, color: c.ink }}>{hello.ko}</Text>
-          <Text style={{ ...textStyle.small, color: c.textSecondary, marginTop: 2 }}>{hello.en}</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.greeting, color: c.ink }}>{hello.title}</Text>
+          <Text style={{ ...textStyle.small, color: c.textSecondary, marginTop: 2 }}>{hello.line}</Text>
         </View>
 
         <GrowthSection g={g} meter={t.scene} wavesDone={t.sceneDone} finished={t.finished}
@@ -152,18 +152,18 @@ export default function HomeScreen() {
   );
 }
 
-// "좋은 저녁이에요, 게이브" / "Good evening, Gabe. Your garden is waiting." (no name = no comma part)
-// The day you come back from away days: "다시 만나서 반가워요, 게이브" / "Welcome back, Gabe. Take it easy today."
+// In the app's language only: "Good evening, Gabe" + "Your garden is waiting." / "좋은 저녁이에요, 게이브" +
+// "정원이 기다리고 있어요." (no name = no comma part). The day you come back from away days: "Welcome back, Gabe"
 function greeting(en: string, ko: string, done: boolean, companion: 'plant' | 'warrior', back = false) {
-  const koName = ko || en;
-  if (back) return { ko: koName ? `다시 만나서 반가워요, ${koName}` : '다시 만나서 반가워요', en: tr(`Welcome back${en ? `, ${en}` : ''}. Take it easy today.`, '오늘은 천천히 해요.') };
+  const name = isKo() ? ko || en : en;
+  const withName = (hello: string) => (name ? `${hello}, ${name}` : hello);
+  if (back) return { title: withName(tr('Welcome back', '다시 만나서 반가워요')), line: tr('Take it easy today.', '오늘은 천천히 해요.') };
   const h = new Date().getHours();
-  const [koHello, enHello] = h >= 5 && h < 12 ? ['좋은 아침이에요', 'Good morning']
-    : h >= 12 && h < 17 ? ['좋은 오후예요', 'Good afternoon']
-    : ['좋은 저녁이에요', 'Good evening'];
+  const hello = h >= 5 && h < 12 ? tr('Good morning', '좋은 아침이에요')
+    : h >= 12 && h < 17 ? tr('Good afternoon', '좋은 오후예요')
+    : tr('Good evening', '좋은 저녁이에요');
   const line = companion === 'warrior'
     ? (done ? tr('Training done for today.', '오늘 훈련 끝!') : tr('Your training is waiting.', '훈련이 기다리고 있어요.'))
     : (done ? tr('Your garden is watered for today.', '오늘 정원에 물을 다 줬어요.') : tr('Your garden is waiting.', '정원이 기다리고 있어요.'));
-  // In Korean the second line is just the companion line (the first line is already the greeting)
-  return { ko: koName ? `${koHello}, ${koName}` : koHello, en: isKo() ? line : `${enHello}${en ? `, ${en}` : ''}. ${line}` };
+  return { title: withName(hello), line };
 }

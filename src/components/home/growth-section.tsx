@@ -13,7 +13,7 @@ import { Text } from '@/components/ui/text';
 import { textStyle, font } from '@/constants/typography';
 
 // Home's growth section (screen 14): the companion at its stage being watered by today's waves
-// (watering.tsx), "묘목 Sapling", "312 words remembered" (+ "+3 today"), "1 of 3 waves watered".
+// (watering.tsx), "Sapling" / "묘목", "312 words remembered" (+ "+3 today"), "1 of 3 waves watered".
 // Art is a placeholder emoji until the Figma PNGs are in assets/growth/.
 // During an exam window (3c-4): one bud per gear checkpoint, open when earned (`buds`); dew drops on a seed/sprout.
 export function GrowthSection({ g, meter, wavesDone, buds, finished }: {
@@ -62,7 +62,7 @@ export function GrowthSection({ g, meter, wavesDone, buds, finished }: {
       </View>
 
       {/* Just the stage's name: no "3 of 5" (Gabe: users don't need to know how many stages there are) */}
-      <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={{ ...textStyle.heading, color: c.ink }}>{isKo() ? g.name[0] : `${g.name[0]} ${g.name[1]}`}</Text>
+      <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={{ ...textStyle.heading, color: c.ink }}>{isKo() ? g.name[0] : g.name[1]}</Text>
 
       {/* No progress bar to the next stage on purpose: only what you've grown, and today's gain */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

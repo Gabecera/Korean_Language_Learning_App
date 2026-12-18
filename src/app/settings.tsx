@@ -161,7 +161,7 @@ export default function SettingsScreen() {
 
       <Text style={label}>{t('YOUR NAME', '이름')}</Text>
       <View style={card}>
-        <Text style={{ ...textStyle.note, color: c.textSecondary }}>{t('For Home’s greeting: “좋은 저녁이에요, 게이브 · Good evening, Gabe.” Leave empty for no name.', '홈 화면 인사에 쓰여요: “좋은 저녁이에요, 게이브”. 비워 두면 이름 없이 인사합니다.')}</Text>
+        <Text style={{ ...textStyle.note, color: c.textSecondary }}>{t('For Home’s greeting: “Good evening, Gabe”. The Korean spelling is used when the app is in Korean. Leave empty for no name.', '홈 화면 인사에 쓰여요: “좋은 저녁이에요, 게이브”. 비워 두면 이름 없이 인사합니다.')}</Text>
         <TextInput value={name} onChangeText={setName} onEndEditing={() => setUserName(name)} onSubmitEditing={() => setUserName(name)}
               placeholder="Gabe" placeholderTextColor={c.muted} returnKeyType="done" autoCorrect={false} maxLength={30}
               accessibilityLabel={t('Your name', '이름')}
