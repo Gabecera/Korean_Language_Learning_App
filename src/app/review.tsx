@@ -1,11 +1,12 @@
 import { askDetails } from '../lib/report-prompt';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, Easing, Keyboard, Linking, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Animated, AppState, Easing, Keyboard, Linking, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { UndoToast } from '../components/undo-toast';
 import { MasteryStep } from '../components/mastery-step';
 import { nav } from '../lib/nav';
+import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import { audioModeReady } from '../lib/audio-mode';
@@ -15,7 +16,7 @@ import { dictionaryWordFor, holdAudio, variantsFor } from '../lib/server-audio';
 import { fetchAudioFor } from '../lib/sync';
 import { pickVariant, type AudioVariant } from '../lib/voice-picker';
 import { addReport, heardVoices, hiddenVoices, hideVoice, lastHeardGender, loadSavedCards, recordHeard } from '../lib/db';
-import { applyRating, buildSession, cardFor, formatInterval, logAnswer, newWordStatus, nextDueIn, previewIntervals, stillLearning, type Choice } from '../lib/scheduler';
+import { applyRating, buildSession, cardFor, formatInterval, logAnswer, newWordStatus, nextDueIn, previewIntervals, previewStability, stillLearning, type Choice } from '../lib/scheduler';
 import { answer, getSession, markHomeworkDone, markKnown, unmarkKnown, pileName, saveSession, shakyWords, startSession, trickyWords } from '../lib/homework';
 import { examSessionSettings, getCourseSettings } from '../lib/course-settings';
 import { CHECKPOINTS, earnedGear, pct, pctNum, projection, tonightGain } from '../lib/exam-projection';
@@ -35,6 +36,7 @@ import { cachedSource, prefetchAll } from '../lib/audio-cache';
 import { typography, useTheme } from '../constants/colors';
 import { SymbolView } from 'expo-symbols';
 import { SrsButton } from '../components/SrsButton';
+import { MEMORY_WAIT_MS, MemoryBar, type MemoryResult } from '../components/memory-bar';
 import { SoundWave } from '../components/sound-wave';
 import { AuroraBackground } from '../components/glass/aurora-background';
 import { Glass } from '../components/glass/glass';
@@ -565,6 +567,48 @@ export default function ReviewScreen() {
     setTurn((t) => t + 1);
   }
 
+  // ---------- A rating tapped: haptic, the memory bar's pay-off for a moment, then rate() ----------
+  // Whether the answer moves the word's schedule (the same rules as in rate() below). If not, there's nothing
+  // to show: no memory bar and no wait.
+  const movesSchedule = !!card && !!sched && !noSave
+    && (!hw || (isKept(card) && (examMode ? hwSettings.examChangesSchedule : sched.isNew || stillLearning(sched.card))));
+  const [memory, setMemory] = useState<MemoryResult | null>(null);
+  const held = useRef<{ save: () => void; timer: ReturnType<typeof setTimeout> } | null>(null); // a rating waiting to be saved
+  const ratedSched = useRef<typeof sched>(null); // the showing already rated: one showing = one answer
+
+  // Save the waiting rating now (its time is up, a second tap, or you're leaving). Cleared first, so it runs once.
+  const flushHeld = useCallback(() => {
+    const h = held.current;
+    if (!h) return false;
+    held.current = null;
+    clearTimeout(h.timer);
+    setMemory(null);
+    h.save();
+    return true;
+  }, []);
+  // Closing the screen or leaving the app during the wait still saves the answer
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => { if (s !== 'active') flushHeld(); });
+    return () => { sub.remove(); flushHeld(); };
+  }, [flushHeld]);
+  function close() {
+    flushHeld();
+    nav.back();
+  }
+
+  function tapRating(choice: Choice) {
+    if (flushHeld()) return; // a second tap skips the wait; the first answer counts
+    if (!card || !sched || ratedSched.current === sched) return;
+    ratedSched.current = sched;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); // the same for every button
+    if (!movesSchedule || reduceMotion) {
+      rate(choice);
+      return;
+    }
+    setMemory({ choice, days: previewStability(sched.card, card.id)[choice] });
+    held.current = { save: () => rate(choice), timer: setTimeout(flushHeld, MEMORY_WAIT_MS) };
+  }
+
   function rate(choice: Choice) {
     if (!card || !sched) return;
     const guessOff = guess.trim() ? lettersOff(guess, card.word) : null;
@@ -751,7 +795,7 @@ export default function ReviewScreen() {
   // "I know it ✓" (study schedule Batch 1): the word becomes an Already-know word (track 'known'), so it
   // leaves homework and Today's review for good. No rating. Undo puts the track and the card back.
   function markKnownHere() {
-    if (!card) return;
+    if (flushHeld() || !card) return;
     const word = card;
     const before = word.track ?? 'keep';
     setTrack([word.id], 'known');
@@ -1286,7 +1330,7 @@ export default function ReviewScreen() {
 
       {/* Top row: glass ✕, the group in a glass pill, glass ✎ (written side only, so the audio side never gives the word away) */}
       <View style={styles.nav}>
-        <Glass radius={20} onPress={() => nav.back()} accessibilityRole="button" accessibilityLabel={tr('Close', '닫기')} hitSlop={8}
+        <Glass radius={20} onPress={close} accessibilityRole="button" accessibilityLabel={tr('Close', '닫기')} hitSlop={8}
           style={styles.roundButton}>
           <SymbolView name="xmark" size={16} weight="semibold" tintColor={c.ink} />
         </Glass>
@@ -1294,7 +1338,7 @@ export default function ReviewScreen() {
           <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{group.name}</Text>
         </Glass>
         {side === 'written' ? (
-          <Glass radius={20} onPress={() => nav.push({ pathname: '/edit-word', params: { id: card.id } })} accessibilityRole="button"
+          <Glass radius={20} onPress={() => { if (!flushHeld()) nav.push({ pathname: '/edit-word', params: { id: card.id } }); }} accessibilityRole="button"
             accessibilityLabel={tr('Edit word', '단어 수정')} hitSlop={8} style={styles.roundButton}>
             <SymbolView name="pencil" size={16} weight="semibold" tintColor={c.ink} />
           </Glass>
@@ -1476,13 +1520,18 @@ export default function ReviewScreen() {
                 <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{tr('I know it ✓', '알아요 ✓')}</Text>
               </Glass>
             )}
+            {movesSchedule && sched && (
+              <MemoryBar key={`${card.id}-${turn}`} days={sched.isNew ? 0 : sched.card.stability} isNew={sched.isNew} result={memory} />
+            )}
             <View style={styles.row}>
-              <SrsButton amber label={tr('Repeat', '다시')} interval={labels?.repeat ?? ''} onPress={() => rate('repeat')} theme={c} />
-              <SrsButton amber label={tr('Hard', '어려움')} interval={labels?.hard ?? ''} onPress={() => rate('hard')} theme={c} />
-              <SrsButton label={tr('Okay', '좋음')} interval={labels?.okay ?? ''} onPress={() => rate('okay')} theme={c} />
-              <SrsButton label={tr('Easy', '쉬움')} interval={labels?.easy ?? ''} onPress={() => rate('easy')} theme={c} />
+              <SrsButton amber label={tr('Repeat', '다시')} interval={labels?.repeat ?? ''} onPress={() => tapRating('repeat')} theme={c} />
+              <SrsButton amber label={tr('Hard', '어려움')} interval={labels?.hard ?? ''} onPress={() => tapRating('hard')} theme={c} />
+              <SrsButton label={tr('Okay', '좋음')} interval={labels?.okay ?? ''} onPress={() => tapRating('okay')} theme={c} />
+              <SrsButton label={tr('Easy', '쉬움')} interval={labels?.easy ?? ''} onPress={() => tapRating('easy')} theme={c} />
             </View>
           </View>
+          {/* While the bar shows what the rating did: a tap anywhere on the card skips the wait */}
+          {memory && <Pressable accessible={false} onPress={() => flushHeld()} style={StyleSheet.absoluteFill} />}
         </View>
       )}
       <UndoToast at="top" onUndo={undoneDelete} />

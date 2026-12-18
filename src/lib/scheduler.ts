@@ -71,6 +71,15 @@ export function previewIntervals(card: Card, wordId?: string): Record<Choice, st
   return out;
 }
 
+// How long you'd remember the word after each button (FSRS stability, in days), for the memory bar on the
+// written side. Only a preview: nothing is saved.
+export function previewStability(card: Card, wordId?: string): Record<Choice, number> {
+  const preview = scheduler(wordId).repeat(card, new Date());
+  const out = {} as Record<Choice, number>;
+  for (const choice of Object.keys(GRADE) as Choice[]) out[choice] = preview[GRADE[choice]].card.stability;
+  return out;
+}
+
 // Answer listeners (Batch 6c, lib/week-points.ts): told about every rating that changes a card, with the
 // card before (null = a new word) and after. Registered at import, so scheduler.ts imports nothing back.
 export type AnswerEvent = { wordId: string; before: Card | null; after: Card; mode: LogMode; wave: number | null; isNew: boolean; at: number };
