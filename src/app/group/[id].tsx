@@ -73,6 +73,7 @@ export default function GroupScreen() {
   const [scrolled, setScrolled] = useState(false);
   const [pastTitle, setPastTitle] = useState(false);
   const [openPick, setOpenPick] = useState<string | null | undefined>(() => (unitParam && units.some((u) => u.id === unitParam) ? unitParam : undefined)); // undefined = the current unit
+  const [donePick, setDonePick] = useState<boolean | undefined>(undefined); // finished units shown? undefined = folded, unless Library search opened one
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const jump = useRef<{ path?: number; row?: number; done?: boolean }>({});
   const jumpTo = (part: { path?: number; row?: number }) => {
@@ -117,13 +118,23 @@ export default function GroupScreen() {
   const currentId = nextUnitId
     ?? units.find((u) => { const w = unitWordsOf(u); return w.length > 0 && homeworkShare(w) < 1; })?.id
     ?? units[units.length - 1]?.id ?? (noUnitWords.length ? 'none' : null);
-  const openId = openPick === undefined ? currentId : openPick;
+  // Finished units fold into one line ("4 units done") when there are 2 or more; never the current one
+  const doneUnits = units.filter((u) => u.id !== currentId && homeworkShare(unitWordsOf(u)) >= 1).map((u) => u.id);
+  const canFold = doneUnits.length >= 2;
+  const showDone = donePick ?? (!!unitParam && doneUnits.includes(unitParam));
+  const folded = new Set(canFold && !showDone ? doneUnits : []);
+  const openId = openPick === undefined || (openPick !== null && folded.has(openPick)) ? currentId : openPick;
   const currentIndex = units.findIndex((u) => u.id === currentId);
 
   function toggleOpen(key: string) {
     if (!reduceMotion) LayoutAnimation.configureNext(LayoutAnimation.create(220, 'easeInEaseOut', 'opacity'));
     setDating(null);
     setOpenPick(openId === key ? null : key);
+  }
+
+  function toggleDone() {
+    if (!reduceMotion) LayoutAnimation.configureNext(LayoutAnimation.create(220, 'easeInEaseOut', 'opacity'));
+    setDonePick(!showDone);
   }
 
   // ---------- Actions ----------
@@ -206,34 +217,41 @@ export default function GroupScreen() {
     );
   }
 
-  function unitMenu(u: Unit, index: number) {
-    const options = [t('Rename', '이름 바꾸기'), u.book ? t(`Book: ${u.book}`, `교재: ${u.book}`) : t('Set book…', '교재 지정…'), t('Set quiz date', '퀴즈 날짜 지정'),
-      t('Move up', '위로 이동'), t('Move down', '아래로 이동'), t('Delete unit', '단원 삭제'), t('Cancel', '취소')];
-    const disabled = [index === 0 ? 3 : -1, index === units.length - 1 ? 4 : -1].filter((i) => i >= 0);
-    ActionSheetIOS.showActionSheetWithOptions(
-      { title: u.name, options, destructiveButtonIndex: 5, cancelButtonIndex: 6, disabledButtonIndices: disabled },
-      (i) => {
-        if (i === 0) {
-          Alert.prompt(t('Rename unit', '단원 이름 바꾸기'), undefined, [
-            { text: t('Cancel', '취소'), style: 'cancel' },
-            { text: t('Save', '저장'), onPress: (name?: string) => { renameUnit(u.id, name ?? ''); refresh(); } },
-          ], 'plain-text', u.name);
-        } else if (i === 1) bookMenu(u);
-        else if (i === 2) {
+  // A unit's ⋯ (u = null: "Not in a unit", which only has Tricky words and Write)
+  function unitMenu(u: Unit | null, index: number, name: string, words: Word[]) {
+    const key = u ? u.id : 'none';
+    const trickyN = words.filter((w) => tricky.get(w.id)?.status === 'tricky').length;
+    const items: { label: string; run: () => void; disabled?: boolean; destructive?: boolean }[] = [];
+    if (trickyN) items.push({ label: t(`Tricky words (${trickyN})`, `어려운 단어 (${trickyN})`), run: () => nav.push({ pathname: '/tricky', params: { group: group!.id, unit: key } }) });
+    if (words.length) items.push({ label: t('Write with these words', '이 단어로 글쓰기'), run: () => nav.push({ pathname: '/write', params: { group: group!.id, unit: key } }) });
+    if (u) {
+      items.push(
+        { label: t('Rename', '이름 바꾸기'), run: () => Alert.prompt(t('Rename unit', '단원 이름 바꾸기'), undefined, [
+          { text: t('Cancel', '취소'), style: 'cancel' },
+          { text: t('Save', '저장'), onPress: (v?: string) => { renameUnit(u.id, v ?? ''); refresh(); } },
+        ], 'plain-text', u.name) },
+        { label: u.book ? t(`Book: ${u.book}`, `교재: ${u.book}`) : t('Set book…', '교재 지정…'), run: () => bookMenu(u) },
+        { label: t('Set quiz date', '퀴즈 날짜 지정'), run: () => {
           setDraftDate(new Date(unitQuiz(group!.id, u.id)?.date ?? Date.now() + 24 * 60 * 60 * 1000));
           setDating(u.id);
-        } else if (i === 3 || i === 4) {
-          moveUnit(u.id, i === 3 ? 'up' : 'down');
-          refresh();
-        } else if (i === 5) {
+        } },
+        { label: t('Move up', '위로 이동'), disabled: index === 0, run: () => { moveUnit(u.id, 'up'); refresh(); } },
+        { label: t('Move down', '아래로 이동'), disabled: index === units.length - 1, run: () => { moveUnit(u.id, 'down'); refresh(); } },
+        { label: t('Delete unit', '단원 삭제'), destructive: true, run: () => {
           const quizzes = examsOnlyFor(u.id).length;
           const also = quizzes ? t(` Its quiz${quizzes > 1 ? 'zes' : ''} will be deleted too.`, ' 이 단원의 퀴즈도 삭제돼요.') : '';
           Alert.alert(t(`Delete ${u.name}?`, `${u.name}을(를) 삭제할까요?`), t(`Its words move to “Not in a unit”. No words are deleted.${also}`, `단어는 “단원 없음”으로 옮겨져요. 단어는 삭제되지 않아요.${also}`), [
             { text: t('Cancel', '취소'), style: 'cancel' },
             { text: t('Delete unit', '단원 삭제'), style: 'destructive', onPress: () => { deleteUnit(u.id); refresh(); } },
           ]);
-        }
-      },
+        } },
+      );
+    }
+    const at = (test: (x: (typeof items)[number]) => boolean | undefined) => items.flatMap((x, i) => (test(x) ? [i] : []));
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title: name, options: [...items.map((x) => x.label), t('Cancel', '취소')], cancelButtonIndex: items.length,
+        destructiveButtonIndex: at((x) => x.destructive), disabledButtonIndices: at((x) => x.disabled) },
+      (i) => items[i]?.run(),
     );
   }
 
@@ -335,15 +353,13 @@ export default function GroupScreen() {
       : share > 0 ? t(`${Math.round(share * 100)}% through homework`, `숙제 ${Math.round(share * 100)}% 완료`)
       : u && index > currentIndex ? t('Not started', '시작 전') : t(`${words.length} word${words.length === 1 ? '' : 's'}`, `단어 ${words.length}개`);
     const dim = !isOpen && share === 0 && u !== null && index > currentIndex;
-    const ever = words.filter((w) => tricky.has(w.id));
-    const trickyNow = ever.filter((w) => tricky.get(w.id)!.status === 'tricky').length;
     const legacy = u ? openSession(group.id, u.id) : null; // whole-unit homework from before sets
     const quiz = u ? unitQuiz(group.id, u.id) : null;
 
     let body: ReactNode;
     if (!isOpen) {
       body = (
-        <Pressable onPress={() => toggleOpen(key)} accessibilityRole="button" accessibilityLabel={`${name}, ${sub}`} accessibilityHint={t('Opens this unit', '단원 열기')}
+        <Pressable onPress={() => toggleOpen(key)} accessibilityRole="button" accessibilityState={{ expanded: false }} accessibilityLabel={`${name}, ${sub}`} accessibilityHint={t('Opens this unit', '단원 열기')}
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 28, opacity: pressed ? 0.6 : 1 })}>
           <Text numberOfLines={1} lineBreakStrategyIOS="hangul-word" style={{ ...textStyle.body, fontFamily: font.semibold, flex: 1, color: c.ink }}>{name}</Text>
           <Text numberOfLines={1} style={{ ...textStyle.note, color: share >= 1 ? c.goodText : c.textSecondary }}>{sub}</Text>
@@ -353,13 +369,12 @@ export default function GroupScreen() {
       body = (
         <Glass radius={24} blur={false} style={{ padding: 14, gap: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
-            <Pressable onPress={() => toggleOpen(key)} accessibilityRole="button" accessibilityLabel={`${name}, ${sub}`} accessibilityHint={t('Closes this unit', '단원 닫기')} style={{ flex: 1, gap: 2 }}>
+            <Pressable onPress={() => toggleOpen(key)} accessibilityRole="button" accessibilityState={{ expanded: true }} accessibilityLabel={`${name}, ${sub}`} accessibilityHint={t('Closes this unit', '단원 닫기')} style={{ flex: 1, gap: 2 }}>
               <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.3} style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{name}</Text>
               <Text style={{ ...textStyle.note, color: c.textSecondary }}>{t(`${words.length} word${words.length === 1 ? '' : 's'}`, `단어 ${words.length}개`)}{own.length > 1 ? t(` · ${setsDone} of ${own.length} sets done`, ` · 세트 ${own.length}개 중 ${setsDone}개 완료`) : ''}</Text>
-              <OfflineLine status={wordsOffline(words.map((w) => w.id), offline)} c={c} />
             </Pressable>
-            {u && (
-              <Pressable onPress={() => unitMenu(u, index)} hitSlop={6} accessibilityRole="button" accessibilityLabel={t(`${u.name} options`, `${u.name} 옵션`)}
+            {(u || words.length > 0) && (
+              <Pressable onPress={() => unitMenu(u, index, name, words)} hitSlop={6} accessibilityRole="button" accessibilityLabel={t(`${name} options`, `${name} 옵션`)}
                 style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
                 <SymbolView name="ellipsis" size={16} weight="semibold" tintColor={c.ink} />
               </Pressable>
@@ -391,12 +406,6 @@ export default function GroupScreen() {
               )}
               <PathPill icon="play.fill" label={t('Study', '공부')} accessibilityLabel={t(`Study ${name}`, `${name} 공부`)}
                 onPress={() => nav.push({ pathname: '/review', params: { group: group.id, unit: key } })} />
-              {trickyNow > 0 && (
-                <PathPill icon="exclamationmark.triangle" tint={c.amberText} label={t(`Tricky ${trickyNow}`, `어려운 단어 ${trickyNow}`)} accessibilityLabel={t(`${trickyNow} tricky words in ${name}`, `${name}의 어려운 단어 ${trickyNow}개`)}
-                  onPress={() => nav.push({ pathname: '/tricky', params: { group: group.id, unit: key } })} />
-              )}
-              <PathPill icon="pencil" label={t('Write', '글쓰기')} accessibilityLabel={t(`Write with ${name}`, `${name} 단어로 글쓰기`)}
-                onPress={() => nav.push({ pathname: '/write', params: { group: group.id, unit: key } })} />
             </View>
           )}
 
@@ -427,10 +436,29 @@ export default function GroupScreen() {
     );
   };
 
-  // The path, in order: [book divider] unit, its exams' flags … then "Not in a unit", end flags, + New unit
+  // The path, in order: [book divider] unit, its exams' flags … then "Not in a unit", end flags, + New unit.
+  // Where the first finished unit was: "4 units done", which shows or hides them (and their finished exams)
   const rows: ((first: boolean, last: boolean) => ReactNode)[] = [];
+  // Still shown while its unit is folded: an exam to come, or a past one without a result (Mark missed)
+  const needsYou = (e: Exam) => e.date === null || e.date >= today || (realScore(e) === null && canMarkMisses(e) && markedMisses(e.id).size === 0);
+  const doneLabel = t(`${doneUnits.length} units done`, `단원 ${doneUnits.length}개 완료`);
   let book: string | null = null;
   units.forEach((u, i) => {
+    if (canFold && u.id === doneUnits[0]) {
+      rows.push((first, last) => (
+        <PathRow key="done-units" first={first} last={last} node={<Ring share={1} />}>
+          <Pressable onPress={toggleDone} accessibilityRole="button" accessibilityState={{ expanded: showDone }} accessibilityLabel={doneLabel}
+            accessibilityHint={showDone ? t('Hides the finished units', '끝낸 단원 숨기기') : t('Shows the finished units', '끝낸 단원 보기')}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 28, opacity: pressed ? 0.6 : 1 })}>
+            <Text style={{ ...textStyle.body, fontFamily: font.semibold, flex: 1, color: c.goodText }}>{doneLabel}</Text>
+            <SymbolView name={showDone ? 'chevron.up' : 'chevron.down'} size={13} tintColor={c.textSecondary} />
+          </Pressable>
+        </PathRow>
+      ));
+    }
+    const hidden = folded.has(u.id);
+    const flags = flagsAt(i).filter((e) => !hidden || needsYou(e));
+    if (hidden && !flags.length) return;
     if (u.book && u.book !== book) {
       const b = u.book;
       rows.push((first, last) => (
@@ -440,8 +468,8 @@ export default function GroupScreen() {
       ));
     }
     book = u.book ?? book;
-    rows.push((first, last) => unitRow(u, i, first, last));
-    for (const e of flagsAt(i)) rows.push((first, last) => flagRow(e, first, last));
+    if (!hidden) rows.push((first, last) => unitRow(u, i, first, last));
+    for (const e of flags) rows.push((first, last) => flagRow(e, first, last));
   });
   if (noUnitWords.length) rows.push((first, last) => unitRow(null, units.length, first, last));
   for (const e of flagsAt(units.length)) rows.push((first, last) => flagRow(e, first, last));
@@ -464,6 +492,7 @@ export default function GroupScreen() {
 
   const everTricky = group.words.filter((w) => tricky.has(w.id));
   const trickyNow = everTricky.filter((w) => tricky.get(w.id)!.status === 'tricky').length;
+  const voices = wordsOffline(group.words.map((w) => w.id), offline);
   const nearestP = nearest ? proj.get(nearest.id)! : null;
 
   return (
@@ -503,7 +532,6 @@ export default function GroupScreen() {
               <Menu label={<UIImage systemName="ellipsis.circle" size={24} color={c.ink} />}>
                 <UIButton label={t('Course settings', '과정 설정')} systemImage="slider.horizontal.3" onPress={() => nav.push({ pathname: '/course-settings', params: { group: group.id } })} />
                 <UIButton label={t('Add exam or event', '시험이나 일정 추가')} systemImage="calendar.badge.plus" onPress={addExamMenu} />
-                <UIButton label={t('New unit', '새 단원')} systemImage="plus.rectangle.on.rectangle" onPress={newUnit} />
                 {group.words.some((w) => !w.homeGroupId) && (
                   <UIButton label={t('Reset progress', '진도 초기화')} systemImage="arrow.counterclockwise" role="destructive" onPress={confirmResetProgress} />
                 )}
@@ -512,7 +540,8 @@ export default function GroupScreen() {
             </Host>
           </View>
           <Text style={{ ...textStyle.small, color: c.textSecondary }}>{t(`${group.words.length} words${units.length ? ` · ${units.length} unit${units.length === 1 ? '' : 's'}` : ''}`, `단어 ${group.words.length}개${units.length ? ` · 단원 ${units.length}개` : ''}`)}</Text>
-          <OfflineLine status={wordsOffline(group.words.map((w) => w.id), offline)} c={c} />
+          {/* Only while voices are still missing (Library's cards say Ready offline ✓) */}
+          {voices && (voices.missing.length > 0 || voices.waiting > 0) && <OfflineLine status={voices} c={c} />}
           {nearest && nearestP && (
             <Pressable onPress={() => nav.push({ pathname: '/exam-details', params: { id: nearest.id } })} accessibilityRole="button"
               style={({ pressed }) => ({
