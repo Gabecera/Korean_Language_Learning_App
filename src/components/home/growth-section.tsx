@@ -85,6 +85,10 @@ export function GrowthSection({ g, meter, wavesDone, buds, finished, play = fals
           </View>
         )}
       </View>
+      {/* Stage 2 only: the stage 1 number stays next to the new, much smaller one, so it doesn't look lost */}
+      {g.stage === 2 && (
+        <Text style={{ ...textStyle.small, color: c.textSecondary }}>{t(`${g.safe} ${g.safe === 1 ? 'word' : 'words'} safe for a week`, `일주일은 안 잊을 단어 ${g.safe}개`)}</Text>
+      )}
       {warrior ? <TrainingLabel parts={meter} done={wavesDone} boss={!!buds} finished={finished} /> : <WateringLabel parts={meter} done={wavesDone} />}
     </View>
   );
