@@ -2,7 +2,7 @@ import type { Word } from '../data/words';
 import { homeworkSecondsPerWord } from './timing';
 import { getCourseSettings, type CourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
-import { coversUnit, dayStart, examWhen, studyDay, listExams, nextExamFor, type Exam } from './exams';
+import { coversUnit, dayStart, examWhen, listExams, nextExamFor, type Exam } from './exams';
 import { getGroups, inNoUnit, inPile, inSet, placesOf } from './groups';
 import type { Choice } from './scheduler';
 import { getSet, isUserGroup, listSets, listUnits, listUserGroups, type Unit } from './user-words';

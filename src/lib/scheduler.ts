@@ -1,7 +1,7 @@
 import { createEmptyCard, fsrs, generatorParameters, Rating, State, type Card, type Grade } from 'ts-fsrs';
 import { isKept, type Word } from '../data/words';
 import { countToday, db, loadSavedCard, loadSavedCards, logReview, newToday, saveCard, wordsInOpenHomework, type LogMode } from './db';
-import { studyDay, studyDayEnd, studyDayStart } from './day';
+import { studyDayEnd, studyDayStart } from './day';
 import { getNewPerDay, getReviewsPerDay, getTargetRecall } from './settings';
 import { comebackCap } from './comeback';
 import { t } from './i18n';

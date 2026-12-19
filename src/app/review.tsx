@@ -1,5 +1,5 @@
 import { askDetails } from '../lib/report-prompt';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Alert, Animated, AppState, Easing, Keyboard, Linking, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -294,7 +294,7 @@ export default function ReviewScreen() {
   const [guess, setGuess] = useState('');
   const [slow, setSlow] = useState(false);
   const [doneCount, setDoneCount] = useState(0);
-  const [variant, setVariant] = useState<AudioVariant | null>(null);
+  const variantRef = useRef<AudioVariant | null>(null); // the voice this card got (nothing on screen shows it: only ratings and reports read it)
   const [keyboardUp, setKeyboardUp] = useState(false);
   // The listening card's sound wave: 0 → 1 over the word's real length while it plays; the Orb breathes meanwhile
   const [sweep] = useState(() => new Animated.Value(0));
@@ -307,14 +307,16 @@ export default function ReviewScreen() {
   const loadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const card = queue[0];
+  const cardId = card?.id;
   // To reach your goal: the Tonight screen shows "Reviewed today ✓" for this unit once the pile is done
   useEffect(() => { if (goalMode && !card && unitId && doneCount > 0) markGoalReviewDone(unitId); }, [goalMode, card, unitId, doneCount]);
   // Recorded voices for this card, minus any you reported as "Audio sounds wrong"
   const variants = useMemo(() => {
-    if (!card) return [];
-    const hidden = hiddenVoices(card.id);
-    return variantsFor(card.id).filter((v) => !hidden.has(v.id));
-  }, [card?.id, turn]);
+    if (!cardId) return [];
+    const hidden = hiddenVoices(cardId);
+    return variantsFor(cardId).filter((v) => !hidden.has(v.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- turn: look again each time a card is shown (a voice was hidden or downloaded)
+  }, [cardId, turn]);
   const [showTranslation, setShowTranslation] = useState(false);
 
   // Each card gets its own two fresh players (word + sentence), loaded as soon as it appears.
@@ -326,8 +328,9 @@ export default function ReviewScreen() {
   const haeyoGender = useRef<string | null>(null);
 
   // The scheduler's saved state for this card, and what each button would do
-  const sched = useMemo(() => (card ? cardFor(card.id) : null), [card?.id, turn]);
-  const intervals = useMemo(() => (sched ? previewIntervals(sched.card, card?.id) : null), [sched, card?.id]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- turn: the same word can come straight back, and tapRating needs a new sched for each showing
+  const sched = useMemo(() => (cardId ? cardFor(cardId) : null), [cardId, turn]);
+  const intervals = useMemo(() => (sched ? previewIntervals(sched.card, cardId) : null), [sched, cardId]);
 
 
   // Track the keyboard so the audio side can shrink and keep the input visible
@@ -484,8 +487,10 @@ export default function ReviewScreen() {
     });
   }
 
-  // New card: pick a different speaker than last time, load both recordings, play the word
-  useEffect(() => {
+  // New card: pick a different speaker than last time, load both recordings, play the word.
+  // An effect event: it reads the latest card and settings, but only a new turn runs it (a word edited
+  // or a voice downloaded meanwhile must not play the card again)
+  const onNewCard = useEffectEvent(() => {
     if (!card || ask || activities.has(card.id)) return;
     const heard = heardVoices(card.id);
     let v = pickVariant(variants, heard, lastHeardGender());
@@ -497,7 +502,7 @@ export default function ReviewScreen() {
       v = { ...v, id: dictId, label: `Dictionary · sentence ${v.label}`, word: dictWord };
     }
     if (v) recordHeard(card.id, v.id, v.gender);
-    setVariant(v);
+    variantRef.current = v;
     stopAll();
     const old = players.current;
     const load = () => (v ? { word: createAudioPlayer(cachedSource(v.word)), sentence: createAudioPlayer(cachedSource(v.sentence)) } : null);
@@ -521,7 +526,8 @@ export default function ReviewScreen() {
     // skipped if another card has loaded meanwhile
     const mine = players.current;
     void audioModeReady().then(() => { if (players.current === mine) play('word'); });
-  }, [turn]);
+  });
+  useEffect(() => onNewCard(), [turn]);
 
   // Back from editing a word: show the new text; drop the card if it was deleted
   const queueRef = useRef(queue);
@@ -555,13 +561,14 @@ export default function ReviewScreen() {
   );
 
   // Copy every recording in today's session to the phone in the background (in card order)
-  useEffect(() => {
+  const copyRecordings = useEffectEvent(() => {
     prefetchAll(
       queue
         .flatMap((w) => variantsFor(w.id).flatMap((v) => [v.word, v.sentence]))
         .filter((m): m is number => typeof m === 'number'), // downloaded ones are already local
     );
-  }, []);
+  });
+  useEffect(() => copyRecordings(), []); // once, when the session opens
 
   // Words you added: download any recordings this session still needs (they're kept while
   // you're on this screen). Until a word's arrive, it uses the phone voice.
@@ -700,6 +707,7 @@ export default function ReviewScreen() {
 
   function rate(choice: Choice) {
     if (!card || !sched) return;
+    const variant = variantRef.current;
     const guessOff = guess.trim() ? lettersOff(guess, card.word) : null;
     if (hw) {
       // Exam review: extra practice that only logs the answer, unless the course setting
@@ -922,6 +930,7 @@ export default function ReviewScreen() {
   // Report a problem with this card (saved on the phone; optionally emailed)
   function report() {
     if (!card) return;
+    const variant = variantRef.current;
     const save = (kind: string, detail: string) => {
       addReport({ wordId: card.id, word: card.word, kind, detail, voiceId: variant?.id ?? null });
       if (kind === 'audio' && variant) hideVoice(card.id, variant.id);
