@@ -49,7 +49,7 @@ export function GoalSection({ fixes }: { fixes: UnitFix[] }) {
 function UnitCard({ f }: { f: UnitFix }) {
   const c = useTheme();
   const parts = [
-    f.missed ? t(`${f.missed} missed on the quiz`, `퀴즈에서 틀린 ${f.missed}개`) : null,
+    f.missed ? t(`${f.missed} missed on a test`, `시험에서 틀린 ${f.missed}개`) : null,
     f.tricky ? t(`${f.tricky} tricky`, `어려운 단어 ${f.tricky}개`) : null,
     f.shaky ? t(`${f.shaky} shaky by the ${f.target.name}`, `${f.target.name}까지 헷갈릴 ${f.shaky}개`) : null,
   ].filter(Boolean).join(' · ');

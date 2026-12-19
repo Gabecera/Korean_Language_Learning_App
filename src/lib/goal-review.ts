@@ -1,20 +1,20 @@
 import { isKept } from '../data/words';
 import { getCourseSettings } from './course-settings';
 import { db, loadSavedCards } from './db';
-import { studyDay } from './day';
+import { studyDay, studyDayStart } from './day';
 import { goalShare, realScore, quizWordsAt } from './exam-projection';
 import { examHappenedAt, examMoment, examUnits, examWords, listExams, type Exam } from './exams';
 import { letterOf, wholePct } from './grades';
-import { markedMisses } from './quiz-misses';
 import { recallChance } from './scheduler';
 import { reviewSecondsPerCard } from './timing';
 import { nowTricky } from './tricky';
 import { listUnits, listUserGroups, type Unit } from './user-words';
+import { stillMissed, weakWords } from './weak-words';
 
 // "To reach your goal" (the Tonight screen, Dec 16): a unit whose quiz came back under the course's Target grade
 // (a real result: a typed score, or missed words marked) gets its own optional review, as long as a midterm /
 // final / other exam still to come covers that unit. Its words, in this order:
-// 1. missed on the quiz, until you've answered them Okay or Easy since
+// 1. missed on a quiz or test, until you've been right on 2 different days since (weak-words.ts)
 // 2. tricky now (tricky.ts)
 // 3. shaky: your chance of remembering it on the big exam's day (no more reviews) under the course's prep
 //    target (85%); never studied counts as 0
@@ -45,9 +45,29 @@ export function markGoalReviewDone(unitId: string) {
   localStorage.setItem(DONE_KEY(unitId), String(studyDay()));
 }
 
-// Words answered Okay or Easy since `at`
-function rightSince(at: number): Set<string> {
-  return new Set(db.getAllSync<{ word_id: string }>("SELECT DISTINCT word_id FROM review_log WHERE rating >= 3 AND reviewed_at >= ? AND mode != 'quiz'", [at]).map((r) => r.word_id));
+// "Fix your weak words" on the exam page of a midterm / final / other (Dec 18): one round over the WHOLE exam,
+// up to GOAL_MAX words (/review?mode=goal&exam=): its weak words (weak-words.ts, missed on tests first), then
+// the studied words you're most likely to forget by exam day. Words answered tonight are left out: a second
+// answer the same day can't make a word less weak, so another round tonight brings the next ones.
+// null = no weak word left to do tonight.
+export type ExamFix = { ids: string[]; weak: number; minutes: number };
+export function examFix(e: Exam): ExamFix | null {
+  const tonight = new Set(db.getAllSync<{ word_id: string }>("SELECT DISTINCT word_id FROM review_log WHERE mode != 'quiz' AND reviewed_at >= ?", [studyDayStart()]).map((r) => r.word_id));
+  const ids = weakWords(e).map((w) => w.word.id).filter((id) => !tonight.has(id)).slice(0, GOAL_MAX);
+  const weak = ids.length;
+  if (!weak) return null;
+  if (weak < GOAL_MAX) {
+    const saved = loadSavedCards();
+    const at = Math.max(examMoment(e) ?? 0, Date.now());
+    const have = new Set(ids);
+    ids.push(...examWords(e)
+      .filter((w) => isKept(w) && saved.has(w.id) && !have.has(w.id) && !tonight.has(w.id))
+      .map((w) => ({ id: w.id, r: recallChance(saved.get(w.id)!.fsrs, at) }))
+      .sort((a, b) => a.r - b.r)
+      .slice(0, GOAL_MAX - weak)
+      .map((x) => x.id));
+  }
+  return { ids, weak, minutes: Math.max(1, Math.round((ids.length * reviewSecondsPerCard()) / 60)) };
 }
 
 export function goalReviews(): UnitFix[] {
@@ -55,6 +75,7 @@ export function goalReviews(): UnitFix[] {
   const today = studyDay();
   const saved = loadSavedCards();
   const tricky = nowTricky();
+  const still = stillMissed();
   const sec = reviewSecondsPerCard();
   const out: UnitFix[] = [];
   for (const g of listUserGroups()) {
@@ -71,8 +92,6 @@ export function goalReviews(): UnitFix[] {
       if (over === null || over > now) continue;
       const real = realScore(quiz);
       if (real === null || real >= goal) continue;
-      const missedAll = markedMisses(quiz.id);
-      const right = rightSince(over);
       const words = quizWordsAt(quiz).filter(isKept);
       for (const unit of examUnits(quiz, units)) {
         const target = big.find((e) => examUnits(e, units).some((u) => u.id === unit.id));
@@ -82,7 +101,7 @@ export function goalReviews(): UnitFix[] {
         const at = examMoment(target) ?? now;
         const inUnit = words.filter((w) => w.unitId === unit.id);
         const recall = (id: string) => { const c = saved.get(id); return c ? recallChance(c.fsrs, at) : 0; };
-        const missed = inUnit.filter((w) => missedAll.has(w.id) && !right.has(w.id)).map((w) => w.id);
+        const missed = inUnit.filter((w) => still.has(w.id)).map((w) => w.id);
         const trick = inUnit.filter((w) => tricky.has(w.id) && !missed.includes(w.id)).map((w) => w.id);
         const shaky = inUnit
           .filter((w) => !missed.includes(w.id) && !trick.includes(w.id))

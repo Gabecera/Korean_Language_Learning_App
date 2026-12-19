@@ -9,6 +9,7 @@ import { MasteryStep } from '../components/mastery-step';
 import { backGoesHome, nav } from '../lib/nav';
 import { nothingDue } from '../lib/nothing-due';
 import { NothingDueScreen } from '../components/review/nothing-due';
+import { WeakWordsDone } from '../components/review/weak-words-done';
 import { NewWordsDone, NextReview } from '../components/review/new-words-done';
 import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
@@ -32,7 +33,8 @@ import { examPrep, forecastLine, prepExams, prepLeftToday, readiness } from '../
 import { ReadinessBar } from '../components/readiness-bar';
 import { todaysWaves } from '../lib/budget';
 import { tonightWords } from '../lib/course-state';
-import { goalReviewFor, markGoalReviewDone } from '../lib/goal-review';
+import { examFix, goalReviewFor, markGoalReviewDone } from '../lib/goal-review';
+import { weakWords } from '../lib/weak-words';
 import { buildWaves, newWordsSession, requiredReviewedToday, wavesToday, WAVE_NAMES, type RequiredWave, type Wave, type WaveCard } from '../lib/waves';
 import { blockSpentSec, closeBlock, markShortNight, SHORT_MIN } from '../lib/night';
 import { AHEAD_MIN, aheadIds, earlyLeft } from '../lib/early';
@@ -117,6 +119,7 @@ export default function ReviewScreen() {
   // (lib/early.ts), normal loop, logged mode 'early', stops at the block's limit.
   // To reach your goal (&mode=goal&group=&unit=, Dec 16, lib/goal-review.ts): a unit that scored under the target
   // on its quiz: missed, tricky, then shaky words; normal loop, logged as prep for the big exam it's in.
+  // Fix your weak words (&mode=goal&group=&exam=, Dec 18): the same for a whole exam, up to 20 words (examFix).
   // &short=1 (Only 5 minutes, Batch 5): the session stops after 5 minutes; homework stays open.
   // &ahead=1 with start=bonus (Get ahead, Batch 5): the easy words, then words due in the next 2 days, 5 minutes.
   // Test waves (&mode=test-waves, development only, Settings → Developer tools): today's waves again with the
@@ -134,6 +137,10 @@ export default function ReviewScreen() {
   const earlyMode = mode === 'early';
   const goalMode = mode === 'goal';
   const [goal] = useState(() => (goalMode && unitId ? goalReviewFor(unitId) : null));
+  const [fixExam] = useState(() => (goalMode && !unitId && examId ? getExam(examId) : null));
+  const [fixIds] = useState(() => (fixExam ? examFix(fixExam)?.ids ?? [] : []));
+  const [fixRight, setFixRight] = useState(0); // words right on the first try in this round
+  const goalIds = fixExam ? fixIds : goal?.ids ?? [];
   const [goalBefore] = useState(() => (goal ? projection(goal.target, loadSavedCards(), true) : null));
   const short = shortParam === '1';
   const [shortEnd] = useState(() => Date.now() + SHORT_MIN * 60_000);
@@ -183,7 +190,7 @@ export default function ReviewScreen() {
     : earlyMode
     ? { id: 'all', name: tr('Early words', '미리 할 단어'), words: wholeGroup.words.filter((w) => early.ids.includes(w.id)) }
     : goalMode
-    ? { id: wholeGroup.id, name: `${unitName ?? tr('Unit', '단원')} · ${tr('To reach your goal', '목표를 위해')}`, words: wholeGroup.words.filter((w) => goal?.ids.includes(w.id)) }
+    ? { id: wholeGroup.id, name: fixExam ? `${tr('Weak words', '약한 단어')} · ${fixExam.name}` : `${unitName ?? tr('Unit', '단원')} · ${tr('To reach your goal', '목표를 위해')}`, words: wholeGroup.words.filter((w) => goalIds.includes(w.id)) }
     : cramMode
     ? { id: cramExam?.groupId ?? 'all', name: `${tr('Cram', '벼락치기')} · ${cramExam?.name ?? tr('Exam', '시험')}`, words: cramExam ? cramWords(cramExam) : [] }
     : examName
@@ -281,7 +288,7 @@ export default function ReviewScreen() {
     }
     if (goalMode) {
       const byId = new Map(wholeGroup.words.map((w) => [w.id, w] as const));
-      return (goal?.ids ?? []).map((id) => byId.get(id)).filter((w): w is Word => !!w);
+      return goalIds.map((id) => byId.get(id)).filter((w): w is Word => !!w);
     }
     if (earlyMode) {
       const byId = new Map(wholeGroup.words.map((w) => [w.id, w] as const));
@@ -778,6 +785,7 @@ export default function ReviewScreen() {
     const wave = waveOf.get(card.id) ?? null;
     const quickCheck = wave === 2;
     if (wavesMode && !firstChoice.current.has(card.id)) firstChoice.current.set(card.id, choice);
+    if (fixExam && !reviewedIds.includes(card.id) && (choice === 'okay' || choice === 'easy')) setFixRight((n) => n + 1); // first try
     if (!reviewedIds.includes(card.id)) setReviewedIds((ids) => [...ids, card.id]); // once-tricky words: one answer; Hard counts as a miss too
     // Tricky word history (a Repeat on a word you'd already learned marks it tricky)
     if (!noSave) noteAnswer(card.id, quickCheck && choice === 'hard' ? 'repeat' : choice, prepMode ? 'prep' : 'review', 0, sched.isNew || stillLearning(sched.card));
@@ -788,7 +796,7 @@ export default function ReviewScreen() {
           card.id, sched.card, sched.isNew, choice, variant?.id ?? null, guessOff,
           // in the optional bonus every answer is wave 4, also a block's card that didn't fit tonight (Batch 2:
           // it doesn't count toward that block's minutes)
-          logMode, prepMode ? (prepFor.get(card.id) ?? null) : cramMode ? (examId ?? null) : goalMode ? (goal?.target.id ?? null) : null, wave !== null && phase === 'bonus' ? 4 : wave,
+          logMode, prepMode ? (prepFor.get(card.id) ?? null) : cramMode ? (examId ?? null) : goalMode ? (fixExam?.id ?? goal?.target.id ?? null) : null, wave !== null && phase === 'bonus' ? 4 : wave,
         ).due.getTime() - Date.now() <= RELEARN_WINDOW_MS && !quickCheck;
     if (cramMode) {
       // Cram: a miss comes back a few cards later until it's right; time up = this was the last card
@@ -1175,6 +1183,9 @@ export default function ReviewScreen() {
       </AuroraBackground>
     );
   }
+
+  // ---------- Fix your weak words finished (Dec 18): what you got right, what's left. No points promised ----------
+  if (!card && fixExam) return <WeakWordsDone right={fixRight} rated={reviewedIds.length} left={weakWords(fixExam).length} onDone={() => nav.back()} />;
 
   // ---------- To reach your goal finished (Dec 16) ----------
   if (!card && goalMode) {

@@ -22,6 +22,7 @@ import { boostAt, examHeading, gearShare, goalQuestion, needsLine, pct, pctNum, 
 import { MAX_BOOST_MIN } from '../lib/exam-boost';
 import { cramChip, cramOffered } from '../lib/cram';
 import { examNewWords } from '../lib/exam-new-words';
+import { examFix, type ExamFix } from '../lib/goal-review';
 import { forgetExamStatus } from '../lib/exam-status';
 import { daysUntil, getExam, relativeDay, scopeLabel, type Exam } from '../lib/exams';
 import type { MenuItem } from '../lib/menu-items';
@@ -69,6 +70,7 @@ export default function ExamDetails() {
   const [p, setP] = useState<Projection | null | undefined>(undefined); // undefined = working it out
   const [fresh, setFresh] = useState<NewWords>(null);
   const [weak, setWeak] = useState<WeakWord[]>([]);
+  const [fix, setFix] = useState<ExamFix | null>(null); // "Fix your weak words": a midterm / final / other with weak words
   const [open, setOpen] = useState<Record<RowKey, boolean>>({ why: false, chart: false, weak: false, extra: false });
   const [allWeak, setAllWeak] = useState(false);
   const [plant] = useState(() => getCompanion() === 'plant'); // plant: plant care instead of gear
@@ -83,6 +85,7 @@ export default function ExamDetails() {
       setP(e ? projection(e) : null);
       setFresh(e && e.date !== null && daysUntil(e.date) >= 0 ? examNewWords(e) : null);
       setWeak(e ? weakWords(e) : []);
+      setFix(e && e.kind !== 'quiz' && e.date !== null && daysUntil(e.date) >= 0 ? examFix(e) : null);
       setFit(e ? prepFit(e) : null);
       setMinutes(null);
     }, 0);
@@ -165,6 +168,7 @@ export default function ExamDetails() {
     ...(over && !showMisses ? [{ label: missedLabel, icon: 'xmark.circle' as const, run: openMisses }] : []),
   ];
 
+  const fixLine = fix ? t(`${fix.ids.length} ${fix.ids.length === 1 ? 'word' : 'words'} · about ${fix.minutes} min`, `단어 ${fix.ids.length}개 · 약 ${fix.minutes}분`) : '';
   const date = dated
     ? `${new Date(exam.date!).toLocaleDateString(locale(), { weekday: 'short', month: 'short', day: 'numeric' })} · ${relativeDay(exam.date!)}`
     : t('No date yet', '날짜 없음');
@@ -199,6 +203,12 @@ export default function ExamDetails() {
 
             {dated && !over && (fresh ? (
               <GlowButton icon="play.fill" label={t(`Learn ${fresh.count} new ${fresh.count === 1 ? 'word' : 'words'}`, `새 단어 ${fresh.count}개 배우기`)} onPress={() => nav.push(fresh.open())} />
+            ) : fix ? (
+              <View style={{ gap: 6 }}>
+                <GlowButton icon="play.fill" label={t('Fix your weak words', '약한 단어 복습하기')} accessibilityHint={fixLine}
+                  onPress={() => nav.push({ pathname: '/review', params: { mode: 'goal', group: exam.groupId, exam: exam.id } })} />
+                <Text style={{ ...textStyle.note, color: c.textSecondary, textAlign: 'center' }}>{fixLine}</Text>
+              </View>
             ) : p && p.days > 0 ? (
               <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink, textAlign: 'center', paddingVertical: 6 }}>{t('Keep doing your normal nights', '평소처럼 매일 밤 공부하세요')}</Text>
             ) : null)}
