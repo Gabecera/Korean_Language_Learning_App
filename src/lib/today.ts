@@ -36,6 +36,8 @@ const mins = (sec: number) => Math.max(1, Math.round(sec / 60));
 // A new word is shown ~3 times; a review ~1.2 (same numbers as stats.ts)
 const SHOWINGS_PER_REVIEW = 1.2;
 const SHOWINGS_PER_NEW = 3;
+// Minutes for n new words (sec = seconds per review card)
+export const newWordsMinutes = (n: number, sec: number) => mins((n * SHOWINGS_PER_NEW * sec) / SHOWINGS_PER_REVIEW);
 
 // ---------- Today meter ----------
 // One segment per required block that has cards today (done today + still to do), in tonight's order
@@ -384,8 +386,8 @@ export function today(): Today {
   } else if (fresh > 0 && !short) {
     next = {
       kind: 'new', title: t('Next: new words', '새 단어'),
-      detail: t(`${fresh} ${fresh === 1 ? 'word' : 'words'} · about ${mins((fresh * SHOWINGS_PER_NEW * sec) / SHOWINGS_PER_REVIEW)} min`,
-        `단어 ${fresh}개 · 약 ${mins((fresh * SHOWINGS_PER_NEW * sec) / SHOWINGS_PER_REVIEW)}분`),
+      detail: t(`${fresh} ${fresh === 1 ? 'word' : 'words'} · about ${newWordsMinutes(fresh, sec)} min`,
+        `단어 ${fresh}개 · 약 ${newWordsMinutes(fresh, sec)}분`),
       button: t('Continue', '계속하기'), href: { pathname: '/review', params: { group: 'all', mode: 'new' } },
     };
   } else if (all.length === 0) {

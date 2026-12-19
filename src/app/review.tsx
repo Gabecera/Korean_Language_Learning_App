@@ -2,11 +2,13 @@ import { askDetails } from '../lib/report-prompt';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Alert, Animated, AppState, Easing, Keyboard, Linking, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { HaeyoPill, SentenceWithForm } from '../components/haeyo-pill';
 import { UndoToast } from '../components/undo-toast';
 import { MasteryStep } from '../components/mastery-step';
-import { nav } from '../lib/nav';
+import { backGoesHome, nav } from '../lib/nav';
+import { nothingDue } from '../lib/nothing-due';
+import { NothingDueScreen } from '../components/review/nothing-due';
 import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
@@ -91,6 +93,9 @@ const LOAD_WAIT_MS = 2500; // how long a recording may take to load before the i
 export default function ReviewScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
+  // The finish screens' button: "Back to home" only when Home is what's underneath
+  const [backLabel] = useState(() => (backGoesHome(navigation.getState()) ? tr('Back to home', '홈으로') : tr('Done', '완료')));
   // /review?group=<id> studies one group; ?group=all (the default) studies every group.
   // Practice mode (&mode=practice): go through every word, ratings aren't saved.
   // &unit=<id> narrows a group to one unit (&unit=none: its words with no unit)
@@ -100,6 +105,7 @@ export default function ReviewScreen() {
   // Today's review (no mode): due reviews in waves (lib/waves.ts): 1 tricky now → 2 once tricky
   // (quick check: one answer, a miss makes it tricky) → 3 at risk → Done for today ✓ → optional bonus.
   // New words (&mode=new): today's new words and their learning steps, within the daily limit.
+  // &ids=a,b,c with new: exactly these new words (the ones the nothing-due screen counted)
   // &ids=a,b,c with practice: go over just these words again (Go over today's N again)
   // &start=bonus: Today's review that starts straight on the bonus wave (after going over the words again)
   // Make-up (&mode=makeup&day=<local midnight>, Batch 6): a missed day's cards still due (lib/makeup.ts),
@@ -281,6 +287,10 @@ export default function ReviewScreen() {
     }
     if (cramMode) return group.words;
     if (waves) return (startAt === 'bonus' ? waves.bonus : waves.required).map((w) => w.word);
+    if (newMode && idsParam) {
+      const byId = new Map(words.map((w) => [w.id, w] as const));
+      return idsParam.split(',').map((id) => byId.get(id)).filter((w): w is Word => !!w);
+    }
     if (newMode) return newWordsSession(tonightWords(words), Number(extraNew ?? 0)); // Batch 8: none from a resting course
     if (practice && idsParam) {
       const byId = new Map(words.map((w) => [w.id, w] as const));
@@ -289,6 +299,8 @@ export default function ReviewScreen() {
     return practice ? words : buildSession(words, Number(extraNew ?? 0));
   });
   const [total, setTotal] = useState(() => (hw ? hw.state.words.length : queue.length));
+  // Opened with 0 cards (Study, New words, practice): what's useful here instead (lib/nothing-due.ts)
+  const [idle] = useState(() => (queue.length === 0 && (wavesMode || newMode || practice) ? nothingDue(group.id, words, wavesMode && waves ? waves : wavesFor()) : null));
   const [turn, setTurn] = useState(0); // goes up every time a new card is shown
   const [side, setSide] = useState<Side>('audio');
   const [guess, setGuess] = useState('');
@@ -1130,7 +1142,7 @@ export default function ReviewScreen() {
           <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>{tr('A little every day: come back tomorrow for the next few.', '매일 조금씩 해요. 내일 다음 단어들을 하러 오세요.')}</Text>
           {r && <View style={{ alignSelf: 'stretch', marginTop: 8 }}><ReadinessBar r={r} /></View>}
         </View>
-        <GlowButton label={tr('Back to home', '홈으로')} onPress={() => nav.back()} />
+        <GlowButton label={backLabel} onPress={() => nav.back()} />
       </View>
       </AuroraBackground>
     );
@@ -1154,7 +1166,7 @@ export default function ReviewScreen() {
           </Text>
           <View style={{ alignSelf: 'stretch', marginTop: 8 }}><TonightSummary always /></View>
         </View>
-        <GlowButton label={tr('Back to home', '홈으로')} onPress={() => nav.back()} />
+        <GlowButton label={backLabel} onPress={() => nav.back()} />
       </View>
       </AuroraBackground>
     );
@@ -1200,7 +1212,7 @@ export default function ReviewScreen() {
           </Text>
           <View style={{ alignSelf: 'stretch', marginTop: 8 }}><TonightSummary /></View>
         </View>
-        <GlowButton label={tr('Back to home', '홈으로')} onPress={() => nav.back()} />
+        <GlowButton label={backLabel} onPress={() => nav.back()} />
       </View>
       </AuroraBackground>
     );
@@ -1253,13 +1265,29 @@ export default function ReviewScreen() {
               `${name ?? '그날'} 할 카드 ${total}장이었어요. 이번 주 연속 기록에 들어가요.`)}
           </Text>
         </View>
-        <GlowButton label={tr('Back to home', '홈으로')} onPress={() => nav.back()} />
+        <GlowButton label={backLabel} onPress={() => nav.back()} />
       </View>
       </AuroraBackground>
     );
   }
 
-  // ---------- Finished ----------
+  // ---------- Nothing was due: the session opened with 0 cards ----------
+  if (!card && idle && total === 0) {
+    const go = (params: Record<string, string>) => nav.replace({ pathname: '/review', params: { group: group.id, ...unitParam, ...params } });
+    return (
+      <>
+        <Stack.Screen options={{ headerShown: false }} />
+        <NothingDueScreen info={idle} name={group.name} practiceCount={group.id === 'all' ? 0 : words.length}
+          onClose={() => nav.back()}
+          onReview={() => go({})}
+          onNew={() => go({ mode: 'new', ids: idle.newIds.join(',') })}
+          onEasy={() => (wavesMode && waves ? startBonusWave() : go({ start: 'bonus' }))}
+          onPractice={() => go({ mode: 'practice' })} />
+      </>
+    );
+  }
+
+  // ---------- Finished (after at least one card) ----------
   if (!card) {
     const nextIn = nextDueIn(words);
     const fresh = newWordStatus(words);
@@ -1292,7 +1320,7 @@ export default function ReviewScreen() {
         <ScrollView style={{ marginHorizontal: -20 }} showsVerticalScrollIndicator={false}
           contentContainerStyle={{ flexGrow: 1, gap: 14, paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12 }}>
         <View style={[styles.center, { flex: undefined, flexGrow: 1 }]}>
-          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>{total > 0 ? tr('Great work!', '수고했어요!') : tr('All done!', '다 했어요!')}</Text>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink }]}>{tr('Great work!', '수고했어요!')}</Text>
           {wavesMode && (
             <Text style={{ ...textStyle.heading, color: c.ink, textAlign: 'center' }}>
               {phase === 'bonus' ? (catchUp ? tr('Catch-up done ✓', '따라잡기 끝 ✓') : tr('Bonus done ✓', '보너스 끝 ✓')) : tr('Done for today ✓', '오늘 할 일 끝 ✓')}
@@ -1306,12 +1334,10 @@ export default function ReviewScreen() {
               : wavesMode
                 ? phase === 'bonus'
                   ? tr(`${total} extra word${total === 1 ? '' : 's'} reviewed.`, `추가 단어 ${total}개를 복습했어요.`)
-                  : total > 0 ? tr(`You finished today's ${total} important review${total === 1 ? '' : 's'}.`, `오늘의 중요한 복습 ${total}개를 끝냈어요.`) : tr('No important reviews right now.', '지금은 중요한 복습이 없어요.')
+                  : tr(`You finished today's ${total} important review${total === 1 ? '' : 's'}.`, `오늘의 중요한 복습 ${total}개를 끝냈어요.`)
               : newMode
-                ? total > 0 ? tr(`You learned today's ${total} new card${total === 1 ? '' : 's'}.`, `오늘의 새 카드 ${total}장을 배웠어요.`) : tr(`No new words waiting in ${group.name}.`, `${group.name}에 기다리는 새 단어가 없어요.`)
-              : total > 0
-                ? tr(`You finished today's ${total} cards in ${group.name}.`, `${group.name}의 오늘 카드 ${total}장을 끝냈어요.`)
-                : tr(`Nothing is due in ${group.name} right now.`, `${group.name}에 지금 할 복습이 없어요.`)}
+                ? tr(`You learned today's ${total} new card${total === 1 ? '' : 's'}.`, `오늘의 새 카드 ${total}장을 배웠어요.`)
+              : tr(`You finished today's ${total} cards in ${group.name}.`, `${group.name}의 오늘 카드 ${total}장을 끝냈어요.`)}
           </Text>
           {newMode && total > 0 && newLeftHere === 0 && <View style={{ alignSelf: 'stretch', marginTop: 4 }}><TonightSummary /></View>}
           {r && <View style={{ alignSelf: 'stretch', marginTop: 4 }}><ReadinessBar r={r} /></View>}
@@ -1382,7 +1408,7 @@ export default function ReviewScreen() {
           {!practice && total > 0 && <MasteryStep replace />}
         </View>
         <View style={{ gap: 10 }}>
-          <GlowButton label={tr('Back to home', '홈으로')} onPress={() => nav.back()} />
+          <GlowButton label={backLabel} onPress={() => nav.back()} />
           {newLeft > 0 && (
             <Pressable accessibilityRole="button" style={({ pressed }) => [styles.capsule, { backgroundColor: c.glassFill, borderColor: c.glassEdge, alignSelf: 'stretch', opacity: pressed ? 0.7 : 1 }]}
               onPress={() => nav.replace({ pathname: '/review', params: { mode: 'new', group: group.id, ...unitParam } })}>

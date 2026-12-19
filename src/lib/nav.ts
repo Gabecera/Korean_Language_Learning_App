@@ -73,3 +73,15 @@ export const nav = {
     }, 450);
   },
 };
+
+// Whether nav.back() from a screen lands on Home, from that screen's own navigation.getState(): the screen right
+// under it is the tabs with Home selected (or there's nothing under it: nav.back then opens Home). For buttons
+// that say "Back to home" only when it's true (review.tsx).
+type NavState = { index?: number; routes: { name: string; state?: unknown }[] };
+export function backGoesHome(state: NavState | undefined): boolean {
+  const under = state?.routes[(state.index ?? state.routes.length - 1) - 1];
+  if (!under) return true;
+  if (under.name !== '(tabs)') return false;
+  const tabs = under.state as NavState | undefined;
+  return !tabs || tabs.routes[tabs.index ?? 0]?.name === 'index';
+}

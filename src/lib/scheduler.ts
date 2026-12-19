@@ -218,7 +218,7 @@ export function stillLearning(card: Card): boolean {
 }
 
 // From a saved card's JSON (as in loadSavedCards)
-function savedStillLearning(json: string): boolean {
+export function savedStillLearning(json: string): boolean {
   try {
     return stillLearning(revive(json));
   } catch {
