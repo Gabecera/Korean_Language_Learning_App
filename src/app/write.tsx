@@ -25,7 +25,7 @@ import { pushQueue } from '../lib/sync';
 import { offerUndo } from '../lib/undo';
 import { getSet, isUserWord } from '../lib/user-words';
 import { checkError, exampleFromWriting, feedbackFor, requestCheck, sentenceWith, type Feedback } from '../lib/writing-ai';
-import { runChecks, type WritingStyle } from '../lib/writing-check';
+import { fullSentences, longEnough, runChecks, sentencesNeeded, type WritingStyle } from '../lib/writing-check';
 import {
   finishEntry, getEntry, leaveDraft, saveDraft, startOrResume, writeAgain, type ChipWord, type WritingEntry,
 } from '../lib/writing';
@@ -198,26 +198,40 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
   function finish(check: boolean) {
     if (!text.trim()) return;
     saveDraft(start.id, { text, style, seconds });
+    // Too short to learn from: it isn't sent, so it doesn't use one of the day's checks
+    if (check && !longEnough(text, words.length)) {
+      const need = sentencesNeeded(words.length);
+      const have = fullSentences(text);
+      Alert.alert(tr('Add a bit more first', '조금만 더 써 주세요'), tr(
+        `The check needs ${need} full sentence${need === 1 ? '' : 's'} of 2 or more words, each ending with . ? or ! You have ${have} so far.`,
+        `확인하려면 두 단어 이상으로 된 문장이 ${need}개 필요해요. 문장 끝에는 . ? !를 써 주세요. 지금은 ${have}개예요.`,
+      ), [
+        { text: tr('Keep writing', '계속 쓰기'), style: 'cancel' },
+        { text: tr('Finish without a check', '확인 없이 마치기'), onPress: () => end(false) },
+      ]);
+      return;
+    }
     const used = words.filter((x) => usesWord(text, x.chip.word)).length;
-    const go = () => {
-      if (check) {
-        requestCheck(start.id);
-        setStatus('waiting');
-        setProblem(null);
-      } else {
-        finishEntry(start.id);
-        setStatus('finished');
-      }
-      void pushQueue();
-      setFinished(true);
-      setOpen(null);
-    };
     if (used < words.length) {
       Alert.alert(check ? tr('Check it anyway?', '그래도 확인할까요?') : tr('Finish anyway?', '그래도 마칠까요?'), tr(`You used ${used} of ${words.length} words.`, `단어 ${words.length}개 중 ${used}개를 썼어요.`), [
         { text: tr('Keep writing', '계속 쓰기'), style: 'cancel' },
-        { text: check ? tr('Check', '확인') : tr('Finish', '마치기'), onPress: go },
+        { text: check ? tr('Check', '확인') : tr('Finish', '마치기'), onPress: () => end(check) },
       ]);
-    } else go();
+    } else end(check);
+  }
+
+  function end(check: boolean) {
+    if (check) {
+      requestCheck(start.id);
+      setStatus('waiting');
+      setProblem(null);
+    } else {
+      finishEntry(start.id);
+      setStatus('finished');
+    }
+    void pushQueue();
+    setFinished(true);
+    setOpen(null);
   }
 
   // A finished piece (no check yet, or a check that didn't work): check it now
@@ -451,9 +465,13 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
                 {status === 'finished' && (
                   <>
                     {!!problem && <Text style={{ ...textStyle.small, color: c.amberText }}>{problem}</Text>}
-                    <Pressable onPress={checkNow} accessibilityRole="button" style={capsule(c)}>
-                      <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{tr('Check my writing', '글 확인')}</Text>
-                    </Pressable>
+                    {longEnough(text, words.length) ? (
+                      <Pressable onPress={checkNow} accessibilityRole="button" style={capsule(c)}>
+                        <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{tr('Check my writing', '글 확인')}</Text>
+                      </Pressable>
+                    ) : (
+                      <Text style={{ ...textStyle.small, color: c.textSecondary }}>{tr('Too short for an AI check. Write again to add more.', 'AI 확인을 하기에는 너무 짧아요. 다시 쓰기로 더 써 보세요.')}</Text>
+                    )}
                   </>
                 )}
                 <GlowButton label={tr('Write again with these words', '이 단어로 다시 쓰기')} onPress={again} />

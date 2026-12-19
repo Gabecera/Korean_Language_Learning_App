@@ -8,7 +8,7 @@ import { queueChange } from './sync';
 import { findWord } from './groups';
 import { addUserWord, deleteWord, saveWordEdit } from './user-words';
 import { noteAnswer } from './tricky';
-import { splitSentences } from './writing-check';
+import { isWordMistake, splitSentences } from './writing-check';
 import { language, locale, t } from './i18n';
 
 // Writing practice Part 2: the AI check (docs/plans/writing-practice.md).
@@ -149,12 +149,14 @@ function wordResults(entryId: string): { id: string; word: string; result: WordR
 }
 
 // Words the check says were used wrongly join tricky words (source 'writing'), once per piece,
-// if the course setting is on. FSRS isn't touched: it's not a listening miss.
+// if the course setting is on (not for style, spacing or a bare dictionary form: isWordMistake).
+// FSRS isn't touched: it's not a listening miss.
 export function markWrongWordsTricky(entryId: string) {
-  const r = db.getFirstSync<{ group_id: string; tricky_done: string | null }>('SELECT group_id, tricky_done FROM writing_entries WHERE id = ?', [entryId]);
+  const r = db.getFirstSync<{ group_id: string; text: string; tricky_done: string | null }>('SELECT group_id, text, tricky_done FROM writing_entries WHERE id = ?', [entryId]);
   if (!r || r.tricky_done !== null) return;
+  const fixes = feedbackFor(entryId)?.corrections ?? [];
   const wrong = getCourseSettings(r.group_id).writingTricky
-    ? wordResults(entryId).filter((w) => w.result?.used && !w.result.correct)
+    ? wordResults(entryId).filter((w) => w.result?.used && !w.result.correct && isWordMistake(r.text, w.word, fixes))
     : [];
   for (const w of wrong) noteAnswer(w.id, 'repeat', 'writing');
   db.runSync('UPDATE writing_entries SET tricky_done = ? WHERE id = ?', [JSON.stringify(wrong.map((w) => w.id)), entryId]);

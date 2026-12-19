@@ -2,6 +2,7 @@
 // Plain rules, no AI: the notes are hints, not grades.
 
 import { t } from './i18n';
+import { exactSpans, usesWord } from './korean-match';
 
 export type WritingStyle = 'haeyo' | 'handa';
 export type WritingFormat = 'sentences' | 'paragraph';
@@ -74,4 +75,45 @@ export function lengthHint(sentences: number, format: WritingFormat, chips: numb
 export function runChecks(text: string, style: WritingStyle, format: WritingFormat, chips: number): OfflineChecks {
   const sentences = splitSentences(text).length;
   return { sentences, chars: countChars(text), notes: checkStyle(text, style), length: lengthHint(sentences, format, chips) };
+}
+
+// ---------- Before and after the AI check ----------
+
+// A full sentence = 2 or more words, some of them Korean. Ends at . ? ! (also without a space after it,
+// but not inside a number like 3.5) or a line break.
+export function fullSentences(text: string): number {
+  return text
+    .split(/[.?!。…]+["'”’)\]]*(?!\d)|\n+/)
+    .filter((s) => /[가-힣]/.test(s) && s.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length >= 2)
+    .length;
+}
+
+// How many full sentences the AI check needs: 2, or 1 when there's only one target word
+export const sentencesNeeded = (chips: number) => (chips === 1 ? 1 : 2);
+export const longEnough = (text: string, chips: number) => fullSentences(text) >= sentencesNeeded(chips);
+
+const NOUNS_IN_DA = new Set(['바다', '판다', '수다', '소다', '사이다', '베란다']); // end in 다, but aren't dictionary forms
+
+// Only ever typed as its dictionary form (쑥스럽다), never in another form
+function onlyDictionaryForm(text: string, word: string): boolean {
+  if (!word.endsWith('다') || NOUNS_IN_DA.has(word)) return false;
+  const spans = exactSpans(text, word);
+  if (!spans.length) return false;
+  let rest = '';
+  let from = 0;
+  for (const [a, b] of spans) {
+    rest += `${text.slice(from, a)}\n`;
+    from = b;
+  }
+  return !usesWord(rest + text.slice(from), word);
+}
+
+// A word the AI check called wrong: is it a real mistake with the word (so it becomes tricky)?
+// Not when it was only typed in its dictionary form (unless it was the wrong word), and not when every
+// fix that touches it is style or spacing. Wrong with no fix of its own still counts.
+export function isWordMistake(text: string, word: string, corrections: { original: string; fixed: string; type: string }[]): boolean {
+  const types = corrections.filter((x) => usesWord(x.original, word) || usesWord(x.fixed, word)).map((x) => x.type);
+  if (types.includes('word choice')) return true;
+  if (onlyDictionaryForm(text, word)) return false;
+  return !types.length || types.some((type) => type !== 'style' && type !== 'spacing');
 }
