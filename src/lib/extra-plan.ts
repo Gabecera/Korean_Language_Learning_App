@@ -2,7 +2,7 @@ import { isKept } from '../data/words';
 import { dayStart, studyDay, studyDayStart } from './day';
 import { db, loadSavedCards } from './db';
 import { awayDays } from './events';
-import { ALL_CHOICES, allBoosts, getBoost, putBoost, removeBoost, type Boost, type PlanChoice } from './exam-boost';
+import { ALL_CHOICES, allBoosts, getBoost, getDone, putBoost, putDone, removeBoost, type Boost, type PlanChoice } from './exam-boost';
 import { examHappenedAt, examMoment, examUnits, examWords, getExam, listExams, type Exam } from './exams';
 import { allWords } from './groups';
 import { recallChance } from './scheduler';
@@ -30,6 +30,7 @@ export type PlanKit = {
   sec: number;        // your real seconds per card
   times: number;      // nights each weak word gets: 2, or 1 when there's only one night in all
   weak: Item[];       // missed on tests first
+  owed: Item[];       // weak when the plan took them, not any more, but not on 2 nights yet: still get those, uncounted
   past: Item[];       // most likely forgotten first
   doneTonight: number; // extra words already done tonight: they count toward tonight's minutes
 };
@@ -57,11 +58,11 @@ export function nightsLeft(e: Exam): number[] {
   return out;
 }
 
-// Extra words of this plan already done tonight
-function doneTonight(b: Boost | null): string[] {
+// This exam's extra words already done tonight, also under a plan that was changed or turned off since
+function doneTonight(examId: string, b: Boost | null): string[] {
   const today = studyDay();
   const answered = answeredTonight();
-  const ids = [...(b?.done?.day === today ? b.done.ids : []), ...(b?.day === today ? b.ids ?? [] : [])];
+  const ids = [...getDone(examId, today), ...(b?.day === today ? b.ids ?? [] : [])];
   return [...new Set(ids)].filter((id) => answered.has(id));
 }
 
@@ -84,14 +85,19 @@ export function planKit(e: Exam, tonight: Set<string> = new Set()): PlanKit | nu
   // Weak from the start counts from the plan's start; a word that got weak later gets its own nights
   const weak = weakWords(e).map(({ word }) => item(word.id, word.unitId ?? '', b?.known ? b.known[word.id] ?? today : 0));
   const isWeak = new Set(weak.map((w) => w.id));
+  const started = nights.length + (b && studyDay(b.since) < today ? 1 : 0); // a plan already running had a night before
+  const times = Math.min(WEAK_TIMES, started);
+  // One right answer can end "weak" (a tricky word turns improving): the plan promised it 2 nights, so it keeps them
+  const owed = examWords(e).filter((w) => isKept(w) && b?.known?.[w.id] !== undefined && !isWeak.has(w.id))
+    .map((w) => item(w.id, w.unitId ?? '', b!.known![w.id])).filter((x) => x.seen < times);
+  owed.forEach((x) => isWeak.add(x.id));
   const at = Math.max(examMoment(e) ?? 0, Date.now());
   const past = examWords(e)
     .filter((w) => isKept(w) && saved.has(w.id) && !isWeak.has(w.id))
     .map((w) => ({ w, r: recallChance(saved.get(w.id)!.fsrs, at) }))
     .sort((a, x) => a.r - x.r)
     .map(({ w }) => item(w.id, w.unitId ?? ''));
-  const started = nights.length + (b && studyDay(b.since) < today ? 1 : 0); // a plan already running had a night before
-  return { exam: e, nights, sec: Math.max(1, reviewSecondsPerCard()), times: Math.min(WEAK_TIMES, started), weak, past, doneTonight: doneTonight(b).length };
+  return { exam: e, nights, sec: Math.max(1, reviewSecondsPerCard()), times, weak, owed, past, doneTonight: doneTonight(e.id, b).length };
 }
 
 export type PlanResult = {
@@ -105,6 +111,8 @@ export function planWith(kit: PlanKit, choice: PlanChoice, minutes: number): Pla
   const units = choice.units ? new Set(choice.units) : null;
   const mine = (x: Item) => !units || units.has(x.unit);
   const weak = choice.weak ? kit.weak.filter(mine) : [];
+  const owed = choice.weak ? kit.owed.filter(mine) : [];
+  const due = [...owed, ...weak]; // what gets its nights; only `weak` is counted
   const past = choice.past ? kit.past.filter(mine) : [];
   const cap = minutes > 0 ? Math.max(1, Math.floor((minutes * 60) / kit.sec)) : 0;
   const tonightIn = kit.nights[0] === studyDay();
@@ -114,7 +122,7 @@ export function planWith(kit: PlanKit, choice: PlanChoice, minutes: number): Pla
   // Weak words that can be covered in full with these minutes, in their order; the others still fill empty places
   let slots = kit.nights.reduce((a, _, i) => a + roomOf(i), 0);
   const full = new Set<string>();
-  for (const w of weak) {
+  for (const w of due) {
     const need = kit.times - w.seen;
     if (need <= 0) continue;
     if (need > kit.nights.filter((n) => readyOn(w, n, 1)).length) continue;
@@ -124,11 +132,11 @@ export function planWith(kit: PlanKit, choice: PlanChoice, minutes: number): Pla
   }
 
   const run = (gap: number): PlanResult => {
-    const state = new Map<string, { seen: number; last: number | null }>([...weak, ...past].map((x) => [x.id, { seen: x.seen, last: x.last }]));
-    let first = weak.filter((w) => full.has(w.id) && kit.times - w.seen >= 2).map((w) => w.id); // 2 nights to go
-    let last = weak.filter((w) => full.has(w.id) && kit.times - w.seen === 1)                  // 1 night to go
+    const state = new Map<string, { seen: number; last: number | null }>([...due, ...past].map((x) => [x.id, { seen: x.seen, last: x.last }]));
+    let first = due.filter((w) => full.has(w.id) && kit.times - w.seen >= 2).map((w) => w.id); // 2 nights to go
+    let last = due.filter((w) => full.has(w.id) && kit.times - w.seen === 1)                  // 1 night to go
       .sort((a, b) => (a.last ?? 0) - (b.last ?? 0)).map((w) => w.id);
-    let others = weak.filter((w) => !full.has(w.id) && w.seen < kit.times).map((w) => w.id);
+    let others = due.filter((w) => !full.has(w.id) && w.seen < kit.times).map((w) => w.id);
     let once = past.filter((w) => w.seen < 1).map((w) => w.id);
     const picks = kit.nights.map((night, i) => {
       let room = roomOf(i);
@@ -163,7 +171,7 @@ export function planWith(kit: PlanKit, choice: PlanChoice, minutes: number): Pla
   };
   // A day between a weak word's two nights, unless that would leave something out
   const spaced = run(2);
-  if (spaced.weakCovered >= weak.filter((w) => w.seen >= kit.times).length + full.size) return spaced;
+  if (spaced.weakCovered >= weak.filter((w) => w.seen >= kit.times || full.has(w.id)).length) return spaced;
   const close = run(1);
   return close.weakCovered > spaced.weakCovered ? close : spaced;
 }
@@ -199,27 +207,33 @@ export function activePlans(): { exam: Exam; b: Boost }[] {
   return out.sort((a, b) => a.exam.date! - b.exam.date!);
 }
 
+// Before a plan is replaced: remember what was done tonight under it
+const keepDone = (examId: string, b: Boost | null) => putDone(examId, studyDay(), doneTonight(examId, b));
+
 // Add or change: what was done tonight still counts toward the new minutes. Returns the plan before (for Undo).
 export function savePlan(e: Exam, minutes: number, choice: PlanChoice): Boost | null {
   const before = getBoost(e.id);
-  const done = doneTonight(before);
-  const known = noteKnown(e, before);
-  putBoost(e.id, { minutes, choice, since: before?.since ?? Date.now(), known, ...(done.length ? { done: { day: studyDay(), ids: done } } : {}) });
+  keepDone(e.id, before);
+  const known = noteKnown(e, before, planKit(e));
+  putBoost(e.id, { minutes, choice, since: before?.since ?? Date.now(), known });
   return before;
 }
-// The plan's weak words, each with the night it joined; a word that stopped being weak is forgotten, so if it comes
-// back it starts over
-function noteKnown(e: Exam, b: Boost | null): Record<string, number> {
+// The plan's weak words, each with the night it joined; a word that stopped being weak and had its
+// nights is forgotten, so if it comes back it starts over
+function noteKnown(e: Exam, b: Boost | null, kit: PlanKit | null): Record<string, number> {
   const start = b?.known ? studyDay() : studyDay(b?.since);
-  return Object.fromEntries(weakWords(e).map(({ word }) => [word.id, b?.known?.[word.id] ?? start]));
+  const ids = [...weakWords(e).map(({ word }) => word.id), ...(kit?.owed ?? []).map((x) => x.id)];
+  return Object.fromEntries(ids.map((id) => [id, b?.known?.[id] ?? start]));
 }
 export function stopPlan(e: Exam): Boost | null {
   const before = getBoost(e.id);
+  keepDone(e.id, before);
   removeBoost(e.id);
   return before;
 }
 // Undo: minutes, choices and tonight's words as they were. Answers are never touched.
 export function restorePlan(e: Exam, before: Boost | null) {
+  keepDone(e.id, getBoost(e.id));
   if (before) putBoost(e.id, before);
   else removeBoost(e.id);
 }
@@ -255,9 +269,9 @@ export function extraTonight(reviews: Set<string>): ExtraPart[] {
     let ids = b.day === today && b.ids ? b.ids : null;
     if (!ids) {
       const kit = planKit(exam, taken);
-      const done = doneTonight(b);
+      const done = doneTonight(exam.id, b);
       ids = [...done, ...(kit ? planWith(kit, choiceOf(b), b.minutes).picks[0] : [])];
-      putBoost(exam.id, { ...b, known: noteKnown(exam, b), day: today, ids });
+      putBoost(exam.id, { ...b, known: noteKnown(exam, b, kit), day: today, ids });
     }
     ids.forEach((id) => taken.add(id));
     const mine = ids.filter((id) => exists.has(id));
@@ -318,5 +332,5 @@ export function planCovers(e: Exam): { minutes: number; weak: boolean; past: boo
   const kit = b ? planKit(e) : null;
   if (!b || !kit) return null;
   const picked = new Set(planWith(kit, choiceOf(b), b.minutes).picks.flat());
-  return { minutes: b.minutes, weak: kit.weak.some((w) => picked.has(w.id)), past: kit.past.some((w) => picked.has(w.id)) };
+  return { minutes: b.minutes, weak: [...kit.weak, ...kit.owed].some((w) => picked.has(w.id)), past: kit.past.some((w) => picked.has(w.id)) };
 }

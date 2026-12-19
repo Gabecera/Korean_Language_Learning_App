@@ -16,7 +16,7 @@ import { db } from '../../../src/lib/db';
 import { lateHomework, tonight, unitWords, upcomingHomework } from '../../../src/lib/homework';
 import { catchupIds } from '../../../src/lib/catchup';
 import { earlySpentSec } from '../../../src/lib/early';
-import { homeworkPart } from '../../../src/lib/today';
+import { homeworkPart, today } from '../../../src/lib/today';
 import { getExam, dayStart, examHappenedAt, examMoment, examUnits, examWords, listExams } from '../../../src/lib/exams';
 import { isKept } from '../../../src/data/words';
 import { projection } from '../../../src/lib/exam-projection';
@@ -61,13 +61,16 @@ const FIVE_MIN = VARIANT === 'ava-five-min'; // Ava taps Only 5 minutes every We
 // One word in two units (Dec 17): Ava's book repeats words. The first set of units 3, 5 and 7 (in teaching order)
 // lists 4 words of an earlier unit again; she types them in and taps "Add to <unit> too"
 const REPEATS = VARIANT === 'ava-repeats';
+// Plan extra study (Dec 18): Ava adds a plan 7 days before the midterm and the final, does every night of it to the
+// end, except one night she skips before the midterm (the plan is worked out again); Undo is tried every night
+const PLAN = VARIANT === 'ava-plan' ? { before: 7, skip: { midterm: 2 } } : null;
 const APLUS = VARIANT === 'priya-aplus'; // Batch 6: Priya's course aims at A+ and she says Yes to the target question
 const TRIP = VARIANT === 'rosa-trip' ? { week: 10, addOn: 'Mon', from: 'Fri', days: 3 } : null; // a trip planned in advance
 // Batch 8: a one-week school break in week 6, put in the app on its Monday morning (--rosa-break)
 const BREAK = VARIANT === 'rosa-break' ? { week: 6, from: 'Mon', days: 7 } : null;
 // Batch 8: the answer on Home's course-end card after the final (--after-final light|stop); none = leave it
 const AFTER_FINAL = process.env.SIM_AFTER_FINAL || null;
-const scenario = VARIANT && !FIVE_MIN && !TRIP && !APLUS && !BREAK && !REPEATS ? null : SCENARIOS[BOT] ?? null;
+const scenario = VARIANT && !FIVE_MIN && !TRIP && !APLUS && !BREAK && !REPEATS && !PLAN ? null : SCENARIOS[BOT] ?? null;
 const persona = { ...PERSONAS[BOT], ...(scenario?.makeup ? { makeup: scenario.makeup } : {}) };
 const events = EVENTS[BOT] ?? [];
 if (!persona) throw new Error(`No persona for ${BOT} in harness/personas.mjs`);
@@ -397,6 +400,36 @@ function pretendShortFor(date) {
   note('scenario', on ? `Developer tools: pretend exams are a little short (until ${a.name}).` : 'Developer tools: pretend short off.');
 }
 
+// The exam whose plan runs on this date (--ava-plan)
+const planExamOn = (date) => (PLAN ? cal.exams.find((x) => ['midterm', 'final'].includes(x.type) && date >= cal.addDays(x.date, -PLAN.before) && date < x.date) : null);
+const planLog = []; // one per plan: what the planner promised, each night's Undo test
+function planFor(date, t) {
+  const a = planExamOn(date);
+  const e = a && examIds.has(a.id) ? getExam(examIds.get(a.id)) : null;
+  if (!e) return;
+  let p = planLog.find((x) => x.examId === e.id);
+  if (p) return;
+  const promise = screen.planExtra(e, t);
+  if (!promise) return;
+  p = { exam: e.name, examId: e.id, examDate: a.date, date, skipped: PLAN.skip[a.type] ? cal.addDays(a.date, -PLAN.skip[a.type]) : null, promise, undo: [] };
+  planLog.push(p);
+  note('plan', `Plan extra study: +${promise.minutes} min a night for ${e.name} (weak words ${promise.bars[0]} of ${promise.weakTotal}, past units ${promise.bars[1]} of ${promise.pastTotal}).`);
+}
+function undoFor(date, t) {
+  const p = planLog.find((x) => x.examDate > date);
+  if (p && activePlans().some((x) => x.exam.id === p.examId)) p.undo.push({ date, ...screen.tryUndo(getExam(p.examId), t) });
+}
+// At the end: was every promised word really answered on that many nights, from the day of the plan to the exam?
+function planResults() {
+  return planLog.map(({ promise: { weak, past, since, ...promise }, examId, ...p }) => {
+    const end = examMoment(getExam(examId));
+    const from = studyDay(since);
+    const nights = (id) => new Set(db.getAllSync("SELECT reviewed_at AS t FROM review_log WHERE word_id = ? AND mode != 'quiz' AND reviewed_at < ?", [id, end]).map((r) => studyDay(r.t)).filter((d) => d >= from)).size;
+    const missed = (ids, n) => ids.map((id) => ({ word: allWords().find((w) => w.id === id)?.word ?? id, nights: nights(id) })).filter((x) => x.nights < n);
+    return { ...p, ...promise, over: Date.now() >= end, weakPromised: weak.length, pastPromised: past.length, weakMissed: missed(weak, promise.times), pastMissed: missed(past, 1) };
+  });
+}
+
 function lifeToday(date, week, wd) {
   const out = { away: null, effort: 1, minutes: null, cram: null, cramFor: [], fiveMin: FIVE_MIN && wd === 'Wed' };
   if (TRIP && week === TRIP.week) {
@@ -606,6 +639,8 @@ async function session(minutes, date, life = { cramFor: [] }) {
     noteFilled(h.filled);
     // The review minutes tonight asks for at the day's first look (against last night's "Tomorrow: about N min")
     if (step === 0 && day.reviewPlan == null) day.reviewPlan = h.t.night.blocks.filter((b) => b.wave !== null).reduce((a, b) => a + b.minutes, 0);
+    if (step === 0 && PLAN) planFor(date, h.t);
+    if (PLAN) undoFor(date, today());
     if (step === 0) for (const b of screen.boostNight(h.t)) boostNights.push({ date, ...b });
     // Batch 6: the target question under the Next card. Priya (A+ variant) says Yes; the others leave it
     if (h.t.goalAsk && step === 0) {
@@ -672,7 +707,7 @@ async function session(minutes, date, life = { cramFor: [] }) {
     }
     leftRequired = pile;
     // Exam prep: "Add 5 min tonight" on the exam's page, once per exam
-    if (persona.examPrep && h.ex?.short && h.ex.boost && !h.ex.boost.on && !boosted.has(h.ex.exam.id)) {
+    if (!PLAN && persona.examPrep && h.ex?.short && h.ex.boost && !h.ex.boost.on && !boosted.has(h.ex.exam.id)) {
       boosted.add(h.ex.exam.id);
       const m = screen.boostIfOffered(h.ex.exam, scenario?.boost?.minutes);
       if (m) note('exam-prep', `Turned on +${m} min a night for ${h.ex.exam.name}.`);
@@ -954,6 +989,7 @@ function reportData(left, sync) {
     limits: { newPerDay: getNewPerDay(), reviewsPerDay: getReviewsPerDay(), byDate: limits, changes: adjustLog, splits: splitLog },
     streakKeys: keys, timings, homeOffers, sets,
     batch6: {
+      plans: planResults(),
       examMoves, homeworkStarts: screen.homeworkStarts, makeups: makeupLog, shorts: shortLog, goalAsks: goalLog, planLines, courseEnds: courseEndLog, breaks: breakLog, goalFixes: goalFixLog, knownLeft: knownLeftLog, trip: tripLog.map(({ dueIds, ...x }) => ({ ...x, dueDuring: dueIds.length })), crams: cramLog.map(({ words, measured, ...c }) => c), cramFollowUp: cramFollowUp(), boostNights, weekLines,
       madeUp: db.getAllSync('SELECT day FROM streak_days WHERE made_up = 1 ORDER BY day').map((r) => new Date(r.day).toISOString().slice(0, 10)),
     },
@@ -1185,6 +1221,8 @@ async function main() {
     const sc = scenarioDay(wk, wd);
     if (sc === 'skip' && !life.away) { study = false; note('scenario', `Skipped ${wd} on purpose (not away): Batch 6 make-up scenario.`); }
     if (sc === 'study' && !life.away) study = true;
+    const planned = planExamOn(date);
+    if (planned && !life.away) study = date !== cal.addDays(planned.date, -(PLAN.skip[planned.type] ?? 99));
     pretendShortFor(date);
     moveExamFor(date);
     const beforeJoin = !!joinDate && date < joinDate;
@@ -1193,7 +1231,8 @@ async function main() {
       study = true;
       note('scenario', 'Joined the class in week 4: adding weeks 1–3 tonight.');
     }
-    const minutes = life.cram ?? life.minutes ?? Math.round(habit('minutes').between(...persona.minutes) * life.effort);
+    const minutes = life.cram ?? life.minutes ?? (planned ? 120 : null) ?? // a plan's nights are done to the end
+      Math.round(habit('minutes').between(...persona.minutes) * life.effort);
     if (life.away && !diary.some((x) => x.kind === 'away' && x.note.includes(life.away) && x.week === wk)) note('away', `No study: ${life.away}.`);
     // Rosa puts her hospital stay in the app as away days (Sick) on its first morning; Tom just disappears
     const hospital = event('hospital');

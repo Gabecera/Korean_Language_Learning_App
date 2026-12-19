@@ -673,6 +673,27 @@ export function checkLinks(reports) {
   return ok('Words added to a second unit stayed one word with one card: once a night, once per exam, in every exam that covers either unit.', notes);
 }
 
+// Check 25 (Plan extra study, Dec 18): the words the planner said get covered before the exam were really studied
+// (weak words on 2 nights, past units once), and Undo brings a plan back without touching an answer (--ava-plan).
+// A plan with a skipped night is reported, not judged: skipping changes what fits.
+export function checkPlan(reports) {
+  const plans = reports.flatMap((r) => (r.batch6?.plans ?? []).map((p) => ({ bot: r.bot, ...p }))).filter((p) => p.over);
+  if (!plans.length) return skip('No plan in this run (--ava-plan).');
+  const problems = [];
+  const notes = [];
+  for (const p of plans) {
+    const got = `${p.bot} ${p.exam} +${p.minutes} min a night from ${p.date}, ${p.nights} nights${p.skipped ? ` (skipped ${p.skipped})` : ''}: weak words ${p.weakPromised - p.weakMissed.length} of ${p.weakPromised} promised came up ${p.times} nights, past units ${p.pastPromised - p.pastMissed.length} of ${p.pastPromised} promised came up`;
+    notes.push(got, ...[...p.weakMissed, ...p.pastMissed].slice(0, 12).map((x) => `  ${x.word}: ${x.nights} night(s)`));
+    if (!p.skipped && (p.weakMissed.length || p.pastMissed.length)) problems.push(got);
+    for (const u of p.undo) for (const x of u.problems) problems.push(`${p.bot} ${u.date}: ${x}`);
+  }
+  const undo = plans.flatMap((p) => p.undo);
+  const mid = undo.filter((u) => u.done > 0 && u.left >= 0).length;
+  notes.push(`Undo tried ${undo.length} times, ${mid} of them with extra words already done that night`);
+  if (problems.length) return bad(problems[0], [...problems.slice(0, 20), ...notes]);
+  return ok(`Every word the planner promised was studied before the exam${plans.some((p) => p.skipped) ? ' (a plan with a skipped night is listed, not judged)' : ''}; Undo tried ${undo.length} times (${mid} mid-plan): minutes, choices and tonight's words came back, no answer lost.`, notes);
+}
+
 // ---------- summary.md ----------
 export const mark = (c) => (c.pass === true ? 'PASS' : c.pass === false ? 'FAIL' : c.info ? 'INFO' : 'SKIP');
 // Check 6 was split in bot findings Batch 4: 6a must pass, 6b is reported only
@@ -683,7 +704,7 @@ export const CHECKS = [
   ['10', '10. Make-up days'], ['11', '11. Extra minutes: words a night'], ['12', '12. Cram'], ['13', '13. THIS WEEK points add up'], ['14', '14. Crammed words come back after the exam'],
   ['15', '15. Exam chart past days rebuilt'], ['16', '16. Forecast correction from real results'], ['17', '17. Time per block'],
   ['18', '18. Every exam word once'], ['19', '19. Homework whole, late words'], ['20', '20. Life gets in the way'], ['21', '21. How she\'s doing'],
-  ['22', '22. The third miss'], ['23', '23. Breaks and the end of a course'], ['24', '24. One word in two units'],
+  ['22', '22. The third miss'], ['23', '23. Breaks and the end of a course'], ['24', '24. One word in two units'], ['25', '25. Plan extra study: promise and Undo'],
 ];
 
 // Checks 2 and 4–8 come only from the run's data, so they make the hash for check 9
@@ -692,7 +713,7 @@ export function dataChecks(reports, { maskTimings = false } = {}) {
     2: checkSync(reports), 4: checkLimits(reports), 5: checkStreak(reports), '6a': checkForecastRecall(reports), '6b': checkExams(reports),
     7: checkDanny(reports, { maskTimings }), 8: checkRosa(reports),
     10: checkMakeup(reports), 11: checkBoostNights(reports), 12: checkCram(reports), 13: checkCatchUp(reports), 14: checkCramFollowUp(reports), 15: checkReplay(reports),
-    16: checkBias(reports), 17: checkNights(reports), 18: checkCoverage(reports), 19: checkHomework(reports), 20: checkLife(reports), 21: checkDoing(reports), 22: checkThirdMiss(reports), 23: checkBreaks(reports), 24: checkLinks(reports),
+    16: checkBias(reports), 17: checkNights(reports), 18: checkCoverage(reports), 19: checkHomework(reports), 20: checkLife(reports), 21: checkDoing(reports), 22: checkThirdMiss(reports), 23: checkBreaks(reports), 24: checkLinks(reports), 25: checkPlan(reports),
   };
 }
 export function hashOf(reports) {

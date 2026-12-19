@@ -1,5 +1,6 @@
 // Extra minutes a night for an exam (the planner, /exam-plan, Dec 18; before it, a slider): what's stored.
-// Phone only (localStorage `examBoost`): { [examId]: Boost }. Which words come up on which night is worked out in
+// Phone only (localStorage `examBoost`): { [examId]: Boost }; `examBoost.done` = extra words already done tonight,
+// kept apart from the plan so Change, Turn off, Undo or adding it again the same night all still count them. Which words come up on which night is worked out in
 // extra-plan.ts; this file only keeps the choice.
 
 // What to study: weak words, other words from past units, and which units (null = all of them)
@@ -13,7 +14,6 @@ export type Boost = {
   known?: Record<string, number>; // weak word → the study day it joined the plan: its nights count from that day
   day?: number;            // the study day `ids` were picked
   ids?: string[];          // that night's words, fixed for the night
-  done?: { day: number; ids: string[] }; // the plan changed mid-night: these were already done and still count
 };
 
 const KEY = 'examBoost';
@@ -46,4 +46,21 @@ export function removeBoost(examId: string) {
   const all = allBoosts();
   delete all[examId];
   save(all);
+}
+
+// ---------- Extra words done tonight (kept for one study day) ----------
+const DONE_KEY = 'examBoost.done';
+type Done = { day: number; ids: Record<string, string[]> };
+function doneOn(day: number): Done {
+  try {
+    const d = JSON.parse(localStorage.getItem(DONE_KEY) ?? 'null') as Done | null;
+    if (d?.day === day) return d;
+  } catch { /* start over */ }
+  return { day, ids: {} };
+}
+export const getDone = (examId: string, day: number): string[] => doneOn(day).ids[examId] ?? [];
+export function putDone(examId: string, day: number, ids: string[]) {
+  if (!ids.length) return;
+  const d = doneOn(day);
+  localStorage.setItem(DONE_KEY, JSON.stringify({ day, ids: { ...d.ids, [examId]: ids } }));
 }

@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { typography, useTheme } from '../constants/colors';
 import { AuroraBackground } from '../components/glass/aurora-background';
 import { Glass } from '../components/glass/glass';
+import { UndoToast } from '../components/undo-toast';
 import { GlowButton } from '../components/glass/glow-button';
 import { MakeupLine } from '../components/home/makeup-card';
 import { GoalSection } from '../components/review/goal-section';
@@ -157,6 +158,7 @@ export default function TonightScreen() {
           </View>
         )}
       </ScrollView>
+      <UndoToast onUndo={() => setData(load())} />
     </AuroraBackground>
   );
 }

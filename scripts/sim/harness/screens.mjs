@@ -15,7 +15,7 @@ import { searchWord, examplesFor } from '../../../src/lib/krdict';
 import { growth, markGrowthShown, rememberedCount } from '../../../src/lib/growth';
 import { today, homeworkPart, startHomeworkHref, startWarmupHref, skipQuizMisses, skipWarmup } from '../../../src/lib/today';
 import { examStatus, forgetExamStatus, windowExam } from '../../../src/lib/exam-status';
-import { projection, startBoost, tonightGain, setPretendShort } from '../../../src/lib/exam-projection';
+import { projection, restoreBoost, startBoost, stopBoost, tonightGain, setPretendShort } from '../../../src/lib/exam-projection';
 import { addExam, updateExam, suggestExam, suggestQuiz, dayStart, getExam as getExamById } from '../../../src/lib/exams';
 import { saveMisses } from '../../../src/lib/quiz-misses';
 import { markStreakDay, streak } from '../../../src/lib/streak';
@@ -41,8 +41,10 @@ import { reviewSecondsPerCard } from '../../../src/lib/timing';
 import { isKept } from '../../../src/data/words';
 import { noteGain, thisWeek } from '../../../src/lib/daily-goal';
 import { chooseMakeup, homeMakeupLine, makeupLeft, settleMakeups } from '../../../src/lib/makeup';
-import { activePlans, extraLeft } from '../../../src/lib/extra-plan';
+import { activePlans, extraLeft, extraTonight, fewestMinutes, planKit, planWith, weakDone, allDone } from '../../../src/lib/extra-plan';
+import { ALL_CHOICES, MAX_BOOST_MIN, getBoost, getDone } from '../../../src/lib/exam-boost';
 import { cramWords, CRAM_COMES_BACK, settleCrams } from '../../../src/lib/cram';
+import { db } from '../../../src/lib/db';
 import { studyDay } from '../../../src/lib/day';
 import { countToday } from '../../../src/lib/db';
 import { startOfToday } from '../../../src/lib/scheduler';
@@ -240,6 +242,69 @@ export function makeUpNow(m) {
 // ---------- Exam details → Cram → "How long?" → Start: src/app/cram.tsx ----------
 export function cramStart(examId, minutes) {
   return { pathname: '/review', mode: 'cram', exam: examId, min: String(minutes) };
+}
+
+// ---------- --ava-plan: the planner as it opens (exam-plan.tsx: everything ticked, the slider where it starts) → Add ----------
+// Returns what its bars promised, word by word
+export function planExtra(e, t) {
+  const kit = planKit(e, new Set(t.reviewIds));
+  if (!kit) return null;
+  const weak = planWith(kit, ALL_CHOICES, 0).weakTotal > 0;
+  const minutes = Math.min(MAX_BOOST_MIN, fewestMinutes(kit, ALL_CHOICES, weak ? weakDone : allDone) ?? MAX_BOOST_MIN) || 5;
+  const r = planWith(kit, ALL_CHOICES, minutes);
+  const seen = new Map([...kit.weak, ...kit.past].map((x) => [x.id, x.seen]));
+  for (const id of r.picks.flat()) seen.set(id, seen.get(id) + 1);
+  const promise = {
+    minutes, times: kit.times, nights: kit.nights.length, weakTotal: r.weakTotal, pastTotal: r.pastTotal,
+    weak: kit.weak.filter((x) => seen.get(x.id) >= kit.times).map((x) => x.id),
+    past: kit.past.filter((x) => seen.get(x.id) >= 1).map((x) => x.id),
+    bars: [r.weakCovered, r.pastCovered], since: Date.now(),
+  };
+  startBoost(e, minutes, ALL_CHOICES);
+  forgetExamStatus();
+  return promise;
+}
+// Undo (Part 4), tried on tonight's real plan: Change → Undo and Turn off → Undo bring back the minutes, the choices
+// and tonight's words; words done tonight count toward changed minutes; no answer, card or tricky row changes.
+// Leaves everything as it was. Returns the problems found.
+export function tryUndo(e, t) {
+  const reviews = new Set(t.reviewIds);
+  const saved = JSON.stringify(getBoost(e.id));
+  const left = JSON.stringify(extraLeft(e.id));
+  const rows = () => JSON.stringify([db.getFirstSync('SELECT COUNT(*) AS n, MAX(id) AS m FROM review_log'), db.getAllSync('SELECT * FROM cards ORDER BY word_id'), db.getAllSync('SELECT * FROM tricky_words ORDER BY word_id')]);
+  const study = rows();
+  const b = getBoost(e.id);
+  const done = (b.ids ?? []).filter((id) => !extraLeft(e.id).includes(id));
+  const out = [];
+  const same = (what) => {
+    if (JSON.stringify(getBoost(e.id)) !== saved) out.push(`${what}: the plan isn't what it was`);
+    extraTonight(reviews);
+    if (JSON.stringify(extraLeft(e.id)) !== left) out.push(`${what}: tonight's words aren't what they were`);
+    if (rows() !== study) out.push(`${what}: answers, cards or tricky words changed`);
+  };
+  const counts = (what, minutes) => {
+    extraTonight(reviews);
+    const ids = getBoost(e.id)?.ids ?? [];
+    const cap = Math.max(1, Math.floor((minutes * 60) / reviewSecondsPerCard()));
+    if (!done.every((id) => ids.includes(id))) out.push(`${what}: words done tonight don't count`);
+    if (ids.length > Math.max(cap, done.length)) out.push(`${what}: ${ids.length} words, room for ${cap}`);
+  };
+  for (const [m, choice] of [[Math.min(MAX_BOOST_MIN, b.minutes + 7), ALL_CHOICES], [1, { weak: true, past: false, units: null }]]) {
+    const before = startBoost(e, m, choice);
+    counts(`Change to ${m} min`, m);
+    restoreBoost(e, before);
+    same(`Undo of Change to ${m} min`);
+  }
+  const before = stopBoost(e);
+  if (extraTonight(reviews).some((x) => x.exam.id === e.id)) out.push('Turn off: tonight still has extra words');
+  if (done.length && getDone(e.id, studyDay()).length < done.length) out.push('Turn off forgot what was done tonight');
+  const none = startBoost(e, b.minutes, ALL_CHOICES); // added again the same night
+  counts('Turn off, then Add', b.minutes);
+  restoreBoost(e, none);
+  if (getBoost(e.id)) out.push('Undo of Add: the plan is still on');
+  restoreBoost(e, before);
+  same('Undo of Turn off');
+  return { done: done.length, left: JSON.parse(left).length, problems: out };
 }
 
 // Check 11: tonight's extra words (extra-plan.ts), at the night's first look: never more than the minutes hold, and
