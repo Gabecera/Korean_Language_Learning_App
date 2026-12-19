@@ -13,6 +13,10 @@ export const GRADES: { key: Grade; at: number }[] = [
 // The share a grade starts at (C 0.7 · B 0.8 · A 0.9 · A+ 0.95)
 export const shareOf = (g: Grade) => GRADES.find((x) => x.key === g)!.at;
 
+// 0.896 → 89: rounded down, so a percent never reaches a grade its letter didn't (the tiny bit added is for
+// numbers like 0.57 × 100 = 56.99999…)
+export const wholePct = (share: number) => Math.floor(share * 100 + 1e-6);
+
 // The grade a readiness share reaches (null = under C)
 export function gradeOf(share: number): Grade | null {
   let g: Grade | null = null;

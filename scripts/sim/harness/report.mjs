@@ -10,7 +10,7 @@ const between = (a, b) => Math.round((utc(b) - utc(a)) / DAY);
 const pct = (x) => (x == null ? '–' : `${Math.round(x * 100)}%`);
 // What the app shows for a predicted / earned exam number: never above 99% (like pct() in exam-projection.ts).
 // Bot scores and FSRS recall stay as measured.
-export const appPct = (x) => (x == null ? '–' : `${Math.min(99, Math.round(x * 100))}%`);
+export const appPct = (x) => (x == null ? '–' : `${Math.min(99, Math.floor(x * 100 + 1e-6))}%`);
 const pts = (x) => (x == null ? '–' : `${Math.round(x * 100)}`);
 const short = (d) => new Date(utc(d)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);

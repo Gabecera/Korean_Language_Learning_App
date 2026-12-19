@@ -4,7 +4,7 @@ import { db, loadSavedCards } from './db';
 import { studyDay } from './day';
 import { goalShare, realScore, quizWordsAt } from './exam-projection';
 import { examHappenedAt, examMoment, examUnits, examWords, listExams, type Exam } from './exams';
-import { letterOf } from './grades';
+import { letterOf, wholePct } from './grades';
 import { markedMisses } from './quiz-misses';
 import { recallChance } from './scheduler';
 import { reviewSecondsPerCard } from './timing';
@@ -115,4 +115,4 @@ export function goalReviewFor(unitId: string): UnitFix | null {
   return goalReviews().find((f) => f.unit.id === unitId) ?? null;
 }
 
-export const gradeLine = (f: UnitFix) => `${letterOf(f.real)} · ${Math.round(f.real * 100)}%`;
+export const gradeLine = (f: UnitFix) => `${letterOf(f.real)} · ${wholePct(f.real)}%`;

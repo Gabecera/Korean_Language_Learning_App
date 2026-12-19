@@ -277,7 +277,7 @@ export function ExamChart({ p, height = 120, compact = false, view = null, flash
         {width > 0 && !compact && (
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height }}>
             {ticks.map((v) => (
-              <Text key={`t${v}`} maxFontSizeMultiplier={1.2} numberOfLines={1}
+              <Text key={`t${v}`} maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit
                 style={{ ...textStyle.caption, position: 'absolute', left: 0, width: GUTTER - 4, textAlign: 'right', top: y(v) - 7, color: c.muted, fontVariant: ['tabular-nums'] }}>
                 {Math.round(v * 100)}%
               </Text>
@@ -474,32 +474,6 @@ export function ExamStatusLine({ p }: { p: Projection }) {
     <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 13, backgroundColor: t.bg }}>
       <SymbolView name={p.amber ? 'arrow.up.right' : 'checkmark'} size={12} weight="bold" tintColor={t.icon} />
       <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: t.fg }}>{statusText(p).title}</Text>
-    </View>
-  );
-}
-
-// The details page's status card (glowing green / amber)
-export function ExamStatusCard({ p }: { p: Projection }) {
-  const c = useTheme();
-  const t = tone(p, c);
-  const { title, detail } = statusText(p);
-  const [held, setHeld] = useState(false);
-  // Every exam (Dec 15): the title alone; the detail shows while you hold the ⓘ
-  return (
-    <View accessible accessibilityLabel={`${title}. ${detail}`} style={{
-      borderRadius: 22, borderCurve: 'continuous', paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 12,
-      backgroundColor: t.bg, borderWidth: 1, borderColor: t.edge, boxShadow: t.glow,
-    }}>
-      <SymbolView name={p.amber ? 'arrow.up.right' : 'chart.line.uptrend.xyaxis'} size={24} weight="semibold" tintColor={t.icon} />
-      <View style={{ flex: 1 }}>
-        <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: t.fg }}>{title}</Text>
-        {held && <Text style={{ ...textStyle.note, color: t.fg, opacity: 0.8, marginTop: 1 }}>{detail}</Text>}
-      </View>
-      {(
-        <Pressable onPressIn={() => setHeld(true)} onPressOut={() => setHeld(false)} hitSlop={12} accessibilityElementsHidden>
-          <SymbolView name={held ? 'info.circle.fill' : 'info.circle'} size={20} tintColor={t.fg} />
-        </Pressable>
-      )}
     </View>
   );
 }

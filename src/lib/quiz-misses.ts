@@ -41,6 +41,12 @@ export function markedMisses(examId: string): Set<string> {
   return new Set(db.getAllSync<{ word_id: string }>('SELECT word_id FROM quiz_misses WHERE exam_id = ?', [examId]).map((r) => r.word_id));
 }
 
+// Every marked miss in every exam (weak-words.ts)
+export function allMisses(): { examId: string; wordId: string; at: number }[] {
+  return db.getAllSync<{ exam_id: string; word_id: string; at: number }>('SELECT exam_id, word_id, at FROM quiz_misses')
+    .map((r) => ({ examId: r.exam_id, wordId: r.word_id, at: r.at }));
+}
+
 // Saves the ticked words; returns how many are new and a function that undoes this save
 export function saveMisses(examId: string, ids: string[]): { added: number; undo: () => void } {
   const e = getExam(examId);

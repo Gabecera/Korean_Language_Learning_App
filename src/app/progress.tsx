@@ -7,7 +7,7 @@ import { AuroraBackground } from '../components/glass/aurora-background';
 import { CloseButton, chipStyle, chipText, glassCard } from '../components/glass/form';
 import { ExamStatusLine } from '../components/exam-chart';
 import { Flame } from '../components/home/header-pills';
-import { pct as examPct, projection } from '../lib/exam-projection';
+import { pct as examPct, projection, realPct } from '../lib/exam-projection';
 import { nav } from '../lib/nav';
 import { TIER_LABEL, trophies, trophyBasisLine } from '../lib/trophy';
 import { TrophyCup } from '../components/trophy-cup';
@@ -270,7 +270,7 @@ export default function ProgressScreen() {
                   <TrophyCup tier={t.tier} size={72} />
                   <Text numberOfLines={1} style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink }}>{t.exam.name}</Text>
                   <Text numberOfLines={1} style={small}>
-                    {new Date(t.exam.date!).toLocaleDateString(locale(), { month: 'short', year: 'numeric' })} · {t.basis === 'score' ? `${Math.round(t.value * 100)}%` : examPct(t.value)}
+                    {new Date(t.exam.date!).toLocaleDateString(locale(), { month: 'short', year: 'numeric' })} · {t.basis === 'score' ? realPct(t.value) : examPct(t.value)}
                   </Text>
                 </Pressable>
               ))}

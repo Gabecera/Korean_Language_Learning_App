@@ -4,7 +4,7 @@ import { SymbolView } from 'expo-symbols';
 import { typography, useTheme } from '../../constants/colors';
 import { Glass } from '../glass/glass';
 import { capsule } from '../glass/form';
-import { letterOf } from '../../lib/grades';
+import { letterOf, wholePct } from '../../lib/grades';
 import { shortDate, t } from '../../lib/i18n';
 import { nav } from '../../lib/nav';
 import type { UnitFix } from '../../lib/goal-review';
@@ -61,7 +61,7 @@ function UnitCard({ f }: { f: UnitFix }) {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <SymbolView name="target" size={16} tintColor={c.missText} />
         <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={{ ...textStyle.small, fontFamily: font.semibold, flex: 1, color: c.ink }}>{f.unit.name}</Text>
-        <Text maxFontSizeMultiplier={1.3} style={{ ...textStyle.label, fontFamily: font.semibold, color: c.missText }}>{t(`${f.quiz.name}: ${letterOf(f.real)} · ${Math.round(f.real * 100)}%`, `${f.quiz.name}: ${letterOf(f.real)} · ${Math.round(f.real * 100)}%`)}</Text>
+        <Text maxFontSizeMultiplier={1.3} style={{ ...textStyle.label, fontFamily: font.semibold, color: c.missText }}>{t(`${f.quiz.name}: ${letterOf(f.real)} · ${wholePct(f.real)}%`, `${f.quiz.name}: ${letterOf(f.real)} · ${wholePct(f.real)}%`)}</Text>
       </View>
       <Text maxFontSizeMultiplier={1.3} style={{ ...textStyle.small, color: c.textSecondary }}>{parts}</Text>
       {pts >= 1 && <Text maxFontSizeMultiplier={1.3} style={{ ...textStyle.small, color: c.goodText }}>{t(`Up to +${pts} points on the ${f.target.name} if they stick`, `기억에 남으면 ${f.target.name}에서 최대 +${pts}점`)}</Text>}

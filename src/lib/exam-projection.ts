@@ -1,5 +1,5 @@
 import { getCourseSettings } from './course-settings';
-import { letterOf, nextGrade, shareOf } from './grades';
+import { letterOf, nextGrade, shareOf, wholePct } from './grades';
 import { partOn } from './sched-parts';
 import { db, loadSavedCards } from './db';
 import { MAX_BOOST_MIN, allBoosts, getBoost, putBoost, removeBoost, wordsPerNight } from './exam-boost';
@@ -86,7 +86,26 @@ export type Projection = {
   bias: number;            // the correction from your real results added to every number above (0 for past exams)
   biasFrom: number;        // how many results it comes from
   rawScore: number;        // the forecast before the correction (what saveExamScore keeps as score_expected)
+  units: UnitShare[];      // each unit's part of rawScore, in course order ("Why 82%?" on the exam page)
 };
+
+// One unit of the exam: the average recall of its words on exam day, before the correction. id '' = not in a unit
+export type UnitShare = { id: string; name: string; share: number; words: number };
+
+function unitShares(e: Exam, sums: UnitSums): UnitShare[] {
+  const left = new Map(Object.entries(sums).filter(([, [, n]]) => n > 0));
+  const out: UnitShare[] = [];
+  for (const u of listUnits(e.groupId)) {
+    const x = left.get(u.id);
+    if (!x) continue;
+    out.push({ id: u.id, name: u.name, share: x[0] / x[1], words: x[1] });
+    left.delete(u.id);
+  }
+  // Words with no unit, and units deleted since
+  const rest = [...left.values()].reduce((a, x) => [a[0] + x[0], a[1] + x[1]], [0, 0]);
+  if (rest[1] > 0) out.push({ id: '', name: t('Not in a unit', '단원 없음'), share: rest[0] / rest[1], words: rest[1] });
+  return out;
+}
 
 // A milestone on the way to a midterm / final: a smaller exam before it whose units are all inside it.
 // Dec 13: in the big exam's own terms, so the diamonds climb toward 90%: goal = the big exam's average you
@@ -256,7 +275,8 @@ export function quizWordsAt(e: Exam) {
   return examWords(e).filter((w) => joined(w) <= over);
 }
 // 0.85 → "85%": a real result, shown as it is (not capped at 99% like predictions)
-export const realPct = (x: number) => `${Math.round(x * 100)}%`;
+// Rounded down, like pctNum, so the number never passes the letter next to it
+export const realPct = (x: number) => `${wholePct(x)}%`;
 
 // Just the real results of exams that are over, oldest first, without the expected score (no projection: cheap).
 // course-plan.ts (study schedule Batch 6) only needs these.
@@ -336,14 +356,16 @@ function milestonesFor(e: Exam, unitsWith: UnitSums, total: number, valueAt: (da
   if (!smaller.length) return [];
   const today = dayStart(Date.now());
   const covered = new Set<string>();
-  let quizNo = 0;
+  let quizNo = 0; // the last quiz label used
   return smaller.map(({ m, ids }) => {
     ids.forEach((id) => covered.add(id));
     const day = dayStart(m.date!);
     const value = valueAt(day);
-    if (m.kind === 'quiz') quizNo++;
-    const num = m.name.match(/\d+/g)?.at(-1); // the last number: "Quiz 1A-2" → 2, "Quiz 7" → 7
-    const short = m.kind === 'quiz' ? `Q${num ?? quizNo}` : m.name.slice(0, 3);
+    // The last number in its name ("Quiz 1A-2" → 2, "Quiz 7" → 7) while that keeps going up, else the next
+    // number: after Q8 comes Q9, also when a new book's quizzes start again at 1
+    const num = Number(m.name.match(/\d+/g)?.at(-1) ?? 0);
+    if (m.kind === 'quiz') quizNo = num > quizNo && num < 100 ? num : quizNo + 1;
+    const short = m.kind === 'quiz' ? `Q${quizNo}` : m.name.slice(0, 3);
     const words = [...covered].reduce((a, id) => a + (unitsWith[id]?.[1] ?? 0), 0);
     const goal = G * Math.min(1, words / total);
     const past = day < today;
@@ -418,7 +440,7 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
       goal: G, short: final < G, planned: 0, pool: [], hasPrep, prepStart, boost: null,
       amber: (realScore(e) ?? final) < G, // your real score decides the color once it's in
       history: h, forecastLine: [], goalLine, start: h[0].day,
-      milestones, bias: 0, biasFrom: 0, rawScore: final,
+      milestones, bias: 0, biasFrom: 0, rawScore: final, units: unitShares(e, unitsLast),
     };
   }
 
@@ -570,7 +592,7 @@ function build(e: Exam, saved: ReturnType<typeof loadSavedCards>): Projection | 
   return {
     exam: e, days, words: scored.length, total, notStudied: p.notStudied, ready, scoreNow, earned, score, goal: G, short,
     planned, pool, hasPrep, prepStart, history: historyPts,
-    forecastLine, goalLine, start, milestones, bias, biasFrom, rawScore,
+    forecastLine, goalLine, start, milestones, bias, biasFrom, rawScore, units: unitShares(e, unitsWith),
     boost, amber: short && !(boost?.on && boost.reachable),
   };
 }
@@ -803,7 +825,8 @@ const examWord = (e: Exam) => (isKo() ? KO[e.kind] ?? (e.kind === 'quiz' ? '퀴�
 // 0.92 → 92. A predicted or earned exam number never shows above 99: recall is never certain, and
 // "100%" after a cram looked like a promise the real scores (84–92%) didn't keep. Real scores you
 // type in are shown as they are.
-export const pctNum = (x: number) => Math.min(99, Math.round(x * 100));
+// Rounded down (Dec 18): 89.6% is "B · 89%", never "B · 90%"
+export const pctNum = (x: number) => Math.min(99, wholePct(x));
 // 0.92 → "92%" (capped at 99%, see pctNum)
 export const pct = (x: number) => `${pctNum(x)}%`;
 
@@ -811,13 +834,12 @@ export const pct = (x: number) => `${pctNum(x)}%`;
 export function statusText(p: Projection): { title: string; detail: string } {
   const date = shortDate(p.exam.date!);
   const goal = pct(p.goal);
-  const solid = t(`${p.ready} of ${p.words} words solid`, `단어 ${p.words}개 중 ${p.ready}개 확실`);
   if (p.days < 0) {
     const r = realScore(p.exam);
     // Your real score, once it's in, is the headline: reached = 90% or more; under it, no congratulations,
     // just what happens next (the forecast aims lower, missed words come first)
     if (r !== null && r >= p.goal - 1e-9) {
-      return { title: t(`Your Grade ${letterOf(r)} · ${realPct(r)} · goal reached ✓`, `내 성적 ${letterOf(r)} · ${realPct(r)} · 목표 달성 ✓`), detail: t(`Expected ${pct(p.score)} on exam day · ${solid}. Great work!`, `시험 날 예상 ${pct(p.score)} · ${solid}. 수고했어요!`) };
+      return { title: t(`Your Grade ${letterOf(r)} · ${realPct(r)} · goal reached ✓`, `내 성적 ${letterOf(r)} · ${realPct(r)} · 목표 달성 ✓`), detail: t(`The app expected ${pct(p.score)}. Great work!`, `앱의 예상은 ${pct(p.score)}였어요. 수고했어요!`) };
     }
     if (r !== null) {
       const marked = (quizMissCount(p.exam.id) ?? 0) > 0;
@@ -836,7 +858,7 @@ export function statusText(p: Projection): { title: string; detail: string } {
     // The title says plainly that the real Grade is missing; what the app expected goes in the detail
     return {
       title: t('Exam done · your Grade isn’t in yet', '시험 끝 · 아직 성적이 없어요'),
-      detail: t(`The app expected ${letterOf(p.score)} · ${pct(p.score)} on exam day · ${solid}.`, `앱의 시험 날 예상은 ${letterOf(p.score)} · ${pct(p.score)}였어요 · ${solid}.`) + add,
+      detail: t(`The app expected ${letterOf(p.score)} · ${pct(p.score)} on exam day.`, `앱의 시험 날 예상은 ${letterOf(p.score)} · ${pct(p.score)}였어요.`) + add,
     };
   }
   if (p.days === 0) return { title: t(`Expected Grade today: ${pct(p.score)}`, `오늘 예상 성적: ${pct(p.score)}`), detail: t('Good luck!', '화이팅!') };
