@@ -52,7 +52,7 @@ export function strongerTonight(): Row[] {
 
 // Words answered tonight, in any session: from the answer log, since homework answers on words you'd already
 // learned don't change a card (no row above)
-function practisedTonight(): number {
+export function practisedTonight(): number {
   return db.getFirstSync<{ n: number }>(
     `SELECT COUNT(DISTINCT word_id) AS n FROM review_log WHERE mode NOT IN ('quiz', 'writing') AND reviewed_at >= ?`, [startOfToday()],
   )?.n ?? 0;

@@ -113,7 +113,7 @@ function AlsoLine({ label, full, href }: { label: string; full: string; href: Hr
 
 
 // "Next: quick check" → "Quick check" (the card's "UP NEXT" label already says next)
-function upNextTitle(title: string): string {
+export function upNextTitle(title: string): string {
   const s = title.replace(/^Next:\s*/i, '');
   return s.charAt(0).toUpperCase() + s.slice(1);
 }

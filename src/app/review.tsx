@@ -9,6 +9,7 @@ import { MasteryStep } from '../components/mastery-step';
 import { backGoesHome, nav } from '../lib/nav';
 import { nothingDue } from '../lib/nothing-due';
 import { NothingDueScreen } from '../components/review/nothing-due';
+import { NewWordsDone, NextReview } from '../components/review/new-words-done';
 import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
@@ -20,7 +21,7 @@ import { dictionaryWordFor, haeyoAudioFor, holdAudio, variantsFor } from '../lib
 import { fetchAudioFor } from '../lib/sync';
 import { pickVariant, type AudioVariant } from '../lib/voice-picker';
 import { addReport, heardVoices, hiddenVoices, hideVoice, lastHeardGender, loadSavedCards, recordHeard } from '../lib/db';
-import { applyRating, buildSession, cardFor, formatInterval, logAnswer, newWordStatus, nextDueIn, previewIntervals, previewStability, stillLearning, type Choice } from '../lib/scheduler';
+import { applyRating, buildSession, cardFor, logAnswer, newWordStatus, nextDueIn, previewIntervals, previewStability, stillLearning, type Choice } from '../lib/scheduler';
 import { answer, getSession, markHomeworkDone, markKnown, unmarkKnown, pileName, saveSession, shakyWords, startSession, trickyWords } from '../lib/homework';
 import { examSessionSettings, getCourseSettings } from '../lib/course-settings';
 import { CHECKPOINTS, earnedGear, pct, pctNum, projection, tonightGain } from '../lib/exam-projection';
@@ -257,6 +258,7 @@ export default function ReviewScreen() {
   const rememberedAt = useRef(rememberedStart); // words remembered when the current wave started ("+3 remembered")
   // Readiness bar at the top (Today's review and prep), worked out when the session starts
   const [reviewedIds, setReviewedIds] = useState<string[]>([]); // answered in this session, for "Go over today's N again"
+  const [knownIds, setKnownIds] = useState<string[]>([]); // marked "I know it" in this session (New words' finish screen)
   // The third miss (study schedule Batch 7, lib/third-miss.ts): words whose activity takes their card's place
   // tonight, and the question waiting to be answered after a card (nextQueue null = a homework pile)
   const [activities, setActivities] = useState<Map<string, Reason>>(() => new Map(wavesMode && !noSave ? (waves?.activities ?? []) : []));
@@ -908,6 +910,7 @@ export default function ReviewScreen() {
     const word = card;
     const before = word.track ?? 'keep';
     setTrack([word.id], 'known');
+    setKnownIds((ids) => [...ids.filter((id) => id !== word.id), word.id]);
     const wave = waveOf.get(word.id) ?? null;
     if (hw) {
       const state = markKnown({ ...hw.state, queue: queue.map((w) => w.id) }, word.id);
@@ -919,6 +922,7 @@ export default function ReviewScreen() {
     }
     offerUndo(tr(`Marked ${word.word} as known · it won't come up anymore`, `${josa(word.word, '을', '를')} 아는 단어로 표시했어요 · 이제 안 나와요`), () => {
       setTrack([word.id], before);
+      setKnownIds((ids) => ids.filter((id) => id !== word.id));
       if (hw) {
         setHw((h) => {
           if (!h) return h;
@@ -1287,15 +1291,35 @@ export default function ReviewScreen() {
     );
   }
 
+  // ---------- New words finished ----------
+  // Counts the words really rated, not the cards the session opened with: "I know it" or a deleted word leaves
+  // without an answer
+  if (!card && newMode) {
+    const inSession = new Set(words.map((w) => w.id));
+    const live = allWords().filter((w) => inSession.has(w.id)); // with the tracks as they are now
+    const learnedIds = reviewedIds.filter((id) => !knownIds.includes(id));
+    const fresh = newWordStatus(live);
+    const go = (params: Record<string, string>) => nav.replace({ pathname: '/review', params: { group: group.id, ...unitParam, ...params } });
+    return (
+      <>
+        <Stack.Screen options={{ headerShown: false }} />
+        <NewWordsDone learned={learnedIds.length} knew={knownIds.length}
+          limit={fresh.waiting > 0 && fresh.limitReached ? { more: Math.min(5, fresh.waiting), unlock: Math.min(fresh.waiting, fresh.limit) } : null}
+          practiceCount={group.id === 'all' ? 0 : live.length} nextIn={nextDueIn(live)} backLabel={backLabel}
+          onUndo={undoneDelete}
+          onGoOver={() => go({ mode: 'practice', ids: learnedIds.join(',') })}
+          onLearnMore={() => go({ mode: 'new', extraNew: String(Math.min(5, fresh.waiting) + Math.max(0, fresh.learnedToday - fresh.limit)) })}
+          onPractice={() => go({ mode: 'practice' })} />
+      </>
+    );
+  }
+
   // ---------- Finished (after at least one card) ----------
   if (!card) {
     const nextIn = nextDueIn(words);
-    const fresh = newWordStatus(words);
-    const blockedByLimit = newMode && fresh.waiting > 0 && fresh.limitReached;
     const newLeft = wavesMode ? newWordsSession(tonightWords(words)).length : 0;
-    const newLeftHere = newMode ? newWordsSession(tonightWords(allWords())).length : 0; // New words left anywhere = tonight isn't finished
     const r = wavesMode && total > 0 ? readiness() : null; // after this session's answers
-    const againIds = practice && idsParam ? idsParam.split(',') : wavesMode ? requiredReviewedToday(words) : newMode ? reviewedIds : [];
+    const againIds = practice && idsParam ? idsParam.split(',') : wavesMode ? requiredReviewedToday(words) : [];
     const bonus = !bonusOffered ? []
       : practice && idsParam ? wavesFor().bonus // after going over today's words again
       : waves && phase === 'required' ? waves.bonus
@@ -1335,11 +1359,8 @@ export default function ReviewScreen() {
                 ? phase === 'bonus'
                   ? tr(`${total} extra word${total === 1 ? '' : 's'} reviewed.`, `추가 단어 ${total}개를 복습했어요.`)
                   : tr(`You finished today's ${total} important review${total === 1 ? '' : 's'}.`, `오늘의 중요한 복습 ${total}개를 끝냈어요.`)
-              : newMode
-                ? tr(`You learned today's ${total} new card${total === 1 ? '' : 's'}.`, `오늘의 새 카드 ${total}장을 배웠어요.`)
               : tr(`You finished today's ${total} cards in ${group.name}.`, `${group.name}의 오늘 카드 ${total}장을 끝냈어요.`)}
           </Text>
-          {newMode && total > 0 && newLeftHere === 0 && <View style={{ alignSelf: 'stretch', marginTop: 4 }}><TonightSummary /></View>}
           {r && <View style={{ alignSelf: 'stretch', marginTop: 4 }}><ReadinessBar r={r} /></View>}
           {wavesMode && phase === 'required' && !!waves?.leftover && waves.budget && (
             <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
@@ -1394,17 +1415,7 @@ export default function ReviewScreen() {
               </View>
             </Glass>
           )}
-          {blockedByLimit && (
-            <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
-              {tr(`You've learned ${fresh.learnedToday} new words today (your limit is ${fresh.limit}). ${fresh.waiting} new word${fresh.waiting > 1 ? 's' : ''} in this folder will unlock tomorrow.`,
-                `오늘 새 단어 ${fresh.learnedToday}개를 배웠어요 (한도 ${fresh.limit}개). 이 폴더의 새 단어 ${fresh.waiting}개는 내일 열려요.`)}
-            </Text>
-          )}
-          {nextIn !== null && (
-            <Text style={[styles.hint, { color: c.textSecondary }]}>
-              {nextIn <= 0 ? tr('Next review is ready now', '다음 복습을 지금 할 수 있어요') : tr(`Next review in ${formatInterval(nextIn)}`, `다음 복습: ${formatInterval(nextIn)} 후`)}
-            </Text>
-          )}
+          <NextReview nextIn={nextIn} />
           {!practice && total > 0 && <MasteryStep replace />}
         </View>
         <View style={{ gap: 10 }}>
@@ -1413,12 +1424,6 @@ export default function ReviewScreen() {
             <Pressable accessibilityRole="button" style={({ pressed }) => [styles.capsule, { backgroundColor: c.glassFill, borderColor: c.glassEdge, alignSelf: 'stretch', opacity: pressed ? 0.7 : 1 }]}
               onPress={() => nav.replace({ pathname: '/review', params: { mode: 'new', group: group.id, ...unitParam } })}>
               <Text style={[styles.capsuleText, { color: c.ink }]}>{tr(`Learn ${newLeft} new word${newLeft === 1 ? '' : 's'}`, `새 단어 ${newLeft}개 배우기`)}</Text>
-            </Pressable>
-          )}
-          {blockedByLimit && (
-            <Pressable accessibilityRole="button" style={({ pressed }) => [styles.capsule, { backgroundColor: c.glassFill, borderColor: c.glassEdge, alignSelf: 'stretch', opacity: pressed ? 0.7 : 1 }]}
-              onPress={() => nav.replace({ pathname: '/review', params: { mode: 'new', group: group.id, ...unitParam, extraNew: String(Math.min(5, fresh.waiting) + Math.max(0, fresh.learnedToday - fresh.limit)) } })}>
-              <Text style={[styles.capsuleText, { color: c.ink }]}>{tr(`Learn ${Math.min(5, fresh.waiting)} more new words today`, `오늘 새 단어 ${Math.min(5, fresh.waiting)}개 더 배우기`)}</Text>
             </Pressable>
           )}
           {/* Every word of a group or unit (not from Home: that would be all of them) */}
