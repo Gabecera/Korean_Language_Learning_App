@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -35,6 +35,8 @@ import { Glass } from '../../components/glass/glass';
 import { isKo, t as tr } from '../../lib/i18n';
 import { Text } from '@/components/ui/text';
 import { textStyle, font } from '@/constants/typography';
+
+const GAP = 12; // between the lines under the scene, the Next card and the tab bar (the scene keeps its own above it)
 
 // Home (screen 14, docs/plans/simple-home-and-add.md): progress and what to do, nothing else.
 // Date + avatar, the growing companion, today's waves as water drops, and the one Next thing.
@@ -86,7 +88,7 @@ export default function HomeScreen() {
   const cramN = cram ? cramBelow(cram) || cramWords(cram).length : 0;
   const cramLabel = cram ? (daysUntil(cram.date!) === 0 ? tr(`Cram for ${cramName} · today`, `${cramName} 벼락치기 · 오늘`) : tr(`Cram for ${cramName} · tomorrow`, `${cramName} 벼락치기 · 내일`)) : '';
   const cramSub = cram ? (cramBelow(cram) ? tr(`${cramN} shaky ${cramN === 1 ? 'word' : 'words'} to study`, `공부할 불안한 단어 ${cramN}개`) : tr(`${cramN} ${cramN === 1 ? 'word' : 'words'} to go over`, `복습할 단어 ${cramN}개`)) : '';
-  const hello = greeting(name.en, name.ko, next.kind === 'done', g.companion, back);
+  const hello = greeting(name.en, name.ko, next.kind === 'done', t.left, g.companion, back);
 
   // short = Only 5 minutes (study schedule Batch 5): the same session, stopped after 5 minutes
   function go(short = false) {
@@ -100,10 +102,24 @@ export default function HomeScreen() {
     refresh();
   }
 
+  // One screen, no scrolling: the scene gets the height the rest leaves over (growth-section.tsx shrinks it).
+  // Measured before anything is painted, so nothing jumps when Home opens; onLayout catches a change of text size.
+  const pageRef = useRef<ComponentRef<typeof View>>(null);
+  const topRef = useRef<ComponentRef<typeof View>>(null);
+  const textRef = useRef<ComponentRef<typeof View>>(null);
+  const cardsRef = useRef<ComponentRef<typeof View>>(null);
+  const [room, setRoom] = useState<number | null>(null);
+  const measure = useCallback(() => {
+    const [page, ...rest] = [pageRef, topRef, textRef, cardsRef].map((r) => r.current?.getBoundingClientRect().height ?? 0);
+    if (page > 0 && rest.every((h) => h > 0)) setRoom(Math.floor(page - rest.reduce((n, h) => n + h, 0) - GAP * 2));
+  }, []);
+  useLayoutEffect(measure);
+
   return (
-    <View style={{ flex: 1 }}>
-      <ScrollView contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: 12, gap: 4 }}>
+    <View ref={pageRef} onLayout={measure} style={{ flex: 1 }}>
+      <ScrollView alwaysBounceVertical={false} contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 20, paddingBottom: GAP }}>
+        <View ref={topRef} onLayout={measure} style={{ paddingTop: insets.top + 8 }}>
         {/* Date (or the exam pill inside an exam's window) · streak · avatar */}
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           {exam ? (
@@ -125,17 +141,18 @@ export default function HomeScreen() {
         </View>
 
         {/* Greeting by time of day, in the app's language: "Good evening, Gabe" + "Your garden is waiting." */}
-        <View style={{ marginTop: 6 }}>
+        <View style={{ marginTop: 10 }}>
           <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.greeting, color: c.ink }}>{hello.title}</Text>
           <Text style={{ ...textStyle.small, color: c.textSecondary, marginTop: 2 }}>{hello.line}</Text>
         </View>
+        </View>
 
-        <GrowthSection g={g} meter={t.scene} wavesDone={t.sceneDone} finished={t.finished} play={play}
+        <GrowthSection g={g} meter={t.scene} wavesDone={t.sceneDone} finished={t.finished} play={play} room={room} textRef={textRef} onTextLayout={measure}
           buds={exam ? earnedGear(exam.earned) : null} />
 
-        {/* The Next card sits at the bottom, just above the tab bar (scrolls on a short phone) */}
-        <View style={{ flexGrow: 1, minHeight: 16 }} />
-        <View style={{ gap: 16 }}>
+        {/* The Next card sits at the bottom, just above the tab bar (scrolls only when the smallest scene still doesn't fit) */}
+        <View style={{ flexGrow: 1, minHeight: GAP }} />
+        <View ref={cardsRef} onLayout={measure} style={{ gap: 16 }}>
           {/* The day before an exam and exam day: a Cram button (Dec 15) */}
           {cram && (
             <Glass radius={26} onPress={() => nav.push({ pathname: '/cram', params: { exam: cram.id } })} accessibilityRole="button"
@@ -166,8 +183,8 @@ export default function HomeScreen() {
 }
 
 // In the app's language only: "Good evening, Gabe" + "Your garden is waiting." / "좋은 저녁이에요, 게이브" +
-// "정원이 기다리고 있어요." (no name = no comma part). The day you come back from away days: "Welcome back, Gabe"
-function greeting(en: string, ko: string, done: boolean, companion: 'plant' | 'warrior', back = false) {
+// "정원이 기다리고 있어요." Waves done but something left: what it is, "Just 2 new words left." (today().left). (no name = no comma part). The day you come back from away days: "Welcome back, Gabe"
+function greeting(en: string, ko: string, done: boolean, left: string | null, companion: 'plant' | 'warrior', back = false) {
   const name = isKo() ? ko || en : en;
   const withName = (hello: string) => (name ? `${hello}, ${name}` : hello);
   if (back) return { title: withName(tr('Welcome back', '다시 만나서 반가워요')), line: tr('Take it easy today.', '오늘은 천천히 해요.') };
@@ -175,7 +192,7 @@ function greeting(en: string, ko: string, done: boolean, companion: 'plant' | 'w
   const hello = h >= 5 && h < 12 ? tr('Good morning', '좋은 아침이에요')
     : h >= 12 && h < 17 ? tr('Good afternoon', '좋은 오후예요')
     : tr('Good evening', '좋은 저녁이에요');
-  const line = companion === 'warrior'
+  const line = left ? left : companion === 'warrior'
     ? (done ? tr('Training done for today.', '오늘 훈련 끝!') : tr('Your training is waiting.', '훈련이 기다리고 있어요.'))
     : (done ? tr('Your garden is watered for today.', '오늘 정원에 물을 다 줬어요.') : tr('Your garden is waiting.', '정원이 기다리고 있어요.'));
   return { title: withName(hello), line };

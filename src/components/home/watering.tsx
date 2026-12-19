@@ -41,6 +41,16 @@ function writeSeen(count: number) {
   localStorage.setItem(SEEN_KEY, `${studyDay()}:${count}`);
 }
 
+// How high Home's drawing reaches above the pot's bottom edge, in stage units. The can (tilted) and the sun use
+// the whole stage; on a day without homework, once every drop has been poured on an earlier visit, only the
+// plant is left. Reads what Home has shown, so ask when Home opens, not while a pour is running.
+export function plantTop(allParts: MeterPart[], { tree, step, buds }: { tree: boolean; step: GrowthStep | null; buds: boolean }): number {
+  const waves = allParts.filter((p) => !p.homework);
+  const can = waves.some((p) => !p.done) || readSeen() < waves.length;
+  if (can || waves.length < allParts.length || tree) return H;
+  return step === null || buds ? 142 : 121;
+}
+
 // Where a wave's soil band sits, in the 250 × 200 stage (the end-of-wave camera zooms there): the bands
 // share the soil row (pot inset by 6) by minutes, waves only (homework is the sun). y = the soil's middle.
 const SOIL = { left: (W - POT.w) / 2 + 6, width: POT.w - 12, y: H - POT.h + 3 + SOIL_H / 2 };
@@ -368,7 +378,7 @@ export function WateringLabel({ parts, done }: { parts: MeterPart[]; done: numbe
   const c = useTheme();
   const all = parts.length > 0 && done >= parts.length;
   return (
-    <Text style={{ ...textStyle.small, fontFamily: all ? font.semibold : font.regular, color: all ? c.goodText : c.textSecondary }}>
+    <Text style={{ ...textStyle.small, textAlign: 'center', fontFamily: all ? font.semibold : font.regular, color: all ? c.goodText : c.textSecondary }}>
       {wateredLine(parts, done)}
     </Text>
   );

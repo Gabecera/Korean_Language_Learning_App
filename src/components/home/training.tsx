@@ -29,6 +29,10 @@ const W = 250;
 const H = 200;
 const FOE = { x: 150, w: 80, h: 120 };  // dummy/boss box (bottom-aligned to the stage)
 const BAR = { w: 84, h: 9 };
+// Home: how the foe lies once it's down. Its foot slides toward the middle while the head falls to the right,
+// so all of it (the boss's horns too) is on the platform, about 20 units clear of the warrior's feet. Not scaled
+// down: iOS draws a shrunk drawing with jagged edges.
+const LYING = { x: -64, y: -4, angle: 82 };
 const SEEN_KEY = 'home.hitSeen'; // "day:count": a hit plays once per finished wave
 
 function readSeen(): number {
@@ -39,12 +43,19 @@ function writeSeen(count: number) {
   localStorage.setItem(SEEN_KEY, `${studyDay()}:${count}`);
 }
 
+// How high the drawing reaches above the stage's bottom edge, in stage units: the topknot (stages 1–3), the
+// helmet's plume (4), the banner (5), or the boss's horns. Home ends its scene just above this.
+export function warriorTop(stage: number, boss: boolean): number {
+  const figure = stage >= 5 ? 144 : stage === 4 ? 142 : 130;
+  return boss ? Math.max(figure, 132) : figure;
+}
+
 // "2 hits left" / "Foe defeated ✓" (Home's line under the stats)
 // finished = today's tasks are all done (Home: every wave + tonight's homework); default = every wave
 export function trainingLine(parts: MeterPart[], done: number, boss: boolean, finished = parts.length > 0 && done >= parts.length): string {
   if (finished) return boss ? t('Boss down for tonight ✓', '오늘 밤 보스 쓰러뜨림 ✓') : t('Foe defeated ✓', '적을 물리쳤어요 ✓');
   if (parts.length === 0) return t('No foe today', '오늘은 적이 없어요');
-  if (done >= parts.length) return t('Homework left', '숙제가 남았어요');
+  if (done >= parts.length) return t('A few words left', '단어가 조금 남았어요'); // catch-up or early words (homework is a part)
   if (parts.some((p) => p.homework && !p.done)) {
     const waves = parts.filter((p) => !p.homework && !p.done).length;
     return waves ? t(`Homework + ${waves} ${waves === 1 ? 'hit' : 'hits'} left`, `숙제 + ${waves}번 공격 남음`) : t('Homework hit left', '숙제 공격 남음');
@@ -57,7 +68,7 @@ export function TrainingLabel({ parts, done, boss, finished }: { parts: MeterPar
   const c = useTheme();
   const all = finished ?? (parts.length > 0 && done >= parts.length);
   return (
-    <Text style={{ ...textStyle.small, fontFamily: all ? font.semibold : font.regular, color: all ? c.goodText : c.textSecondary }}>
+    <Text style={{ ...textStyle.small, textAlign: 'center', fontFamily: all ? font.semibold : font.regular, color: all ? c.goodText : c.textSecondary }}>
       {trainingLine(parts, done, boss, all)}
     </Text>
   );
@@ -102,7 +113,7 @@ function Dummy({ boss }: { boss: boolean }) {
   );
 }
 
-export function Training({ parts, done, stage, belt, pop, scale = 1, from, skip = false, onLanded, boss = false, gear = [], finished, test = false }: {
+export function Training({ parts, done, stage, belt, pop, scale = 1, from, skip = false, onLanded, boss = false, gear = [], finished, test = false, home = false }: {
   parts: MeterPart[]; done: number; stage: number; pop: Animated.Value;
   belt?: GrowthStep | null; // stage 1: the trainee's belt (lib/growth.ts STEPS)
   scale?: number;          // 1 = Home size
@@ -113,6 +124,9 @@ export function Training({ parts, done, stage, belt, pop, scale = 1, from, skip 
   gear?: GearKey[];        // earned gear, shown next to the warrior
   finished?: boolean;      // today's tasks are all done (Home: waves + homework); default = every wave done
   test?: boolean;          // dev test page: never marks Home's hits as seen
+  home?: boolean;          // Home's version (growth-section.tsx): the gear stands in a column beside the warrior
+                           // instead of above him, so the scene can end at his head; the fallen foe lies on the
+                           // platform (LYING) and its empty health bar fades out. Off on the done screens
   closeUp?: boolean;       // the end-of-wave close-up camera (wave-moment.tsx); off on Home. Nothing in the
                            // warrior scene changes for it: the camera and the big FoeMeter do the work
 }) {
@@ -133,6 +147,7 @@ export function Training({ parts, done, stage, belt, pop, scale = 1, from, skip 
   const [wobble] = useState(() => new Animated.Value(0));
   const [spark] = useState(() => new Animated.Value(0));
   const [tip] = useState(() => new Animated.Value(allDown ? 1 : 0));
+  const [bar] = useState(() => new Animated.Value(home && allDown ? 0 : 1)); // Home: the health bar's opacity
   const hitFor = useRef(-1); // each hit runs once, even though `parts` is new on every render
   // The health lost by the last hit: a white chunk at the right end of the bar that shrinks away
   const minutesKey = parts.map((p) => p.minutes).join(',');
@@ -142,18 +157,23 @@ export function Training({ parts, done, stage, belt, pop, scale = 1, from, skip 
   // The dummy's pose follows allDown: it tips over just after the last hit lands (or as soon as the
   // last task, e.g. homework, is done), and stands up again on a new day. Skip / Reduce Motion = no fall.
   useEffect(() => {
-    if (!allDown) { tip.setValue(0); return; }
+    if (!allDown) { tip.setValue(0); bar.setValue(1); return; }
     let stopped = false;
     void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
       if (stopped) return;
-      if (reduce || skip) { tip.setValue(1); return; }
+      if (reduce || skip) { tip.setValue(1); if (home) bar.setValue(0); return; }
       Animated.sequence([
         Animated.delay(450),
         Animated.spring(tip, { toValue: 1, useNativeDriver: true, damping: 9, stiffness: 90 }),
       ]).start();
+      // The last health drains first (about 0.7 s after the hit), then the empty bar goes
+      if (home) Animated.sequence([
+        Animated.delay(1000),
+        Animated.timing(bar, { toValue: 0, duration: 400, useNativeDriver: true }),
+      ]).start();
     });
     return () => { stopped = true; };
-  }, [allDown, skip, tip]);
+  }, [allDown, skip, tip, bar, home]);
 
   useEffect(() => {
     if (done <= landed || hitFor.current === done) return;
@@ -206,8 +226,9 @@ export function Training({ parts, done, stage, belt, pop, scale = 1, from, skip 
 
   const foeRotate = Animated.add(
     wobble.interpolate({ inputRange: [-1, 1], outputRange: [-8, 8] }),
-    tip.interpolate({ inputRange: [0, 1], outputRange: [0, 78] }),
+    tip.interpolate({ inputRange: [0, 1], outputRange: [0, home ? LYING.angle : 78] }),
   ).interpolate({ inputRange: [-90, 90], outputRange: ['-90deg', '90deg'] });
+  const lying = (from: number, to: number) => tip.interpolate({ inputRange: [0, 1], outputRange: [from, to], extrapolate: 'clamp' });
 
   return (
     <View style={{ width: W * scale, height: H * scale }}>
@@ -224,7 +245,9 @@ export function Training({ parts, done, stage, belt, pop, scale = 1, from, skip 
 
       {/* Earned gear (exam window), small, next to the warrior */}
       {gear.length > 0 && (
-        <View style={{ position: 'absolute', left: 30, top: 6, flexDirection: 'row', gap: 6 }}>
+        <View style={home
+          ? { position: 'absolute', left: 0, bottom: 6, gap: 4 }
+          : { position: 'absolute', left: 30, top: 6, flexDirection: 'row', gap: 6 }}>
           {gear.map((k) => <GearIcon key={k} gear={k} earned size={28} />)}
         </View>
       )}
@@ -232,7 +255,10 @@ export function Training({ parts, done, stage, belt, pop, scale = 1, from, skip 
       {/* The dummy (or boss): wobbles on a hit, tips over when today's foe is down */}
       <Animated.View style={{
         position: 'absolute', left: FOE.x, bottom: 18, width: FOE.w, height: FOE.h,
-        transformOrigin: 'bottom', transform: [{ rotate: foeRotate }],
+        transformOrigin: 'bottom',
+        transform: home
+          ? [{ translateX: lying(0, LYING.x) }, { translateY: lying(0, LYING.y) }, { rotate: foeRotate }]
+          : [{ rotate: foeRotate }],
       }}>
         <Dummy boss={boss} />
       </Animated.View>
@@ -251,9 +277,9 @@ export function Training({ parts, done, stage, belt, pop, scale = 1, from, skip 
 
       {/* Health, like a game's (FoeBar, foe-meter.tsx; the end-of-wave screen's big bar shares it) */}
       {parts.length > 0 && (
-        <View style={{ position: 'absolute', left: FOE.x + (FOE.w - BAR.w) / 2, bottom: 0, width: BAR.w, height: BAR.h }}>
+        <Animated.View style={{ position: 'absolute', left: FOE.x + (FOE.w - BAR.w) / 2, bottom: 0, width: BAR.w, height: BAR.h, opacity: bar }}>
           <FoeBar parts={parts} drained={drained} damage={damage} dmg={dmg} width={BAR.w} height={BAR.h} radius={3} />
-        </View>
+        </Animated.View>
       )}
     </View>
     </View>

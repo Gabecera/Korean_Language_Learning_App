@@ -24,6 +24,7 @@ export function NextCard({ step, onOpenTonight, onGo, onSkip, onShort, note, com
   const block = step.kind === 'homework' || step.kind === 'wave' || step.kind === 'catchup' || step.kind === 'early';
   const list = night && block && night.blocks.some((b) => !b.done) ? night : null;
   const current = list ? nextBlock(step, list) : null; // the row the button opens
+  const also = 'also' in step ? step.also : undefined;
   return (
     <Glass style={{ padding: 18, gap: 4 }}>
       {/* The rows open it too, but VoiceOver gets the heading as the button and still reads each row */}
@@ -60,14 +61,19 @@ export function NextCard({ step, onOpenTonight, onGo, onSkip, onShort, note, com
       )}
       <GlowButton label={list ? nextLabel(step, list) : step.button}
         icon={step.kind === 'quiz' ? undefined : step.kind === 'start' ? 'plus' : 'play.fill'} onPress={onGo} />
-      {/* Only 5 minutes (study schedule Batch 5): 5 minutes of the block the button opens */}
-      {block && onShort && (
-        <Pressable onPress={onShort} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', marginTop: 10 }}>
-          <Text maxFontSizeMultiplier={1.5} style={{ ...textStyle.small, color: c.textSecondary }}>{t('Only 5 minutes', '5분만 하기')}</Text>
-        </Pressable>
+      {/* Quiet second choices: 5 minutes of the block the button opens (study schedule Batch 5), and tonight's
+          waiting wave under homework. One row (under the list, which has the minutes, the short "Or: Tricky"); the
+          second wraps to its own line when both don't fit */}
+      {((block && onShort) || also) && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 24, rowGap: 12, marginTop: 10 }}>
+          {block && onShort && (
+            <Pressable onPress={onShort} accessibilityRole="button" hitSlop={8}>
+              <Text maxFontSizeMultiplier={1.5} style={{ ...textStyle.small, color: c.textSecondary }}>{t('Only 5 minutes', '5분만 하기')}</Text>
+            </Pressable>
+          )}
+          {also && <AlsoLine label={list ? also.short : also.label} full={also.label} href={also.href} />}
+        </View>
       )}
-      {/* Homework first, with tonight's waiting wave as a quiet second choice */}
-      {'also' in step && step.also && <AlsoLine {...step.also} />}
       {(step.kind === 'quiz' || step.kind === 'warmup') && (
         <Pressable onPress={onSkip} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', marginTop: 10 }}>
           <Text style={{ ...textStyle.small, color: c.textSecondary }}>{step.skip}</Text>
@@ -94,11 +100,11 @@ function CardTop({ label, onPress }: { label: string; onPress: () => void }) {
 }
 
 // "Or: Tricky · 1 card · 1 min": a quiet second choice under the button
-function AlsoLine({ label, href }: { label: string; href: Href }) {
+function AlsoLine({ label, full, href }: { label: string; full: string; href: Href }) {
   const c = useTheme();
   return (
-    <Pressable onPress={() => nav.push(href)} accessibilityRole="button" hitSlop={8}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', marginTop: 12, opacity: pressed ? 0.6 : 1 })}>
+    <Pressable onPress={() => nav.push(href)} accessibilityRole="button" accessibilityLabel={full} hitSlop={8}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, opacity: pressed ? 0.6 : 1 })}>
       <Text maxFontSizeMultiplier={1.5} style={{ ...textStyle.small, fontFamily: font.semibold, color: c.textSecondary }}>{label}</Text>
       <SymbolView name="chevron.right" size={11} tintColor={c.muted} />
     </Pressable>

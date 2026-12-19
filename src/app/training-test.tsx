@@ -7,9 +7,11 @@ import { typography, useTheme } from '../constants/colors';
 import { AuroraBackground } from '../components/glass/aurora-background';
 import { GlowButton } from '../components/glass/glow-button';
 import { CloseButton, capsule, chipStyle, chipText, glassCard } from '../components/glass/form';
-import { Training, TrainingLabel } from '../components/home/training';
-import { PlantWatering, WateringLabel } from '../components/home/watering';
+import { CompanionScene } from '../components/home/growth-section';
+import { TrainingLabel } from '../components/home/training';
+import { WateringLabel } from '../components/home/watering';
 import { PLACEHOLDER, STAGES, STEPS, type GrowthStep } from '../lib/growth';
+import { CHECKPOINTS } from '../lib/exam-projection';
 import { homeworkDoneToday } from '../lib/homework';
 import { nav } from '../lib/nav';
 import { today, type MeterPart } from '../lib/today';
@@ -34,6 +36,7 @@ export default function TrainingTest() {
   const [homework, setHomework] = useState<Homework>('left');
   const [plant, setPlant] = useState(false);
   const [boss, setBoss] = useState(false);
+  const [gear, setGear] = useState(0); // earned gear (exam window)
   const [stage, setStage] = useState(1);
   const [step, setStep] = useState<GrowthStep>(0); // the small step inside stage 1
   const [run, setRun] = useState(0); // remounts the scene on Reset
@@ -89,21 +92,15 @@ export default function TrainingTest() {
           <CloseButton c={c} onPress={() => nav.back()} />
         </View>
 
-        {/* The scene, as on Home */}
-        <View style={[glassCard(c), { alignItems: 'center', paddingVertical: 20 }]}>
-          {plant ? (
-            <>
-              <PlantWatering key={`p${run}`} parts={parts} done={sceneDone} art={PLACEHOLDER.plant[stage - 1]} step={stage === 1 ? step : null}
-                tree={stage === 5} pop={pop} scale={1.2} from={0} test />
-              <WateringLabel parts={parts} done={sceneDone} />
-            </>
-          ) : (
-            <>
-              <Training key={run} parts={parts} done={sceneDone} stage={stage} belt={stage === 1 ? step : null} pop={pop} scale={1.2} from={0}
-                boss={boss} finished={finished} test />
-              <TrainingLabel parts={parts} done={sceneDone} boss={boss} finished={finished} />
-            </>
-          )}
+        {/* The scene, exactly as on Home (a thin line shows where it ends) */}
+        <View style={{ alignItems: 'center', gap: 4 }}>
+          <View style={{ alignSelf: 'stretch', borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.hairline }}>
+            <CompanionScene key={`${plant ? 'p' : 'w'}${run}`} companion={plant ? 'plant' : 'warrior'} stage={stage} step={stage === 1 ? step : null}
+              art={PLACEHOLDER.plant[stage - 1]} parts={parts} done={sceneDone} pop={pop} from={0} finished={finished} test
+              buds={boss ? CHECKPOINTS.map((_, i) => i < gear) : null} />
+          </View>
+          {plant ? <WateringLabel parts={parts} done={sceneDone} />
+            : <TrainingLabel parts={parts} done={sceneDone} boss={boss} finished={finished} />}
         </View>
 
         <View style={{ gap: 10 }}>
@@ -145,10 +142,16 @@ export default function TrainingTest() {
               {STEPS.map((s, i) => chip(String(s.min), step === i, () => setStep(i as GrowthStep)))}
             </View>
           </>}
-          {!plant && <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Exam boss instead of the dummy</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{plant ? 'Exam window (buds or dew drops)' : 'Exam boss instead of the dummy'}</Text>
             <Switch value={boss} onValueChange={(on) => { setBoss(on); setRun((r) => r + 1); setDone(0); }} accessibilityLabel="Exam boss" />
-          </View>}
+          </View>
+          {boss && <>
+            <Text style={label}>EARNED GEAR</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {[0, 1, 2, 3, 4].map((n) => chip(String(n), gear === n, () => setGear(n)))}
+            </View>
+          </>}
         </View>
 
         <View style={[glassCard(c), { gap: 6 }]}>
