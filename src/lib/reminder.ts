@@ -92,7 +92,7 @@ function openNext() {
   const path = currentPath().split('?')[0];
   if (BUSY.includes(path)) return;
   const { next } = today();
-  const studies = next.kind === 'homework' || next.kind === 'wave' || next.kind === 'catchup' || next.kind === 'early' || next.kind === 'new';
+  const studies = next.kind === 'homework' || next.kind === 'wave' || next.kind === 'catchup' || next.kind === 'early' || next.kind === 'extra' || next.kind === 'new';
   const href = studies ? nextHref(next) : null;
   if (href) return nav.push(href);
   if (router.canDismiss()) router.dismissAll();

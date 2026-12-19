@@ -3,24 +3,18 @@ import { Pressable, View } from 'react-native';
 import { useTheme } from '../../constants/colors';
 import { Glass } from '../glass/glass';
 import { capsule } from '../glass/form';
-import { dismissGoalQuestion, startBoost, stopBoost, type GoalAsk } from '../../lib/exam-projection';
-import { forgetExamStatus } from '../../lib/exam-status';
-import { offerUndo } from '../../lib/undo';
+import { dismissGoalQuestion, type GoalAsk } from '../../lib/exam-projection';
+import { nav } from '../../lib/nav';
 import { t } from '../../lib/i18n';
 import { Text } from '@/components/ui/text';
 import { textStyle, font } from '@/constants/typography';
 
 // Study schedule Batch 6: the target-grade question under Home's Next card, "You're on track for a B. Add 5
-// minutes a night to reach an A?" Yes = the existing extra minutes (exam-projection.ts startBoost); No = not
+// minutes a night to reach an A?" Yes = the planner (/exam-plan), already set to these minutes; No = not
 // again for this exam and target. When the minutes don't fit the night it only says so (OK hides it).
 export function GoalQuestion({ q, onChange }: { q: GoalAsk; onChange: () => void }) {
   const c = useTheme();
-  const yes = () => {
-    startBoost(q.exam, q.minutes);
-    forgetExamStatus();
-    offerUndo(t(`Added ${q.minutes} min a night`, `매일 밤 ${q.minutes}분 추가됨`), () => { stopBoost(q.exam); forgetExamStatus(); });
-    onChange();
-  };
+  const yes = () => nav.push({ pathname: '/exam-plan', params: { exam: q.exam.id, min: String(q.minutes) } });
   const no = () => {
     dismissGoalQuestion(q);
     onChange();

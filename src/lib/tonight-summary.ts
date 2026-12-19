@@ -9,9 +9,10 @@ import { db, loadSavedCards, wordsInOpenHomework } from './db';
 import { awayDays, busyTonight } from './events';
 import { catchupWords } from './catchup';
 import { getExam, listExams } from './exams';
+import { extraOn } from './extra-plan';
 import { allWords } from './groups';
 import { tonight } from './homework';
-import { boostMinutes, planLimits, testTomorrow, type BlockKind } from './night';
+import { planLimits, type BlockKind } from './night';
 import { prepExams, todaysPrep } from './prep';
 import { onAnswer, recallChance, startOfToday, type AnswerEvent } from './scheduler';
 import { getReviewsPerDay } from './settings';
@@ -64,13 +65,6 @@ export function nightFinished(): boolean {
   return today().finished && (!hw || hw.done);
 }
 
-// Words answered in tonight's Exam words block (prep + "+N min a night")
-function examWordsTonight(): number {
-  return db.getFirstSync<{ n: number }>(
-    `SELECT COUNT(DISTINCT word_id) AS n FROM review_log WHERE mode = 'review' AND wave = 0 AND reviewed_at >= ?`, [startOfToday()],
-  )?.n ?? 0;
-}
-
 // About how many minutes of review tomorrow asks for: the cards due by the end of tomorrow's study day that would
 // be in waves 1–3 (the easy ones are optional), plus exam words at tonight's pace while a test is still ahead, at
 // your real seconds per card and inside the night's block limits (night.ts). Homework isn't counted, also not the
@@ -117,13 +111,14 @@ export function dayPlan(at: number, withHomework: boolean): DayPlan | null {
     nightMin: rest ? rest.min : busy ? getCourseSettings(busy.groupId).busyBudget : s.vocabBudget,
     vocabMin: rest ? 45 : s.vocabBudget, homeworkMin: hw?.minutes ?? 0, kind: rest ? 'rest' : busy ? 'busy' : 'normal',
     demandSec: { exam: n.exam * sec, tricky: n.tricky * sec, check: n.check * sec, fresh: n.fresh * sec, catchup: late ? late.ids.length * late.secPerWord : 0, early: 0 },
-    boostMin: 0, testTomorrow: false, catchupTest: !!late?.testSoon, ahead: !busy && !!coursePlan(b.groupId)?.ahead,
+    testTomorrow: false, catchupTest: !!late?.testSoon, ahead: !busy && !!coursePlan(b.groupId)?.ahead,
   });
   let min = limits.order.reduce((a, k) => a + limits.plannedMin[k], 0);
-  // "+N min a night" comes on top, but only as many words as it really found tonight (the shaky ones run out)
-  if (!testTomorrow()) min += Math.min(boostMinutes(), (Math.max(0, examWordsTonight() - prep.size) * sec) / 60);
   const cap = getReviewsPerDay();
   if (cap !== null) min = Math.min(min, (cap * sec) / 60);
+  // The planner's extra words come on top, outside the review limit: only as many as there are for that night
+  const extra = extraOn(day);
+  min += extra.min;
   min += hw?.minutes ?? 0;
   // The first block: homework, except that exam words go first the night before a test (night.ts)
   const testNext = withHomework && listUserGroups().some((g) => listExams(g.id).some((e) => e.date !== null && e.date > day && e.date <= studyDayEnd(at)));
@@ -132,7 +127,7 @@ export function dayPlan(at: number, withHomework: boolean): DayPlan | null {
     : block ? { kind: block, n: Math.max(1, Math.min(
       block === 'catchup' ? late!.ids.length : block === 'early' ? 1 : n[block],
       Math.round((limits.plannedMin[block] * 60) / (block === 'catchup' ? Math.max(1, late!.secPerWord) : sec)))) }
-    : null;
+    : extra.words > 0 ? { kind: 'extra', n: extra.words } : null;
   return { min: min <= 0 ? 0 : Math.max(1, Math.round(min)), first };
 }
 

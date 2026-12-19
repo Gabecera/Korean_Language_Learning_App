@@ -1,6 +1,5 @@
 import { useCallback, useState, type ReactNode } from 'react';
-import { Host, Slider } from '@expo/ui/swift-ui';
-import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,19 +16,16 @@ import { Glass } from '../components/glass/glass';
 import { GlowButton } from '../components/glass/glow-button';
 import { UndoToast } from '../components/undo-toast';
 import { getCompanion } from '../lib/settings';
-import { fitWith, prepFit, type PrepFit } from '../lib/prep';
-import { boostAt, examHeading, gearShare, goalQuestion, needsLine, pct, pctNum, projection, realScore, startBoost, stopBoost, type Point, type Projection } from '../lib/exam-projection';
-import { MAX_BOOST_MIN } from '../lib/exam-boost';
+import { boostAt, examHeading, gearShare, pct, pctNum, projection, realScore, type Point, type Projection } from '../lib/exam-projection';
+import { planCovers, planTarget } from '../lib/extra-plan';
 import { cramChip, cramOffered } from '../lib/cram';
 import { examNewWords } from '../lib/exam-new-words';
 import { examFix, type ExamFix } from '../lib/goal-review';
-import { forgetExamStatus } from '../lib/exam-status';
+import { examTitle, forgetExamStatus } from '../lib/exam-status';
 import { daysUntil, getExam, relativeDay, scopeLabel, type Exam } from '../lib/exams';
 import type { MenuItem } from '../lib/menu-items';
 import { nav } from '../lib/nav';
-import { today } from '../lib/today';
 import { canMarkMisses, markedMisses, missedLinkOpen } from '../lib/quiz-misses';
-import { offerUndo } from '../lib/undo';
 import { listUnits, listUserGroups } from '../lib/user-words';
 import { weakWords, type WeakWord } from '../lib/weak-words';
 import { locale, t } from '../lib/i18n';
@@ -41,7 +37,7 @@ import { textStyle, font } from '@/constants/typography';
 // 2. rows that open on a tap, empty ones hidden: Why 82%?, Chart and quizzes, Weak words (lib/weak-words.ts)
 // 3. small buttons only when they apply (Cram, Mark missed words, Add your Grade); the rest is in the •••
 // A past exam shows your result and its trophy at the top, and has no main button.
-// "Extra minutes a night" is the old slider, in a closed row until the planner replaces it.
+// "Plan extra study" opens the planner (exam-plan.tsx), first under the main button; a quiz's plans for its next big exam.
 const WEAK_SHOWN = 5;
 
 // The You line's last point shown here, per exam (localStorage, phone only): what's new since then flashes
@@ -59,7 +55,12 @@ function sinceLastVisit(p: Projection): { from: Point; times: number } | null {
   return { from: seen.day >= p.start ? seen : { day: p.start, value: seen.value }, times: 3 };
 }
 
-type RowKey = 'why' | 'chart' | 'weak' | 'extra';
+type RowKey = 'why' | 'chart' | 'weak';
+type PlanRowInfo = { exam: Exam; covers: ReturnType<typeof planCovers> };
+function planRow(e: Exam): PlanRowInfo | null {
+  const target = planTarget(e);
+  return target && { exam: target, covers: planCovers(target) };
+}
 type NewWords = ReturnType<typeof examNewWords>;
 
 export default function ExamDetails() {
@@ -71,12 +72,11 @@ export default function ExamDetails() {
   const [fresh, setFresh] = useState<NewWords>(null);
   const [weak, setWeak] = useState<WeakWord[]>([]);
   const [fix, setFix] = useState<ExamFix | null>(null); // "Fix your weak words": a midterm / final / other with weak words
-  const [open, setOpen] = useState<Record<RowKey, boolean>>({ why: false, chart: false, weak: false, extra: false });
+  const [open, setOpen] = useState<Record<RowKey, boolean>>({ why: false, chart: false, weak: false });
   const [allWeak, setAllWeak] = useState(false);
   const [plant] = useState(() => getCompanion() === 'plant'); // plant: plant care instead of gear
-  const [minutes, setMinutes] = useState<number | null>(null); // the slider (null = not moved: the saved / offered minutes)
   const [flash, setFlash] = useState<{ from: Point; times: number } | null>(null);
-  const [fit, setFit] = useState<PrepFit | null>(null); // "380 of 600 words fit before the exam" (Batch 3)
+  const [plan, setPlan] = useState<PlanRowInfo | null>(null); // the planner's row
 
   useFocusEffect(useCallback(() => {
     const e = getExam(id);
@@ -86,8 +86,7 @@ export default function ExamDetails() {
       setFresh(e && e.date !== null && daysUntil(e.date) >= 0 ? examNewWords(e) : null);
       setWeak(e ? weakWords(e) : []);
       setFix(e && e.kind !== 'quiz' && e.date !== null && daysUntil(e.date) >= 0 ? examFix(e) : null);
-      setFit(e ? prepFit(e) : null);
-      setMinutes(null);
+      setPlan(e ? planRow(e) : null);
     }, 0);
     return () => clearTimeout(timer);
   }, [id]));
@@ -98,37 +97,12 @@ export default function ExamDetails() {
     setOpen({ ...open, [key]: !open[key] });
   }
 
-  // After turning the extra minutes on/off: fresh numbers here and on Home's pill
+  // After an Undo: fresh numbers here and on Home's pill
   function redraw(e: Exam) {
     forgetExamStatus();
     setP(projection(e));
+    setPlan(planRow(e));
   }
-  function addMinutes(e: Exam, minutes: number, before: number | null) {
-    // Study schedule Batch 2: if tonight would pass the night's limit (45 min), ask once first
-    const plan = today().night;
-    const tonightMin = plan.totalMin + Math.max(0, minutes - (before ?? 0));
-    if (tonightMin > plan.baseMin) {
-      Alert.alert(
-        t(`Tonight would be about ${tonightMin} min`, `오늘 밤은 약 ${tonightMin}분이 돼요`),
-        t(`That's more than your ${plan.baseMin} minutes. Add ${minutes} min a night anyway?`, `${plan.baseMin}분보다 길어요. 그래도 매일 밤 ${minutes}분 추가할까요?`),
-        [{ text: t('Cancel', '취소'), style: 'cancel' }, { text: t('Add', '추가'), onPress: () => applyMinutes(e, minutes, before) }],
-      );
-      return;
-    }
-    applyMinutes(e, minutes, before);
-  }
-  function applyMinutes(e: Exam, minutes: number, before: number | null) {
-    startBoost(e, minutes);
-    redraw(e);
-    setMinutes(null);
-    offerUndo(t(`Added ${minutes} min a night`, `매일 밤 ${minutes}분 추가됨`), () => (before ? startBoost(e, before) : stopBoost(e)));
-  }
-  function turnOff(e: Exam, minutes: number) {
-    stopBoost(e);
-    redraw(e);
-    offerUndo(t('Extra minutes off', '추가 시간 꺼짐'), () => startBoost(e, minutes));
-  }
-
   const back = (
     <Glass radius={20} onPress={() => nav.back()} accessibilityRole="button" accessibilityLabel={t('Back', '뒤로')}
       style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
@@ -213,6 +187,8 @@ export default function ExamDetails() {
               <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink, textAlign: 'center', paddingVertical: 6 }}>{t('Keep doing your normal nights', '평소처럼 매일 밤 공부하세요')}</Text>
             ) : null)}
 
+            {p && plan && <PlanRow plan={plan} own={plan.exam.id === exam.id} />}
+
             {(showCram || showMisses || showAdd) && (
               <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
                 {showAdd && <Pill icon="plus" label={t('Add your Grade', '성적 넣기')} onPress={exam.kind === 'quiz' ? openMisses : openEdit} />}
@@ -229,7 +205,7 @@ export default function ExamDetails() {
             {p && (
               <Section title={p.milestones.length ? t('Chart and quizzes', '그래프와 퀴즈') : t('Chart', '그래프')} open={open.chart} onToggle={() => toggle('chart')}>
                 <View style={{ gap: 18 }}>
-                  <ExamChart p={p} flash={flash} view={p.boost && (minutes !== null || p.boost.on) ? boostAt(p, minutes ?? p.boost.minutes) : null} />
+                  <ExamChart p={p} flash={flash} view={p.boost?.on ? boostAt(p, p.boost.minutes) : null} />
                   <Milestones p={p} />
                   <GearRow share={Math.min(1, gearShare(p))} plant={plant} />
                 </View>
@@ -253,47 +229,6 @@ export default function ExamDetails() {
                 </View>
               </Section>
             )}
-            {/* Until the planner: the old 0–30 slider, closed */}
-            {p?.boost && (() => {
-              const b = p.boost!;
-              const m = minutes ?? (b.on ? b.minutes : 0);
-              const line = needsLine(p);
-              // Study schedule Batch 6: the course's target as a question (same text as Home's)
-              const night = today().night;
-              const ask = !b.on && m === 0 ? goalQuestion(p, night.totalMin, night.baseMin) : null;
-              const changed = b.on ? m !== b.minutes : m > 0;
-              return (
-                <Section title={t('Extra minutes a night', '매일 밤 추가 시간')} open={open.extra} onToggle={() => toggle('extra')}
-                  tag={b.on ? t(`+${b.minutes} min a night`, `매일 밤 +${b.minutes}분`) : undefined}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
-                    <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.ink, fontVariant: ['tabular-nums'] }}>{m === 0 ? t('None', '없음') : t(`+${m} min`, `+${m}분`)}</Text>
-                  </View>
-                  {ask && <Text style={{ ...textStyle.small, color: c.ink }}>{ask.text}</Text>}
-                  {fit && fitWith(fit, m) < fit.studied && (
-                    <Text style={{ ...textStyle.note, color: c.ink }}>
-                      {t(`${fitWith(fit, m)} of ${fit.studied} words fit before the ${exam.kind === 'quiz' ? 'quiz' : 'exam'}`, `${exam.kind === 'quiz' ? '퀴즈' : '시험'} 전까지 단어 ${fit.studied}개 중 ${fitWith(fit, m)}개를 볼 수 있어요`)}
-                    </Text>
-                  )}
-                  <Host matchContents={{ vertical: true }} style={{ alignSelf: 'stretch' }}>
-                    <Slider value={m} min={0} max={MAX_BOOST_MIN} step={1} onValueChange={(x) => setMinutes(Math.round(x))} />
-                  </Host>
-                  {line && <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: p.short ? c.amberText : c.goodText }}>{line}</Text>}
-                  <Text style={{ ...textStyle.caption, color: c.textSecondary }}>
-                    {t(`${Math.round((m * 60) / 20)} of your shakiest ${exam.kind === 'quiz' ? 'quiz' : 'exam'} words a night join tonight’s Exam words, until you’re back on track. This raises the forecast; Earned so far climbs as you do them.`,
-                      `다시 순조로워질 때까지 매일 밤 가장 불안한 ${exam.kind === 'quiz' ? '퀴즈' : '시험'} 단어 ${Math.round((m * 60) / 20)}개가 시험 단어에 추가돼요. 예상 성적이 올라가고, 단어를 할수록 지금까지 얻은 점수도 올라가요.`)}
-                  </Text>
-                  {changed && m > 0 && (
-                    <GlowButton label={b.on ? t(`Change to ${m} min a night`, `매일 밤 ${m}분으로 변경`) : t(`Add ${m} min a night`, `매일 밤 ${m}분 추가`)} icon="plus"
-                      onPress={() => addMinutes(exam, m, b.on ? b.minutes : null)} />
-                  )}
-                  {b.on && (
-                    <View style={{ flexDirection: 'row' }}>
-                      <Pill icon="xmark" label={t('Turn off extra minutes', '추가 시간 끄기')} onPress={() => turnOff(exam, b.minutes)} />
-                    </View>
-                  )}
-                </Section>
-              );
-            })()}
           </>
         )}
       </ScrollView>
@@ -304,6 +239,29 @@ export default function ExamDetails() {
         if (e) redraw(e);
       }} />
     </AuroraBackground>
+  );
+}
+
+// "Plan extra study": opens the planner. On = "+6 min a night · weak words"; on a quiz it says which exam it's for
+function PlanRow({ plan, own }: { plan: PlanRowInfo; own: boolean }) {
+  const c = useTheme();
+  const { exam, covers } = plan;
+  const what = !covers ? '' : covers.weak && covers.past ? t(' · weak words, past units', ' · 약한 단어, 지난 단원') : covers.weak ? t(' · weak words', ' · 약한 단어') : covers.past ? t(' · past units', ' · 지난 단원') : '';
+  const line = [
+    own ? '' : t(`For ${examTitle(exam)}`, `${examTitle(exam)} 대비`),
+    covers ? t(`+${covers.minutes} min a night`, `매일 밤 +${covers.minutes}분`) + what : '',
+  ].filter(Boolean).join(' · ');
+  const title = t('Plan extra study', '추가 공부 계획');
+  return (
+    <Glass radius={20} onPress={() => nav.push({ pathname: '/exam-plan', params: { exam: exam.id } })} accessibilityRole="button" accessibilityLabel={line ? `${title}, ${line}` : title}
+      style={{ minHeight: 52, paddingHorizontal: 14, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <SymbolView name="calendar" size={18} tintColor={c.ink} />
+      <View style={{ flex: 1, gap: 1 }}>
+        <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{title}</Text>
+        {line !== '' && <Text style={{ ...textStyle.note, fontFamily: font.semibold, color: c.amberText }}>{line}</Text>}
+      </View>
+      <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
+    </Glass>
   );
 }
 

@@ -16,7 +16,7 @@ import { lateHomework, tonight, upcomingHomework, type Tonight } from '../lib/ho
 import { t } from '../lib/i18n';
 import { homeMakeupLine } from '../lib/makeup';
 import { nav } from '../lib/nav';
-import { shortNightToday } from '../lib/night';
+import { blockKey, shortNightToday } from '../lib/night';
 import { nextBlock, nextHref, nextLabel, today } from '../lib/today';
 import { trickyToUseTonight } from '../lib/use-tricky';
 import { getSet } from '../lib/user-words';
@@ -70,7 +70,7 @@ export default function TonightScreen() {
               const unit = b.kind === 'homework' ? (b.left === 1 ? t('word', '단어') : t('words', '단어')) : b.left === 1 ? t('card', '카드') : t('cards', '카드');
               const set = b.kind === 'homework' && !b.done && hw ? hw.title + (hw.examLabel ? ` · ${hw.examLabel}` : '') : null;
               return (
-                <Fragment key={b.kind}>
+                <Fragment key={blockKey(b)}>
                 <View accessible
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 22, borderCurve: 'continuous', borderWidth: 1,
                     borderColor: isNow ? c.goodEdge : 'transparent', backgroundColor: isNow ? c.glassChip : 'transparent' }}

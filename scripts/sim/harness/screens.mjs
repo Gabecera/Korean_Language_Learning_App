@@ -40,10 +40,9 @@ export const blockClosures = [];
 import { reviewSecondsPerCard } from '../../../src/lib/timing';
 import { isKept } from '../../../src/data/words';
 import { noteGain, thisWeek } from '../../../src/lib/daily-goal';
-import { chooseMakeup, heldForMakeup, homeMakeupLine, makeupLeft, settleMakeups } from '../../../src/lib/makeup';
-import { allBoosts, wordsPerNight, MAX_BOOST_MIN } from '../../../src/lib/exam-boost';
+import { chooseMakeup, homeMakeupLine, makeupLeft, settleMakeups } from '../../../src/lib/makeup';
+import { activePlans, extraLeft } from '../../../src/lib/extra-plan';
 import { cramWords, CRAM_COMES_BACK, settleCrams } from '../../../src/lib/cram';
-import { todaysPrep } from '../../../src/lib/prep';
 import { studyDay } from '../../../src/lib/day';
 import { countToday } from '../../../src/lib/db';
 import { startOfToday } from '../../../src/lib/scheduler';
@@ -204,14 +203,14 @@ export function markMisses(examId, ids) {
   return { added, knownLeft: ids.filter((id) => track.get(id) === 'known').length };
 }
 
-// ---------- Exam details → the minutes slider + "Add N min a night": src/app/exam-details.tsx (Batch 6) ----------
-// The bot drags the slider to the fewest minutes that reach the goal ("needs +7 min a night"), else to 30.
-// minutes: the exam page's slider set to this many (else the offered amount)
+// ---------- Exam details → Plan extra study → "Add N min a night": src/app/exam-plan.tsx save() ----------
+// minutes: the planner's slider set to this many (else the fewest that reach the goal)
 export function boostIfOffered(e, minutes) {
   const p = projection(e);
   if (p?.boost && !p.boost.on && p.short) {
-    const m = minutes ?? p.boost.needed ?? MAX_BOOST_MIN;
+    const m = minutes ?? p.boost.minutes;
     startBoost(e, m);
+    forgetExamStatus();
     return m;
   }
   return 0;
@@ -243,27 +242,14 @@ export function cramStart(examId, minutes) {
   return { pathname: '/review', mode: 'cram', exam: examId, min: String(minutes) };
 }
 
-// Check 11 (Batch 6): tonight's "+N min a night" words, against what the app should have picked
-// (boostLeftToday in exam-projection.ts: the slider's words, biggest gain first, minus tonight's prep set and due
-// wave 1–3 cards, N × 60 ÷ 20 of them)
-export function boostNight() {
-  const today = studyDay();
-  const all = allWords();
-  const w = buildWaves(all, null, 0, false, { hold: heldForMakeup() });
-  const taken = new Set([...w.required, ...w.leftover].map((c) => c.word.id));
-  for (const i of todaysPrep()) taken.add(i.id);
-  const out = [];
-  for (const [id, b] of Object.entries(allBoosts())) {
-    if (b.offDay !== undefined || b.day !== today || !b.ids) continue;
-    const e = getExamById(id);
-    const p = e ? projection(e) : null;
-    if (!p) continue;
-    const available = (p.boost?.gains ?? []).map((g) => g.id).filter((x) => !taken.has(x));
-    const want = wordsPerNight(b.minutes);
-    out.push({ exam: e.name, minutes: b.minutes, want, got: b.ids.length, expected: Math.min(want, available.length), short: p.short });
-    for (const x of b.ids) taken.add(x);
-  }
-  return out;
+// Check 11: tonight's extra words (extra-plan.ts), at the night's first look: never more than the minutes hold, and
+// never a word tonight's reviews ask too
+export function boostNight(t) {
+  const reviews = new Set(t.reviewIds);
+  return activePlans().filter(({ b }) => b.day === studyDay()).map(({ exam, b }) => ({
+    exam: exam.name, minutes: b.minutes, want: Math.max(1, Math.floor((b.minutes * 60) / reviewSecondsPerCard())), got: b.ids.length,
+    twice: b.ids.filter((id) => reviews.has(id)).length,
+  }));
 }
 
 // ---------- Settings → report a problem (the app's own reports): lib/db.ts addReport ----------
@@ -393,16 +379,18 @@ export async function review(p, decide, opts = {}) {
   const makeupMode = mode === 'makeup';
   const cramMode = mode === 'cram';
   const earlyMode = mode === 'early';
+  const extraMode = mode === 'extra'; // the planner's extra words (review.tsx mode=extra)
+  const extraIds = extraMode ? extraLeft(examId) : [];
   const short = shortParam === '1';
   const shortEnd = Date.now() + SHORT_MIN * 60_000;
   let shortEnded = false;
   const early = earlyMode ? earlyLeft() : { ids: [], minutesLeft: 0 };
   const earlyEnd = Date.now() + early.minutesLeft * 60_000;
   if (prepMode) throw new Error('review mode=prep: Home never offers it (exam prep is inside wave 3), so it isn\'t simulated');
-  if (mode && !['practice', 'homework', 'exam', 'new', 'makeup', 'cram', 'early'].includes(mode)) throw new Error(`review mode=${mode} isn't simulated yet`);
+  if (mode && !['practice', 'homework', 'exam', 'new', 'makeup', 'cram', 'early', 'extra'].includes(mode)) throw new Error(`review mode=${mode} isn't simulated yet`);
   const cramExam = cramMode && examId ? getExamById(examId) : null;
   const cramEnd = Date.now() + Math.max(1, Number(minParam ?? 20)) * 60_000;
-  const logMode = cramMode ? 'cram' : makeupMode ? 'makeup' : earlyMode ? 'early' : 'review';
+  const logMode = cramMode ? 'cram' : makeupMode ? 'makeup' : earlyMode ? 'early' : extraMode ? 'prep' : 'review';
   const pile = homework || examMode;
   let hw = pile && sessionId ? getSession(sessionId) : null;
   const hwSettings = examMode ? examSessionSettings(groupId ?? '') : getCourseSettings(groupId ?? '');
@@ -419,6 +407,8 @@ export async function review(p, decide, opts = {}) {
     ? { id: 'all', words: wholeGroup.words.filter((w) => makeupIds.has(w.id)) }
     : earlyMode
     ? { id: 'all', words: wholeGroup.words.filter((w) => early.ids.includes(w.id)) }
+    : extraMode
+    ? { id: 'all', words: wholeGroup.words.filter((w) => extraIds.includes(w.id)) }
     : cramMode
     ? { id: cramExam?.groupId ?? 'all', words: cramExam ? cramWords(cramExam) : [] }
     : unitId
@@ -427,7 +417,7 @@ export async function review(p, decide, opts = {}) {
   const words = group.words;
 
   // Today's review in waves
-  const wavesMode = !practice && !pile && !prepMode && !newMode && !makeupMode && !cramMode && !earlyMode;
+  const wavesMode = !practice && !pile && !prepMode && !newMode && !makeupMode && !cramMode && !earlyMode && !extraMode;
   const noSave = practice;
   const catchUp = catchup === '1';
   let waves = null;
@@ -450,7 +440,7 @@ export async function review(p, decide, opts = {}) {
       }
       bonus = bonus.slice(0, cap);
     }
-    waves = { required: w.required, bonus, budget: w.budget, limits: w.limits ?? null, exam: new Set(w.bonus.slice(0, w.examExtra).map((c) => c.word.id)), overLimit: w.examOverLimit, activities: w.activities };
+    waves = { required: w.required, bonus, budget: w.budget, limits: w.limits ?? null, exam: new Set(w.bonus.slice(0, w.examExtra).map((c) => c.word.id)), activities: w.activities };
   } else if (practice && idsParam) {
     // Going over today's reviews again: the same waves as today, nothing saved
     const ids = idsParam.split(',');
@@ -459,7 +449,7 @@ export async function review(p, decide, opts = {}) {
       const byId = new Map(words.map((w) => [w.id, w]));
       const required = ids.map((id) => byId.get(id)).filter(Boolean).map((word) => ({ word, wave: waveToday.get(word.id) ?? 3, recall: 0 }));
       required.sort((a, b) => a.wave - b.wave);
-      waves = { required, bonus: [], budget: null, exam: new Set(), overLimit: 0 };
+      waves = { required, bonus: [], budget: null, exam: new Set() };
     }
   }
   const waveOf = new Map(waves ? [...waves.required, ...waves.bonus].map((w) => [w.word.id, w.wave]) : []);
@@ -490,6 +480,9 @@ export async function review(p, decide, opts = {}) {
   } else if (earlyMode) {
     const byId = new Map(wholeGroup.words.map((w) => [w.id, w]));
     queue = early.ids.map((id) => byId.get(id)).filter(Boolean);
+  } else if (extraMode) {
+    const byId = new Map(wholeGroup.words.map((w) => [w.id, w]));
+    queue = extraIds.map((id) => byId.get(id)).filter(Boolean);
   } else if (cramMode) queue = group.words;
   else if (newMode) queue = newWordsSession(words, Number(extraNew ?? 0));
   else if (practice && idsParam) {
@@ -573,8 +566,8 @@ export async function review(p, decide, opts = {}) {
     const { choice, guess } = decide(card, { mode: mode ?? 'review', wave, isNew: sched.isNew });
     const guessOff = guess?.trim() ? lettersOff(guess, card.word) : null;
     answers.push({ id: card.id, word: card.word, choice, mode: mode ?? 'review', wave, guessOff });
-    // Going over the review limit by choice (check 4): the exam words offered past it, or a "+5 min a night" is on
-    if (!noSave && waves && ((phase === 'bonus' && waves.exam.has(card.id)) || waves.overLimit > 0)) examYes = true;
+    // Going over the review limit by choice (check 4): the exam words offered past it
+    if (!noSave && waves && phase === 'bonus' && waves.exam.has(card.id)) examYes = true;
 
     // rate(choice)
     if (hw) {
@@ -616,7 +609,7 @@ export async function review(p, decide, opts = {}) {
     if (!noSave) noteAnswer(card.id, quickCheck && choice === 'hard' ? 'repeat' : choice, 'review', 0, sched.isNew || stillLearning(sched.card));
     const comesBackSoon = noSave
       ? choice === 'repeat' && !quickCheck
-      : applyRating(card.id, sched.card, sched.isNew, choice, v?.id ?? null, guessOff, logMode, cramMode ? (examId ?? null) : null, wave !== null && phase === 'bonus' ? 4 : wave).due.getTime() - Date.now() <= RELEARN_WINDOW_MS && !quickCheck;
+      : applyRating(card.id, sched.card, sched.isNew, choice, v?.id ?? null, guessOff, logMode, cramMode || extraMode ? (examId ?? null) : null, wave !== null && phase === 'bonus' ? 4 : wave).due.getTime() - Date.now() <= RELEARN_WINDOW_MS && !quickCheck;
     if (cramMode) {
       // Cram: a miss comes back a few cards later until it's right; time up = that was the last card
       if (choice === 'repeat' || choice === 'hard') nextQueue = [...rest.slice(0, CRAM_COMES_BACK), current, ...rest.slice(CRAM_COMES_BACK)];

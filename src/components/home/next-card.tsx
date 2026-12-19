@@ -5,7 +5,7 @@ import type { Href } from 'expo-router';
 
 import { typography, useTheme } from '../../constants/colors';
 import { nextBlock, nextLabel, type Optional, type NextStep } from '../../lib/today';
-import type { NightPlan } from '../../lib/night';
+import { blockKey, type NightPlan } from '../../lib/night';
 import { Glass } from '../glass/glass';
 import { GlowButton } from '../glass/glow-button';
 import { nav } from '../../lib/nav';
@@ -20,7 +20,7 @@ import { textStyle, font } from '@/constants/typography';
 // The top of the Next card opens the Tonight screen (app/tonight.tsx); a small chevron says so.
 export function NextCard({ step, onOpenTonight, onGo, onSkip, onShort, note, comeback = null, night = null, planLine = null }: { step: Exclude<NextStep, { kind: 'done' }>; onOpenTonight: () => void; onGo: () => void; onSkip: () => void; onShort?: () => void; note: string | null; comeback?: string | null; night?: NightPlan | null; planLine?: string | null }) {
   const c = useTheme();
-  const block = step.kind === 'homework' || step.kind === 'wave' || step.kind === 'catchup' || step.kind === 'early';
+  const block = step.kind === 'homework' || step.kind === 'wave' || step.kind === 'catchup' || step.kind === 'early' || step.kind === 'extra';
   const list = night && block && night.blocks.some((b) => !b.done) ? night : null;
   const current = list ? nextBlock(step, list) : null; // the row the button opens
   const also = 'also' in step ? step.also : undefined;
@@ -34,7 +34,7 @@ export function NextCard({ step, onOpenTonight, onGo, onSkip, onShort, note, com
             {list.blocks.map((b, i) => {
               const isNow = b === current;
               return (
-                <View key={b.kind} accessible style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5 }}
+                <View key={blockKey(b)} accessible style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5 }}
                   accessibilityLabel={t(`${b.name}: ${b.done ? `done, ${b.minutes} minutes` : `about ${b.minutes} minutes`}${isNow ? ', next' : ''}`, `${b.name}: ${b.done ? `완료, ${b.minutes}분` : `약 ${b.minutes}분`}${isNow ? ', 다음' : ''}`)}>
                   <View style={{ width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center',
                     ...(b.done ? { backgroundColor: c.good } : isNow ? { borderWidth: 2, borderColor: c.good } : { borderWidth: 1.5, borderColor: c.muted }) }}>

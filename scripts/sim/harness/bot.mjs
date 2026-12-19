@@ -28,7 +28,7 @@ import { getCourseSettings } from '../../../src/lib/course-settings';
 import { getMaxStage, getNewPerDay, getReviewsPerDay } from '../../../src/lib/settings';
 import { studyDay, studyDayEnd, studyDayStart } from '../../../src/lib/day';
 import { reviewSecondsPerCard } from '../../../src/lib/timing';
-import { blockSpentSec, boostMinutes, closedWaves, homeworkMinutes } from '../../../src/lib/night';
+import { blockSpentSec, closedWaves, homeworkMinutes } from '../../../src/lib/night';
 import { examPrep, prepWindowDays, todaysPrep } from '../../../src/lib/prep';
 import { todaysWaves } from '../../../src/lib/budget';
 import { coursePlan } from '../../../src/lib/course-plan';
@@ -38,6 +38,7 @@ import { strongerTonight, tomorrowMinutes } from '../../../src/lib/tonight-summa
 import { rememberedCount, safeCount, STAGES } from '../../../src/lib/growth';
 import { restoreCheck } from './restore-check.mjs';
 import { courseState } from '../../../src/lib/course-state';
+import { activePlans } from '../../../src/lib/extra-plan';
 import { goalReviews } from '../../../src/lib/goal-review';
 import { listUnits, listUserGroups, listWordLinks } from '../../../src/lib/user-words';
 
@@ -601,11 +602,11 @@ async function session(minutes, date, life = { cramFor: [] }) {
   answers.push(...await cramSession(date, life, deadline, secPerCard));
   for (let step = 0; step < 40 && Date.now() < deadline; step++) {
     const h = screen.homeFocus({ first: step === 0 });
-    day.boostSeen = Math.max(day.boostSeen, boostMinutes()); // "+N min a night" can switch itself off later tonight
+    day.boostSeen = Math.max(day.boostSeen, activePlans().reduce((a, x) => a + x.b.minutes, 0)); // the planner's extra minutes
     noteFilled(h.filled);
     // The review minutes tonight asks for at the day's first look (against last night's "Tomorrow: about N min")
     if (step === 0 && day.reviewPlan == null) day.reviewPlan = h.t.night.blocks.filter((b) => b.wave !== null).reduce((a, b) => a + b.minutes, 0);
-    if (step === 0) for (const b of screen.boostNight()) boostNights.push({ date, ...b });
+    if (step === 0) for (const b of screen.boostNight(h.t)) boostNights.push({ date, ...b });
     // Batch 6: the target question under the Next card. Priya (A+ variant) says Yes; the others leave it
     if (h.t.goalAsk && step === 0) {
       goalLog.push({ date, exam: h.t.goalAsk.exam.name, text: h.t.goalAsk.text, canAdd: h.t.goalAsk.canAdd, yes: APLUS && h.t.goalAsk.canAdd });
@@ -739,7 +740,7 @@ async function session(minutes, date, life = { cramFor: [] }) {
         note('missed-homework', `Skipped the homework for ${hw?.title ?? 'a set'}.`);
         break;
       }
-    } else if (next.kind === 'wave' || next.kind === 'catchup' || next.kind === 'early') params = screen.go(next, life.fiveMin);
+    } else if (next.kind === 'wave' || next.kind === 'catchup' || next.kind === 'early' || next.kind === 'extra') params = screen.go(next, life.fiveMin);
     else if (next.kind === 'new') params = screen.go(next);
     else throw new Error(`Home offered "${next.kind}", which the simulator can't do yet`);
     if (!params) break;
@@ -844,9 +845,8 @@ function recordDay(date, life) {
       .map((c) => Math.round((today - studyDay(saved.get(c.word.id)?.due ?? Date.now())) / 86_400_000));
     night = {
       kind: w.limits?.kind ?? null, homeworkMin: homeworkMinutes(), nightMin: w.limits?.nightMin ?? null,
-      // the extra minutes as they were at any point tonight (they may have switched off since)
-      boostMin: Math.max(w.limits?.boostMin ?? 0, day.boostSeen),
-      limitMin: w.limits ? { ...w.limits.limitMin, exam: w.limits.limitMin.exam + Math.max(0, day.boostSeen - w.limits.boostMin) } : null, secPerCard: w.budget.secPerCard,
+      boostMin: day.boostSeen, // the planner's extra words: their own block, on top of the limits
+      limitMin: w.limits ? { ...w.limits.limitMin } : null, secPerCard: w.budget.secPerCard,
       spentMin: { exam: spent[0] / 60, tricky: spent[1] / 60, check: spent[2] / 60, fresh: spent[3] / 60, catchup: catchupSpentMin(), early: earlySpentSec() / 60 },
       closed: [...closedWaves()],
       asked: cramLog.some((c) => c.date === date) || examYesDates.has(date) || day.boostSeen > 0,

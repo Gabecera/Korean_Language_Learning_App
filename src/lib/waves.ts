@@ -14,7 +14,7 @@ import { t } from './i18n';
 // A word is in the first wave it qualifies for; within a wave, the least likely to be remembered
 // comes first. Only reviews: today's new words and their learning steps are a separate session.
 // Quiz misses (Part 4, lib/quiz-misses.ts) arrive here as tricky words due now, so they're in wave 1.
-// Exam words (prep + "+N min a night") are wave 0 (study schedule Batch 2): their own block, before
+// Exam words (prep.ts) are wave 0 (study schedule Batch 2): their own block, before
 // Tricky, inside the review limit and tonight's minutes (night.ts). A tricky exam word stays in wave 1 or 2.
 
 export type Wave = 0 | 1 | 2 | 3 | 4;
@@ -35,17 +35,16 @@ export function atRiskLine(): number {
 // The ones that don't fit are `leftover`: offered first in the bonus, otherwise back in tomorrow's waves.
 // wave1Only (busy nights, lib/events.ts): waves 2–3 all go to leftover.
 // opts (Today's review only, budget.ts todaysWaves; bot findings Batch 3):
-//   exam(dueIds) = tonight's exam words (prep + "+5 min a night"), given the due wave 1–3 ids. They join
+//   exam(dueIds) = tonight's exam words (prep.ts), given the due wave 1–3 ids. They join
 //     wave 3 (a due one keeps wave 1 or 2) BEFORE the review limit, so the limit covers them too. Exam
 //     words past the limit become `examExtra`: the first cards of the bonus (wave 4), offered on Home as
-//     "12 exam words left · do them tonight?". examPastLimit (a "+5 min a night" is on = yes) keeps them
-//     required instead (`examOverLimit` counts them). Exam words never use up the time budget.
+//     "12 exam words left · do them tonight?". Exam words never use up the time budget.
 //   wholePile = these are all your reviews, so a comeback cap may apply (lib/comeback.ts).
 //   hold = cards kept out (a "make it up now" session waiting for them, lib/makeup.ts)
 //   caps(demand) (Today's review, night.ts; study schedule Batch 2): given how many cards each required wave
 //     has tonight, how many it may hold (its minutes); the rest are leftover. Replaces budgetSec / wave1Only.
 export type WaveOpts = {
-  exam?: (dueIds: Set<string>) => { ids: string[]; pastLimit: boolean };
+  exam?: (dueIds: Set<string>) => { ids: string[] };
   wholePile?: boolean;
   hold?: Set<string>;
   caps?: (demand: Record<RequiredWave, number>) => Partial<Record<RequiredWave, number>>;
@@ -54,7 +53,7 @@ export type WaveOpts = {
 // join wave 1 first (also when not due) and the activity takes the card's place (Gabe, Dec 16); each counts as its
 // minutes in cards.
 export function buildWaves(allWords: Word[], budgetSec: number | null = null, secPerCard = 0, wave1Only = false, opts: WaveOpts = {}): {
-  required: WaveCard[]; leftover: WaveCard[]; bonus: WaveCard[]; examExtra: number; examOverLimit: number; activities: Map<string, Reason>;
+  required: WaveCard[]; leftover: WaveCard[]; bonus: WaveCard[]; examExtra: number; activities: Map<string, Reason>;
 } {
   const pieces = sessionPieces(allWords);
   const { saved, counts } = pieces;
@@ -77,9 +76,9 @@ export function buildWaves(allWords: Word[], budgetSec: number | null = null, se
   const dueRequired = cards.filter((c) => c.wave < 4).length; // due reviews in waves 1–3 (the comeback cap's test)
   // Tonight's exam words: a due one moves up from the bonus to wave 3; one that isn't due is added
   // Tonight's third-miss activities (Batch 7) are tonight's wave 1 too, also when not due: the exam words
-  // ("+N min a night") must never pick them, or an activity would take an extra word's place
+  // must never pick them, or an activity would take an extra word's place
   const pending = pendingActivities();
-  const exam = opts.exam?.(new Set([...cards.filter((c) => c.wave < 4).map((c) => c.word.id), ...pending.keys()])) ?? { ids: [], pastLimit: false };
+  const exam = opts.exam?.(new Set([...cards.filter((c) => c.wave < 4).map((c) => c.word.id), ...pending.keys()])) ?? { ids: [] };
   const examIds = new Set(exam.ids);
   if (examIds.size) {
     const due = new Set(cards.map((c) => c.word.id));
@@ -116,14 +115,10 @@ export function buildWaves(allWords: Word[], budgetSec: number | null = null, se
   const room = reviewRoom(counts.reviewCount, opts.wholePile ? dueRequired : undefined);
   const kept: WaveCard[] = [];
   const examExtra: WaveCard[] = [];
-  let examOverLimit = 0;
   for (const c of cards) {
-    if (kept.length - examOverLimit < room) kept.push(c);
+    if (kept.length < room) kept.push(c);
     else if (examIds.has(c.word.id)) {
-      if (exam.pastLimit) {
-        kept.push(c);
-        examOverLimit++;
-      } else examExtra.push({ ...c, wave: 4 });
+      examExtra.push({ ...c, wave: 4 });
     }
   }
   const required: WaveCard[] = [];
@@ -141,7 +136,7 @@ export function buildWaves(allWords: Word[], budgetSec: number | null = null, se
         used[w] += weight(c);
       } else leftover.push(c);
     }
-    return { required, leftover, bonus: [...examExtra, ...kept.filter((c) => c.wave === 4)], examExtra: examExtra.length, examOverLimit, activities: keptActs(required) };
+    return { required, leftover, bonus: [...examExtra, ...kept.filter((c) => c.wave === 4)], examExtra: examExtra.length, activities: keptActs(required) };
   }
   let used = 0;
   for (const c of kept.filter((x) => x.wave < 4)) {
@@ -151,7 +146,7 @@ export function buildWaves(allWords: Word[], budgetSec: number | null = null, se
       used += secPerCard;
     } else leftover.push(c);
   }
-  return { required, leftover, bonus: [...examExtra, ...kept.filter((c) => c.wave === 4)], examExtra: examExtra.length, examOverLimit, activities: keptActs(required) };
+  return { required, leftover, bonus: [...examExtra, ...kept.filter((c) => c.wave === 4)], examExtra: examExtra.length, activities: keptActs(required) };
 
   // Only the activities that made it into tonight's waves (one that didn't fit waits for tomorrow)
   function keptActs(req: WaveCard[]): Map<string, Reason> {

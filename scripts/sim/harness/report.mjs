@@ -231,19 +231,19 @@ export function checkMakeup(reports) {
   return problems.length ? bad(problems[0], [...problems, ...notes]) : ok(`${n} make-up(s), ${filled} counted for the streak, all inside their week; none offered for an away day.`, notes);
 }
 
-// 11: with N minutes on, each night's extra words = N × 60 ÷ 20 (fewer only when the pool runs out)
+// 11: with N minutes on, a night's extra words fit the minutes at the bot's real pace, and none is in tonight's reviews
 export function checkBoostNights(reports) {
   const rows = reports.flatMap((r) => (r.batch6?.boostNights ?? []).map((b) => ({ bot: r.bot, ...b })));
   const want = reports.filter((r) => r.scenario?.boost);
   if (!rows.length) return want.length ? bad(`${want.map((r) => r.bot).join(', ')} set extra minutes, but no night got extra words.`) : skip('No extra-minutes scenario bot in this run.');
   const wrongMin = want.filter((r) => !(r.batch6?.boostNights ?? []).some((b) => b.minutes === r.scenario.boost.minutes));
   if (wrongMin.length) return bad(`${wrongMin.map((r) => `${r.bot} never had +${r.scenario.boost.minutes} min a night`).join('; ')}.`);
-  const off = rows.filter((b) => b.got !== b.expected);
+  const off = rows.filter((b) => b.got > b.want || b.twice > 0);
   const mins = [...new Set(rows.map((b) => `${b.bot} ${b.exam} +${b.minutes}`))];
-  const detail = [...off.map((b) => `${b.bot} ${b.date} ${b.exam}: +${b.minutes} min → ${b.got} words, expected ${b.expected} (${b.want} wanted)`), `Minutes used: ${mins.join('; ')}`];
+  const detail = [...off.map((b) => `${b.bot} ${b.date} ${b.exam}: +${b.minutes} min → ${b.got} words (room for ${b.want}), ${b.twice} also in the reviews`), `Minutes used: ${mins.join('; ')}`];
   const full = rows.filter((b) => b.got === b.want).length;
-  return off.length ? bad(`${off.length} of ${rows.length} nights had the wrong number of extra words.`, detail)
-    : ok(`${rows.length} nights with extra minutes: every night got N × 60 ÷ 20 words (${full} full, ${rows.length - full} limited by the words left).`, detail);
+  return off.length ? bad(`${off.length} of ${rows.length} nights had too many extra words, or words the reviews asked too.`, detail)
+    : ok(`${rows.length} nights with extra minutes: the words fit the minutes (${full} full, ${rows.length - full} with fewer words left), none also in the reviews.`, detail);
 }
 
 // 17 (study schedule Batch 2): tonight's blocks keep to their limits (night.ts). Each review block's time

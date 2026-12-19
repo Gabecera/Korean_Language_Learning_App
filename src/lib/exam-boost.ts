@@ -1,24 +1,29 @@
-// "Add 5 min tonight" (Part 3c-3, docs/plans/exam-boost.md): which exams have extra minutes on.
-// Phone only (localStorage `examBoost`): { [examId]: Boost }. The math and the night's words are in
-// exam-projection.ts; this file only stores the choice.
+// Extra minutes a night for an exam (the planner, /exam-plan, Dec 18; before it, a slider): what's stored.
+// Phone only (localStorage `examBoost`): { [examId]: Boost }. Which words come up on which night is worked out in
+// extra-plan.ts; this file only keeps the choice.
+
+// What to study: weak words, other words from past units, and which units (null = all of them)
+export type PlanChoice = { weak: boolean; past: boolean; units: string[] | null };
+export const ALL_CHOICES: PlanChoice = { weak: true, past: true, units: null };
 
 export type Boost = {
-  minutes: number;   // 1–30 (Batch 6: a slider; before, 5 or 10)
-  since: number;
-  day?: number;      // the day `ids` were picked (local midnight)
-  ids?: string[];    // that night's words, fixed for the day
-  offDay?: number;   // switched itself off that day (back on track): the card says so, then it's gone
+  minutes: number;         // 1–30 a night
+  since: number;           // when it was added: a word's nights count from then
+  choice?: PlanChoice;     // missing = added with the old slider: everything
+  known?: Record<string, number>; // weak word → the study day it joined the plan: its nights count from that day
+  day?: number;            // the study day `ids` were picked
+  ids?: string[];          // that night's words, fixed for the night
+  done?: { day: number; ids: string[] }; // the plan changed mid-night: these were already done and still count
 };
 
 const KEY = 'examBoost';
-export const MAX_BOOST_MIN = 30; // the exam page's slider: 0–30 extra minutes a night (Batch 6)
-
-const SEC_PER_WORD = 20; // as prep's PREP.secondsPerWord (not imported: prep.ts reads night.ts, which reads this file)
-export const wordsPerNight = (minutes: number) => Math.round((minutes * 60) / SEC_PER_WORD);
+export const MAX_BOOST_MIN = 30;
 
 export function allBoosts(): Record<string, Boost> {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, Boost>;
+    const all = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, Boost & { offDay?: number }>;
+    // offDay: the old slider had switched itself off that day
+    return Object.fromEntries(Object.entries(all).filter(([, b]) => b.offDay === undefined));
   } catch {
     return {};
   }

@@ -1,7 +1,6 @@
 import { getCourseSettings } from './course-settings';
 import { db } from './db';
 import { studyDay } from './day';
-import { allBoosts } from './exam-boost';
 import { daysUntil, listExams } from './exams';
 import { homeworkDoneToday, tonight } from './homework';
 import { t } from './i18n';
@@ -19,8 +18,8 @@ import type { RequiredWave } from './waves';
 // A review block's limit is real: review.tsx closes a block once its time tonight reaches the limit
 // (closeBlock), and the cards left wait for tomorrow.
 
-export type BlockKind = 'homework' | 'catchup' | 'early' | 'exam' | 'tricky' | 'check' | 'fresh';
-type ReviewKind = Exclude<BlockKind, 'homework'>;
+export type BlockKind = 'homework' | 'catchup' | 'early' | 'exam' | 'tricky' | 'check' | 'fresh' | 'extra';
+type ReviewKind = Exclude<BlockKind, 'homework' | 'extra'>; // extra = the planner's minutes (extra-plan.ts): no limit to work out
 
 // Limits in minutes for a 45-minute night; they scale with the course's Vocab time
 const NIGHT = 45;
@@ -43,6 +42,7 @@ export const BLOCK_NAMES: Record<BlockKind, string> = {
   tricky: t('Tricky', '어려운 단어'),
   check: t('Quick check', '빠른 확인'),
   fresh: t('Words to keep fresh', '기억 유지'),
+  extra: t('Extra words', '추가 단어'),
 };
 
 // ---------- Time spent per block tonight ----------
@@ -117,7 +117,6 @@ export type Limits = {
   plannedMin: Record<ReviewKind, number>; // what each block is planned to take tonight (≤ its limit)
   homeworkMin: number;
   nightMin: number;                       // the night's limit (Vocab time, or a busy night's)
-  boostMin: number;                       // "+N min a night": on top of the night's limit (asked for)
   testTomorrow: boolean;
 };
 
@@ -135,22 +134,17 @@ export function homeworkMinutes(): number {
 }
 
 // One night's Exam words room in cards (study schedule Batch 3, prep.ts spreads an exam's words by it): the
-// block's limit for the course's Vocab time, plus "+N min a night", at your real pace. Long homework can
+// block's limit for the course's Vocab time, at your real pace. Long homework can
 // still shrink the block on a given night; the words that don't fit wait in the optional bonus.
-export function examBlockCards(groupId: string, extraMin = boostMinutes()): number {
-  const min = BASE.exam * (getCourseSettings(groupId).vocabBudget / NIGHT) + extraMin;
+export function examBlockCards(groupId: string): number {
+  const min = BASE.exam * (getCourseSettings(groupId).vocabBudget / NIGHT);
   return Math.max(1, Math.floor((min * 60) / Math.max(1, reviewSecondsPerCard())));
-}
-
-// The minutes of "+N min a night" switched on (every exam with it on)
-export function boostMinutes(): number {
-  return Object.values(allBoosts()).reduce((a, b) => a + (b.offDay === undefined ? b.minutes : 0), 0);
 }
 
 // demandSec = what each review block would take tonight in full (time already spent + cards left)
 export function planLimits(o: {
   nightMin: number; vocabMin: number; homeworkMin: number; kind: NightKind; demandSec: Record<ReviewKind, number>;
-  boostMin: number; testTomorrow: boolean; catchupTest?: boolean; ahead?: boolean;
+  testTomorrow: boolean; catchupTest?: boolean; ahead?: boolean;
 }): Limits {
   const scale = o.vocabMin / NIGHT;
   const hasExam = o.demandSec.exam > 0;
@@ -196,12 +190,7 @@ export function planLimits(o: {
     limitMin[k] = cap;
     carry = room - plannedMin[k];
   }
-  // "+N min a night" raises the Exam words limit (the student asked for these minutes)
-  if (o.boostMin > 0) {
-    limitMin.exam += o.boostMin;
-    plannedMin.exam = Math.min(o.demandSec.exam / 60, limitMin.exam);
-  }
-  return { kind: o.kind, order, limitMin, plannedMin, homeworkMin: o.homeworkMin, nightMin: o.nightMin, boostMin: o.boostMin, testTomorrow: o.testTomorrow };
+  return { kind: o.kind, order, limitMin, plannedMin, homeworkMin: o.homeworkMin, nightMin: o.nightMin, testTomorrow: o.testTomorrow };
 }
 
 // buildWaves' caps: given the cards left in each wave, how many fit each block's limit tonight. Sets
@@ -223,7 +212,7 @@ export function capsFor(o: {
     demandSec.early = o.early?.() ?? 0;
     const limits = planLimits({
       nightMin: o.nightMin, vocabMin: o.vocabMin, homeworkMin: o.homeworkMin, kind: o.kind(), demandSec,
-      boostMin: boostMinutes(), testTomorrow: testTomorrow(), catchupTest: cu.testSoon, ahead: o.ahead,
+      testTomorrow: testTomorrow(), catchupTest: cu.testSoon, ahead: o.ahead,
     });
     out.limits = limits;
     const caps: Partial<Record<RequiredWave, number>> = {};
@@ -238,7 +227,8 @@ export function capsFor(o: {
 // ---------- Tonight's blocks ----------
 export type Block = {
   kind: BlockKind;
-  wave: RequiredWave | null;   // the review wave (null = homework / catch-up / early words)
+  exam?: string;               // extra words: the exam they're for (one block per exam)
+  wave: RequiredWave | null;   // the review wave (null = homework / catch-up / early / extra words)
   name: string;
   cards: number;               // done tonight + still to do
   left: number;
@@ -248,7 +238,10 @@ export type Block = {
   done: boolean;
   closed: boolean;             // its limit was reached: the rest waits
 };
-// limitMin = the night's limit with "+N min a night" included; baseMin = without it (Vocab time, or a busy night's)
+// limitMin = the night's limit with the planner's extra minutes included; baseMin = without them (Vocab time, or a busy
+// night's)
+// A block's key in a list
+export const blockKey = (b: Block) => b.kind + (b.exam ?? '');
 export type NightPlan = { blocks: Block[]; totalMin: number; limitMin: number; baseMin: number; kind: NightKind };
 
 const mins = (sec: number) => Math.max(1, Math.round(sec / 60));
@@ -260,6 +253,7 @@ export function nightPlan(o: {
   homework: { cards: number; left: number; minutes: number; done: boolean } | null;
   catchup?: { cards: number; left: number; minutes: number; spentSec: number; done: boolean } | null;
   early?: { cards: number; left: number; minutes: number; spentSec: number; done: boolean } | null;
+  extra?: { exam: string; name: string; cards: number; left: number; minutes: number; spentSec: number; done: boolean }[];
 }): NightPlan {
   const spent = blockSpentSec();
   const closed = closedWaves();
@@ -300,10 +294,16 @@ export function nightPlan(o: {
   if (hwBlock && o.limits?.testTomorrow && reviews[0]?.kind === 'exam') blocks.push(reviews.shift()!, hwBlock);
   else if (hwBlock) blocks.push(hwBlock);
   blocks.push(...reviews);
+  // The planner's extra words (extra-plan.ts), last: one line per exam, on top of the night's minutes
+  const extra = (o.extra ?? []).map((x): Block => ({
+    kind: 'extra', exam: x.exam, wave: null, name: x.name, cards: x.cards, left: x.left, minutes: x.minutes,
+    spentMin: Math.round(x.spentSec / 60), limitMin: null, done: x.done, closed: false,
+  }));
+  blocks.push(...extra);
   return {
     blocks,
     totalMin: blocks.reduce((a, b) => a + b.minutes, 0),
-    limitMin: o.limits ? o.limits.nightMin + o.limits.boostMin : NIGHT,
+    limitMin: o.limits ? o.limits.nightMin + extra.reduce((a, b) => a + b.minutes, 0) : NIGHT,
     baseMin: o.limits ? o.limits.nightMin : NIGHT,
     kind: o.limits?.kind ?? 'normal',
   };

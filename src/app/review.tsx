@@ -34,6 +34,7 @@ import { ReadinessBar } from '../components/readiness-bar';
 import { todaysWaves } from '../lib/budget';
 import { tonightWords } from '../lib/course-state';
 import { examFix, goalReviewFor, markGoalReviewDone } from '../lib/goal-review';
+import { extraLeft } from '../lib/extra-plan';
 import { weakWords } from '../lib/weak-words';
 import { buildWaves, newWordsSession, requiredReviewedToday, wavesToday, WAVE_NAMES, type RequiredWave, type Wave, type WaveCard } from '../lib/waves';
 import { blockSpentSec, closeBlock, markShortNight, SHORT_MIN } from '../lib/night';
@@ -120,6 +121,8 @@ export default function ReviewScreen() {
   // To reach your goal (&mode=goal&group=&unit=, Dec 16, lib/goal-review.ts): a unit that scored under the target
   // on its quiz: missed, tricky, then shaky words; normal loop, logged as prep for the big exam it's in.
   // Fix your weak words (&mode=goal&group=&exam=, Dec 18): the same for a whole exam, up to 20 words (examFix).
+  // Extra words (&mode=extra&exam=, Dec 18, lib/extra-plan.ts): tonight's words of the planner's extra minutes for one
+  // exam; normal loop, logged as prep for it.
   // &short=1 (Only 5 minutes, Batch 5): the session stops after 5 minutes; homework stays open.
   // &ahead=1 with start=bonus (Get ahead, Batch 5): the easy words, then words due in the next 2 days, 5 minutes.
   // Test waves (&mode=test-waves, development only, Settings → Developer tools): today's waves again with the
@@ -136,6 +139,9 @@ export default function ReviewScreen() {
   const cramMode = mode === 'cram';
   const earlyMode = mode === 'early';
   const goalMode = mode === 'goal';
+  const extraMode = mode === 'extra';
+  const [extraExam] = useState(() => (extraMode && examId ? getExam(examId) : null));
+  const [extraIds] = useState(() => (extraExam ? extraLeft(extraExam.id) : []));
   const [goal] = useState(() => (goalMode && unitId ? goalReviewFor(unitId) : null));
   const [fixExam] = useState(() => (goalMode && !unitId && examId ? getExam(examId) : null));
   const [fixIds] = useState(() => (fixExam ? examFix(fixExam)?.ids ?? [] : []));
@@ -164,7 +170,7 @@ export default function ReviewScreen() {
     return () => clearInterval(t);
   }, [cramMode]);
   const [makeupIds] = useState(() => new Set(makeupMode && dayParam ? makeupLeft(Number(dayParam)) : []));
-  const logMode = prepMode || goalMode ? 'prep' : cramMode ? 'cram' : makeupMode ? 'makeup' : earlyMode ? 'early' : 'review';
+  const logMode = prepMode || goalMode || extraMode ? 'prep' : cramMode ? 'cram' : makeupMode ? 'makeup' : earlyMode ? 'early' : 'review';
   // Exam prep: today's words left, and which exam each one is for (logged with the answer)
   const [prepFor] = useState(() => new Map(prepMode ? prepLeftToday().map((i) => [i.id, i.exam] as const) : []));
   const pile = homework || examMode; // a saved pile of words, each done after N right in a row
@@ -189,6 +195,8 @@ export default function ReviewScreen() {
     ? { id: 'all', name: `${tr('Make-up', '보충')} · ${dayParam ? new Date(Number(dayParam)).toLocaleDateString(isKo() ? 'ko-KR' : 'en-US', { weekday: 'long' }) : ''}`, words: wholeGroup.words.filter((w) => makeupIds.has(w.id)) }
     : earlyMode
     ? { id: 'all', name: tr('Early words', '미리 할 단어'), words: wholeGroup.words.filter((w) => early.ids.includes(w.id)) }
+    : extraMode
+    ? { id: 'all', name: extraExam ? tr(`Extra for ${examTitle(extraExam)}`, `${examTitle(extraExam)} 추가`) : tr('Extra words', '추가 단어'), words: wholeGroup.words.filter((w) => extraIds.includes(w.id)) }
     : goalMode
     ? { id: wholeGroup.id, name: fixExam ? `${tr('Weak words', '약한 단어')} · ${fixExam.name}` : `${unitName ?? tr('Unit', '단원')} · ${tr('To reach your goal', '목표를 위해')}`, words: wholeGroup.words.filter((w) => goalIds.includes(w.id)) }
     : cramMode
@@ -206,7 +214,7 @@ export default function ReviewScreen() {
   const words = group.words;
 
   // Today's review in waves
-  const wavesMode = !practice && !pile && !prepMode && !newMode && !makeupMode && !cramMode && !earlyMode && !goalMode;
+  const wavesMode = !practice && !pile && !prepMode && !newMode && !makeupMode && !cramMode && !earlyMode && !goalMode && !extraMode;
   const noSave = practice || testWaves; // ratings, tricky history: nothing saved
   const catchUp = catchup === '1';
   // Home's review (every group) uses tonight's vocab budget (lib/budget.ts): required words that
@@ -289,6 +297,10 @@ export default function ReviewScreen() {
     if (goalMode) {
       const byId = new Map(wholeGroup.words.map((w) => [w.id, w] as const));
       return goalIds.map((id) => byId.get(id)).filter((w): w is Word => !!w);
+    }
+    if (extraMode) {
+      const byId = new Map(wholeGroup.words.map((w) => [w.id, w] as const));
+      return extraIds.map((id) => byId.get(id)).filter((w): w is Word => !!w);
     }
     if (earlyMode) {
       const byId = new Map(wholeGroup.words.map((w) => [w.id, w] as const));
@@ -796,7 +808,7 @@ export default function ReviewScreen() {
           card.id, sched.card, sched.isNew, choice, variant?.id ?? null, guessOff,
           // in the optional bonus every answer is wave 4, also a block's card that didn't fit tonight (Batch 2:
           // it doesn't count toward that block's minutes)
-          logMode, prepMode ? (prepFor.get(card.id) ?? null) : cramMode ? (examId ?? null) : goalMode ? (fixExam?.id ?? goal?.target.id ?? null) : null, wave !== null && phase === 'bonus' ? 4 : wave,
+          logMode, prepMode ? (prepFor.get(card.id) ?? null) : cramMode || extraMode ? (examId ?? null) : goalMode ? (fixExam?.id ?? goal?.target.id ?? null) : null, wave !== null && phase === 'bonus' ? 4 : wave,
         ).due.getTime() - Date.now() <= RELEARN_WINDOW_MS && !quickCheck;
     if (cramMode) {
       // Cram: a miss comes back a few cards later until it's right; time up = this was the last card
@@ -1208,6 +1220,27 @@ export default function ReviewScreen() {
           </Text>
         </View>
         <GlowButton label={tr('Done', '완료')} onPress={() => nav.back()} />
+      </View>
+      </AuroraBackground>
+    );
+  }
+
+  // ---------- The planner's extra words finished (Dec 18) ----------
+  if (!card && extraMode) {
+    return (
+      <AuroraBackground variant="session">
+      <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={styles.center}>
+          <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" style={[styles.word, { color: c.ink, textAlign: 'center' }]}>{tr('Extra words done ✓', '추가 단어 끝 ✓')}</Text>
+          {extraExam && doneCount > 0 && (
+            <Text style={[styles.hint, { color: c.textSecondary, textAlign: 'center' }]}>
+              {tr(`${doneCount} ${doneCount === 1 ? 'word' : 'words'} for ${extraExam.name}`, `${extraExam.name} 단어 ${doneCount}개`)}
+            </Text>
+          )}
+          <View style={{ alignSelf: 'stretch', marginTop: 8 }}><TonightSummary /></View>
+        </View>
+        <GlowButton label={backLabel} onPress={() => nav.back()} />
       </View>
       </AuroraBackground>
     );

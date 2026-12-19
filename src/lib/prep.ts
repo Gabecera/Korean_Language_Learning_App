@@ -5,7 +5,6 @@ import { COUNTDOWN_DAYS, dayStart, daysUntil, studyDay, examWords, getExam, type
 import { allWords } from './groups';
 import { examBlockCards } from './night';
 import { examDayRecall } from './scheduler';
-import { reviewSecondsPerCard } from './timing';
 import { activeTricky, nowTricky } from './tricky';
 import { studyDayStart } from './day';
 
@@ -179,20 +178,6 @@ export function examPrep(e: Exam, saved = loadSavedCards()): ExamPrep {
 // Prep reviews an exam still needs in its window
 const repsLeft = (p: ExamPrep) => p.pool.reduce((n, w) => n + Math.max(0, w.need - w.reps), 0) + p.unseen.length;
 
-// "380 of 600 words fit before the exam" (exam details): shown so far + one night's Exam words room × the
-// nights left (tonight included), at most every studied word. The slider's minutes add their words a night
-// (`fitWith`, so the line follows the slider without reading the database again).
-export type PrepFit = { studied: number; seen: number; nights: number; room: number; secPerCard: number };
-export function prepFit(e: Exam): PrepFit | null {
-  if (e.date === null || prepWindowDays(e) === 0 || daysUntil(e.date) < 1) return null;
-  const p = examPrep(e);
-  if (!p.studied) return null;
-  const unseenNow = p.unseen.length + p.pool.filter((w) => w.reps === 0).length;
-  return { studied: p.studied, seen: p.studied - unseenNow, nights: daysUntil(e.date), room: examBlockCards(e.groupId, 0), secPerCard: reviewSecondsPerCard() };
-}
-export const fitWith = (f: PrepFit, extraMin: number) =>
-  Math.min(f.studied, f.seen + (f.room + Math.floor((extraMin * 60) / Math.max(1, f.secPerCard))) * f.nights);
-
 export type PrepItem = { id: string; exam: string };
 
 // Today's set (built once a day, then the same all day), merged across exams in prep (study schedule Batch 3).
@@ -224,7 +209,7 @@ export function todaysPrep(): PrepItem[] {
   const now = nowTricky();
   const items: PrepItem[] = [];
   const taken = new Set<string>();
-  let room = examBlockCards(exams[0].groupId, 0); // "+N min a night" brings its own words (exam-projection.ts)
+  let room = examBlockCards(exams[0].groupId); // the planner's extra words are their own block (extra-plan.ts)
   for (const e of exams) {
     if (room <= 0) break;
     const p = examPrep(e, saved);

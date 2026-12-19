@@ -1,7 +1,6 @@
 import type { Word } from '../data/words';
 import { getCourseSettings } from './course-settings';
 import { db } from './db';
-import { boostLeftToday } from './exam-projection';
 import { busyTonight, catchUpDay, catchUpSkipped, type CourseEvent } from './events';
 import { homeworkDoneToday, tonight } from './homework';
 import { getGroups } from './groups';
@@ -77,10 +76,10 @@ export function tonightBudget(): TonightBudget {
 }
 
 // Today's review across every group (Home), with tonight's minutes per block (night.ts, study schedule Batch 2).
-// Exam words: today's prep words (lib/prep.ts, already capped per day) and the "+N min a night" words are
+// Exam words: today's prep words (lib/prep.ts, already capped per day) are
 // wave 0 · Exam words, their own block with its own limit (busy and comeback nights keep them). They're
 // inside the review limit (bot findings Batch 3): the ones past it are offered as the optional bonus
-// (`examExtra`), unless a "+N min a night" is on, which counts as yes.
+// (`examExtra`). The planner's extra words aren't here: they're their own block (extra-plan.ts).
 // Make-ups (Batch 6, lib/makeup.ts): the cards of a "make it up now" session are held out. A spread one holds
 // nothing (study schedule Batch 5): its cards are due anyway, so the blocks take them most-at-risk first.
 export function todaysWaves(allWords: Word[]) {
@@ -99,12 +98,7 @@ export function todaysWaves(allWords: Word[]) {
     wholePile: true,
     hold,
     caps,
-    exam: (dueIds) => {
-      const prep = prepLeftToday().map((i) => i.id);
-      // "Add 5 min tonight" (exam-projection.ts): the night's extra shaky exam words
-      const boost = boostLeftToday(dueIds).map((i) => i.id);
-      return { ids: [...new Set([...prep, ...boost])], pastLimit: boost.length > 0 };
-    },
+    exam: () => ({ ids: prepLeftToday().map((i) => i.id) }),
   });
   return { ...w, budget: b, limits: night.limits };
 }
