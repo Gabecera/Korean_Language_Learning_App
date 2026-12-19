@@ -14,7 +14,7 @@ import { Text } from '@/components/ui/text';
 import { textStyle, font } from '@/constants/typography';
 
 // Home's Next card (screen 14; glass look from YourHome2.dc.html): "UP NEXT", the single next thing
-// and one glowing Continue button. Done state (screen 2): "Great work! Done for today ✓", optional
+// and one glowing Continue button. Done state (screen 2): "Done for today ✓", optional
 // small glass pills, a quiet link.
 // Study schedule Batch 2: when the next thing is tonight's homework or a review block, the card lists
 // tonight's blocks with their minutes ("TONIGHT · 14 min"; done = ✓ + the real minutes) above the button.
@@ -137,9 +137,8 @@ export function DoneCard({ onOpenTonight, optional, onOpen, goOverAgain, note, b
       <Pressable onPress={onOpenTonight} accessibilityRole="button" accessibilityLabel={t('Done for today', '오늘 할 일 끝')}
         accessibilityHint={t('Shows everything for tonight', '오늘 밤 할 일을 모두 보여 줘요')}
         style={({ pressed }) => ({ alignItems: 'center', gap: 2, opacity: pressed ? 0.6 : 1 })}>
-        <Text maxFontSizeMultiplier={1.3} style={{ ...textStyle.title, color: c.ink }}>{t('Great work!', '수고했어요!')}</Text>
-        <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{t('Done for today ✓', '오늘 할 일 끝 ✓')}</Text>
-        <SymbolView name="chevron.right" size={12} weight="semibold" tintColor={c.muted} style={{ position: 'absolute', right: 0, top: 4 }} />
+        <Text maxFontSizeMultiplier={1.3} style={{ ...textStyle.heading, color: c.ink, textAlign: 'center', paddingHorizontal: 20 }}>{t('Done for today ✓', '오늘 할 일 끝 ✓')}</Text>
+        <SymbolView name="chevron.right" size={12} weight="semibold" tintColor={c.muted} style={{ position: 'absolute', right: 0, top: 9 }} />
       </Pressable>
       {optional.length > 0 && (
         <View style={{ gap: 8 }}>
