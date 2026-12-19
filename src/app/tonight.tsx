@@ -8,11 +8,13 @@ import { typography, useTheme } from '../constants/colors';
 import { AuroraBackground } from '../components/glass/aurora-background';
 import { Glass } from '../components/glass/glass';
 import { GlowButton } from '../components/glass/glow-button';
+import { MakeupLine } from '../components/home/makeup-card';
 import { GoalSection } from '../components/review/goal-section';
 import { UseTrickyButton } from '../components/tonight/use-tricky-button';
 import { goalReviews } from '../lib/goal-review';
 import { lateHomework, tonight, upcomingHomework, type Tonight } from '../lib/homework';
 import { t } from '../lib/i18n';
+import { homeMakeupLine } from '../lib/makeup';
 import { nav } from '../lib/nav';
 import { shortNightToday } from '../lib/night';
 import { nextBlock, nextHref, nextLabel, today } from '../lib/today';
@@ -21,14 +23,15 @@ import { getSet } from '../lib/user-words';
 import { Text } from '@/components/ui/text';
 import { textStyle, font } from '@/constants/typography';
 
-// Tonight (opened from the top of Home's Next or Done card; it replaced the Review and Homework tabs, Dec 18):
+// Tonight (opened from the top of Home's Next card or the Done card's "More choices"; it replaced the Review and Homework tabs, Dec 18):
 // 1. tonight's blocks (night.ts) with a status circle (✓ done / green ring = now / number = later), an effort
 //    bar sized by minutes, and one Continue button: the same step as Home's (`nextHref`)
 // 2. To reach your goal (goal-review.ts)
 // 3. Coming up (the next homework sets), then Late (late sets; a row opens the set's page)
-// 4. the optional extras
+// 4. the optional extras, with Go over today's again once you're done
+// Once you're done, a missed day's line (MakeupLine) is here instead of on Home.
 // A section with nothing in it isn't shown.
-const load = () => ({ td: today(), hw: tonight(), fixes: goalReviews(), next: upcomingHomework(), late: lateHomework(), short: shortNightToday(), use: trickyToUseTonight() });
+const load = () => ({ td: today(), hw: tonight(), fixes: goalReviews(), next: upcomingHomework(), late: lateHomework(), short: shortNightToday(), use: trickyToUseTonight(), makeup: homeMakeupLine() });
 
 export default function TonightScreen() {
   const c = useTheme();
@@ -124,12 +127,14 @@ export default function TonightScreen() {
           <Text style={{ ...textStyle.small, color: c.textSecondary, textAlign: 'center' }}>{t('Short night ✓ · the rest moves to the next 2 nights', '짧게 끝낸 날 ✓ · 나머지는 이틀에 나눠서 해요')}</Text>
         )}
 
+        {data.makeup && step.kind === 'done' && <MakeupLine m={data.makeup} onChange={() => setData(load())} />}
+
         <GoalSection fixes={data.fixes} />
 
         <HomeworkList title={t('Coming up', '다음 숙제')} items={data.next} />
         <HomeworkList title={t('Late', '늦은 숙제')} items={data.late} />
 
-        {td.optional.length > 0 && (
+        {(td.optional.length > 0 || td.goOverAgain) && (
           <View style={{ gap: 10 }}>
             <Text style={{ ...typography.label, color: c.muted }}>{t('Optional, if you have time', '시간이 있으면 해 보세요 (선택)')}</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -141,6 +146,13 @@ export default function TonightScreen() {
                   <Text style={{ ...textStyle.small, fontFamily: font.semibold, flexShrink: 1, color: c.ink }}>{o.label} · {t(`${o.minutes} min`, `${o.minutes}분`)}{o.question ? ` · ${o.question}` : ''}</Text>
                 </Glass>
               ))}
+              {td.goOverAgain && (
+                <Glass radius={20} blur={false} onPress={() => nav.push(td.goOverAgain!)} accessibilityRole="button"
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, minHeight: 40, maxWidth: '100%' }}>
+                  <SymbolView name="arrow.counterclockwise" size={13} tintColor={c.ink} />
+                  <Text style={{ ...textStyle.small, fontFamily: font.semibold, flexShrink: 1, color: c.ink }}>{t('Go over today’s again', '오늘 단어 다시 보기')}</Text>
+                </Glass>
+              )}
             </View>
           </View>
         )}

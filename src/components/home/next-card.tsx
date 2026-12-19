@@ -14,11 +14,10 @@ import { Text } from '@/components/ui/text';
 import { textStyle, font } from '@/constants/typography';
 
 // Home's Next card (screen 14; glass look from YourHome2.dc.html): "UP NEXT", the single next thing
-// and one glowing Continue button. Done state (screen 2): "Done for today ✓", optional
-// small glass pills, a quiet link.
+// and one glowing Continue button. Done state: DoneCard below.
 // Study schedule Batch 2: when the next thing is tonight's homework or a review block, the card lists
 // tonight's blocks with their minutes ("TONIGHT · 14 min"; done = ✓ + the real minutes) above the button.
-// The top of both cards opens the Tonight screen (app/tonight.tsx); a small chevron says so.
+// The top of the Next card opens the Tonight screen (app/tonight.tsx); a small chevron says so.
 export function NextCard({ step, onOpenTonight, onGo, onSkip, onShort, note, comeback = null, night = null, planLine = null }: { step: Exclude<NextStep, { kind: 'done' }>; onOpenTonight: () => void; onGo: () => void; onSkip: () => void; onShort?: () => void; note: string | null; comeback?: string | null; night?: NightPlan | null; planLine?: string | null }) {
   const c = useTheme();
   const block = step.kind === 'homework' || step.kind === 'wave' || step.kind === 'catchup' || step.kind === 'early';
@@ -130,50 +129,42 @@ function NoteLine({ text, icon = 'calendar' }: { text: string; icon?: 'calendar'
   );
 }
 
-export function DoneCard({ onOpenTonight, optional, onOpen, goOverAgain, note, backlog, comeback = null, shortNight = null, planLine = null, question = null }: { onOpenTonight: () => void; question?: ReactNode; optional: Optional[]; onOpen: (o: Optional) => void; goOverAgain: (() => void) | null; note: string | null; backlog?: string | null; comeback?: string | null; shortNight?: string | null; planLine?: string | null }) {
+// Done for today (made calm Dec 18): tomorrow's review minutes, one optional row (`homeOptional`), and "More
+// choices" = the Tonight screen, which has the other extras and Go over today's again.
+// tomorrowMin: 0 = nothing waiting, null = tomorrow is an away day (no line)
+export function DoneCard({ onOpenTonight, tomorrowMin, optional, onOpen, note, comeback = null, shortNight = null, planLine = null, question = null }: { onOpenTonight: () => void; tomorrowMin: number | null; question?: ReactNode; optional: Optional | null; onOpen: (o: Optional) => void; note: string | null; comeback?: string | null; shortNight?: string | null; planLine?: string | null }) {
   const c = useTheme();
   return (
     <Glass style={{ padding: 18, gap: 12 }}>
-      <Pressable onPress={onOpenTonight} accessibilityRole="button" accessibilityLabel={t('Done for today', '오늘 할 일 끝')}
-        accessibilityHint={t('Shows everything for tonight', '오늘 밤 할 일을 모두 보여 줘요')}
-        style={({ pressed }) => ({ alignItems: 'center', gap: 2, opacity: pressed ? 0.6 : 1 })}>
-        <Text maxFontSizeMultiplier={1.3} style={{ ...textStyle.heading, color: c.ink, textAlign: 'center', paddingHorizontal: 20 }}>{t('Done for today ✓', '오늘 할 일 끝 ✓')}</Text>
-        <SymbolView name="chevron.right" size={12} weight="semibold" tintColor={c.muted} style={{ position: 'absolute', right: 0, top: 9 }} />
-      </Pressable>
-      {optional.length > 0 && (
-        <View style={{ gap: 8 }}>
-          <Text style={{ ...textStyle.note, color: c.muted }}>{t('Optional, if you have time', '시간이 있으면 해 보세요 (선택)')}</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {optional.map((o) => (
-              <Glass key={o.label} radius={18} blur={false} onPress={() => onOpen(o)} accessibilityRole="button" accessibilityLabel={t(`${o.label}, about ${o.minutes} minutes`, `${o.label}, 약 ${o.minutes}분`) + (o.question ? `, ${o.question}` : '')}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, maxWidth: '100%', paddingHorizontal: 13, paddingVertical: 6 }}>
-                <SymbolView name={o.icon} size={13} tintColor={c.good} />
-                <Text maxFontSizeMultiplier={1.5} style={{ ...textStyle.label, fontFamily: font.semibold, flexShrink: 1, color: c.ink }}>{o.label}</Text>
-                <Text maxFontSizeMultiplier={1.5} style={{ ...textStyle.note, color: c.muted }}>{t(`${o.minutes} min`, `${o.minutes}분`)}{o.question ? ` · ${o.question}` : ''}</Text>
-              </Glass>
-            ))}
+      <View style={{ gap: 2 }}>
+        <Text maxFontSizeMultiplier={1.3} accessibilityRole="header" style={{ ...textStyle.heading, color: c.ink, textAlign: 'center' }}>{t('Done for today ✓', '오늘 할 일 끝 ✓')}</Text>
+        {tomorrowMin !== null && (
+          <Text style={{ ...textStyle.small, color: c.textSecondary, textAlign: 'center' }}>
+            {tomorrowMin === 0 ? t('Tomorrow: no reviews waiting', '내일: 기다리는 복습이 없어요') : t(`Tomorrow: about ${tomorrowMin} min`, `내일: 약 ${tomorrowMin}분`)}
+          </Text>
+        )}
+      </View>
+      {optional && (
+        <Glass radius={18} blur={false} onPress={() => onOpen(optional)} accessibilityRole="button"
+          accessibilityLabel={t(`${optional.label}, optional, about ${optional.minutes} minutes`, `${optional.label}, 선택, 약 ${optional.minutes}분`) + (optional.question ? `, ${optional.question}` : '')}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 16, paddingVertical: 10 }}>
+          <SymbolView name={optional.icon} size={17} tintColor={c.good} />
+          <View style={{ flex: 1, gap: 1 }}>
+            <Text maxFontSizeMultiplier={1.5} style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{optional.label}</Text>
+            <Text maxFontSizeMultiplier={1.5} style={{ ...textStyle.note, color: c.textSecondary }}>{t(`Optional · ${optional.minutes} min`, `선택 · ${optional.minutes}분`)}{optional.question ? ` · ${optional.question}` : ''}</Text>
           </View>
-        </View>
+          <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
+        </Glass>
       )}
-      {goOverAgain && (
-        <Pressable onPress={goOverAgain} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 4 }}>
-          <Text style={{ ...textStyle.small, color: c.textSecondary }}>{t('Go over today’s again', '오늘 단어 다시 보기')}</Text>
-        </Pressable>
-      )}
+      <Pressable onPress={onOpenTonight} accessibilityRole="button" accessibilityHint={t('Shows everything for tonight', '오늘 밤 할 일을 모두 보여 줘요')} hitSlop={8}
+        style={({ pressed }) => ({ alignSelf: 'center', paddingVertical: 4, opacity: pressed ? 0.6 : 1 })}>
+        <Text maxFontSizeMultiplier={1.5} style={{ ...textStyle.small, color: c.textSecondary }}>{t('More choices', '더 보기')}</Text>
+      </Pressable>
       {shortNight && <NoteLine text={shortNight} />}
       {comeback && <NoteLine text={comeback} icon="arrow.uturn.backward" />}
       {planLine && <NoteLine text={planLine} icon="chart.line.uptrend.xyaxis" />}
       {note && <NoteLine text={note} />}
       {question}
-      {/* New words piling up faster than you learn them: a quiet line, tap = Settings (New words a day) */}
-      {backlog && (
-        <Pressable onPress={() => nav.push('/settings')} accessibilityRole="button" accessibilityHint={t('Opens Settings, where you can change new words a day', '설정에서 하루 새 단어 수를 바꿀 수 있어요')}
-          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: c.glassEdge, opacity: pressed ? 0.6 : 1 })}>
-          <SymbolView name="tray.full" size={14} tintColor={c.amberText} style={{ marginTop: 2 }} />
-          <Text style={{ ...textStyle.note, flex: 1, color: c.textSecondary }}>{backlog}</Text>
-          <SymbolView name="chevron.right" size={11} tintColor={c.muted} style={{ marginTop: 4 }} />
-        </Pressable>
-      )}
     </Glass>
   );
 }

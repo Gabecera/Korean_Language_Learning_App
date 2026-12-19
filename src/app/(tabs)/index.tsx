@@ -12,7 +12,8 @@ import { growth } from '../../lib/growth';
 import { prefetchHanja } from '../../lib/hanja';
 import { prepareMasteryClips } from '../../lib/mastery';
 import { nav } from '../../lib/nav';
-import { nextHref, skipQuizMisses, skipWarmup, today } from '../../lib/today';
+import { homeOptional, nextHref, skipQuizMisses, skipWarmup, today, type Today } from '../../lib/today';
+import { tomorrowMinutes } from '../../lib/tonight-summary';
 import { earnedGear, examHeadingShort } from '../../lib/exam-projection';
 import { examStatus } from '../../lib/exam-status';
 import { welcomeBack } from '../../lib/events';
@@ -36,11 +37,14 @@ import { isKo, t as tr } from '../../lib/i18n';
 import { Text } from '@/components/ui/text';
 import { textStyle, font } from '@/constants/typography';
 
+// The Done card's "Tomorrow: about 6 min"; worked out only when that card shows
+const tomorrowFor = (t: Today) => (t.next.kind === 'done' ? tomorrowMinutes() : null);
+
 const GAP = 12; // between the lines under the scene, the Next card and the tab bar (the scene keeps its own above it)
 
 // Home (screen 14, docs/plans/simple-home-and-add.md): progress and what to do, nothing else.
 // Date + avatar, the growing companion, today's waves as water drops, and the one Next thing.
-// Tapping the top of the Next / Done card opens the Tonight screen (app/tonight.tsx).
+// The top of the Next card and the Done card's "More choices" open the Tonight screen (app/tonight.tsx).
 // Groups are on the Library tab, adding is under +, stats are in Progress (avatar).
 // Glass look (Part 2, YourHome2.dc.html): the tabs' aurora behind, greeting, bigger plant, Next card at the bottom.
 export default function HomeScreen() {
@@ -48,6 +52,7 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const [g, setG] = useState(() => growth());
   const [t, setT] = useState(() => today());
+  const [tomorrowMin, setTomorrowMin] = useState(() => tomorrowFor(t));
   const [exam, setExam] = useState(() => examStatus());
   const [st, setSt] = useState(() => streak()); // after today(), which marks a finished day
   const [name, setName] = useState(() => ({ en: getUserName(), ko: getUserNameKo() }));
@@ -62,7 +67,8 @@ export default function HomeScreen() {
   const refresh = useCallback(() => {
     settleMakeups(); // a lone missed day is spread; a finished make-up fills its day in, before the streak is read
     settleCrams(); // words crammed for an exam that's over come back within 3 days
-    setG(growth()); setT(today()); setExam(examStatus()); setSt(streak()); setBack(!!welcomeBack()); setMakeup(homeMakeupLine()); setOffer(reminderOffer());
+    const now = today();
+    setG(growth()); setT(now); setTomorrowMin(tomorrowFor(now)); setExam(examStatus()); setSt(streak()); setBack(!!welcomeBack()); setMakeup(homeMakeupLine()); setOffer(reminderOffer());
     setName({ en: getUserName(), ko: getUserNameKo() });
   }, []);
   useFocusEffect(useCallback(() => {
@@ -166,12 +172,12 @@ export default function HomeScreen() {
             </Glass>
           )}
           {next.kind === 'done' ? (
-            <DoneCard question={offer !== null ? <ReminderQuestion time={offer} /> : null} onOpenTonight={openTonight} optional={t.optional} onOpen={(o) => nav.push(o.href)} note={t.note} backlog={t.backlog} comeback={t.comeback} shortNight={t.shortNight} planLine={t.planLine}
-              goOverAgain={t.goOverAgain ? () => nav.push(t.goOverAgain!) : null} />
+            <DoneCard question={offer !== null ? <ReminderQuestion time={offer} /> : null} onOpenTonight={openTonight} tomorrowMin={tomorrowMin} optional={homeOptional(t.optional)} onOpen={(o) => nav.push(o.href)} note={t.note} comeback={t.comeback} shortNight={t.shortNight} planLine={t.planLine} />
           ) : (
             <NextCard step={next} onOpenTonight={openTonight} onGo={() => go()} onSkip={skip} onShort={() => go(true)} note={t.note} comeback={t.comeback} night={t.night} planLine={t.planLine} />
           )}
-          {makeup && <MakeupLine m={makeup} onChange={refresh} />}
+          {/* Once you're done it's on the Tonight screen instead */}
+          {makeup && next.kind !== 'done' && <MakeupLine m={makeup} onChange={refresh} />}
           {t.goalAsk && <GoalQuestion q={t.goalAsk} onChange={refresh} />}
           {t.courseEnd && <CourseEndCard q={t.courseEnd} onChange={refresh} />}
           {t.restLine && <Text maxFontSizeMultiplier={1.3} style={{ ...textStyle.note, color: c.textSecondary, textAlign: 'center' }}>{t.restLine}</Text>}

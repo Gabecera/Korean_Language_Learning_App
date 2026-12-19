@@ -3,7 +3,6 @@ import type { Href } from 'expo-router';
 import { db } from './db';
 import { allWords } from './groups';
 import { todaysWaves } from './budget';
-import { newWordBacklog } from './stats';
 import { newWordsSession, requiredReviewedToday, type RequiredWave, type Wave } from './waves';
 import { BLOCK_NAMES, nightPlan, shortNightToday, type Block, type NightPlan } from './night';
 import { catchupTonight, catchupWords, startCatchupHref } from './catchup';
@@ -86,6 +85,11 @@ export type NextStep =
 // question: shown after the minutes ("12 exam words left · 3 min · do them tonight?")
 export type Optional = { label: string; minutes: number; href: Href; icon: 'bolt.fill' | 'headphones' | 'calendar' | 'graduationcap.fill'; question?: string };
 
+// The one extra on Home's Done card: exam words left, else the real-speech check, else Weekend catch-up / Get ahead
+export function homeOptional(list: Optional[]): Optional | null {
+  return list.find((o) => o.icon === 'graduationcap.fill') ?? list.find((o) => o.icon === 'headphones') ?? list[0] ?? null;
+}
+
 // Continue, everywhere (Home, the Tonight screen, the homework done screen): where the next step goes. Makes
 // the homework / catch-up / warm-up session, so call it on tap only. null = nothing to start.
 // short = Only 5 minutes (study schedule Batch 5): the same session, stopped after 5 minutes
@@ -121,13 +125,12 @@ export type Today = {
   scene: MeterPart[];        // Home's plant / warrior: tonight's homework (if any) first, then the waves
   sceneDone: number;         // parts of the scene done
   next: NextStep;
-  optional: Optional[];      // at most two small pills (Home: done state only; the Tonight screen: always)
-  goOverAgain: Href | null;  // done state: quiet link
+  optional: Optional[];      // at most two (Home's Done card: one, `homeOptional`; the Tonight screen: all, any time)
+  goOverAgain: Href | null;  // done state: an extra on the Tonight screen
   finished: boolean;         // today's tasks done: every wave + homework (a session finished today counts,
                              // even if another set is waiting). Knocks the warrior's dummy / boss down.
   left: string | null;       // Home's line under the greeting once tonight's waves are done but something isn't: "Just 2 new words left."
   note: string | null;       // small line, e.g. "Quiz tomorrow · 3과–5과" (quizzes get no pill)
-  backlog: string | null;    // Done card: "adding faster than learning" (lib/stats.ts newWordBacklog), else null
   comeback: string | null;   // after 2+ days off with no review limit: "Welcome back · catching up over a few nights"
   shortNight: string | null; // after Only 5 minutes (Batch 5): "Short night ✓ · the rest moves to the next 2 nights"
   planLine: string | null;   // Batch 6 (course-plan.ts): "Words come back a little sooner until your next test."
@@ -402,8 +405,8 @@ export function today(): Today {
     };
   }
 
-  // Optional extras: Get ahead (easy words, then the next 2 days' words) and a real-speech check, if any. Home shows them on
-  // the Done card only; the Tonight screen lists them any time
+  // Optional extras: Get ahead (easy words, then the next 2 days' words) and a real-speech check, if any. Home shows one on
+  // the Done card; the Tonight screen lists them any time
   const optional: Optional[] = [];
   const bonus = waves.leftover.length + waves.bonus.length;
   {
@@ -455,7 +458,6 @@ export function today(): Today {
   const leftText = wavesOver && next.kind !== 'done' && next.kind !== 'start' ? leftLine(warm ? 'warmup' : quiz ? 'quiz' : null, toDo) : null;
   const scene = hwPart ? [hwPart, ...meter] : meter;
   const sceneDone = wavesDone + (hwPart?.done ? 1 : 0);
-  const backlog = next.kind === 'done' ? newWordBacklog().message : null;
   const comeback = comebackToday() ? t('Welcome back · catching up over a few nights', '다시 오셨네요 · 며칠에 걸쳐 따라잡아요') : null;
   const shortNight = short && next.kind === 'done' ? t('Short night ✓ · the rest moves to the next 2 nights', '짧게 끝낸 날 ✓ · 나머지는 이틀에 나눠서 해요') : null;
   const planNote = planLine(waves.budget.groupId);
@@ -464,7 +466,7 @@ export function today(): Today {
   const goalAsk = wp ? goalQuestion(wp, night.totalMin, night.baseMin) : null;
   const ask = courseToAsk();
   const courseEnd = ask ? { groupId: ask.groupId, name: ask.name, examName: ask.final.name } : null;
-  const result: Today = { meter, wavesDone, scene, sceneDone, next, optional, goOverAgain, finished, left: leftText, note: quizTomorrow(), backlog, comeback, shortNight, planLine: planNote, goalAsk, night,
+  const result: Today = { meter, wavesDone, scene, sceneDone, next, optional, goOverAgain, finished, left: leftText, note: quizTomorrow(), comeback, shortNight, planLine: planNote, goalAsk, night,
     courseEnd, restLine: restLine(waves.budget.rest) };
   return getPreviewDone() ? previewDone(result) : result;
 }

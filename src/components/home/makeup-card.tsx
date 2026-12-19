@@ -8,7 +8,7 @@ import { t } from '../../lib/i18n';
 import { Text } from '@/components/ui/text';
 import { textStyle } from '@/constants/typography';
 
-// Make-ups (Batch 6, lib/makeup.ts). Home: one line for a missed day spread over 3 nights (study schedule
+// Make-ups (Batch 6, lib/makeup.ts). Home / Tonight: one line for a missed day spread over 3 nights (study schedule
 // Batch 5; the old "Make it up?" card is gone). Progress's missed column opens the choices as an action sheet
 // (makeupSheet).
 
@@ -35,7 +35,8 @@ export function makeupSheet(m: Makeup, after: () => void) {
   });
 }
 
-// Home's one line (study schedule Batch 5): a lone missed day is spread over 3 nights by itself.
+// One line (study schedule Batch 5): a lone missed day is spread over 3 nights by itself. On Home while tonight
+// isn't done, then on the Tonight screen.
 // Tap = make it up now, or mark the day as away.
 export function MakeupLine({ m, onChange }: { m: Makeup; onChange: () => void }) {
   const c = useTheme();
@@ -52,8 +53,8 @@ export function MakeupLine({ m, onChange }: { m: Makeup; onChange: () => void })
   return (
     <Pressable onPress={open} accessibilityRole="button" hitSlop={6} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 6 }}>
       <SymbolView name="calendar" size={14} tintColor={c.textSecondary} />
-      <Text maxFontSizeMultiplier={1.3} style={{ ...textStyle.note, color: c.textSecondary }}>
-        {t(`${m.name} is spread over ${SPREAD_NIGHTS} nights · +${m.perNight} min`, `${m.name}을 ${SPREAD_NIGHTS}일에 나눠서 해요 · +${m.perNight}분`)}
+      <Text maxFontSizeMultiplier={1.3} style={{ ...textStyle.note, color: c.textSecondary, flexShrink: 1, textAlign: 'center' }}>
+        {t(`${m.name}’s missed cards: a few each night · +${m.perNight} min`, `${m.name}에 못 한 카드: 매일 밤 조금씩 · +${m.perNight}분`)}
       </Text>
     </Pressable>
   );
