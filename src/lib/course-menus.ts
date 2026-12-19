@@ -4,6 +4,7 @@ import type { Group, Place, Track, Word } from '../data/words';
 import { TRACKS } from '../components/track-picker';
 import { inNoUnit, inSet, placeName, placesOf } from './groups';
 import { keepCost } from './stats';
+import { menuSheet, type MenuSections } from './menu-items';
 import { nav } from './nav';
 import { offerUndo } from './undo';
 import { josa, t as tr } from './i18n';
@@ -27,28 +28,28 @@ function placeHere(ctx: CourseCtx, w: Word): Place {
 
 type Before = { unitId: string | null; setId: string | null };
 
-// Keep / Quiz only / Already know for several words
+// Keep / Quiz only / Already know for several words: a sheet that explains each one
 export function trackMenu(ctx: CourseCtx, wordIds: string[], title: string, done?: () => void) {
   if (!wordIds.length) return;
-  const { group, refresh } = ctx;
-  const options = [...TRACKS.map((t) => t.label), tr('Cancel', '취소')];
-  const notKept = wordIds.filter((wid) => { const t = group.words.find((w) => w.id === wid)?.track; return t && t !== 'keep'; }).length;
+  const notKept = wordIds.filter((wid) => { const t = ctx.group.words.find((w) => w.id === wid)?.track; return t && t !== 'keep'; }).length;
   const cost = keepCost(notKept);
   const message = [...TRACKS.map((t) => `${t.label}: ${t.help}`), ...(cost ? [`\n${TRACKS[0].label}: ${cost}`] : [])].join('\n');
-  ActionSheetIOS.showActionSheetWithOptions({ title, message, options, cancelButtonIndex: options.length - 1 }, (i) => {
-    if (i >= TRACKS.length) return;
-    const before = new Map<Track, string[]>();
-    for (const wid of wordIds) {
-      const t = group.words.find((w) => w.id === wid)?.track ?? 'keep';
-      before.set(t, [...(before.get(t) ?? []), wid]);
-    }
-    setTrack(wordIds, TRACKS[i].value);
-    offerUndo(tr(`${wordIds.length} word${wordIds.length === 1 ? '' : 's'} → ${TRACKS[i].label}`, `단어 ${wordIds.length}개 → ${TRACKS[i].label}`), () => {
-      for (const [t, ids] of before) setTrack(ids, t);
-    });
-    done?.();
-    refresh();
+  menuSheet(title, [TRACKS.map((t) => ({ label: t.label, run: () => { markTrack(ctx, wordIds, t.value); done?.(); } }))], message);
+}
+
+// Gives the words a track and offers Undo
+function markTrack(ctx: CourseCtx, wordIds: string[], track: Track) {
+  const before = new Map<Track, string[]>();
+  for (const wid of wordIds) {
+    const t = ctx.group.words.find((w) => w.id === wid)?.track ?? 'keep';
+    before.set(t, [...(before.get(t) ?? []), wid]);
+  }
+  setTrack(wordIds, track);
+  const label = TRACKS.find((t) => t.value === track)!.label;
+  offerUndo(tr(`${wordIds.length} word${wordIds.length === 1 ? '' : 's'} → ${label}`, `단어 ${wordIds.length}개 → ${label}`), () => {
+    for (const [t, ids] of before) setTrack(ids, t);
   });
+  ctx.refresh();
 }
 
 // The word's other places, for "Also in Unit 2" on its row ([] = it's only here). linked = the ids of words
@@ -170,43 +171,45 @@ function undoMove(before: Map<string, Before>, createdUnit: string | null, creat
   else if (createdSet) deleteSet(createdSet);
 }
 
-// A set's menu: rename, reorder, delete (words join the set before it), mark all as…, write
-export function setMenu(ctx: CourseCtx, x: HomeworkSet, onDeleted?: () => void) {
+// A set's menu: its ••• on the set page (DropMenu), or holding its card on the path (menuSheet).
+// Choices that can't be used are left out; a unit's only set can't be deleted (delete the unit instead).
+export function setMenu(ctx: CourseCtx, x: HomeworkSet, onDeleted?: () => void): MenuSections {
   const { group, sets, refresh } = ctx;
   const own = sets.filter((y) => y.unitId === x.unitId);
   const i = own.findIndex((y) => y.id === x.id);
-  const options = [tr('Rename', '이름 바꾸기'), tr('Move up', '위로 이동'), tr('Move down', '아래로 이동'), tr('Delete set', '세트 삭제'), tr('Mark all as…', '모두 다음으로 표시…'), tr('Write with this set', '이 세트로 글쓰기'), tr('Cancel', '취소')];
-  const disabled = [i === 0 ? 1 : -1, i === own.length - 1 ? 2 : -1, own.length === 1 ? 3 : -1].filter((n) => n >= 0);
-  ActionSheetIOS.showActionSheetWithOptions(
-    {
-      title: x.name, options, destructiveButtonIndex: 3, cancelButtonIndex: 6, disabledButtonIndices: disabled,
-      message: own.length === 1 ? tr('A unit always has at least one set. Delete the unit instead.', '단원에는 세트가 최소 하나 있어야 해요. 대신 단원을 삭제하세요.') : undefined,
-    },
-    (n) => {
-      if (n === 0) {
-        Alert.prompt(tr('Rename set', '세트 이름 바꾸기'), tr('For example “Day 3” or “p. 42–45”.', '예: “3일차” 또는 “42–45쪽”.'), [
-          { text: tr('Cancel', '취소'), style: 'cancel' },
-          { text: tr('Save', '저장'), onPress: (name?: string) => { renameSet(x.id, name ?? ''); refresh(); } },
-        ], 'plain-text', x.name);
-      } else if (n === 1 || n === 2) {
-        moveSet(x.id, n === 1 ? 'up' : 'down');
-        refresh();
-      } else if (n === 3) {
-        const into = own[i - 1] ?? own[i + 1];
-        Alert.alert(tr(`Delete ${x.name}?`, `${x.name}을(를) 삭제할까요?`), tr(`Its words move to ${into.name}. No words are deleted.`, `단어는 ${into.name}(으)로 옮겨져요. 단어는 삭제되지 않아요.`), [
-          { text: tr('Cancel', '취소'), style: 'cancel' },
-          { text: tr('Delete set', '세트 삭제'), style: 'destructive', onPress: () => {
-            const restore = deleteSet(x.id);
-            if (restore) offerUndo(tr(`Deleted ${x.name}`, `${x.name} 삭제됨`), restore);
-            refresh();
-            onDeleted?.();
-          } },
-        ]);
-      } else if (n === 4) {
-        trackMenu(ctx, group.words.filter((w) => inSet(w, x.id)).map((w) => w.id), tr(`Mark all of ${x.name} as…`, `${x.name} 전체를 다음으로 표시…`));
-      } else if (n === 5) {
-        nav.push({ pathname: '/write', params: { group: group.id, set: x.id } });
-      }
-    },
-  );
+  const into = own[i - 1] ?? own[i + 1]; // where its words go when it's deleted
+  const words = group.words.filter((w) => inSet(w, x.id));
+  const ids = words.map((w) => w.id);
+
+  const move = (way: 'up' | 'down') => { moveSet(x.id, way); refresh(); };
+  const rename = () => Alert.prompt(tr('Rename set', '세트 이름 바꾸기'), tr('For example “Day 3” or “p. 42–45”.', '예: “3일차” 또는 “42–45쪽”.'), [
+    { text: tr('Cancel', '취소'), style: 'cancel' },
+    { text: tr('Save', '저장'), onPress: (name?: string) => { renameSet(x.id, name ?? ''); refresh(); } },
+  ], 'plain-text', x.name);
+  const remove = () => Alert.alert(tr(`Delete ${x.name}?`, `${x.name}을(를) 삭제할까요?`), tr(`Its words move to ${into.name}. No words are deleted.`, `단어는 ${into.name}(으)로 옮겨져요. 단어는 삭제되지 않아요.`), [
+    { text: tr('Cancel', '취소'), style: 'cancel' },
+    { text: tr('Delete set', '세트 삭제'), style: 'destructive', onPress: () => {
+      const restore = deleteSet(x.id);
+      if (restore) offerUndo(tr(`Deleted ${x.name}`, `${x.name} 삭제됨`), restore);
+      refresh();
+      onDeleted?.();
+    } },
+  ]);
+
+  return [
+    words.length ? [{ label: tr('Write with this set', '이 세트로 글쓰기'), icon: 'square.and.pencil', run: () => nav.push({ pathname: '/write', params: { group: group.id, set: x.id } }) }] : [],
+    [
+      ...(words.length ? [{
+        label: tr('Mark all as', '모두 다음으로 표시'), icon: 'tag' as const,
+        items: TRACKS.map((t) => ({ label: t.label, checked: words.every((w) => (w.track ?? 'keep') === t.value), run: () => markTrack(ctx, ids, t.value) })),
+        openSheet: () => trackMenu(ctx, ids, tr(`Mark all of ${x.name} as…`, `${x.name} 전체를 다음으로 표시…`)),
+      }] : []),
+      { label: tr('Edit set', '세트 수정'), icon: 'pencil', items: [
+        { label: tr('Rename', '이름 바꾸기'), icon: 'character.cursor.ibeam', run: rename },
+        ...(i > 0 ? [{ label: tr('Move up', '위로 이동'), icon: 'arrow.up' as const, run: () => move('up') }] : []),
+        ...(i < own.length - 1 ? [{ label: tr('Move down', '아래로 이동'), icon: 'arrow.down' as const, run: () => move('down') }] : []),
+      ] },
+    ],
+    into ? [{ label: tr('Delete set', '세트 삭제'), icon: 'trash', destructive: true, run: remove }] : [],
+  ];
 }

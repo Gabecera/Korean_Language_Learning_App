@@ -11,6 +11,7 @@ import { AuroraBackground } from '../../components/glass/aurora-background';
 import { Glass } from '../../components/glass/glass';
 import { GlowButton } from '../../components/glass/glow-button';
 import { useReduceMotion } from '../../components/glass/accessibility';
+import { DropMenu } from '../../components/drop-menu';
 import { UndoToast } from '../../components/undo-toast';
 import { OfflineLine, useOfflineSnapshot, wordsOffline } from '../../components/offline-status';
 import { WordsScreen } from '../../components/course/words-screen';
@@ -32,6 +33,7 @@ import { allTricky, forgetTricky } from '../../lib/tricky';
 import { offerUndo } from '../../lib/undo';
 import { writingCount } from '../../lib/writing';
 import { setMenu, type CourseCtx } from '../../lib/course-menus';
+import { menuSheet, type MenuItem, type MenuSections } from '../../lib/menu-items';
 import { josa, shortDate, t } from '../../lib/i18n';
 import { answerAfterEnd, courseStatus } from '../../lib/course-state';
 import { Text } from '@/components/ui/text';
@@ -217,42 +219,47 @@ export default function GroupScreen() {
     );
   }
 
-  // A unit's ⋯ (u = null: "Not in a unit", which only has Tricky words and Write)
-  function unitMenu(u: Unit | null, index: number, name: string, words: Word[]) {
+  // A unit's ••• (u = null: "Not in a unit", which only has Tricky words and Write). Choices that can't be used are left out.
+  function unitMenu(u: Unit | null, index: number, words: Word[]): MenuSections {
     const key = u ? u.id : 'none';
     const trickyN = words.filter((w) => tricky.get(w.id)?.status === 'tricky').length;
-    const items: { label: string; run: () => void; disabled?: boolean; destructive?: boolean }[] = [];
-    if (trickyN) items.push({ label: t(`Tricky words (${trickyN})`, `어려운 단어 (${trickyN})`), run: () => nav.push({ pathname: '/tricky', params: { group: group!.id, unit: key } }) });
-    if (words.length) items.push({ label: t('Write with these words', '이 단어로 글쓰기'), run: () => nav.push({ pathname: '/write', params: { group: group!.id, unit: key } }) });
-    if (u) {
-      items.push(
-        { label: t('Rename', '이름 바꾸기'), run: () => Alert.prompt(t('Rename unit', '단원 이름 바꾸기'), undefined, [
-          { text: t('Cancel', '취소'), style: 'cancel' },
-          { text: t('Save', '저장'), onPress: (v?: string) => { renameUnit(u.id, v ?? ''); refresh(); } },
-        ], 'plain-text', u.name) },
-        { label: u.book ? t(`Book: ${u.book}`, `교재: ${u.book}`) : t('Set book…', '교재 지정…'), run: () => bookMenu(u) },
-        { label: t('Set quiz date', '퀴즈 날짜 지정'), run: () => {
-          setDraftDate(new Date(unitQuiz(group!.id, u.id)?.date ?? Date.now() + 24 * 60 * 60 * 1000));
-          setDating(u.id);
-        } },
-        { label: t('Move up', '위로 이동'), disabled: index === 0, run: () => { moveUnit(u.id, 'up'); refresh(); } },
-        { label: t('Move down', '아래로 이동'), disabled: index === units.length - 1, run: () => { moveUnit(u.id, 'down'); refresh(); } },
-        { label: t('Delete unit', '단원 삭제'), destructive: true, run: () => {
-          const quizzes = examsOnlyFor(u.id).length;
-          const also = quizzes ? t(` Its quiz${quizzes > 1 ? 'zes' : ''} will be deleted too.`, ' 이 단원의 퀴즈도 삭제돼요.') : '';
-          Alert.alert(t(`Delete ${u.name}?`, `${u.name}을(를) 삭제할까요?`), t(`Its words move to “Not in a unit”. No words are deleted.${also}`, `단어는 “단원 없음”으로 옮겨져요. 단어는 삭제되지 않아요.${also}`), [
-            { text: t('Cancel', '취소'), style: 'cancel' },
-            { text: t('Delete unit', '단원 삭제'), style: 'destructive', onPress: () => { deleteUnit(u.id); refresh(); } },
-          ]);
-        } },
-      );
-    }
-    const at = (test: (x: (typeof items)[number]) => boolean | undefined) => items.flatMap((x, i) => (test(x) ? [i] : []));
-    ActionSheetIOS.showActionSheetWithOptions(
-      { title: name, options: [...items.map((x) => x.label), t('Cancel', '취소')], cancelButtonIndex: items.length,
-        destructiveButtonIndex: at((x) => x.destructive), disabledButtonIndices: at((x) => x.disabled) },
-      (i) => items[i]?.run(),
-    );
+    const practice: MenuItem[] = [];
+    if (trickyN) practice.push({ label: t(`Tricky words (${trickyN})`, `어려운 단어 (${trickyN})`), icon: 'exclamationmark.triangle', run: () => nav.push({ pathname: '/tricky', params: { group: group!.id, unit: key } }) });
+    if (words.length) practice.push({ label: t('Write with these words', '이 단어로 글쓰기'), icon: 'square.and.pencil', run: () => nav.push({ pathname: '/write', params: { group: group!.id, unit: key } }) });
+    if (!u) return [practice];
+
+    const move = (way: 'up' | 'down') => { moveUnit(u.id, way); refresh(); };
+    const rename = () => Alert.prompt(t('Rename unit', '단원 이름 바꾸기'), undefined, [
+      { text: t('Cancel', '취소'), style: 'cancel' },
+      { text: t('Save', '저장'), onPress: (v?: string) => { renameUnit(u.id, v ?? ''); refresh(); } },
+    ], 'plain-text', u.name);
+    const quizDate = () => {
+      setDraftDate(new Date(unitQuiz(group!.id, u.id)?.date ?? Date.now() + 24 * 60 * 60 * 1000));
+      setDating(u.id);
+    };
+    const remove = () => {
+      const quizzes = examsOnlyFor(u.id).length;
+      const also = quizzes ? t(` Its quiz${quizzes > 1 ? 'zes' : ''} will be deleted too.`, ' 이 단원의 퀴즈도 삭제돼요.') : '';
+      Alert.alert(t(`Delete ${u.name}?`, `${u.name}을(를) 삭제할까요?`), t(`Its words move to “Not in a unit”. No words are deleted.${also}`, `단어는 “단원 없음”으로 옮겨져요. 단어는 삭제되지 않아요.${also}`), [
+        { text: t('Cancel', '취소'), style: 'cancel' },
+        { text: t('Delete unit', '단원 삭제'), style: 'destructive', onPress: () => { deleteUnit(u.id); refresh(); } },
+      ]);
+    };
+
+    const edit: MenuItem[] = [
+      { label: t('Rename', '이름 바꾸기'), icon: 'character.cursor.ibeam', run: rename },
+      { label: u.book ? t(`Book: ${u.book}`, `교재: ${u.book}`) : t('Set book…', '교재 지정…'), icon: 'book.closed', run: () => bookMenu(u) },
+    ];
+    if (index > 0) edit.push({ label: t('Move up', '위로 이동'), icon: 'arrow.up', run: () => move('up') });
+    if (index < units.length - 1) edit.push({ label: t('Move down', '아래로 이동'), icon: 'arrow.down', run: () => move('down') });
+    return [
+      practice,
+      [
+        { label: t('Set quiz date', '퀴즈 날짜 지정'), icon: 'calendar', run: quizDate },
+        { label: t('Edit unit', '단원 수정'), icon: 'pencil', items: edit },
+      ],
+      [{ label: t('Delete unit', '단원 삭제'), icon: 'trash', destructive: true, run: remove }],
+    ];
   }
 
   // ---------- Exams ----------
@@ -307,11 +314,12 @@ export default function GroupScreen() {
     const tone = examTone(e);
     const p = proj.get(e.id);
     const misses = canMarkMisses(e) ? markedMisses(e.id).size : -1;
+    const perfect = misses === 0 && realScore(e) === 1; // a typed 100%, or a quiz's "I didn't miss any": nothing to mark
     return (
       <PathRow key={e.id} first={first} last={last} node={<FlagNode tone={tone} />}>
         <ExamFlag title={examHeading(e)} line={examLine(e)} tone={tone}
           onPress={() => (p ? nav.push({ pathname: '/exam-details', params: { id: e.id } }) : nav.push({ pathname: '/exam', params: { group: group.id, id: e.id } }))}
-          extra={misses >= 0 ? (
+          extra={misses >= 0 && !perfect ? (
             <View style={{ flexDirection: 'row' }}>
               <PathPill icon="xmark.circle" label={misses ? t(`Missed ${misses}`, `틀린 단어 ${misses}개`) : t('Mark missed', '틀린 단어 표시')} accessibilityLabel={t(`Mark the words you missed on ${e.name}`, `${e.name}에서 틀린 단어 표시`)}
                 onPress={() => nav.push({ pathname: '/quiz-misses', params: { exam: e.id } })} />
@@ -334,7 +342,7 @@ export default function GroupScreen() {
     return (
       <SetCard key={x.id} name={x.name} sub={sub} share={hw.length ? done / hw.length : 0} resume={resume}
         onPress={() => nav.push({ pathname: '/set/[id]', params: { id: x.id, group: group.id } })}
-        onLongPress={() => setMenu(ctx, x)} />
+        onLongPress={() => menuSheet(x.name, setMenu(ctx, x))} />
     );
   };
 
@@ -374,10 +382,9 @@ export default function GroupScreen() {
               <Text style={{ ...textStyle.note, color: c.textSecondary }}>{t(`${words.length} word${words.length === 1 ? '' : 's'}`, `단어 ${words.length}개`)}{own.length > 1 ? t(` · ${setsDone} of ${own.length} sets done`, ` · 세트 ${own.length}개 중 ${setsDone}개 완료`) : ''}</Text>
             </Pressable>
             {(u || words.length > 0) && (
-              <Pressable onPress={() => unitMenu(u, index, name, words)} hitSlop={6} accessibilityRole="button" accessibilityLabel={t(`${name} options`, `${name} 옵션`)}
-                style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip, opacity: pressed ? 0.6 : 1 })}>
-                <SymbolView name="ellipsis" size={16} weight="semibold" tintColor={c.ink} />
-              </Pressable>
+              <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip }}>
+                <DropMenu sections={unitMenu(u, index, words)} accessibilityLabel={t(`${name} options`, `${name} 옵션`)} />
+              </View>
             )}
           </View>
 

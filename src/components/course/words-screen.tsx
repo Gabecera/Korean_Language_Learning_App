@@ -10,6 +10,7 @@ import { AuroraBackground } from '../glass/aurora-background';
 import { Glass } from '../glass/glass';
 import { GlowButton } from '../glass/glow-button';
 import { TRACKS } from '../track-picker';
+import { DropMenu } from '../drop-menu';
 import { UndoToast } from '../undo-toast';
 import { OfflineLine, useOfflineSnapshot, wordsOffline } from '../offline-status';
 import { getGroups, inNoUnit, inSet, originalWord } from '../../lib/groups';
@@ -200,9 +201,8 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
           {title}
         </Text>
         {set && userGroup ? (
-          <Glass radius={20} onPress={() => setMenu(ctx, set, () => nav.back())} accessibilityRole="button" accessibilityLabel={t(`${set.name} options`, `${set.name} 옵션`)} hitSlop={8}
-            style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
-            <SymbolView name="ellipsis" size={16} weight="semibold" tintColor={c.ink} />
+          <Glass radius={20} style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+            <DropMenu sections={setMenu(ctx, set, () => nav.back())} accessibilityLabel={t(`${set.name} options`, `${set.name} 옵션`)} />
           </Glass>
         ) : (
           <Glass radius={20} onPress={() => nav.push({ pathname: '/add-words', params: { group: group.id, ...(unit ? { unit: unit.id } : {}) } })}
