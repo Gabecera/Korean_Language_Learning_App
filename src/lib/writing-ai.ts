@@ -178,9 +178,17 @@ export function sentenceWith(text: string, corrections: Correction[], word: stri
   return splitSentences(correctedText(text, corrections)).map((s) => s.trim()).find((s) => usesWord(s, word)) ?? null;
 }
 
-export type TryStats = { corrections: number; right: number; total: number; topik: string };
+// The level, or null when the check couldn't really judge one ("Not assessable", "TOPIK 2 (sample too short to judge)")
+const NO_LEVEL = /assess|judge|too short|not enough|insufficient|not applicable|n\/a|unable|cannot|can['’]t|어려|없|부족|짧|불가/i;
+export function realLevel(f: Feedback): { topik: string; sogang: string | null; comment: string } | null {
+  const { topik = '', sogang = '', comment = '' } = f.level ?? {};
+  if (!/TOPIK\D*[1-6]/i.test(topik) || NO_LEVEL.test(topik)) return null;
+  return { topik, sogang: /\d/.test(sogang) && !NO_LEVEL.test(sogang) ? sogang : null, comment };
+}
+
+export type TryStats = { corrections: number; right: number; total: number; topik: string | null };
 function tryStats(f: Feedback, total: number): TryStats {
-  return { corrections: f.corrections.length, right: f.words.filter((w) => w.used && w.correct).length, total, topik: f.level.topik };
+  return { corrections: f.corrections.length, right: f.words.filter((w) => w.used && w.correct).length, total, topik: realLevel(f)?.topik ?? null };
 }
 
 // Write again: this try next to the one before it (both checked), else null

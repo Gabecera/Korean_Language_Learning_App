@@ -16,7 +16,7 @@ import { nav } from '../lib/nav';
 import { pushQueue } from '../lib/sync';
 import { offerUndo } from '../lib/undo';
 import { listUnits } from '../lib/user-words';
-import { feedbackFor } from '../lib/writing-ai';
+import { feedbackFor, realLevel } from '../lib/writing-ai';
 import { locale, t as tr } from '../lib/i18n';
 import { courseWriteHref, deleteEntry, listEntries, writeAgain, writeHref, type WritingEntry } from '../lib/writing';
 import { Text } from '@/components/ui/text';
@@ -75,7 +75,8 @@ export default function WritingListScreen() {
     const used = e.words.filter((w) => usesWord(e.text, w.word)).length;
     const notes = e.checks?.notes.filter((n) => n.level === 'error').length ?? 0;
     const firstLine = e.text.trim().split('\n')[0] || tr('(empty)', '(비어 있음)');
-    const level = e.status === 'checked' ? feedbackFor(e.id)?.level.topik : null;
+    const feedback = e.status === 'checked' ? feedbackFor(e.id) : null;
+    const level = feedback && realLevel(feedback)?.topik;
     const details = [
       e.status === 'waiting' ? tr('Waiting for AI check', 'AI 확인 대기 중') : e.status === 'checked' ? tr(`Checked${level ? ` · ${level}` : ''}`, `확인됨${level ? ` · ${level}` : ''}`) : null,
       tr(`${used}/${e.words.length} words`, `단어 ${used}/${e.words.length}개`),

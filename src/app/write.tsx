@@ -10,6 +10,7 @@ import { useTheme } from '../constants/colors';
 import { AuroraBackground } from '../components/glass/aurora-background';
 import { GlowButton } from '../components/glass/glow-button';
 import { CloseButton, capsule, chipStyle, chipText } from '../components/glass/form';
+import { FeedbackPage } from '../components/writing/feedback-page';
 import { UndoToast } from '../components/undo-toast';
 import type { Word } from '../data/words';
 import { holdAudioSession } from '../lib/audio-mode';
@@ -23,9 +24,7 @@ import { variantsFor } from '../lib/server-audio';
 import { pushQueue } from '../lib/sync';
 import { offerUndo } from '../lib/undo';
 import { getSet, isUserWord } from '../lib/user-words';
-import {
-  addSuggestedWord, alreadyHave, checkError, compareWithLast, exampleFromWriting, feedbackFor, markCorrections, requestCheck, sentenceWith, trickyFromCheck, type Feedback, type SuggestedWord,
-} from '../lib/writing-ai';
+import { checkError, exampleFromWriting, feedbackFor, requestCheck, sentenceWith, type Feedback } from '../lib/writing-ai';
 import { runChecks, type WritingStyle } from '../lib/writing-check';
 import {
   finishEntry, getEntry, leaveDraft, saveDraft, startOrResume, writeAgain, type ChipWord, type WritingEntry,
@@ -40,8 +39,7 @@ import { textStyle, font } from '@/constants/typography';
 // Word chips turn green once the text uses the word (any form, lib/korean-match.ts). The checks
 // under the box are offline rules (lib/writing-check.ts). Saved 0.5 s after you stop typing.
 // Check my writing (Part 2, lib/writing-ai.ts): the piece waits for its AI check (sent when
-// online), then shows the feedback: corrections in the text, word results, a natural version,
-// level and next steps. Finish without checking keeps Part 1's offline-only finish.
+// online), then shows the feedback page instead (components/writing/feedback-page.tsx). Finish without checking keeps Part 1's offline-only finish.
 // Learning loop (Part 3): a chip's details offer your corrected sentence as the word's example
 // (words added in the app), wrong words joined tricky words (lib/writing-ai.ts), WORDS TO ADD opens
 // Add words, and a Write again try is compared with the one before.
@@ -94,8 +92,6 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
   const [status, setStatus] = useState(start.status);
   const [feedback, setFeedback] = useState<Feedback | null>(() => feedbackFor(start.id));
   const [problem, setProblem] = useState<string | null>(() => checkError(start.id));
-  const [fix, setFix] = useState<number | null>(null); // correction whose details are showing
-  const [showNatural, setShowNatural] = useState(false);
   const [open, setOpen] = useState<string | null>(null); // chip whose details are showing
   const [timer] = useState(() => getCourseSettings(start.groupId).writingTimer);
   const [seconds, setSeconds] = useState(start.secondsSpent);
@@ -259,7 +255,90 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
   const timeUp = timer === 'down' && seconds >= COUNTDOWN;
   const opened = words.find((x) => x.chip.id === open);
 
+  // The AI check's result for a chip
+  const aiResult = (word: string, i: number) => feedback?.words.find((w) => w.word === word) ?? feedback?.words[i] ?? null;
+
   const pill = (on: boolean) => ({ ...chipStyle(c, on), paddingVertical: 7, paddingHorizontal: 14 });
+
+  // The word chips, and the tapped chip's details (on the feedback page: behind "4 of 6 words")
+  const chips = (
+    <>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {words.map(({ chip }, i) => {
+          // After the AI check: green = used correctly, slate = used but something's off
+          const ai = aiResult(chip.word, i);
+          const used = ai ? ai.used : usesWord(text, chip.word);
+          const wrong = !!ai && ai.used && !ai.correct;
+          const tint = wrong ? c.amberText : used ? c.goodText : c.ink;
+          const isOpen = open === chip.id;
+          return (
+            <Pressable key={chip.id} onPress={() => setOpen(isOpen ? null : chip.id)}
+              accessibilityLabel={`${chip.word}${wrong ? tr(', used but something’s off', ', 썼지만 뭔가 어색해요') : used ? tr(', used', ', 사용함') : ''}`}
+              style={{
+                flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999,
+                borderWidth: 1, borderColor: isOpen ? c.ink : wrong ? c.amberEdge : used ? c.goodEdge : c.glassEdge,
+                backgroundColor: wrong ? c.amberBg : used ? c.goodBg : c.glassFill,
+              }}>
+              {(used || wrong) && <SymbolView name={wrong ? 'exclamationmark' : 'checkmark'} size={12} tintColor={tint} />}
+              <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: used || wrong ? tint : c.ink }}>{chip.word}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {/* The tapped chip: meaning, example, listen */}
+      {opened && (
+        <View style={{ backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.glassEdge, borderRadius: 18, borderCurve: 'continuous', padding: 14, gap: 8 }}>
+          {opened.word ? (
+            <>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{opened.word.word}</Text>
+                <Pressable onPress={() => listen(opened.word!, 'word')} hitSlop={8} accessibilityLabel={tr('Play the word', '단어 듣기')}>
+                  <SymbolView name="speaker.wave.2.fill" size={18} tintColor={c.ink} />
+                </Pressable>
+                <Text style={{ ...textStyle.small, flex: 1, color: c.textSecondary }} numberOfLines={2}>{opened.word.meaning}</Text>
+              </View>
+              {(() => {
+                const ai = feedback?.words.find((w) => w.word === opened.chip.word);
+                return ai && !!ai.note ? (
+                  <Text style={{ ...textStyle.small, color: ai.used && !ai.correct ? c.amberText : c.textSecondary }}>{ai.note}</Text>
+                ) : null;
+              })()}
+              {!!opened.word.sentenceKo && (
+                <Pressable onPress={() => listen(opened.word!, 'sentence')} style={{ flexDirection: 'row', gap: 8 }} accessibilityLabel={tr('Play the example sentence', '예문 듣기')}>
+                  <SymbolView name="play.circle" size={18} tintColor={c.textSecondary} />
+                  <Text style={{ ...textStyle.sentenceSmall, flex: 1, color: c.ink }}>{opened.word.sentenceKo}</Text>
+                </Pressable>
+              )}
+              {(() => {
+                // After the check: your sentence with the fixes, as this word's new example
+                if (!feedback || !opened.word) return null;
+                const mine = sentenceWith(text, feedback.corrections, opened.chip.word);
+                if (!mine || mine === opened.word.sentenceKo.trim()) return null;
+                const canUse = isUserWord(opened.word.id);
+                return (
+                  <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: c.glassEdge, paddingTop: 8 }}>
+                    <Text style={{ ...textStyle.caption, fontFamily: font.semibold, letterSpacing: 0.5, color: c.textSecondary }}>{tr('YOUR SENTENCE (CORRECTED)', '내 문장 (고친 것)')}</Text>
+                    <Text style={{ ...textStyle.small, color: c.ink }} selectable>{mine}</Text>
+                    {canUse ? (
+                      <Pressable onPress={() => makeExample(opened.word!, mine)}
+                        style={{ alignSelf: 'flex-start', paddingVertical: 7, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1.5, borderColor: c.ink }}>
+                        <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{tr('Use as this word’s example', '이 단어의 예문으로 쓰기')}</Text>
+                      </Pressable>
+                    ) : (
+                      <Text style={{ ...textStyle.note, color: c.textSecondary }}>{tr('Built-in words keep their example for now.', '기본 단어는 지금은 예문을 바꿀 수 없어요.')}</Text>
+                    )}
+                  </View>
+                );
+              })()}
+            </>
+          ) : (
+            <Text style={{ ...textStyle.small, color: c.textSecondary }}>{tr(`${opened.chip.word}: this word was deleted.`, `${opened.chip.word}: 삭제된 단어예요.`)}</Text>
+          )}
+        </View>
+      )}
+    </>
+  );
 
   return (
     <AuroraBackground variant="session" style={{ paddingTop: insets.top }}>
@@ -268,7 +347,9 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
         <CloseButton c={c} onPress={() => nav.back()} />
         <View style={{ flex: 1 }}>
           <Text style={{ ...textStyle.button, color: c.ink }} numberOfLines={1}>{tr('Writing', '글쓰기')}</Text>
-          <Text style={{ ...textStyle.note, color: c.textSecondary }} numberOfLines={1}>{title}</Text>
+          <Text style={{ ...textStyle.note, color: c.textSecondary }} numberOfLines={1}>
+            {finished && feedback ? `${title} · ${style === 'haeyo' ? '해요체' : '한다체'} · ${new Date(start.createdAt).toLocaleDateString(locale())}` : title}
+          </Text>
         </View>
         {timer !== 'off' && !finished && (
           <Text style={{ ...textStyle.small, fontFamily: font.semibold, fontVariant: ['tabular-nums'], color: timeUp ? c.amberText : c.textSecondary }}>
@@ -280,336 +361,119 @@ function Writer({ start, onAgain }: { start: WritingEntry; onAgain: (e: WritingE
         </Pressable>
       </View>
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: insets.bottom + 24 }} keyboardShouldPersistTaps="handled">
-          {/* Style */}
-          {!finished ? (
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {(['haeyo', 'handa'] as const).map((s) => (
-                <Pressable key={s} onPress={() => setStyle(s)} style={pill(style === s)} accessibilityState={{ selected: style === s }}>
-                  <Text style={chipText(c, style === s)}>{s === 'haeyo' ? '해요체' : '한다체'}</Text>
-                </Pressable>
-              ))}
-              <Text style={{ ...textStyle.note, alignSelf: 'center', color: c.textSecondary, marginLeft: 4 }}>
-                {start.format === 'paragraph' ? tr('3–5 sentences', '3–5문장') : tr('One sentence per word', '단어마다 한 문장')}
-              </Text>
-            </View>
-          ) : (
-            <Text style={{ ...textStyle.note, color: c.textSecondary }}>
-              {style === 'haeyo' ? '해요체' : '한다체'} · {tr(`${Math.max(1, Math.round(seconds / 60))} min`, `${Math.max(1, Math.round(seconds / 60))}분`)} · {new Date(start.createdAt).toLocaleDateString(locale())}
-            </Text>
-          )}
-
-          {/* Word chips */}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {words.map(({ chip }, i) => {
-              // After the AI check: green = used correctly, red = used but something's off
-              const ai = feedback?.words.find((w) => w.word === chip.word) ?? feedback?.words[i] ?? null;
-              const used = ai ? ai.used : usesWord(text, chip.word);
-              const wrong = !!ai && ai.used && !ai.correct;
-              const tint = wrong ? c.amberText : used ? c.goodText : c.ink;
-              const isOpen = open === chip.id;
-              return (
-                <Pressable key={chip.id} onPress={() => setOpen(isOpen ? null : chip.id)}
-                  accessibilityLabel={`${chip.word}${wrong ? tr(', used but something’s off', ', 썼지만 뭔가 어색해요') : used ? tr(', used', ', 사용함') : ''}`}
-                  style={{
-                    flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999,
-                    borderWidth: 1, borderColor: isOpen ? c.ink : wrong ? c.amberEdge : used ? c.goodEdge : c.glassEdge,
-                    backgroundColor: wrong ? c.amberBg : used ? c.goodBg : c.glassFill,
-                  }}>
-                  {(used || wrong) && <SymbolView name={wrong ? 'exclamationmark' : 'checkmark'} size={12} tintColor={tint} />}
-                  <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: used || wrong ? tint : c.ink }}>{chip.word}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {/* The tapped chip: meaning, example, listen */}
-          {opened && (
-            <View style={{ backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.glassEdge, borderRadius: 18, borderCurve: 'continuous', padding: 14, gap: 8 }}>
-              {opened.word ? (
-                <>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{opened.word.word}</Text>
-                    <Pressable onPress={() => listen(opened.word!, 'word')} hitSlop={8} accessibilityLabel={tr('Play the word', '단어 듣기')}>
-                      <SymbolView name="speaker.wave.2.fill" size={18} tintColor={c.ink} />
-                    </Pressable>
-                    <Text style={{ ...textStyle.small, flex: 1, color: c.textSecondary }} numberOfLines={2}>{opened.word.meaning}</Text>
-                  </View>
-                  {(() => {
-                    const ai = feedback?.words.find((w) => w.word === opened.chip.word);
-                    return ai && !!ai.note ? (
-                      <Text style={{ ...textStyle.small, color: ai.used && !ai.correct ? c.amberText : c.textSecondary }}>{ai.note}</Text>
-                    ) : null;
-                  })()}
-                  {!!opened.word.sentenceKo && (
-                    <Pressable onPress={() => listen(opened.word!, 'sentence')} style={{ flexDirection: 'row', gap: 8 }} accessibilityLabel={tr('Play the example sentence', '예문 듣기')}>
-                      <SymbolView name="play.circle" size={18} tintColor={c.textSecondary} />
-                      <Text style={{ ...textStyle.sentenceSmall, flex: 1, color: c.ink }}>{opened.word.sentenceKo}</Text>
-                    </Pressable>
-                  )}
-                  {(() => {
-                    // After the check: your sentence with the fixes, as this word's new example
-                    if (!feedback || !opened.word) return null;
-                    const mine = sentenceWith(text, feedback.corrections, opened.chip.word);
-                    if (!mine || mine === opened.word.sentenceKo.trim()) return null;
-                    const canUse = isUserWord(opened.word.id);
-                    return (
-                      <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: c.glassEdge, paddingTop: 8 }}>
-                        <Text style={{ ...textStyle.caption, fontFamily: font.semibold, letterSpacing: 0.5, color: c.textSecondary }}>{tr('YOUR SENTENCE (CORRECTED)', '내 문장 (고친 것)')}</Text>
-                        <Text style={{ ...textStyle.small, color: c.ink }} selectable>{mine}</Text>
-                        {canUse ? (
-                          <Pressable onPress={() => makeExample(opened.word!, mine)}
-                            style={{ alignSelf: 'flex-start', paddingVertical: 7, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1.5, borderColor: c.ink }}>
-                            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{tr('Use as this word’s example', '이 단어의 예문으로 쓰기')}</Text>
-                          </Pressable>
-                        ) : (
-                          <Text style={{ ...textStyle.note, color: c.textSecondary }}>{tr('Built-in words keep their example for now.', '기본 단어는 지금은 예문을 바꿀 수 없어요.')}</Text>
-                        )}
-                      </View>
-                    );
-                  })()}
-                </>
-              ) : (
-                <Text style={{ ...textStyle.small, color: c.textSecondary }}>{tr(`${opened.chip.word}: this word was deleted.`, `${opened.chip.word}: 삭제된 단어예요.`)}</Text>
-              )}
-            </View>
-          )}
-
-          {/* The writing box */}
-          {finished && feedback ? (
-            <View style={{ gap: 8 }}>
-              <Text style={{ ...textStyle.body, lineHeight: 30, color: c.ink }}>
-                {markCorrections(text, feedback.corrections).map((part, i) => part.fix === null ? (
-                  <Text key={i}>{part.text}</Text>
-                ) : (
-                  <Text key={i} onPress={() => setFix(fix === part.fix ? null : part.fix)}
-                    style={{ color: c.amberText, textDecorationLine: 'underline', backgroundColor: fix === part.fix ? c.amberBg : 'transparent' }}>
-                    {part.text}
-                  </Text>
-                ))}
-              </Text>
-              {feedback.corrections.length > 0 && (
-                <Text style={{ ...textStyle.note, color: c.textSecondary }}>{tr('Tap an underlined part to see the fix.', '밑줄 친 부분을 누르면 고친 내용을 볼 수 있어요.')}</Text>
-              )}
-            </View>
-          ) : finished ? (
-            <Text style={{ ...textStyle.body, lineHeight: 28, color: c.ink }} selectable>{text}</Text>
-          ) : (
-            <TextInput
-              value={text}
-              onChangeText={setText}
-              multiline
-              placeholder={start.format === 'paragraph' ? tr('Write a short piece with the words.', '단어를 사용해서 짧은 글을 써 보세요.') : tr('Write one sentence for each word.', '단어마다 한 문장씩 써 보세요.')}
-              placeholderTextColor={c.textSecondary}
-              autoCorrect={false}
-              spellCheck={false}
-              autoCapitalize="none"
-              style={{
-                ...textStyle.body,
-                minHeight: 200,
-                lineHeight: 26,
-                color: c.ink,
-                textAlignVertical: 'top',
-                borderWidth: 1,
-                borderColor: c.glassEdge,
-                borderRadius: 20,
-                borderCurve: 'continuous',
-                padding: 14,
-                backgroundColor: c.glassFill,
-              }}
-            />
-          )}
-
-          {/* Counts */}
-          <Text style={{ ...textStyle.note, color: c.textSecondary }}>
-            {tr(`${checks.chars} character${checks.chars === 1 ? '' : 's'} · ${checks.sentences} sentence${checks.sentences === 1 ? '' : 's'} · ${usedCount}/${words.length} words`, `글자 수 ${checks.chars} · ${checks.sentences}문장 · 단어 ${usedCount}/${words.length}개`)}
-          </Text>
-          {!!checks.length && !!text.trim() && <Text style={{ ...textStyle.small, color: c.textSecondary }}>{checks.length}</Text>}
-
-          {/* Style notes */}
-          {checks.notes.length > 0 && (
-            <View style={{ gap: 8 }}>
-              <Text style={{ ...textStyle.caption, fontFamily: font.semibold, letterSpacing: 0.5, color: c.textSecondary }}>{tr('STYLE NOTES', '문체 메모')}</Text>
-              {checks.notes.map((n) => (
-                <View key={`${n.sentence}-${n.text}`} style={{ borderLeftWidth: 3, borderLeftColor: n.level === 'error' ? c.amberText : c.glassEdge, paddingLeft: 10, gap: 2 }}>
-                  <Text style={{ ...textStyle.small, color: c.ink }}>{n.text}</Text>
-                  <Text style={{ ...textStyle.note, color: n.level === 'error' ? c.amberText : c.textSecondary }}>{n.why}</Text>
-                </View>
-              ))}
-            </View>
-          )}
-
-          {/* AI feedback (Part 2) */}
-          {finished && feedback && <FeedbackView entry={start} feedback={feedback} fix={fix} setFix={setFix} showNatural={showNatural} setShowNatural={setShowNatural} />}
-          {finished && status === 'waiting' && (
-            <View style={{ backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.glassEdge, borderRadius: 18, borderCurve: 'continuous', padding: 14, gap: 6 }}>
-              <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{tr('Waiting for the AI check…', 'AI 확인을 기다리는 중…')}</Text>
-              <Text style={{ ...textStyle.small, color: c.textSecondary }}>
-                {problem ?? tr('Usually a few seconds. You can close this; the feedback will be here when you come back.', '보통 몇 초 걸려요. 닫아도 돼요. 다시 오면 피드백이 여기 있을 거예요.')}
-              </Text>
-            </View>
-          )}
-
-          {/* Buttons */}
-          {finished ? (
-            <View style={{ gap: 10, marginTop: 8 }}>
-              <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.goodText }}>{tr('Saved ✓', '저장됨 ✓')}</Text>
-              {status === 'finished' && (
-                <>
-                  {!!problem && <Text style={{ ...textStyle.small, color: c.amberText }}>{problem}</Text>}
-                  <Pressable onPress={checkNow} accessibilityRole="button" style={capsule(c)}>
-                    <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{tr('Check my writing', '글 확인')}</Text>
+      {finished && feedback ? (
+        <FeedbackPage entry={start} text={text} feedback={feedback} chips={chips} used={words.filter((x, i) => aiResult(x.chip.word, i)?.used ?? usesWord(text, x.chip.word)).length}
+          onSpeak={(t) => { stopAudio(); Speech.speak(t, { language: 'ko-KR' }); }} onAgain={again} onDone={() => nav.back()} />
+      ) : (
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+          <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: insets.bottom + 24 }} keyboardShouldPersistTaps="handled">
+            {/* Style */}
+            {!finished ? (
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {(['haeyo', 'handa'] as const).map((s) => (
+                  <Pressable key={s} onPress={() => setStyle(s)} style={pill(style === s)} accessibilityState={{ selected: style === s }}>
+                    <Text style={chipText(c, style === s)}>{s === 'haeyo' ? '해요체' : '한다체'}</Text>
                   </Pressable>
-                </>
-              )}
-              <GlowButton label={tr('Write again with these words', '이 단어로 다시 쓰기')} onPress={again} />
-              {!!feedback && <Text style={{ ...textStyle.note, color: c.textSecondary, textAlign: 'center' }}>{tr('The feedback stays hidden while you write. After its check, you’ll see how the two tries compare.', '쓰는 동안에는 피드백이 숨겨져요. 확인이 끝나면 두 번의 시도를 비교해서 보여 줘요.')}</Text>}
-              <Pressable onPress={() => nav.back()} accessibilityRole="button" style={capsule(c)}>
-                <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{tr('Done', '완료')}</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <View style={{ gap: 4, marginTop: 8 }}>
-              <GlowButton label={tr('Check my writing', '글 확인')} onPress={() => finish(true)} disabled={!text.trim()} />
-              <Pressable onPress={() => finish(false)} disabled={!text.trim()} hitSlop={6} style={{ alignItems: 'center', paddingVertical: 10 }}>
-                <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.textSecondary }}>{tr('Finish without checking', '확인 없이 마치기')}</Text>
-              </Pressable>
-            </View>
-          )}
-          {!finished && <Text style={{ ...textStyle.note, color: c.textSecondary, textAlign: 'center' }}>{tr('Your draft saves as you type. Close it any time.', '쓰는 동안 자동으로 저장돼요. 언제든 닫아도 돼요.')}</Text>}
-        </ScrollView>
-      </KeyboardAvoidingView>
+                ))}
+                <Text style={{ ...textStyle.note, alignSelf: 'center', color: c.textSecondary, marginLeft: 4 }}>
+                  {start.format === 'paragraph' ? tr('3–5 sentences', '3–5문장') : tr('One sentence per word', '단어마다 한 문장')}
+                </Text>
+              </View>
+            ) : (
+              <Text style={{ ...textStyle.note, color: c.textSecondary }}>
+                {style === 'haeyo' ? '해요체' : '한다체'} · {tr(`${Math.max(1, Math.round(seconds / 60))} min`, `${Math.max(1, Math.round(seconds / 60))}분`)} · {new Date(start.createdAt).toLocaleDateString(locale())}
+              </Text>
+            )}
+
+            {chips}
+
+            {/* The writing box */}
+            {finished ? (
+              <Text style={{ ...textStyle.body, lineHeight: 28, color: c.ink }} selectable>{text}</Text>
+            ) : (
+              <TextInput
+                value={text}
+                onChangeText={setText}
+                multiline
+                placeholder={start.format === 'paragraph' ? tr('Write a short piece with the words.', '단어를 사용해서 짧은 글을 써 보세요.') : tr('Write one sentence for each word.', '단어마다 한 문장씩 써 보세요.')}
+                placeholderTextColor={c.textSecondary}
+                autoCorrect={false}
+                spellCheck={false}
+                autoCapitalize="none"
+                style={{
+                  ...textStyle.body,
+                  minHeight: 200,
+                  lineHeight: 26,
+                  color: c.ink,
+                  textAlignVertical: 'top',
+                  borderWidth: 1,
+                  borderColor: c.glassEdge,
+                  borderRadius: 20,
+                  borderCurve: 'continuous',
+                  padding: 14,
+                  backgroundColor: c.glassFill,
+                }}
+              />
+            )}
+
+            {/* Counts */}
+            <Text style={{ ...textStyle.note, color: c.textSecondary }}>
+              {tr(`${checks.chars} character${checks.chars === 1 ? '' : 's'} · ${checks.sentences} sentence${checks.sentences === 1 ? '' : 's'} · ${usedCount}/${words.length} words`, `글자 수 ${checks.chars} · ${checks.sentences}문장 · 단어 ${usedCount}/${words.length}개`)}
+            </Text>
+            {!!checks.length && !!text.trim() && <Text style={{ ...textStyle.small, color: c.textSecondary }}>{checks.length}</Text>}
+
+            {/* Style notes */}
+            {checks.notes.length > 0 && (
+              <View style={{ gap: 8 }}>
+                <Text style={{ ...textStyle.caption, fontFamily: font.semibold, letterSpacing: 0.5, color: c.textSecondary }}>{tr('STYLE NOTES', '문체 메모')}</Text>
+                {checks.notes.map((n) => (
+                  <View key={`${n.sentence}-${n.text}`} style={{ borderLeftWidth: 3, borderLeftColor: n.level === 'error' ? c.amberText : c.glassEdge, paddingLeft: 10, gap: 2 }}>
+                    <Text style={{ ...textStyle.small, color: c.ink }}>{n.text}</Text>
+                    <Text style={{ ...textStyle.note, color: n.level === 'error' ? c.amberText : c.textSecondary }}>{n.why}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            {finished && status === 'waiting' && (
+              <View style={{ backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.glassEdge, borderRadius: 18, borderCurve: 'continuous', padding: 14, gap: 6 }}>
+                <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{tr('Waiting for the AI check…', 'AI 확인을 기다리는 중…')}</Text>
+                <Text style={{ ...textStyle.small, color: c.textSecondary }}>
+                  {problem ?? tr('Usually a few seconds. You can close this; the feedback will be here when you come back.', '보통 몇 초 걸려요. 닫아도 돼요. 다시 오면 피드백이 여기 있을 거예요.')}
+                </Text>
+              </View>
+            )}
+
+            {/* Buttons */}
+            {finished ? (
+              <View style={{ gap: 10, marginTop: 8 }}>
+                <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.goodText }}>{tr('Saved ✓', '저장됨 ✓')}</Text>
+                {status === 'finished' && (
+                  <>
+                    {!!problem && <Text style={{ ...textStyle.small, color: c.amberText }}>{problem}</Text>}
+                    <Pressable onPress={checkNow} accessibilityRole="button" style={capsule(c)}>
+                      <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{tr('Check my writing', '글 확인')}</Text>
+                    </Pressable>
+                  </>
+                )}
+                <GlowButton label={tr('Write again with these words', '이 단어로 다시 쓰기')} onPress={again} />
+                <Pressable onPress={() => nav.back()} accessibilityRole="button" style={capsule(c)}>
+                  <Text style={{ ...textStyle.body, fontFamily: font.semibold, color: c.ink }}>{tr('Done', '완료')}</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <View style={{ gap: 4, marginTop: 8 }}>
+                <GlowButton label={tr('Check my writing', '글 확인')} onPress={() => finish(true)} disabled={!text.trim()} />
+                <Pressable onPress={() => finish(false)} disabled={!text.trim()} hitSlop={6} style={{ alignItems: 'center', paddingVertical: 10 }}>
+                  <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.textSecondary }}>{tr('Finish without checking', '확인 없이 마치기')}</Text>
+                </Pressable>
+              </View>
+            )}
+            {!finished && <Text style={{ ...textStyle.note, color: c.textSecondary, textAlign: 'center' }}>{tr('Your draft saves as you type. Close it any time.', '쓰는 동안 자동으로 저장돼요. 언제든 닫아도 돼요.')}</Text>}
+          </ScrollView>
+        </KeyboardAvoidingView>
+      )}
       <UndoToast at="top" />
     </AuroraBackground>
-  );
-}
-
-// The AI check's feedback: overall note, the tapped correction, all corrections, natural
-// version (▶ = iPhone Korean voice), level and next steps
-function FeedbackView({ entry, feedback: f, fix, setFix, showNatural, setShowNatural }: {
-  entry: WritingEntry; feedback: Feedback; fix: number | null; setFix: (i: number | null) => void; showNatural: boolean; setShowNatural: (v: boolean) => void;
-}) {
-  const c = useTheme();
-  const [tricky] = useState(() => trickyFromCheck(entry.id));
-  const [compare] = useState(() => compareWithLast(entry.id));
-  // WORDS TO ADD: where each suggestion already is (group name), refreshed after Add / Undo
-  const haveNow = () => new Map((f.new_words ?? []).map((w) => [w.word, alreadyHave(w.word)] as const));
-  const [have, setHave] = useState(haveNow);
-
-  function addWord(w: SuggestedWord) {
-    const undo = addSuggestedWord(entry.groupId, entry.unitId, w);
-    if (!undo) {
-      // An older check without an example sentence: finish it on Add words
-      nav.push({ pathname: '/add-words', params: { group: entry.groupId, word: w.word, meaning: w.meaning, ...(entry.unitId ? { unit: entry.unitId } : {}) } });
-      return;
-    }
-    void pushQueue();
-    setHave(haveNow());
-    offerUndo(tr(`Added ${w.word}`, `${w.word} 추가됨`), () => { undo(); void pushQueue(); setHave(haveNow()); });
-  }
-  const label = { ...textStyle.caption, fontFamily: font.semibold, letterSpacing: 0.5, color: c.textSecondary } as const;
-  const TYPE: Record<string, string> = { grammar: tr('Grammar', '문법'), 'word choice': tr('Word choice', '어휘 선택'), spacing: tr('Spacing', '띄어쓰기'), style: tr('Style', '문체'), spelling: tr('Spelling', '맞춤법') };
-  const item = (i: number) => {
-    const x = f.corrections[i];
-    const on = fix === i;
-    return (
-      <Pressable key={i} onPress={() => setFix(on ? null : i)}
-        style={{ borderLeftWidth: 3, borderLeftColor: on ? c.amberText : c.glassEdge, paddingLeft: 10, gap: 2 }}>
-        <Text style={{ ...textStyle.small, color: c.ink }}>
-          <Text style={{ color: c.amberText, textDecorationLine: 'line-through' }}>{x.original}</Text>
-          {'  →  '}
-          <Text style={{ color: c.goodText, fontWeight: '600' }}>{x.fixed}</Text>
-        </Text>
-        <Text style={{ ...textStyle.note, color: c.textSecondary }}>{TYPE[x.type] ?? x.type} · {x.reason}</Text>
-      </Pressable>
-    );
-  };
-  return (
-    <View style={{ gap: 14 }}>
-      {fix !== null && f.corrections[fix] && (
-        <View style={{ backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.glassEdge, borderRadius: 18, borderCurve: 'continuous', padding: 14 }}>{item(fix)}</View>
-      )}
-      {compare && (
-        <View style={{ backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.glassEdge, borderRadius: 18, borderCurve: 'continuous', padding: 14, gap: 6 }}>
-          <Text style={label}>{tr('LAST TRY → THIS TRY', '지난번 → 이번')}</Text>
-          {([
-            [tr('Corrections', '고친 곳'), compare.before.corrections, compare.after.corrections, compare.after.corrections < compare.before.corrections],
-            [tr('Words used right', '바르게 쓴 단어'), `${compare.before.right}/${compare.before.total}`, `${compare.after.right}/${compare.after.total}`, compare.after.right > compare.before.right],
-            [tr('Level', '수준'), compare.before.topik, compare.after.topik, false],
-          ] as const).map(([name, a, b, better]) => (
-            <View key={name} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-              <Text style={{ ...textStyle.small, color: c.textSecondary }}>{name}</Text>
-              <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: better ? c.goodText : c.ink, fontVariant: ['tabular-nums'] }}>{a} → {b}</Text>
-            </View>
-          ))}
-        </View>
-      )}
-      {!!f.summary && <Text style={{ ...textStyle.small, color: c.ink, lineHeight: 22 }}>{f.summary}</Text>}
-      {tricky.length > 0 && (
-        <Text style={{ ...textStyle.small, color: c.amberText }}>{tr(`Added to tricky words: ${tricky.join(', ')}`, `어려운 단어에 추가됨: ${tricky.join(', ')}`)}</Text>
-      )}
-
-      <Text style={label}>{tr(`CORRECTIONS (${f.corrections.length})`, `고친 곳 (${f.corrections.length})`)}</Text>
-      {f.corrections.length ? <View style={{ gap: 10 }}>{f.corrections.map((_, i) => item(i))}</View>
-        : <Text style={{ ...textStyle.small, color: c.goodText }}>{tr('No mistakes found ✓', '틀린 곳이 없어요 ✓')}</Text>}
-
-      <Pressable onPress={() => setShowNatural(!showNatural)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <SymbolView name={showNatural ? 'chevron.down' : 'chevron.right'} size={11} tintColor={c.textSecondary} />
-        <Text style={label}>{tr('MORE NATURAL VERSION', '더 자연스러운 표현')}</Text>
-      </Pressable>
-      {showNatural && (
-        <View style={{ backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.glassEdge, borderRadius: 18, borderCurve: 'continuous', padding: 14, gap: 8 }}>
-          <Text style={{ ...textStyle.body, lineHeight: 27, color: c.ink }} selectable>{f.natural}</Text>
-          <Pressable onPress={() => { Speech.stop(); Speech.speak(f.natural, { language: 'ko-KR' }); }}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} accessibilityLabel={tr('Listen to the natural version', '자연스러운 표현 듣기')}>
-            <SymbolView name="play.circle.fill" size={20} tintColor={c.ink} />
-            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{tr('Listen', '듣기')}</Text>
-          </Pressable>
-        </View>
-      )}
-
-      <Text style={label}>{tr('LEVEL', '수준')}</Text>
-      <View style={{ gap: 2 }}>
-        <Text style={{ ...textStyle.button, color: c.ink }}>{f.level.topik} · {f.level.sogang}</Text>
-        <Text style={{ ...textStyle.small, color: c.textSecondary }}>{f.level.comment}</Text>
-      </View>
-
-      {!!f.new_words?.length && (
-        <>
-          <Text style={label}>{tr('WORDS TO ADD', '추가할 단어')}</Text>
-          {f.new_words.map((w) => {
-            const where = have.get(w.word);
-            return (
-              <View key={w.word} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={{ ...textStyle.small, color: c.ink }}><Text style={{ fontWeight: '700' }}>{w.word}</Text> · {w.meaning}</Text>
-                  {!!w.example && <Text style={{ ...textStyle.small, color: c.ink }}>{w.example}</Text>}
-                  <Text style={{ ...textStyle.note, color: c.textSecondary }}>{w.why}</Text>
-                </View>
-                {where ? (
-                  <Text style={{ ...textStyle.label, fontFamily: font.semibold, color: c.goodText, maxWidth: 110 }} numberOfLines={2}>{tr(`In ${where} ✓`, `${where}에 있음 ✓`)}</Text>
-                ) : (
-                  <Pressable onPress={() => addWord(w)} hitSlop={6} accessibilityLabel={tr(`Add ${w.word} to my words`, `내 단어에 ${w.word} 추가`)}
-                    style={{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1.5, borderColor: c.ink }}>
-                    <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{tr('Add', '추가')}</Text>
-                  </Pressable>
-                )}
-              </View>
-            );
-          })}
-          <Text style={{ ...textStyle.note, color: c.textSecondary }}>{tr(`Add puts the word in this course${entry.unitId ? ' and unit (today’s set)' : ''}, with this example. Voices and the English come a few minutes later.`, `추가하면 이 예문과 함께 이 과정${entry.unitId ? '과 단원 (오늘 세트)' : ''}에 들어가요. 목소리와 영어는 몇 분 뒤에 와요.`)}</Text>
-        </>
-      )}
-
-      {f.next_steps.length > 0 && (
-        <>
-          <Text style={label}>{tr('NEXT STEP', '다음 단계')}</Text>
-          {f.next_steps.map((t, i) => (
-            <Text key={i} style={{ ...textStyle.small, color: c.ink, lineHeight: 22 }}>• {t}</Text>
-          ))}
-        </>
-      )}
-    </View>
   );
 }
