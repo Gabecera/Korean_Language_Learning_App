@@ -109,6 +109,7 @@ An audio-first spaced-repetition flashcard app for intermediate Korean learners.
 - `node scripts/add-words.mjs [--group "name"]`: reads `words-to-add.txt` (`word, English hint` per line), looks the words up in krdict, writes them to words.json, then runs the two scripts below.
 - `node scripts/translate-sentences.mjs`: fills `sentenceEn` with Cloud Translation v2.
 - `node scripts/generate-audio.mjs`: Chirp 3 HD audio into `assets/audio/<id>/<voice>-word|sentence.mp3`, rewrites the manifest. Throttled to 150 requests/min, stops at 50,000 characters per run unless `--yes`, skips files that exist, trims silence with ffmpeg if installed.
+- `node scripts/fill-course.mjs`: fills a private textbook course (`private/courses/sogang-4.json` → `sogang-4.filled.json`) with one 해요체 example + English per word and the dictionary's 해요체 forms. No flag = only shows the cost; `--send` = the paid run (simulator key `SIM_ANTHROPIC_KEY`, stops at $1); `--dictionary` = forms only, free, slow on purpose (krdict blocks fast lookups). Never run two at once. The `private/` folder is gitignored: its words never go into commits, script output or the simulator.
 - After new audio: `npx expo start --clear` so Metro picks up the assets.
 
 ## Keys and security (important)
