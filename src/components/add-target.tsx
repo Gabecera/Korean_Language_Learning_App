@@ -27,10 +27,11 @@ const read = (groupId: string | null, unitId: string | null) => ({
 });
 
 export function useAddTarget(params: { group?: string; unit?: string }) {
-  // Most recently used first
-  const [recent] = useState(() => new Map(groupSummaries().map((g, i) => [g.id, i] as const)));
+  // Most recently used first; paused ones last, and never picked for you
+  const [summaries] = useState(() => groupSummaries().sort((a, b) => Number(a.paused) - Number(b.paused)));
+  const [recent] = useState(() => new Map(summaries.map((g, i) => [g.id, i] as const)));
   const [pick, setPick] = useState(() => {
-    const groupId = params.group ?? [...recent.keys()].find(isUserGroup) ?? null;
+    const groupId = params.group ?? summaries.find((g) => !g.paused && isUserGroup(g.id))?.id ?? null;
     const unitId = !groupId ? null : params.unit && listUnits(groupId).some((u) => u.id === params.unit) ? params.unit : latestUnitId(groupId);
     return { groupId, unitId, set: 'today' }; // set 'today' = the set started today (made with the first word)
   });

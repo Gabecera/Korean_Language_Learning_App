@@ -608,6 +608,8 @@ async function pauseOnCopy() {
   const was = snapshot(app);
   const undo = app.courseState.pauseCourse(g);
   show('Paused');
+  const lib = app.stats.groupSummaries();
+  console.log(`Library: ${lib.filter((x) => x.paused).length} under Past courses, ${lib.filter((x) => !x.paused).length} under Studying now`);
   console.log(`Tables changed by pausing: ${changedTables(was, snapshot(app)).join(', ')}`);
   undo();
   show('After Undo');

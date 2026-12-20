@@ -9,14 +9,16 @@ import { groupSummaries, type GroupSummary } from '../../lib/stats';
 import { searchItems, searchWords, type FoundItem, type FoundWord } from '../../lib/word-search';
 import { projection } from '../../lib/exam-projection';
 import { nav } from '../../lib/nav';
-import { GroupCard } from '../../components/group-card';
+import { startAgain } from '../../lib/pause-course';
+import { GroupCard, PastCard } from '../../components/group-card';
 import { groupOffline, useOfflineSnapshot } from '../../components/offline-status';
 import { t } from '../../lib/i18n';
 import { Text, TextInput } from '@/components/ui/text';
 import { font, textStyle } from '@/constants/typography';
 
 // The Library tab (glass Part 4a): every group as a solid glass card, with a glass search field.
-// Courses (units or exams) first, then plain word groups, each most recently studied or added first.
+// Two sections: Studying now (courses = units or exams first, then plain folders, each most recently studied or
+// added first) and Past courses (paused: no due number, one button Study again).
 // Searching also finds units, homework sets, exams (tap = opens it) and words in every folder (Korean, 해요체 form or
 // English meaning; tap = Edit word).
 const MAX_WORDS = 50; // more than this = type a little more
@@ -39,9 +41,11 @@ export default function AllGroupsScreen() {
     const data = items.filter((i) => i.kind === kind).map((i): Row => ({ kind: 'item', i }));
     return { key: kind as string, title, count: data.length, data };
   };
+  const studying = shown.filter((g) => !g.paused);
+  const past = shown.filter((g) => g.paused);
   const sections = [
-    { key: 'courses', title: t('Courses', '과정'), count: shown.filter((g) => g.course).length, data: shown.filter((g) => g.course).map((g): Row => ({ kind: 'group', g })) },
-    { key: 'groups', title: t('Folders', '폴더'), count: shown.filter((g) => !g.course).length, data: shown.filter((g) => !g.course).map((g): Row => ({ kind: 'group', g })) },
+    { key: 'studying', title: t('Studying now', '공부하는 중'), count: studying.length, data: [...studying.filter((g) => g.course), ...studying.filter((g) => !g.course)].map((g): Row => ({ kind: 'group', g })) },
+    { key: 'past', title: t('Past courses', '지난 과정'), count: past.length, data: past.map((g): Row => ({ kind: 'group', g })) },
     itemSection('unit', t('Units', '단원')),
     itemSection('set', t('Homework', '숙제')),
     itemSection('exam', t('Exams', '시험')),
@@ -72,7 +76,8 @@ export default function AllGroupsScreen() {
           </Text>
         )}
         renderItem={({ item }) => (item.kind === 'group'
-          ? <GroupCard g={item.g} c={c} offline={groupOffline(item.g.id, offline)} />
+          ? item.g.paused ? <PastCard g={item.g} c={c} onStudyAgain={() => startAgain(item.g.id, item.g.name, refresh)} />
+            : <GroupCard g={item.g} c={c} offline={groupOffline(item.g.id, offline)} />
           : item.kind === 'item' ? <ItemResult i={item.i} /> : <WordResult f={item.f} />)}
         extraData={offline}
         ItemSeparatorComponent={() => <View style={{ height: 12 }} />}

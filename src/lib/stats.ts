@@ -1,4 +1,4 @@
-import { tonightWords } from './course-state';
+import { courseState, tonightWords } from './course-state';
 import { isKept, type Word } from '../data/words';
 import { finishedHomework } from './homework';
 import { allWords, getGroups, inUnit } from './groups';
@@ -21,6 +21,7 @@ export type CourseInfo = {
 export type GroupSummary = {
   id: string; name: string; total: number; learned: number; due: number; lastActive: number;
   course: CourseInfo | null;
+  paused: boolean; // Pause course, or "Stop for now" after the final (course-state.ts): under Past courses in the Library
 };
 
 // Every group with its numbers, most recent first: the one you studied or added words to last.
@@ -52,7 +53,7 @@ export function groupSummaries(saved = loadSavedCards()): GroupSummary[] {
         const t = lastAnswer.get(w.id);
         if (t && t > lastActive) lastActive = t;
       }
-      return { id: g.id, name: g.name, total: g.words.length, learned, due, lastActive, course: courseInfo(g.id, g.words, finished) };
+      return { id: g.id, name: g.name, total: g.words.length, learned, due, lastActive, course: courseInfo(g.id, g.words, finished), paused: courseState(g.id) === 'stop' };
     })
     .sort((a, b) => b.lastActive - a.lastActive);
 }

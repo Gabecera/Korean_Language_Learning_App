@@ -110,11 +110,11 @@ function Field({ title, children }: { title: string; children: ReactNode }) {
 
 const Chips = ({ children }: { children: ReactNode }) => <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{children}</View>;
 
-// Your courses, most recently used first, with the one you used last picked
+// Your courses, most recently used first (paused ones last), with the first one picked
 function useCourse() {
   const [groups] = useState(() => {
     const all = listUserGroups();
-    const order = new Map(groupSummaries().map((s, i) => [s.id, i]));
+    const order = new Map(groupSummaries().sort((a, b) => Number(a.paused) - Number(b.paused)).map((s, i) => [s.id, i]));
     return [...all].sort((a, b) => (order.get(a.id) ?? 1e9) - (order.get(b.id) ?? 1e9));
   });
   const [groupId, setGroupId] = useState<string | null>(() => groups[0]?.id ?? null);

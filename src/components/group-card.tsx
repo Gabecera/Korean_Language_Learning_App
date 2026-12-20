@@ -1,4 +1,4 @@
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import type { Theme } from '../constants/colors';
 import { nav } from '../lib/nav';
@@ -7,7 +7,7 @@ import type { OfflineStatus } from '../lib/server-audio';
 import type { GroupSummary } from '../lib/stats';
 import { Glass } from './glass/glass';
 import { OfflineLine } from './offline-status';
-import { Ring } from './course/course-path';
+import { PathPill, Ring } from './course/course-path';
 import { Text } from '@/components/ui/text';
 import { textStyle, font } from '@/constants/typography';
 
@@ -65,6 +65,32 @@ export function GroupCard({ g, c, offline }: { g: GroupSummary; c: Theme; offlin
           <View style={{ height: 5, width: `${(g.learned / Math.max(1, g.total)) * 100}%`, backgroundColor: c.good }} />
         </View>
         <Text style={{ ...textStyle.caption, color: c.textSecondary, fontVariant: ['tabular-nums'] }}>{g.learned} / {g.total}</Text>
+      </View>
+    </Glass>
+  );
+}
+
+// A paused course or folder (Library, Past courses): tap = opens it, with its words and scores; Study again brings it
+// back. No due number: nothing is waiting. The button sits beside the tappable part, so VoiceOver finds both.
+export function PastCard({ g, c, onStudyAgain }: { g: GroupSummary; c: Theme; onStudyAgain: () => void }) {
+  const studied = t(`${g.learned} of ${g.total} ${g.total === 1 ? 'word' : 'words'} studied`, `단어 ${g.total}개 중 ${g.learned}개 공부함`);
+  const state = t('Paused · progress saved', '쉬는 중 · 진도 저장됨');
+  return (
+    <Glass blur={false} radius={24} style={{ padding: 18, gap: 12 }}>
+      <Pressable onPress={() => nav.push({ pathname: '/group/[id]', params: { id: g.id } })}
+        accessibilityRole="button" accessibilityLabel={`${g.name}, ${state}, ${studied}`} style={({ pressed }) => ({ gap: 6, opacity: pressed ? 0.7 : 1 })}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: c.glassEdge, backgroundColor: c.glassChip }}>
+            <SymbolView name={g.course ? 'graduationcap.fill' : 'folder.fill'} size={16} tintColor={c.textSecondary} />
+          </View>
+          <Text style={{ ...textStyle.body, fontFamily: font.semibold, flex: 1, color: c.ink }} numberOfLines={2}>{g.name}</Text>
+          <SymbolView name="chevron.right" size={12} tintColor={c.muted} />
+        </View>
+        <Text style={{ ...textStyle.note, color: c.textSecondary }}>{state}</Text>
+        <Text style={{ ...textStyle.note, color: c.textSecondary }}>{studied}</Text>
+      </Pressable>
+      <View style={{ flexDirection: 'row' }}>
+        <PathPill icon="play.fill" main label={t('Study again', '다시 공부하기')} onPress={onStudyAgain} accessibilityLabel={t(`Study ${g.name} again`, `${g.name} 다시 공부하기`)} />
       </View>
     </Glass>
   );
