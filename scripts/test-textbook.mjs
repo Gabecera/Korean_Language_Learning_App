@@ -4,6 +4,7 @@
 //   node scripts/test-textbook.mjs --db private/x.db   the real course on a copy of a phone's database
 //                                                      (Developer tools → Share a copy of my database)
 //   … --db private/x.db --pause                        pausing a course on that copy
+//   … --db private/x.db --again [days]                 30 days paused, then Study again
 // The copy is copied again first, so the file itself never changes. Prints counts and dates, never the words.
 import assert from 'node:assert/strict';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -471,6 +472,42 @@ async function rules() {
     assert.deepEqual(app.reminderPlan.plannedReminders(), [], 'everything paused: no reminders');
   });
 
+  test('Study again with a big pile: the night keeps its limit, weakest first, no number until it’s caught up', async () => {
+    const app = await fresh('2026-12-01');
+    const g = app.userWords.addUserGroup('Old').id;
+    const unit = app.userWords.addUnit(g, 'Unit 1');
+    const ids = Array.from({ length: 500 }, (_, i) => app.userWords.addUserWord(g, { word: `낱말${i}`, meaning: 'x', sentenceKo: `낱말${i} 있어요.`, sentenceEn: 'x' }, unit.id).id);
+    ids.forEach((id, i) => {
+      const due = clock + 86_400_000;
+      app.db.saveCard(id, JSON.stringify({ ...emptyCard(), stability: 3 + (i * 7) % 40, state: 2, last_review: new RealDate(clock - 86_400_000).toISOString(), due: new RealDate(due).toISOString() }), due);
+    });
+    const library = () => app.stats.groupSummaries().find((x) => x.id === g);
+    const before = snapshot(app);
+    app.courseState.pauseCourse(g);
+    assert.equal(library().paused, true);
+    goTo('2026-12-31');
+    const undo = app.courseState.studyAgain(g);
+    assert.ok(!changedTables(before, snapshot(app)).includes('cards'), 'no schedule changed');
+    assert.deepEqual([library().paused, library().due, app.courseState.comingBack().has(g)], [false, 0, true]);
+    undo();
+    assert.deepEqual([library().paused, app.courseState.comingBack().size], [true, 0]);
+    app.courseState.studyAgain(g);
+    let nights = 0;
+    for (; nights < 20 && app.courseState.comingBack().has(g); nights++) {
+      assert.equal(library().due, 0);
+      const w = app.budget.todaysWaves(app.groups.allWords());
+      const min = (w.required.length * w.budget.secPerCard) / 60;
+      assert.ok(w.required.length > 0 && min <= w.budget.budgetMin + 1, `${min} min`);
+      if (nights === 0) assert.ok(w.leftover.length > 0, 'more than one night');
+      const r = (l) => l.filter((c) => c.wave === 3).map((c) => c.recall);
+      if (r(w.leftover).length) assert.ok(Math.max(...r(w.required)) <= Math.min(...r(w.leftover)));
+      for (const c of w.required) { clock += w.budget.secPerCard * 1000; app.scheduler.applyRating(c.word.id, app.scheduler.cardFor(c.word.id).card, false, 'okay', null, null, 'review', null, c.wave); }
+      goTo(app.textbook.dateKey(app.textbook.keyDate('2027-01-01') + nights * 86_400_000 + 43_200_000));
+    }
+    console.log(`    500 words came back in ${nights} nights`);
+    assert.ok(nights > 1 && nights < 20);
+  });
+
   test('a plain folder and a built-in list can be paused; words added later wait too', async () => {
     const app = await fresh();
     const loose = app.userWords.addUserGroup('Loose');
@@ -614,7 +651,57 @@ async function pauseOnCopy() {
   undo();
   show('After Undo');
 }
+// --again with --db: pauses that course for 30 days (the other words are studied every night), then Study again.
+// Every review is answered Okay. Counts only
+async function againOnCopy() {
+  const DAY = 86_400_000;
+  goTo('2026-12-20', '19:00');
+  const app = await openApp(COPY);
+  app.db.db.runSync('DELETE FROM mastery_clips');
+  const all = () => app.groups.getGroups();
+  const g = app.userWords.listUserGroups().filter((x) => app.userWords.listUnits(x.id).length)
+    .sort((a, b) => all().find((y) => y.id === b.id).words.length - all().find((y) => y.id === a.id).words.length)[0].id;
+  const ids = all().find((x) => x.id === g).words.map((w) => w.id);
+  const mine = new Set(ids);
+  const recall = (id) => app.scheduler.recallAt(app.scheduler.cardFor(id).card, Date.now());
+  const avg = (l) => (l.length ? `${Math.floor((l.map(recall).reduce((a, b) => a + b, 0) / l.length) * 100)}%` : '-');
+  const cards = () => ids.map((id) => app.scheduler.cardFor(id).card);
+  const progress = (label) => console.log(`${label.padEnd(22)} studied ${ids.filter((id) => app.db.loadSavedCards().has(id)).length} · remembered ${cards().filter((c) => c.state === 2 && c.stability >= 21).length} · average chance to know a word ${avg(ids)}`);
+  const library = () => app.stats.groupSummaries().find((x) => x.id === g);
+  const dueNow = () => ids.filter((id) => app.scheduler.cardFor(id).card.due.getTime() <= Date.now());
+  let day = Date.now();
+  const night = () => {
+    const w = app.budget.todaysWaves(app.groups.allWords());
+    const left = [...w.leftover, ...w.bonus].map((c) => c.word.id).filter((id) => mine.has(id));
+    const fresh = (l) => l.filter((c) => c.wave === 3).map((c) => c.recall);
+    assert.ok(!fresh(w.required).length || !fresh(w.leftover).length || Math.max(...fresh(w.required)) <= Math.min(...fresh(w.leftover)), 'most likely forgotten first');
+    const before = avg(w.required.map((c) => c.word.id).filter((id) => mine.has(id)));
+    for (const c of w.required) { clock += w.budget.secPerCard * 1000; app.scheduler.applyRating(c.word.id, app.scheduler.cardFor(c.word.id).card, false, 'okay', null, null, 'review', null, c.wave); }
+    return { total: w.required.length, mine: w.required.filter((c) => mine.has(c.word.id)).length, min: Math.round(w.required.length * w.budget.secPerCard / 60), limit: w.budget.budgetMin, before, waiting: avg(left) };
+  };
+  const nextDay = () => { day += DAY; clock = day; };
+  progress('Before the pause');
+  const saved = JSON.stringify(cards());
+  app.courseState.pauseCourse(g);
+  let asked = 0;
+  const pausedDays = Number(process.argv[process.argv.indexOf('--again') + 1]) || 30;
+  for (let i = 0; i < pausedDays; i++) { asked += night().mine; nextDay(); }
+  progress(`After ${pausedDays} days paused`);
+  console.log(`Asked while paused: ${asked}`);
+  app.courseState.studyAgain(g);
+  assert.equal(JSON.stringify(cards()), saved, 'Study again changes no schedule');
+  console.log(`Schedules unchanged: yes · really due: ${dueNow().length} · Library shows: ${library().due || 'no number'}`);
+  for (let n = 1; n <= 30 && app.courseState.comingBack().has(g); n++) {
+    assert.equal(library().due, 0, 'no backlog number');
+    const r = night();
+    console.log(`Night ${String(n).padStart(2)}: ${r.mine} from it (chance to know ${r.before}; still waiting ${r.waiting}) · ${r.total} reviews · ${r.min} of ${r.limit} min`);
+    nextDay();
+  }
+  assert.ok(!app.courseState.comingBack().has(g), 'caught up within 30 nights');
+  console.log(`Library shows: ${library().due} due`);
+  progress('Caught up');
+}
 const newIdsOf = (app) => app.waves.newWordsSession(app.courseState.tonightWords(app.groups.allWords())).map((w) => w.id);
 
-await (COPY ? (process.argv.includes('--pause') ? pauseOnCopy() : onCopy()) : rules());
+await (COPY ? (process.argv.includes('--pause') ? pauseOnCopy() : process.argv.includes('--again') ? againOnCopy() : onCopy()) : rules());
 process.exit();

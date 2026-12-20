@@ -1,4 +1,4 @@
-import { courseState, tonightWords } from './course-state';
+import { comingBack, courseState, tonightWords } from './course-state';
 import { isKept, type Word } from '../data/words';
 import { finishedHomework } from './homework';
 import { allWords, getGroups, inUnit } from './groups';
@@ -39,6 +39,7 @@ export function groupSummaries(saved = loadSavedCards()): GroupSummary[] {
     ).map((r) => [r.id, r.t] as const),
   );
   const finished = finishedHomework();
+  const back = comingBack(); // just studied again: no due number until it's caught up
   return getGroups()
     .map((g) => {
       let learned = 0;
@@ -53,7 +54,7 @@ export function groupSummaries(saved = loadSavedCards()): GroupSummary[] {
         const t = lastAnswer.get(w.id);
         if (t && t > lastActive) lastActive = t;
       }
-      return { id: g.id, name: g.name, total: g.words.length, learned, due, lastActive, course: courseInfo(g.id, g.words, finished), paused: courseState(g.id) === 'stop' };
+      return { id: g.id, name: g.name, total: g.words.length, learned, due: back.has(g.id) ? 0 : due, lastActive, course: courseInfo(g.id, g.words, finished), paused: courseState(g.id) === 'stop' };
     })
     .sort((a, b) => b.lastActive - a.lastActive);
 }

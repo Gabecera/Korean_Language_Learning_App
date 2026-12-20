@@ -32,7 +32,7 @@ import { noteAnswer } from '../lib/tricky';
 import { examPrep, forecastLine, prepExams, prepLeftToday, readiness } from '../lib/prep';
 import { ReadinessBar } from '../components/readiness-bar';
 import { todaysWaves } from '../lib/budget';
-import { tonightWords } from '../lib/course-state';
+import { comingBack, tonightWords } from '../lib/course-state';
 import { examFix, goalReviewFor, markGoalReviewDone } from '../lib/goal-review';
 import { extraLeft } from '../lib/extra-plan';
 import { weakWords } from '../lib/weak-words';
@@ -220,7 +220,10 @@ export default function ReviewScreen() {
   // Home's review (every group) uses tonight's vocab budget (lib/budget.ts): required words that
   // don't fit go to the front of the bonus. Study on a group or unit has no budget.
   const wavesFor = () => {
-    const w = group.id === 'all' && !unitId ? todaysWaves(words) : { ...buildWaves(words), budget: null };
+    // A course you just started studying again (comingBack): tonight's limits too, and the pile is never counted
+    const back = comingBack();
+    const returning = group.id === 'all' ? back.size > 0 : back.has(group.id);
+    const w = (group.id === 'all' && !unitId) || returning ? todaysWaves(words) : { ...buildWaves(words), budget: null };
     // Exam words past the review limit come first (bot findings Batch 3: "12 exam words left · do them tonight?")
     let bonus = [...w.bonus.slice(0, w.examExtra), ...w.leftover, ...w.bonus.slice(w.examExtra)];
     // Weekend Catch-up (Part 5): the bonus, up to the course's catch-up time
@@ -239,8 +242,9 @@ export default function ReviewScreen() {
       }
       bonus = bonus.slice(0, cap);
     }
+    if (returning && w.budget) bonus = bonus.slice(0, Math.max(w.examExtra, Math.floor((AHEAD_MIN * 60) / Math.max(1, w.budget.secPerCard)), 1));
     return {
-      required: w.required, bonus, leftover: w.leftover.length, budget: w.budget, limits: 'limits' in w ? w.limits : null, exam: new Set(w.bonus.slice(0, w.examExtra).map((c) => c.word.id)),
+      required: w.required, bonus, leftover: returning ? 0 : w.leftover.length, budget: w.budget, limits: 'limits' in w ? w.limits : null, exam: new Set(w.bonus.slice(0, w.examExtra).map((c) => c.word.id)),
       activities: w.activities, // third-miss activities in wave 1 (study schedule Batch 7)
     };
   };

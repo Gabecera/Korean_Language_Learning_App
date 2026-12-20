@@ -1,15 +1,18 @@
-import type { Word } from '../data/words';
+import { isKept, type Word } from '../data/words';
 import { getCourseSettings, pausedByHand, setAfterEnd, type AfterEnd } from './course-settings';
 import { dataVersion } from './data-version';
 import { db, loadSavedCards } from './db';
-import { dayStart, studyDay } from './day';
+import { dayStart, studyDay, studyDayEnd } from './day';
 import { withoutPaused } from './course-pause';
 import { breakOn, type CourseEvent } from './events';
 import { listExams, type Exam } from './exams';
 import { getGroups } from './groups';
 import { courseHasHomework } from './homework';
+import { recallChance } from './scheduler';
 import { resumeTextbook } from './textbook';
+import { allTricky } from './tricky';
 import { isUserGroup, listUserGroups } from './user-words';
+import { atRiskLine } from './waves';
 
 // Breaks and the end of a course (study schedule Batch 8). Each course you made has a state for tonight:
 // - active: everything as usual
@@ -163,8 +166,10 @@ export function answerAfterEnd(groupId: string, answer: AfterEnd): () => void {
 export function pauseCourse(groupId: string): () => void {
   const before = getCourseSettings(groupId);
   setAfterEnd(groupId, 'stop', '');
+  const undoBack = markBack(groupId, null);
   cache = null;
   return () => {
+    undoBack();
     setAfterEnd(groupId, before.afterEnd, before.afterEndExam);
     cache = null;
   };
@@ -177,9 +182,58 @@ export function studyAgain(groupId: string): () => void {
   const final = isUserGroup(groupId) ? finishedFinal(groupId) : null;
   if (before.afterEnd === 'stop') resumeTextbook(groupId);
   setAfterEnd(groupId, final ? 'again' : '', final?.id ?? '');
+  const undoBack = before.afterEnd === 'stop' ? markBack(groupId, Date.now()) : () => {};
   cache = null;
   return () => {
+    undoBack();
     setAfterEnd(groupId, before.afterEnd, before.afterEndExam);
     cache = null;
   };
+}
+
+// ---------- Coming back ----------
+// After Study again most of the course is due at once. Its words keep their schedule and come back inside the
+// night's normal limits, most likely forgotten first (waves.ts, night.ts). Until the ones tonight's required reviews would
+// take (tricky, or likely forgotten; the easy ones are optional) have been answered, no screen says how many wait: no due number in the Library, and Study on the course
+// page gives one night's share (review.tsx). Phone only: localStorage course.back = { group id: when }.
+const BACK_KEY = 'course.back';
+function backs(): Record<string, number> {
+  try {
+    return JSON.parse(localStorage.getItem(BACK_KEY) ?? '{}') as Record<string, number>;
+  } catch {
+    return {};
+  }
+}
+function markBack(groupId: string, at: number | null): () => void {
+  const was = backs()[groupId] ?? null;
+  const set = (v: number | null) => {
+    const all = backs();
+    if (v === null) delete all[groupId];
+    else all[groupId] = v;
+    localStorage.setItem(BACK_KEY, JSON.stringify(all));
+  };
+  set(at);
+  return () => set(was);
+}
+
+// The courses still catching up (an answer always moves a word's due date past the day you came back). Caught up
+// once = over for good, so the number doesn't come and go
+export function comingBack(): Set<string> {
+  const all = Object.entries(backs());
+  if (!all.length) return new Set();
+  const cards = loadSavedCards();
+  const groups = new Map(getGroups().map((g) => [g.id, g] as const));
+  const tricky = allTricky();
+  const line = atRiskLine();
+  const end = studyDayEnd(Date.now());
+  const out = new Set<string>();
+  for (const [id, at] of all) {
+    const waits = groups.get(id)?.words.some((w) => {
+      const card = isKept(w) ? cards.get(w.id) : undefined;
+      return !!card && card.due <= at && (tricky.has(w.id) || recallChance(card.fsrs, end) < line);
+    });
+    if (waits) out.add(id);
+    else markBack(id, null);
+  }
+  return out;
 }
