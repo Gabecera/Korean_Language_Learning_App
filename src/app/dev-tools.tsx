@@ -6,6 +6,7 @@ import { typography, useTheme } from '../constants/colors';
 import { AuroraBackground } from '../components/glass/aurora-background';
 import { BotPhoneCard } from '../components/bot-phone-card';
 import { TextbookCard } from '../components/textbook-card';
+import { UndoToast } from '../components/undo-toast';
 import { CloseButton, chipStyle, chipText, glassCard } from '../components/glass/form';
 import { tonightBudget } from '../lib/budget';
 import { testCaptcha } from '../lib/captcha';
@@ -250,14 +251,14 @@ export default function DevTools() {
         {captchaResult && <Text style={{ ...textStyle.note, color: c.textSecondary }}>{captchaResult}</Text>}
         <View style={{ height: 1, backgroundColor: c.glassEdge, marginVertical: 4 }} />
         <Text style={{ ...textStyle.small, color: c.textSecondary }}>
-          50 groups × 40 words, on this phone only (not uploaded). {testGroups > 0 ? `${testGroups} test groups now.` : ''}
+          50 folders × 40 words, on this phone only (not uploaded). {testGroups > 0 ? `${testGroups} test folders now.` : ''}
         </Text>
         <Pressable onPress={() => { addTestGroups(); setTestGroups(testGroupCount()); }}>
-          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Add 50 test groups</Text>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Add 50 test folders</Text>
         </Pressable>
         {testGroups > 0 && (
           <Pressable onPress={() => { removeTestGroups(); setTestGroups(testGroupCount()); }}>
-            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.danger }}>Remove test groups</Text>
+            <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.danger }}>Remove test folders</Text>
           </Pressable>
         )}
         <Text style={{ ...textStyle.small, color: c.textSecondary }}>
@@ -295,6 +296,7 @@ export default function DevTools() {
       </View>
     
     </ScrollView>
+    <UndoToast />
     </AuroraBackground>
   );
 }

@@ -38,6 +38,8 @@ import { josa, shortDate, t, weekday } from '../../lib/i18n';
 import { isPaused, pausingCourse } from '../../lib/course-pause';
 import { advanceTextbooks, textbookStatus } from '../../lib/textbook';
 import { comingBack, courseStatus } from '../../lib/course-state';
+import { newCourseQuestion } from '../../lib/new-course';
+import { NewCourseCard } from '../../components/course/new-course-card';
 import { askPause, startAgain as studyAgain } from '../../lib/pause-course';
 import { Text } from '@/components/ui/text';
 import { textStyle, font } from '@/constants/typography';
@@ -74,11 +76,13 @@ export default function GroupScreen() {
   // On a break, light review or paused (course-state.ts)
   const [status, setStatus] = useState(() => courseStatus(id));
   const [back, setBack] = useState(() => comingBack().has(id)); // just studied again, still catching up
+  const [newCourse, setNewCourse] = useState(() => newCourseQuestion(id)); // "Pause your other courses?", once
   const refresh = useCallback(() => {
     advanceTextbooks();
     setPlan(textbookStatus(id));
     setStatus(courseStatus(id));
     setBack(comingBack().has(id));
+    setNewCourse(newCourseQuestion(id));
     setGroups(getGroups()); setUnits(listUnits(id)); setSets(listGroupSets(id)); setFinished(finishedHomework()); setExams(listExams(id));
     setEvents(listEvents(id)); setTricky(allTricky()); setNext(courseHomework(id)); setToday(dayStart(Date.now())); setWritingN(writingCount(id));
   }, [id]);
@@ -603,6 +607,7 @@ export default function GroupScreen() {
               </Pressable>
             );
           })}
+          {newCourse && <View style={{ marginTop: 8 }}><NewCourseCard q={newCourse} onChange={refresh} /></View>}
           {(status.state === 'light' || paused) && (
             <Glass radius={20} style={{ marginTop: 8, paddingHorizontal: 16, paddingVertical: 14, gap: 10 }}>
               <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>

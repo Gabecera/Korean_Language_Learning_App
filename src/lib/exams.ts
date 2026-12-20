@@ -6,7 +6,7 @@ import { getGroups } from './groups';
 import { recallChance } from './scheduler';
 import { queueChange } from './sync';
 import { everTricky, nowTricky } from './tricky';
-import { latestUnitId, listBooks, listUnits, parseList, type Unit } from './user-words';
+import { latestUnitId, listBooks, listUnits, noteCourseStart, parseList, type Unit } from './user-words';
 import { newId } from './new-id';
 import { locale, t } from './i18n';
 
@@ -75,6 +75,7 @@ export type ExamInput = { name: string; kind: ExamKind; date: number | null; tim
 const timeOf = (e: ExamInput) => (e.date === null || e.time == null ? null : Math.max(0, Math.min(1439, Math.round(e.time))));
 
 export function addExam(groupId: string, e: ExamInput): string {
+  noteCourseStart(groupId);
   const id = newId('ex');
   const now = Date.now();
   db.runSync(

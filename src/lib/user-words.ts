@@ -379,7 +379,28 @@ export function listBooks(groupId: string): string[] {
   return [...new Set(listUnits(groupId).map((u) => u.book).filter((b): b is string => !!b))];
 }
 
+// A folder becomes a course with its first unit or exam. That start is remembered until "Pause your other
+// courses?" is answered (new-course.ts): the newest one only, each course once. Phone only: localStorage course.new
+export function hasCourse(groupId: string): boolean {
+  return !!db.getFirstSync('SELECT 1 AS x FROM units WHERE group_id = ? UNION ALL SELECT 1 FROM exams WHERE group_id = ? LIMIT 1', [groupId, groupId]);
+}
+type CourseStart = { ask: string | null; asked: string[] };
+function courseStart(): CourseStart {
+  try {
+    return (JSON.parse(localStorage.getItem('course.new') ?? 'null') as CourseStart | null) ?? { ask: null, asked: [] };
+  } catch {
+    return { ask: null, asked: [] };
+  }
+}
+export function noteCourseStart(groupId: string) { // call before adding the unit or exam
+  const s = courseStart();
+  if (!s.asked.includes(groupId) && !hasCourse(groupId)) localStorage.setItem('course.new', JSON.stringify({ ...s, ask: groupId }));
+}
+export const courseAsk = () => courseStart().ask;
+export const courseAsked = (groupId: string) => localStorage.setItem('course.new', JSON.stringify({ ask: null, asked: [...courseStart().asked, groupId] }));
+
 export function addUnit(groupId: string, name: string): Unit {
+  noteCourseStart(groupId);
   const id = newId('un');
   const last = db.getFirstSync<{ p: number | null }>('SELECT MAX(position) AS p FROM units WHERE group_id = ?', [groupId])?.p;
   const position = (last ?? -1) + 1;

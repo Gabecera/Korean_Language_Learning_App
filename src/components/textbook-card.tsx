@@ -10,6 +10,7 @@ import { shortDate, t, weekday } from '../lib/i18n';
 import { nav } from '../lib/nav';
 import { dateKey, firstSetDate, keyDate, startTextbook, textbookGroup, textbookStatus, textbookWords } from '../lib/textbook';
 import { deleteUserGroup } from '../lib/user-words';
+import { askNewCourse } from './course/new-course-card';
 import { glassCard } from './glass/form';
 import { Text } from '@/components/ui/text';
 import { font, textStyle } from '@/constants/typography';
@@ -38,7 +39,9 @@ export function TextbookCard() {
         { text: t('Cancel', '취소'), style: 'cancel' },
         { text: t('Start', '시작'), onPress: () => {
           try {
-            setGroupId(startTextbook(course, dateKey(start.getTime())).groupId);
+            const id = startTextbook(course, dateKey(start.getTime())).groupId;
+            setGroupId(id);
+            askNewCourse(id, () => {});
           } catch (e) {
             Alert.alert(t('Couldn’t start the course', '과정을 시작하지 못했어요'), t(`Nothing was changed. ${String(e)}`, `바뀐 것은 없어요. ${String(e)}`));
           }

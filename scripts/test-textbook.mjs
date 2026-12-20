@@ -47,7 +47,7 @@ globalThis.Date = class extends RealDate {
 const goTo = (day, time = '19:00') => { clock = new RealDate(`${day}T${time}:00`).getTime(); };
 
 const ENTRY = ['db', 'user-words', 'groups', 'homework', 'scheduler', 'exams', 'events', 'textbook', 'today', 'catchup', 'restore', 'reminder-plan', 'course-pause', 'course-state', 'course-settings', 'waves', 'nothing-due',
-  'makeup', 'mastery', 'goal-review', 'cram', 'exam-status', 'exam-projection', 'extra-plan', 'exam-boost', 'prep', 'early', 'budget', 'daily-goal', 'night', 'tonight-summary', 'tricky', 'progress', 'stats']
+  'makeup', 'mastery', 'goal-review', 'cram', 'exam-status', 'exam-projection', 'extra-plan', 'exam-boost', 'prep', 'early', 'budget', 'daily-goal', 'night', 'tonight-summary', 'tricky', 'progress', 'stats', 'new-course']
   .map((f) => `export * as ${f.replace(/-(\w)/g, (_, c) => c.toUpperCase())} from '${LIB}/${f}';`).join('\n');
 let bundled = null;
 let copies = 0;
@@ -506,6 +506,56 @@ async function rules() {
     }
     console.log(`    500 words came back in ${nights} nights`);
     assert.ok(nights > 1 && nights < 20);
+  });
+
+  test('Pause your other courses?: asked once for a new course, courses only, Undo, Sogang-style start', async () => {
+    const app = await fresh('2026-12-20');
+    const x = twoCourses(app); // Alpha and Beta, courses since before this question existed
+    const q = () => app.newCourse.newCourseQuestion();
+    localStorage.removeItem('course.new');
+    app.userWords.addUnit(x.a.g, 'Unit 9');
+    assert.equal(q(), null, 'a course you already had is not asked about');
+    const folder = app.userWords.addUserGroup('Folder').id;
+    assert.equal(q(), null, 'a plain folder asks nothing');
+    const c = app.userWords.addUserGroup('Gamma').id;
+    const unit = app.userWords.addUnit(c, 'Unit 1');
+    assert.deepEqual(q().ids.sort(), [x.a.g, x.b.g].sort(), 'courses only, not the folder');
+    assert.ok(q().lines.some((l) => l.startsWith('Alpha · Quiz 2')), q().lines.join());
+    assert.equal(app.newCourse.newCourseQuestion(x.a.g), null, 'not on another course’s page');
+    const was = snapshot(app);
+    const undo = app.newCourse.answerNewCourse(q(), true);
+    const state = (g) => app.courseState.courseState(g);
+    assert.deepEqual([x.a.g, x.b.g, c, folder].map(state), ['stop', 'stop', 'active', 'active']);
+    assert.deepEqual(changedTables(was, snapshot(app)), ['course_settings']);
+    undo();
+    assert.deepEqual([x.a.g, x.b.g].map(state), ['active', 'active']);
+    assert.equal(q(), null, 'asked once, also after Undo');
+    app.userWords.deleteUnit(unit.id);
+    app.userWords.addUnit(c, 'Unit 1');
+    assert.equal(q(), null, 'never twice for the same course');
+    // First exam instead of a unit; one already paused isn't listed; keep changes nothing
+    app.courseState.pauseCourse(x.a.g);
+    const d = app.userWords.addUserGroup('Delta').id;
+    app.exams.addExam(d, { name: 'Quiz', kind: 'quiz', date: app.textbook.keyDate('2026-12-28'), unitIds: [], books: [] });
+    assert.deepEqual(q().ids.sort(), [x.b.g, c].sort());
+    const before = snapshot(app);
+    assert.equal(app.newCourse.answerNewCourse(q(), false), null);
+    assert.deepEqual([changedTables(before, snapshot(app)), q()], [[], null]);
+    // A textbook course asks about the others, never about itself
+    const { groupId } = app.textbook.startTextbook(MINI, '2026-12-21');
+    assert.equal(q().groupId, groupId);
+    assert.ok(!q().ids.includes(groupId) && q().body.includes('new words there wait'));
+    app.newCourse.answerNewCourse(q(), false);
+    goTo('2026-12-21'); app.today.today();
+    assert.equal(app.coursePause.pauseNews(), null, 'Home doesn’t say it again');
+  });
+
+  test('your first course asks nothing, and is not asked about later', async () => {
+    const app = await fresh('2026-12-20');
+    const g = app.userWords.addUserGroup('First').id;
+    app.userWords.addUnit(g, 'Unit 1');
+    assert.equal(app.newCourse.newCourseQuestion(), null);
+    assert.equal(app.userWords.courseAsk(), null);
   });
 
   test('a plain folder and a built-in list can be paused; words added later wait too', async () => {
