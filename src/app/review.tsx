@@ -1342,7 +1342,7 @@ export default function ReviewScreen() {
     const inSession = new Set(words.map((w) => w.id));
     const live = allWords().filter((w) => inSession.has(w.id)); // with the tracks as they are now
     const learnedIds = reviewedIds.filter((id) => !knownIds.includes(id));
-    const fresh = newWordStatus(live);
+    const fresh = newWordStatus(tonightWords(live)); // not the new words that wait
     const go = (params: Record<string, string>) => nav.replace({ pathname: '/review', params: { group: group.id, ...unitParam, ...params } });
     return (
       <>

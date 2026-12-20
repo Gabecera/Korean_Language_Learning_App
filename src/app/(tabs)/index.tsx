@@ -23,11 +23,13 @@ import { ExamPill, StreakPill } from '../../components/home/header-pills';
 import { trophyToShow } from '../../lib/trophy';
 import { MakeupLine } from '../../components/home/makeup-card';
 import { GoalQuestion } from '../../components/home/goal-question';
+import { PauseCard } from '../../components/home/pause-card';
 import { CourseEndCard } from '../../components/home/course-end-card';
 import { ReminderQuestion } from '../../components/home/reminder-question';
 import { reminderOffer } from '../../lib/reminder-plan';
 import { rebuildReminders } from '../../lib/reminder';
 import { homeMakeupLine, settleMakeups } from '../../lib/makeup';
+import { pauseNews } from '../../lib/course-pause';
 import { noteGain } from '../../lib/daily-goal';
 import { cramBelow, cramChip, cramToday, cramWords, settleCrams } from '../../lib/cram';
 import { SymbolView } from 'expo-symbols';
@@ -59,6 +61,8 @@ export default function HomeScreen() {
   const [back, setBack] = useState(() => !!welcomeBack()); // the first day after away days
   const [makeup, setMakeup] = useState(() => homeMakeupLine()); // a missed day spread over 3 nights (study schedule Batch 5)
 
+  const [pause, setPause] = useState(() => pauseNews()); // a textbook course holds the other lists' new words back: said once
+
   const [offer, setOffer] = useState(() => reminderOffer()); // "Remind you every day at 7:30 PM?", asked once
 
   const [play, setPlay] = useState(false); // Home is on screen with nothing opening over it: a growth step may play
@@ -68,7 +72,7 @@ export default function HomeScreen() {
     settleMakeups(); // a lone missed day is spread; a finished make-up fills its day in, before the streak is read
     settleCrams(); // words crammed for an exam that's over come back within 3 days
     const now = today();
-    setG(growth()); setT(now); setTomorrowMin(tomorrowFor(now)); setExam(examStatus()); setSt(streak()); setBack(!!welcomeBack()); setMakeup(homeMakeupLine()); setOffer(reminderOffer());
+    setG(growth()); setT(now); setTomorrowMin(tomorrowFor(now)); setExam(examStatus()); setSt(streak()); setBack(!!welcomeBack()); setMakeup(homeMakeupLine()); setOffer(reminderOffer()); setPause(pauseNews());
     setName({ en: getUserName(), ko: getUserNameKo() });
   }, []);
   useFocusEffect(useCallback(() => {
@@ -182,6 +186,7 @@ export default function HomeScreen() {
           {makeup && next.kind !== 'done' && <MakeupLine m={makeup} onChange={refresh} />}
           {t.goalAsk && <GoalQuestion q={t.goalAsk} onChange={refresh} />}
           {t.courseEnd && <CourseEndCard q={t.courseEnd} onChange={refresh} />}
+          {pause && <PauseCard q={pause} onChange={refresh} />}
           {t.restLine && <Text maxFontSizeMultiplier={1.3} style={{ ...textStyle.note, color: c.textSecondary, textAlign: 'center' }}>{t.restLine}</Text>}
         </View>
       </ScrollView>

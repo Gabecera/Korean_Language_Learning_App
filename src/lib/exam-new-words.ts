@@ -1,6 +1,7 @@
 import type { Href } from 'expo-router';
 
 import { isKept } from '../data/words';
+import { isPaused } from './course-pause';
 import { isActive, tonightWords } from './course-state';
 import { loadSavedCards } from './db';
 import { examWords, type Exam } from './exams';
@@ -12,7 +13,7 @@ import { newWordsSession } from './waves';
 // the daily limit). null = none, or none today (limit reached, course on a break). `open` makes the homework
 // session, so call it only on the tap.
 export function examNewWords(e: Exam): { count: number; open: () => Href } | null {
-  if (!isActive(e.groupId)) return null;
+  if (!isActive(e.groupId) || isPaused(e.groupId)) return null;
   const saved = loadSavedCards();
   const words = examWords(e).filter((w) => isKept(w) && !saved.has(w.id));
   if (!words.length) return null;

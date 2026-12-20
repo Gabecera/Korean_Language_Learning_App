@@ -44,7 +44,7 @@ globalThis.Date = class extends RealDate {
 };
 const goTo = (day, time = '19:00') => { clock = new RealDate(`${day}T${time}:00`).getTime(); };
 
-const ENTRY = ['db', 'user-words', 'groups', 'homework', 'scheduler', 'exams', 'events', 'textbook', 'today', 'catchup', 'restore', 'reminder-plan']
+const ENTRY = ['db', 'user-words', 'groups', 'homework', 'scheduler', 'exams', 'events', 'textbook', 'today', 'catchup', 'restore', 'reminder-plan', 'course-pause', 'course-state', 'course-settings', 'waves', 'nothing-due']
   .map((f) => `export * as ${f.replace(/-(\w)/g, (_, c) => c.toUpperCase())} from '${LIB}/${f}';`).join('\n');
 let bundled = null;
 let copies = 0;
@@ -256,6 +256,104 @@ async function rules() {
     assert.ok(one(app, 'SELECT id FROM user_words WHERE id = ?', [id]), 'the older word stays');
   });
 
+  // Another course with a set never studied, one with homework half done, and a word due for review
+  const otherLists = (app) => {
+    const g = app.userWords.addUserGroup('Old course');
+    const unit = app.userWords.addUnit(g.id, 'U1');
+    const set = (name) => app.userWords.addSet(unit.id, name, clock);
+    const word = (s, w) => app.userWords.addUserWord(g.id, { word: w, meaning: w, sentenceKo: '', sentenceEn: '' }, unit.id, s?.id).id;
+    const a = set('Set 1');
+    const half = word(a, '사과'); const unseen = word(a, '감자');
+    const session = app.homework.startSession(g.id, a.id, [half, unseen]);
+    app.db.saveCard(half, JSON.stringify({ ...emptyCard(), state: 1, due: new RealDate(clock + 600_000).toISOString() }), clock + 600_000);
+    app.db.logReview(half, 3, true, null, null, 'homework');
+    const loose = app.userWords.addUserGroup('Loose words');
+    const add = (w) => app.userWords.addUserWord(loose.id, { word: w, meaning: w, sentenceKo: '', sentenceEn: '' }).id;
+    const due = add('양파'); const fresh = add('당근');
+    app.db.saveCard(due, JSON.stringify(emptyCard()), clock - 86_400_000);
+    return { g, half, unseen, session, due, fresh, loose };
+  };
+  const newIds = (app) => app.waves.newWordsSession(app.courseState.tonightWords(app.groups.allWords())).map((w) => w.id);
+  const dueIds = (app) => { const p = app.waves.buildWaves(app.courseState.tonightWords(app.groups.allWords())); return [...p.required, ...p.leftover, ...p.bonus].map((c) => c.word.id); };
+
+  test('while it’s on: no new words, homework or catch-up from other lists; their reviews go on', async () => {
+    const app = await fresh();
+    const o = otherLists(app);
+    const g = app.textbook.startTextbook(MINI, '2026-12-21').groupId;
+    home(app, '2026-12-20'); // not started yet: everything as usual
+    assert.equal(app.coursePause.pauseNews(), null);
+    assert.ok(newIds(app).includes(o.fresh));
+    assert.equal(app.homework.tonight()?.groupId, o.g.id);
+    assert.ok(!dueIds(app).includes(o.half), 'waits in its homework');
+    home(app, '2026-12-21');
+    assert.equal(app.coursePause.pauseNews()?.groupId, g);
+    app.coursePause.pauseTold(g);
+    assert.equal(app.coursePause.pauseNews(), null, 'said once');
+    const mine = new Set(app.homework.unitWords(g, added(app, g)[0].set_id).map((w) => w.id));
+    assert.ok(newIds(app).every((id) => mine.has(id)));
+    assert.equal(app.homework.tonight()?.groupId, g);
+    assert.ok([...app.homework.upcomingHomework(), ...app.homework.lateHomework()].every((h) => h.groupId === g));
+    assert.equal(app.catchup.catchupWords(), null);
+    assert.ok(dueIds(app).includes(o.due) && dueIds(app).includes(o.half), 'due and half-learned words are reviewed');
+    assert.ok(!dueIds(app).includes(o.unseen));
+    assert.ok(app.homework.courseHomework(o.g.id), 'its own page still offers the homework');
+    const idle = app.nothingDue.nothingDue(o.loose.id, app.groups.getGroups().find((x) => x.id === o.loose.id).words, { required: [], bonus: [], exam: new Set() });
+    assert.deepEqual(idle.newIds, []);
+    assert.ok(idle.lines[0].includes('wait until Mini ends'));
+  });
+
+  test('started on a Sunday: words come Monday, and only then do the other lists wait', async () => {
+    const app = await fresh();
+    const o = otherLists(app);
+    const key = (start) => app.textbook.dateKey(app.textbook.firstSetDate(MINI, start));
+    assert.deepEqual([key('2026-12-20'), key('2026-12-21'), key('2026-12-24'), key('2026-12-01')], ['2026-12-21', '2026-12-21', '2026-12-28', '2026-12-21']);
+    const g = app.textbook.startTextbook(MINI, '2026-12-20').groupId;
+    home(app, '2026-12-20');
+    let s = app.textbook.textbookStatus(g);
+    assert.deepEqual([s.added, s.nextWords, app.textbook.dateKey(s.next.date), s.laterUnits.size], [0, 2, '2026-12-21', 2]);
+    assert.equal(app.coursePause.pausingCourse(), null);
+    assert.ok(newIds(app).includes(o.fresh));
+    home(app, '2026-12-21', '04:30');
+    s = app.textbook.textbookStatus(g);
+    assert.equal(s.added, 1);
+    assert.equal(app.coursePause.pausingCourse()?.groupId, g);
+    assert.ok(!newIds(app).includes(o.fresh));
+  });
+
+  test('the switch turns the pause off and on', async () => {
+    const app = await fresh();
+    const o = otherLists(app);
+    const g = app.textbook.startTextbook(MINI, '2026-12-21').groupId;
+    home(app, '2026-12-21');
+    assert.ok(!newIds(app).includes(o.fresh));
+    app.courseSettings.setCourseSetting(g, 'pauseOthers', false);
+    assert.ok(newIds(app).includes(o.fresh));
+    assert.ok(!dueIds(app).includes(o.half));
+    app.courseSettings.setCourseSetting(g, 'pauseOthers', true);
+    assert.ok(!newIds(app).includes(o.fresh));
+  });
+
+  test('the other lists come back the day after the final, or when the course is removed', async () => {
+    for (const remove of [false, true]) {
+      const app = await fresh();
+      const o = otherLists(app);
+      const g = app.textbook.startTextbook(MINI, '2026-12-21').groupId;
+      for (const d of ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31']) {
+        const n = added(app, g).length;
+        home(app, d);
+        if (added(app, g).length > n) finish(app, g);
+      }
+      if (remove) app.userWords.deleteUserGroup(g);
+      else {
+        home(app, '2027-01-01'); // the final
+        assert.ok(!newIds(app).includes(o.fresh));
+        home(app, '2027-01-02');
+      }
+      assert.ok(newIds(app).includes(o.fresh));
+      assert.equal(app.homework.tonight()?.sessionId, o.session, 'the half-done homework is where it was');
+    }
+  });
+
   test('a reminder comes on a day with only a new set', async () => {
     const app = await fresh();
     app.textbook.startTextbook(MINI, '2026-12-21');
@@ -287,11 +385,23 @@ async function onCopy() {
   const app = await openApp(COPY);
   app.db.db.runSync('DELETE FROM mastery_clips'); // real-speech clips: their sound files aren't in the copy
   const words = () => one(app, 'SELECT COUNT(*) FROM user_words');
+  const offered = (g) => {
+    const p = app.waves.buildWaves(app.courseState.tonightWords(app.groups.allWords()));
+    const mine = new Set(app.groups.getGroups().find((x) => x.id === g)?.words.map((w) => w.id));
+    const fresh = app.waves.newWordsSession(app.courseState.tonightWords(app.groups.allWords())).filter((w) => !app.db.loadSavedCards().has(w.id));
+    return `new words offered: ${fresh.filter((w) => mine.has(w.id)).length} from the course, ${fresh.filter((w) => !mine.has(w.id)).length} from other lists · reviews from other lists: ${[...p.required, ...p.leftover, ...p.bonus].filter((c) => !mine.has(c.word.id)).length}`;
+  };
   const before = snapshot(app);
   const had = words();
   console.log(`Your copy: ${had} words, ${one(app, 'SELECT COUNT(*) FROM cards')} with progress, ${app.userWords.listUserGroups().length} folders.\n`);
   const { groupId: g } = app.textbook.startTextbook(course, course.defaultStart);
   assert.equal(app.textbook.startTextbook(course, course.defaultStart).groupId, g);
+  console.log(`Sunday Dec 20, before it starts  ${offered(g)}`);
+  home(app, '2026-12-21', '18:00');
+  console.log(`Monday Dec 21, course on         ${offered(g)} · Home says it: ${app.coursePause.pauseNews() ? 'yes' : 'no'}`);
+  app.courseSettings.setCourseSetting(g, 'pauseOthers', false);
+  console.log(`Same, switch off                 ${offered(g)}\n`);
+  app.courseSettings.setCourseSetting(g, 'pauseOthers', true);
   const row = (label) => {
     const e = examDates(app, g);
     const s = app.textbook.textbookStatus(g);

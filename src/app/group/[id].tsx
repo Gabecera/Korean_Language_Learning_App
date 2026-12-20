@@ -35,6 +35,7 @@ import { writingCount } from '../../lib/writing';
 import { setMenu, type CourseCtx } from '../../lib/course-menus';
 import { menuSheet, type MenuItem, type MenuSections } from '../../lib/menu-items';
 import { josa, shortDate, t, weekday } from '../../lib/i18n';
+import { isPaused, pausingCourse } from '../../lib/course-pause';
 import { advanceTextbooks, textbookStatus } from '../../lib/textbook';
 import { answerAfterEnd, courseStatus } from '../../lib/course-state';
 import { Text } from '@/components/ui/text';
@@ -360,7 +361,8 @@ export default function GroupScreen() {
     const setsDone = own.filter(setDone).length;
     const isOpen = openId === key;
     const name = u ? u.name : t('Not in a unit', '단원 없음');
-    const sub = words.length === 0 ? t('No words yet', '아직 단어 없음')
+    const comes = u !== null && words.length === 0 && !!plan?.laterUnits.has(u.id); // a textbook course: not there yet
+    const sub = comes ? t('Words come later', '단어는 나중에 나와요') : words.length === 0 ? t('No words yet', '아직 단어 없음')
       : share >= 1 ? t(`${words.length} words · done`, `단어 ${words.length}개 · 완료`)
       : own.length > 1 ? t(`${setsDone} of ${own.length} sets`, `세트 ${own.length}개 중 ${setsDone}개`)
       : share > 0 ? t(`${Math.round(share * 100)}% through homework`, `숙제 ${Math.round(share * 100)}% 완료`)
@@ -407,7 +409,7 @@ export default function GroupScreen() {
             </View>
           )}
           {words.length === 0 && (
-            <Text style={{ ...textStyle.note, color: c.textSecondary }}>{plan ? t('Its words come one set at a time, on class days.', '수업일마다 한 세트씩 단어가 나와요.') : t('No words yet. Add some with Add words, or move words here from a set.', '아직 단어가 없어요. 단어 추가로 넣거나 다른 세트에서 옮겨 오세요.')}</Text>
+            <Text style={{ ...textStyle.note, color: c.textSecondary }}>{comes ? t('Its words come one set at a time, on class days.', '수업일마다 한 세트씩 단어가 나와요.') : t('No words yet. Add some with Add words, or move words here from a set.', '아직 단어가 없어요. 단어 추가로 넣거나 다른 세트에서 옮겨 오세요.')}</Text>
           )}
 
           {words.length > 0 && (
@@ -507,9 +509,12 @@ export default function GroupScreen() {
   const voices = wordsOffline(group.words.map((w) => w.id), offline);
   // A textbook course (lib/textbook.ts): when its next homework set comes
   const planLine = !plan?.next || plan.next.kind === 'final' ? null
+    : plan.added === 0 && plan.nextWords ? t(`Your first ${plan.nextWords} words arrive ${weekday(plan.next.date)}, ${shortDate(plan.next.date)}`, `첫 단어 ${plan.nextWords}개는 ${shortDate(plan.next.date)} (${weekday(plan.next.date)})에 나와요`)
     : plan.waiting ? t('The next set comes after you finish this one', '이 세트를 끝내면 다음 세트가 나와요')
     : plan.next.kind !== 'homework' ? t(`No new words until after the ${plan.next.kind === 'review' ? 'review day' : 'midterm'}`, plan.next.kind === 'review' ? '복습하는 날까지 새 단어가 없어요' : '중간고사가 끝날 때까지 새 단어가 없어요')
     : t(`Next set: ${weekday(plan.next.date)}, ${shortDate(plan.next.date)}`, `다음 세트: ${shortDate(plan.next.date)} (${weekday(plan.next.date)})`);
+  // Another course is on and holds this one's new words back (lib/course-pause.ts)
+  const waitsFor = isPaused(group.id) ? pausingCourse()?.name : null;
   const nearestP = nearest ? proj.get(nearest.id)! : null;
 
   return (
@@ -558,6 +563,7 @@ export default function GroupScreen() {
           </View>
           <Text style={{ ...textStyle.small, color: c.textSecondary }}>{t(`${group.words.length} words${units.length ? ` · ${units.length} unit${units.length === 1 ? '' : 's'}` : ''}`, `단어 ${group.words.length}개${units.length ? ` · 단원 ${units.length}개` : ''}`)}</Text>
           {planLine && <Text style={{ ...textStyle.small, color: c.textSecondary }}>{planLine}</Text>}
+          {waitsFor && <Text style={{ ...textStyle.note, color: c.textSecondary }}>{t(`New words here wait until ${waitsFor} ends. Reviews go on.`, `${waitsFor} 과정이 끝날 때까지 새 단어는 쉬어요. 복습은 계속 나와요.`)}</Text>}
           {/* Only while voices are still missing (Library's cards say Ready offline ✓) */}
           {voices && (voices.missing.length > 0 || voices.waiting > 0) && <OfflineLine status={voices} c={c} />}
           {nearest && nearestP && (

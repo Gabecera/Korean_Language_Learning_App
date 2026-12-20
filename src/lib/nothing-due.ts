@@ -1,4 +1,5 @@
 import { isKept, type Word } from '../data/words';
+import { isPaused, pausingCourse } from './course-pause';
 import { courseState, tonightWords } from './course-state';
 import { studyDay } from './day';
 import { loadSavedCards, wordsInOpenHomework } from './db';
@@ -59,6 +60,8 @@ function waitingLines(groupId: string, words: Word[], limited: Set<string>, limi
 
   const lines: string[] = [];
   const saved = loadSavedCards();
+  const wait = groupId !== 'all' && isPaused(groupId) && kept.some((w) => !saved.has(w.id)) ? pausingCourse() : null;
+  if (wait) lines.push(t(`New words here wait until ${wait.name} ends`, `${wait.name} 과정이 끝날 때까지 새 단어는 쉬어요`));
   // Still being learned in an unfinished homework: they come up there, not here
   const open = wordsInOpenHomework();
   const inHomework = new Set(kept.filter((w) => open.has(w.id) && (!saved.has(w.id) || savedStillLearning(saved.get(w.id)!.fsrs))).map((w) => w.id));

@@ -3,6 +3,7 @@ import { getCourseSettings, setAfterEnd, type AfterEnd } from './course-settings
 import { dataVersion } from './data-version';
 import { db, loadSavedCards } from './db';
 import { dayStart, studyDay } from './day';
+import { withoutPaused } from './course-pause';
 import { breakOn, type CourseEvent } from './events';
 import { listExams, type Exam } from './exams';
 import { getGroups } from './groups';
@@ -74,8 +75,10 @@ export const isActive = (groupId: string) => courseState(groupId) === 'active';
 export const lightDay = (day = studyDay()) => LIGHT_DAYS.includes(new Date(day).getDay());
 
 // Tonight's words: stopped courses' words out, light courses' words out on other days, and never-studied
-// words of any course that isn't active out (no new words, homework or catch-up from it)
-export function tonightWords(all: Word[], light = lightDay()): Word[] {
+// words of any course that isn't active out (no new words, homework or catch-up from it). While a textbook course
+// is on, the other lists' never-studied words too (course-pause.ts)
+export function tonightWords(words: Word[], light = lightDay()): Word[] {
+  const all = withoutPaused(words);
   // Fast path (Home calls this a few times per look): every course active = nothing to leave out
   const resting = new Set(listUserGroups().map((g) => g.id).filter((id) => courseState(id) !== 'active'));
   if (!resting.size) return all;

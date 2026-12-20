@@ -16,6 +16,7 @@ import {
 import { TRACKS, TrackPicker } from '../components/track-picker';
 import { UndoToast } from '../components/undo-toast';
 import { offerUndo } from '../lib/undo';
+import { textbookStatus } from '../lib/textbook';
 import { shareOf } from '../lib/grades';
 import { t as tr } from '../lib/i18n';
 import { Text } from '@/components/ui/text';
@@ -61,6 +62,7 @@ export default function CourseSettingsScreen() {
   // Changes stay on this screen until Save settings (s = what's shown, saved = what's stored)
   const [saved, setSaved] = useState(() => getCourseSettings(groupId));
   const [s, setS] = useState(saved);
+  const [textbook] = useState(() => textbookStatus(groupId) !== null);
   const keys = Object.keys(COURSE_DEFAULTS) as (keyof CourseSettings)[];
   const dirty = keys.some((k) => s[k] !== saved[k]);
 
@@ -156,6 +158,19 @@ export default function CourseSettingsScreen() {
         </View>
         <CloseButton c={c} onPress={close} />
       </View>
+
+      {textbook && (
+        <>
+          <Text style={label}>{tr('OTHER LISTS', '다른 목록')}</Text>
+          <View style={card}>
+            <View style={row}>
+              <Text style={name}>{tr('No new words from other lists', '다른 목록의 새 단어 쉬기')}</Text>
+              <Switch value={s.pauseOthers} onValueChange={(v) => change('pauseOthers', v)} accessibilityLabel={tr('No new words from other lists', '다른 목록의 새 단어 쉬기')} />
+            </View>
+            <Text style={note}>{tr('While this course is on, only its words are new. Reviews from your other lists go on, and their new words come back after the final.', '이 과정 동안에는 이 과정의 단어만 새로 나와요. 다른 목록의 복습은 계속 나오고, 새 단어는 기말고사가 끝나면 다시 나와요.')}</Text>
+          </View>
+        </>
+      )}
 
       <Text style={label}>{tr('HOMEWORK', '숙제')}</Text>
       <View style={card}>

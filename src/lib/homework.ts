@@ -7,6 +7,7 @@ import { getGroups, inNoUnit, inPile, inSet, placesOf } from './groups';
 import type { Choice } from './scheduler';
 import { getSet, isUserGroup, listSets, listUnits, listUserGroups, type Unit } from './user-words';
 import { newId } from './new-id';
+import { isPaused } from './course-pause';
 import { isActive } from './course-state';
 import { t as tr } from './i18n';
 import { studyDayStart } from './day';
@@ -264,6 +265,7 @@ function candidates(only?: string): Candidate[] {
     const s = getCourseSettings(group.id);
     if (!only && s.tonightCard === 'off') continue;
     if (!only && !isActive(group.id)) continue; // Batch 8: no homework on a break or after the course ends
+    if (!only && session.kind === 'unit' && isPaused(group.id)) continue; // waits for the textbook course (course-pause.ts)
     const exists = new Set(group.words.map((w) => w.id));
     const left = new Set(session.state.queue.filter((id) => exists.has(id))).size;
     if (left === 0) continue;
@@ -290,7 +292,7 @@ function candidates(only?: string): Candidate[] {
     if (!group) continue;
     const s = getCourseSettings(groupId);
     if (!only && s.tonightCard === 'off') continue; // one course's page ignores the Tonight card setting
-    if (!only && !isActive(groupId)) continue; // Batch 8: no homework on a break or after the course ends
+    if (!only && (!isActive(groupId) || isPaused(groupId))) continue; // no homework on a break, after the course ends, or while a textbook course is on
     for (const unit of listUnits(groupId)) {
       if (!only && s.tonightCard === 'quiz' && !nextExamFor(groupId, unit)) continue;
       for (const set of listSets(unit.id)) {

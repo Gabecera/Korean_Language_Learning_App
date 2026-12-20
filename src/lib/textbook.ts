@@ -207,6 +207,16 @@ export function sameMeaning(a: string, b: string): boolean {
 
 // ---------- Starting and removing ----------
 
+// The day the first set comes if you start on `start` (local midnight): a weekend or day off moves it on
+export function firstSetDate(course: CourseFile, start: string): number {
+  const p: Plan = { groupId: '', planId: course.id, name: course.name, start, weekdays: weekdayNumbers(course), daysOff: new Set(course.daysOff) };
+  const days = [...course.days].sort((a, b) => a.day - b.day)
+    .map((d): PlanDay => ({ id: '', day: d.day, kind: d.kind, unitId: null, name: '', setId: null, onDate: null, finishedOn: null, examId: null, planned: null }));
+  const first = days.find((d) => d.kind === 'homework')!;
+  return keyDate(layOut(days, start, dateKey(studyDay()), classDays(p)).get(first.day)!);
+}
+const weekdayNumbers = (course: CourseFile) => course.classWeekdays.map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(d));
+
 export function textbookGroup(planId: string): string | null {
   return listPlans().find((p) => p.planId === planId)?.groupId ?? null;
 }
@@ -221,7 +231,6 @@ export function startTextbook(course: CourseFile, start: string): { groupId: str
     db.runSync('DELETE FROM pending_group_deletes WHERE group_id = ?', [old]);
     deleteUserGroup(old);
   }
-  const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   let groupId = '';
   db.withTransactionSync(() => {
     const now = Date.now();
@@ -233,7 +242,7 @@ export function startTextbook(course: CourseFile, start: string): { groupId: str
       return [u.name, unit.id] as const;
     }));
     db.runSync('INSERT INTO textbook_plans (group_id, plan_id, start_date, weekdays, days_off, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-      [groupId, course.id, start, JSON.stringify(course.classWeekdays.map((d) => weekdays.indexOf(d))), JSON.stringify(course.daysOff), now]);
+      [groupId, course.id, start, JSON.stringify(weekdayNumbers(course)), JSON.stringify(course.daysOff), now]);
     queueChange('textbook', groupId, 'upsert');
     const p = listPlans().find((x) => x.groupId === groupId)!;
     const blank = (d: CourseFile['days'][number]): PlanDay => ({
@@ -265,7 +274,9 @@ export type TextbookStatus = {
   added: number; sets: number;                        // homework sets added so far, and in all
   next: { date: number; kind: DayKind } | null;       // what comes next (local midnight); null = the plan is over
   waiting: boolean;                                   // the set before it isn't finished yet
+  nextWords: number;                                  // how many words that set has (0 = not a set)
   unitId: string | null;                              // the unit you're on
+  laterUnits: Set<string>;                            // units with sets still to come
 };
 export function textbookStatus(groupId: string): TextbookStatus | null {
   if (!hasPlans()) return null;
@@ -280,6 +291,9 @@ export function textbookStatus(groupId: string): TextbookStatus | null {
     added: added.length, sets: homework.length,
     next: next ? { date: keyDate(dates.get(next.day)!), kind: next.kind } : null,
     waiting: !!added.length && !added[added.length - 1].finishedOn,
+    nextWords: next?.kind !== 'homework' ? 0
+      : db.getFirstSync<{ n: number }>('SELECT json_array_length(words) AS n FROM textbook_days WHERE id = ?', [next.id])?.n ?? 0,
+    laterUnits: new Set(homework.filter((d) => !d.onDate && d.unitId).map((d) => d.unitId!)),
     unitId: added[added.length - 1]?.unitId ?? homework[0]?.unitId ?? null,
   };
 }

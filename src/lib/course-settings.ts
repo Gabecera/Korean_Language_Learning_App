@@ -61,6 +61,8 @@ export type CourseSettings = {
   // and the final it answers (a later final asks again). '' = not answered.
   afterEnd: AfterEnd;
   afterEndExam: string;
+  // A textbook course only (lib/course-pause.ts): no new words from the other lists while it's on
+  pauseOthers: boolean;
 };
 export type AfterEnd = '' | 'light' | 'stop' | 'again';
 export type GoalGrade = 'C' | 'B' | 'A' | 'A+';
@@ -102,6 +104,7 @@ export const COURSE_DEFAULTS: CourseSettings = {
   goalGrade: 'A',
   afterEnd: '',
   afterEndExam: '',
+  pauseOthers: true,
 };
 
 // Allowed ranges (the settings screen's steppers use them too)
@@ -144,7 +147,7 @@ function clean<K extends keyof CourseSettings>(key: K, value: unknown): CourseSe
     return (Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback) as CourseSettings[K];
   }
   if (key === 'easyFirstFinishes' || key === 'examWeakestFirst' || key === 'examChangesSchedule'
-    || key === 'prepQuizzes' || key === 'prepNightBefore' || key === 'masteryLearned' || key === 'masteryPrep' || key === 'weekendCatchUp' || key === 'writingTricky') return (typeof value === 'boolean' ? value : fallback) as CourseSettings[K];
+    || key === 'prepQuizzes' || key === 'prepNightBefore' || key === 'masteryLearned' || key === 'masteryPrep' || key === 'weekendCatchUp' || key === 'writingTricky' || key === 'pauseOthers') return (typeof value === 'boolean' ? value : fallback) as CourseSettings[K];
   if (key === 'tonightCard') return (['any', 'quiz', 'off'].includes(value as string) ? value : fallback) as CourseSettings[K];
   if (key === 'finalCovers') return (['all', 'last'].includes(value as string) ? value : fallback) as CourseSettings[K];
   if (key === 'defaultTrack') return (['keep', 'quiz', 'known'].includes(value as string) ? value : fallback) as CourseSettings[K];

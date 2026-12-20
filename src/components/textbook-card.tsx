@@ -8,7 +8,7 @@ import { privateCourse } from '../data/private-course';
 import { db } from '../lib/db';
 import { shortDate, t, weekday } from '../lib/i18n';
 import { nav } from '../lib/nav';
-import { dateKey, keyDate, startTextbook, textbookGroup, textbookStatus, textbookWords } from '../lib/textbook';
+import { dateKey, firstSetDate, keyDate, startTextbook, textbookGroup, textbookStatus, textbookWords } from '../lib/textbook';
 import { deleteUserGroup } from '../lib/user-words';
 import { glassCard } from './glass/form';
 import { Text } from '@/components/ui/text';
@@ -24,13 +24,17 @@ export function TextbookCard() {
   const [start, setStart] = useState(() => new Date(keyDate(course?.defaultStart ?? '2026-12-21')));
   const title = { ...textStyle.small, fontFamily: font.semibold, color: c.ink };
   const note = { ...textStyle.caption, color: c.textSecondary };
+  // Weekends and days off have no class: say which day the words really start
+  const first = !groupId && course ? firstSetDate(course, dateKey(start.getTime())) : null;
+  const firstLine = first === null ? '' : t(`Your first words arrive ${weekday(first)}, ${shortDate(first)}.`, `첫 단어는 ${shortDate(first)} (${weekday(first)})에 나와요.`)
+    + (first > start.getTime() && dateKey(first) !== dateKey(start.getTime()) ? t(' Weekends and days off are skipped.', ' 주말과 쉬는 날은 건너뛰어요.') : '');
   const status = groupId ? textbookStatus(groupId) : null;
 
   function begin() {
     if (!course) return;
     const sets = course.days.filter((d) => d.kind === 'homework').length;
     Alert.alert(t('Start Sogang Level 4?', '서강 4급을 시작할까요?'),
-      t(`From ${weekday(start.getTime())}, ${shortDate(start.getTime())}. ${sets} homework sets, one on each class day.`, `${shortDate(start.getTime())} (${weekday(start.getTime())})부터예요. 숙제 세트 ${sets}개가 수업일마다 하나씩 나와요.`), [
+      t(`${firstLine} ${sets} homework sets, one on each class day.`, `${firstLine} 숙제 세트 ${sets}개가 수업일마다 하나씩 나와요.`), [
         { text: t('Cancel', '취소'), style: 'cancel' },
         { text: t('Start', '시작'), onPress: () => {
           try {
@@ -85,6 +89,7 @@ export function TextbookCard() {
           <Pressable onPress={begin} accessibilityRole="button" hitSlop={10}><Text style={title}>{t('Start', '시작')}</Text></Pressable>
         </View>
       )}
+      {first !== null && <Text style={note}>{firstLine}</Text>}
       {groupId && (
         <View style={{ flexDirection: 'row', gap: 24 }}>
           <Pressable onPress={() => nav.push({ pathname: '/group/[id]', params: { id: groupId } })} accessibilityRole="button" hitSlop={10}><Text style={title}>{t('Open course', '과정 열기')}</Text></Pressable>
