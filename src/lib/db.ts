@@ -197,14 +197,14 @@ if (!writingColumns.includes('tricky_done')) db.execSync('ALTER TABLE writing_en
 // Exam review sessions (Phase 3) are saved in the same table, but don't hold words back.
 // Homework of a list that waits for a textbook course (course-pause.ts) doesn't either: its half-learned words
 // would be stuck until the course ends.
-let pausedHomework: (groupId: string) => boolean = () => false;
-export function setPausedHomework(fn: (groupId: string) => boolean) {
+let pausedHomework: (groupId: string, kind: string) => boolean = () => false;
+export function setPausedHomework(fn: (groupId: string, kind: string) => boolean) {
   pausedHomework = fn;
 }
 export function wordsInOpenHomework(): Set<string> {
   const out = new Set<string>();
   for (const r of db.getAllSync<{ state: string; kind: string; group_id: string }>(`SELECT state, kind, group_id FROM homework_sessions WHERE finished_at IS NULL AND kind IN ('unit', 'tricky')`)) {
-    if (r.kind === 'unit' && pausedHomework(r.group_id)) continue;
+    if (pausedHomework(r.group_id, r.kind)) continue;
     try {
       for (const id of (JSON.parse(r.state) as { queue: string[] }).queue) out.add(id);
     } catch {}

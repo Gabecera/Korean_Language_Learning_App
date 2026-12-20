@@ -1,3 +1,4 @@
+import { pausedByHand } from './course-settings';
 import { db, loadSavedCards, voiceStats } from './db';
 import { STUDY_DAY_SQL_SHIFT, studyDay } from './day';
 import { dayStart, getExam } from './exams';
@@ -83,7 +84,10 @@ export function voiceRows(): VoiceRow[] {
 // Readiness for each dated exam from today on (nearest first, up to 5)
 export function examReadiness(): Readiness[] {
   return db
-    .getAllSync<{ id: string }>('SELECT id FROM exams WHERE exam_date >= ? ORDER BY exam_date, created_at LIMIT 5', [dayStart(Date.now())])
-    .map((r) => readiness(getExam(r.id)))
+    .getAllSync<{ id: string }>('SELECT id FROM exams WHERE exam_date >= ? ORDER BY exam_date, created_at', [dayStart(Date.now())])
+    .map((r) => getExam(r.id))
+    .filter((e) => !!e && !pausedByHand(e.groupId))
+    .slice(0, 5)
+    .map((e) => readiness(e))
     .filter((r): r is Readiness => !!r);
 }

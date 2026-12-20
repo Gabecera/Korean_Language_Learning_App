@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import { isKept, type Word } from '../data/words';
 import { clipFiles, clipsForWord, retireClip, saveNewClip, type Clip } from './clip-audio';
 import { getCourseSettings } from './course-settings';
+import { withoutStopped } from './course-state';
 import { db, loadSavedCards } from './db';
 import { trickyInExam } from './exams';
 import { allWords, getGroups } from './groups';
@@ -256,8 +257,9 @@ const NO_CLIP_WAIT_DAYS = 30;
 export function masteryDue(now = Date.now()): DueCheck[] {
   const groupOf = new Map<string, string>();
   const byId = new Map<string, Word>();
+  const awake = new Set(withoutStopped(allWords()).map((w) => w.id)); // none from a paused course
   for (const g of getGroups()) for (const w of g.words) {
-    if (w.track === 'known' || w.homeGroupId) continue; // a linked copy: the word counts at home
+    if (!awake.has(w.id) || w.track === 'known' || w.homeGroupId) continue; // a linked copy: the word counts at home
     byId.set(w.id, w);
     groupOf.set(w.id, g.id);
   }

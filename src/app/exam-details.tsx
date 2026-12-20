@@ -17,6 +17,7 @@ import { GlowButton } from '../components/glass/glow-button';
 import { UndoToast } from '../components/undo-toast';
 import { getCompanion } from '../lib/settings';
 import { boostAt, examHeading, gearShare, pct, pctNum, projection, realScore, type Point, type Projection } from '../lib/exam-projection';
+import { pausedByHand } from '../lib/course-settings';
 import { planCovers, planTarget } from '../lib/extra-plan';
 import { cramChip, cramOffered } from '../lib/cram';
 import { examNewWords } from '../lib/exam-new-words';
@@ -184,7 +185,7 @@ export default function ExamDetails() {
                 <Text style={{ ...textStyle.note, color: c.textSecondary, textAlign: 'center' }}>{fixLine}</Text>
               </View>
             ) : p && p.days > 0 ? (
-              <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink, textAlign: 'center', paddingVertical: 6 }}>{t('Keep doing your normal nights', '평소처럼 매일 밤 공부하세요')}</Text>
+              <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink, textAlign: 'center', paddingVertical: 6 }}>{pausedByHand(exam.groupId) ? t('This course is paused', '이 과정은 쉬는 중이에요') : t('Keep doing your normal nights', '평소처럼 매일 밤 공부하세요')}</Text>
             ) : null)}
 
             {p && plan && <PlanRow plan={plan} own={plan.exam.id === exam.id} />}

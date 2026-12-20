@@ -14,7 +14,7 @@ import { earlyDemand } from './early';
 import { capsFor, homeworkMinutes, type Limits } from './night';
 import { coursePlan } from './course-plan';
 import { firstNightBack } from './comeback';
-import { restNight, tonightWords, type RestNight } from './course-state';
+import { courseState, restNight, tonightWords, type RestNight } from './course-state';
 
 // Vocab time budget (review waves Part 3): each course's "Vocab time a day" (default 45 min)
 // covers tonight's homework + Today's review waves 1–3. Today's review uses the budget of the
@@ -42,9 +42,10 @@ function budgetCourse(): string | null {
   if (done && isUserGroup(done.groupId)) return done.groupId;
   const t = tonight();
   if (t) return t.groupId;
-  const last = db.getFirstSync<{ group_id: string }>(
-    `SELECT group_id FROM homework_sessions WHERE kind IN ('unit', 'tricky') ORDER BY updated_at DESC LIMIT 1`,
-  );
+  // The course studied last (not a paused one: its settings rest too)
+  const last = db.getAllSync<{ group_id: string }>(
+    `SELECT group_id FROM homework_sessions WHERE kind IN ('unit', 'tricky') GROUP BY group_id ORDER BY MAX(updated_at) DESC`,
+  ).find((r) => courseState(r.group_id) !== 'stop');
   return last && isUserGroup(last.group_id) ? last.group_id : null;
 }
 

@@ -1,5 +1,5 @@
 import { isKept } from '../data/words';
-import { getCourseSettings } from './course-settings';
+import { getCourseSettings, pausedByHand } from './course-settings';
 import { db, loadSavedCards } from './db';
 import { studyDay, studyDayStart } from './day';
 import { goalShare, realScore, quizWordsAt } from './exam-projection';
@@ -52,6 +52,7 @@ export function markGoalReviewDone(unitId: string) {
 // null = no weak word left to do tonight.
 export type ExamFix = { ids: string[]; weak: number; minutes: number };
 export function examFix(e: Exam): ExamFix | null {
+  if (pausedByHand(e.groupId)) return null;
   const tonight = new Set(db.getAllSync<{ word_id: string }>("SELECT DISTINCT word_id FROM review_log WHERE mode != 'quiz' AND reviewed_at >= ?", [studyDayStart()]).map((r) => r.word_id));
   const ids = weakWords(e).map((w) => w.word.id).filter((id) => !tonight.has(id)).slice(0, GOAL_MAX);
   const weak = ids.length;
@@ -79,6 +80,7 @@ export function goalReviews(): UnitFix[] {
   const sec = reviewSecondsPerCard();
   const out: UnitFix[] = [];
   for (const g of listUserGroups()) {
+    if (pausedByHand(g.id)) continue;
     const exams = listExams(g.id);
     const big = exams.filter((e) => e.kind !== 'quiz' && e.date !== null && e.date >= today);
     if (!big.length) continue;

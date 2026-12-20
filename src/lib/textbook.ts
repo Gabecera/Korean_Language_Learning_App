@@ -1,5 +1,5 @@
 import type { Word } from '../data/words';
-import { setCourseSetting, type CourseLevel } from './course-settings';
+import { pausedByHand, setCourseSetting, type CourseLevel } from './course-settings';
 import { dataChanged } from './data-version';
 import { dayStart, studyDay } from './day';
 import { db, loadSavedCards } from './db';
@@ -138,12 +138,27 @@ function setFinishedOn(groupId: string, d: PlanDay): string | null {
 export function advanceTextbooks(now = Date.now()) {
   if (!hasPlans()) return;
   for (const p of listPlans()) {
+    if (pausedByHand(p.groupId)) continue; // no sets, and its exams don't move, until Study again (resumeTextbook)
     try {
       db.withTransactionSync(() => advance(p, now));
     } catch (e) {
       dataChanged(); // rolled back: forget words read in between
       console.warn('Textbook plan', e instanceof Error ? e.message : e); // tried again next time
     }
+  }
+}
+
+// Study again after a pause: the plan goes on from today. The last day that was done counts as done yesterday, so a
+// midterm or review day that fell in the pause isn't skipped, and everything left moves later.
+export function resumeTextbook(groupId: string, now = Date.now()) {
+  if (!hasPlans() || !listPlans().some((p) => p.groupId === groupId)) return;
+  const prev = listDays(groupId).filter((d) => d.onDate).at(-1);
+  if (!prev) return;
+  const yesterday = dateKey(studyDay(now) - 12 * 3_600_000);
+  if (prev.kind !== 'homework') change(prev.id, { on_date: later(prev.onDate!, yesterday) });
+  else {
+    const done = prev.finishedOn ?? setFinishedOn(groupId, prev);
+    if (done) change(prev.id, { finished_on: later(done, yesterday) });
   }
 }
 
@@ -303,6 +318,7 @@ export function textbookSetOn(day: number): boolean {
   if (!hasPlans()) return false;
   const key = dateKey(day);
   return listPlans().some((p) => {
+    if (pausedByHand(p.groupId)) return false;
     const s = textbookStatus(p.groupId);
     return s?.next?.kind === 'homework' && dateKey(s.next.date) === key;
   });

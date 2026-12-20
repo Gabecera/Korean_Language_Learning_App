@@ -1,6 +1,7 @@
 import type { Card } from 'ts-fsrs';
 
 import { countsForExam, isKept } from '../data/words';
+import { pausedByHand } from './course-settings';
 import { db } from './db';
 import { dayStart, studyDay } from './day';
 import { GOAL_SHARE, goalShare, projection } from './exam-projection';
@@ -64,6 +65,7 @@ db.execSync(`
 export function upcomingExams(now = Date.now()): Exam[] {
   const today = dayStart(now);
   return listUserGroups()
+    .filter((g) => !pausedByHand(g.id))
     .flatMap((g) => listExams(g.id))
     .filter((e) => e.date !== null && e.date >= today)
     .sort((a, b) => a.date! - b.date! || (examMoment(a) ?? 0) - (examMoment(b) ?? 0));

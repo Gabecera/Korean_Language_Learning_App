@@ -56,7 +56,7 @@ function waitingLines(groupId: string, words: Word[], limited: Set<string>, limi
   if (!words.length) return [t('No words here yet', '아직 단어가 없어요')];
   const kept = words.filter(isKept);
   if (!kept.length) return [t('These words don’t come up in reviews', '이 단어들은 복습에 나오지 않아요')];
-  if (groupId !== 'all' && courseState(groupId) === 'stop') return [t('This course is stopped, so its words are paused', '멈춘 과목이라 단어도 쉬고 있어요')];
+  if (groupId !== 'all' && courseState(groupId) === 'stop') return [t('This is paused, so its words don’t come up', '쉬는 중이라 단어가 나오지 않아요')];
 
   const lines: string[] = [];
   const saved = loadSavedCards();

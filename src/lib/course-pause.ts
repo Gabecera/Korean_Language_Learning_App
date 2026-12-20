@@ -1,5 +1,5 @@
 import type { Word } from '../data/words';
-import { getCourseSettings } from './course-settings';
+import { getCourseSettings, pausedByHand } from './course-settings';
 import { dataVersion } from './data-version';
 import { studyDay } from './day';
 import { db, loadSavedCards, setPausedHomework } from './db';
@@ -31,7 +31,7 @@ function find(): Owner | null {
   const today = dateKey(studyDay());
   for (const p of plans) {
     const group = listUserGroups().find((g) => g.id === p.group_id);
-    if (!group || !getCourseSettings(group.id).pauseOthers) continue;
+    if (!group || !getCourseSettings(group.id).pauseOthers || pausedByHand(group.id)) continue;
     // The final's own date counts (you may have moved it); without one, the plan's last day
     const last = db.getFirstSync<{ on_date: string | null; exam: number | null }>(
       `SELECT d.on_date, e.exam_date AS exam FROM textbook_days d LEFT JOIN exams e ON e.id = d.exam_id
@@ -57,7 +57,8 @@ export function withoutPaused(words: Word[]): Word[] {
   return words.filter((w) => mine.has(w.id) || cards.has(w.id));
 }
 
-setPausedHomework(isPaused);
+// (a course you paused: its tricky-word piles too, so a word that's also in another course isn't stuck in them)
+setPausedHomework((groupId, kind) => pausedByHand(groupId) || (kind === 'unit' && isPaused(groupId)));
 
 // Home says it once per course, only when it changes something: there are new words waiting in the other lists
 const toldKey = (groupId: string) => `coursePause.told.${groupId}`;

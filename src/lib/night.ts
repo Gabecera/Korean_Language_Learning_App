@@ -1,4 +1,4 @@
-import { getCourseSettings } from './course-settings';
+import { getCourseSettings, pausedByHand } from './course-settings';
 import { db } from './db';
 import { studyDay } from './day';
 import { daysUntil, listExams } from './exams';
@@ -122,7 +122,7 @@ export type Limits = {
 
 // Any dated exam (quiz included) tomorrow
 export function testTomorrow(): boolean {
-  for (const g of listUserGroups()) for (const e of listExams(g.id)) if (e.date !== null && daysUntil(e.date) === 1) return true;
+  for (const g of listUserGroups()) if (!pausedByHand(g.id)) for (const e of listExams(g.id)) if (e.date !== null && daysUntil(e.date) === 1) return true;
   return false;
 }
 

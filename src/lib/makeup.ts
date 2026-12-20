@@ -1,4 +1,5 @@
 import { isKept } from '../data/words';
+import { withoutStopped } from './course-state';
 import { db, loadSavedCards } from './db';
 import { dayStart, studyDay, studyDayEnd } from './day';
 import { addEvent } from './events';
@@ -48,6 +49,7 @@ export type Makeup = {
   plan: MakeupPlan | null;
   ids: string[];           // the whole list
   left: string[];          // not answered yet
+  waiting: number;         // not answered, but in a paused course: not asked, and the day isn't made up without them
   minutes: number;         // for what's left
   perNight: number;        // spread: minutes a night
 };
@@ -77,7 +79,7 @@ function answeredSince(ids: string[], since: number): Set<string> {
 
 // The cards due during `day` that still are: due then and not answered since (so the due date didn't move)
 function dueThatDay(day: number): string[] {
-  const kept = new Set(allWords().filter(isKept).map((w) => w.id));
+  const kept = new Set(withoutStopped(allWords()).filter(isKept).map((w) => w.id));
   const saved = loadSavedCards();
   const now = Date.now();
   const end = dayStart(day + DAY + DAY / 2);
@@ -105,11 +107,16 @@ function ensureRow(day: number): Row {
 function toMakeup(r: Row): Makeup {
   const ids = JSON.parse(r.ids) as string[];
   const done = answeredSince(ids, r.created_at);
-  const left = ids.filter((id) => !done.has(id));
+  const open = ids.filter((id) => !done.has(id));
+  const all = open.length ? allWords() : [];
+  const awake = new Set(withoutStopped(all).map((w) => w.id));
+  const paused = new Set(all.filter((w) => !awake.has(w.id)).map((w) => w.id)); // a course paused since: they rest
+  const left = open.filter((id) => !paused.has(id));
   const sec = reviewSecondsPerCard();
   const minutes = Math.max(1, Math.round((left.length * sec) / 60));
   return {
     day: r.day, name: weekdayName(r.day), plan: (r.plan as MakeupPlan | null) ?? null, ids, left, minutes,
+    waiting: paused.size ? open.length - left.length : 0,
     perNight: Math.max(1, Math.round((Math.ceil(left.length / SPREAD_NIGHTS) * sec) / 60)),
   };
 }
@@ -198,7 +205,7 @@ export function settleMakeups(): number[] {
   for (const r of rows()) {
     if (r.done_at !== null || r.plan === null) continue;
     const m = toMakeup(r);
-    if (m.left.length) continue;
+    if (m.left.length || m.waiting) continue;
     db.runSync('UPDATE makeup_days SET done_at = ? WHERE day = ?', [Date.now(), r.day]);
     if (markMadeUp(r.day)) filled.push(r.day);
   }

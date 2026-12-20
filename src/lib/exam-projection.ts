@@ -1,4 +1,4 @@
-import { getCourseSettings } from './course-settings';
+import { getCourseSettings, pausedByHand } from './course-settings';
 import { letterOf, shareOf, wholePct } from './grades';
 import { partOn } from './sched-parts';
 import { db, loadSavedCards } from './db';
@@ -864,8 +864,8 @@ export function allExams(): { upcoming: Exam[]; undated: Exam[]; past: Exam[]; g
   const today = dayStart(Date.now());
   const byDate = (a: Exam, b: Exam) => a.date! - b.date!;
   return {
-    upcoming: exams.filter((e) => e.date !== null && e.date >= today).sort(byDate),
-    undated: exams.filter((e) => e.date === null),
+    upcoming: exams.filter((e) => e.date !== null && e.date >= today && !pausedByHand(e.groupId)).sort(byDate), // a paused course's: on its own page
+    undated: exams.filter((e) => e.date === null && !pausedByHand(e.groupId)),
     past: exams.filter((e) => e.date !== null && e.date < today).sort((a, b) => byDate(b, a)),
     groupNames: new Map(groups.map((g) => [g.id, g.name])),
   };

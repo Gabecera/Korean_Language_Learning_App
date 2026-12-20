@@ -18,6 +18,8 @@ import { variantsFor } from '../../lib/server-audio';
 import { finishedHomework, openSession, startSession } from '../../lib/homework';
 import { masteredWords } from '../../lib/mastery';
 import { nav } from '../../lib/nav';
+import { courseState } from '../../lib/course-state';
+import { askPause, startAgain } from '../../lib/pause-course';
 import { dismissUndo } from '../../lib/undo';
 import { isUserGroup, listGroupSets, listUnits, listWordLinks } from '../../lib/user-words';
 import { moveTo, otherPlaces, setMenu, trackMenu, wordMenu, type CourseCtx } from '../../lib/course-menus';
@@ -51,6 +53,7 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
   const [units, setUnits] = useState(() => listUnits(groupId));
   const [sets, setSets] = useState(() => listGroupSets(groupId));
   const [finished, setFinished] = useState(() => finishedHomework());
+  const [paused, setPaused] = useState(() => courseState(groupId) === 'stop'); // Pause course (course-state.ts)
   const [mastered, setMastered] = useState(() => masteredWords());
   const [linked, setLinked] = useState(() => new Set(listWordLinks().map((l) => l.wordId))); // words in more than one unit
   // New · Learning · Remembered for the Keep words, and the bucket picked as a filter (null = all words)
@@ -64,6 +67,7 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
     setGroups(getGroups()); setUnits(listUnits(groupId)); setSets(listGroupSets(groupId)); setFinished(finishedHomework()); setMastered(masteredWords());
     setLinked(new Set(listWordLinks().map((l) => l.wordId)));
     setMemory(keptStages(groupId));
+    setPaused(courseState(groupId) === 'stop');
   }, [groupId]);
   useFocusEffect(refresh);
 
@@ -122,7 +126,9 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
   }
 
   // The one main button
-  const main = scope === 'all'
+  const main = paused
+    ? <GlowButton label={t('Study again', '다시 공부하기')} icon="play.fill" size="lg" onPress={() => startAgain(group.id, group.name, refresh)} />
+    : scope === 'all'
     ? <GlowButton label={units.length ? t('Study all words', '전체 단어 공부') : t('Study this folder', '이 폴더 공부')} icon="play.fill" size="lg" disabled={words.length === 0}
         onPress={() => nav.push({ pathname: '/review', params: { group: group.id } })} />
     : homeworkWords.length === 0 ? null
@@ -211,6 +217,12 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
             <SymbolView name="plus" size={16} weight="semibold" tintColor={c.ink} />
           </Glass>
         )}
+        {/* A built-in list: this is its whole page, so Pause is here */}
+        {!userGroup && !paused && (
+          <Glass radius={20} style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+            <DropMenu sections={[[{ label: t('Pause folder', '폴더 쉬기'), icon: 'pause.circle', run: () => askPause(group.id, group.name, refresh) }]]} accessibilityLabel={t(`${group.name} options`, `${group.name} 옵션`)} />
+          </Glass>
+        )}
       </View>
 
       <FlatList
@@ -226,6 +238,7 @@ export function WordsScreen({ groupId, scope }: { groupId: string; scope: WordsS
             <View style={{ gap: 3 }}>
               <Text maxFontSizeMultiplier={1.3} lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={{ ...typography.title, color: c.ink }}>{title}</Text>
               <Text style={{ ...textStyle.small, color: c.textSecondary }}>{subtitle}</Text>
+              {paused && <Text style={{ ...textStyle.small, color: c.textSecondary }}>{t('Paused · progress saved', '쉬는 중 · 진도 저장됨')}</Text>}
               {!selecting && <OfflineLine status={wordsOffline(words.map((w) => w.id), offline)} c={c} />}
             </View>
             {!selecting && main}

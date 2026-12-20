@@ -12,6 +12,7 @@ import { homeworkDoneToday, startSession, tonight, unitWords } from './homework'
 import { daysUntil, examHappenedAt, examWords, getExam, listExams, scopeLabel, type Exam } from './exams';
 import { forgetProjections, goalQuestion, projection, type GoalAsk } from './exam-projection';
 import { planLine } from './course-plan';
+import { pausedByHand } from './course-settings';
 import { examStatus, examTitle, warmupWords, WARMUP_WORDS, windowExam } from './exam-status';
 import { markStreakDay } from './streak';
 import { markedMisses } from './quiz-misses';
@@ -219,6 +220,7 @@ function warmupExam(): Exam | null {
   const preview = getPreviewWarmup();
   let best: { e: Exam; d: number } | null = null;
   for (const g of listUserGroups()) {
+    if (pausedByHand(g.id)) continue;
     for (const e of listExams(g.id)) {
       if (e.date === null) continue;
       const d = daysUntil(e.date);
@@ -248,6 +250,7 @@ export function startWarmupHref(examId: string): Href | null {
 function examToMark(): Exam | null {
   const now = Date.now();
   for (const g of listUserGroups()) {
+    if (pausedByHand(g.id)) continue;
     for (const e of listExams(g.id)) {
       const at = examHappenedAt(e);
       if (e.date === null || at === null || now < at || daysUntil(e.date) < -2) continue;
@@ -262,6 +265,7 @@ function examToMark(): Exam | null {
 // "Quiz tomorrow · 3과–5과"
 function quizTomorrow(): string | null {
   for (const g of listUserGroups()) {
+    if (pausedByHand(g.id)) continue;
     for (const e of listExams(g.id)) {
       if (e.kind === 'quiz' && e.date !== null && daysUntil(e.date) === 1) {
         return t(`Quiz tomorrow · ${scopeLabel(e, listUnits(g.id))}`, `내일 퀴즈 · ${scopeLabel(e, listUnits(g.id))}`);

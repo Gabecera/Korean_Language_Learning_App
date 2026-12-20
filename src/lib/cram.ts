@@ -1,4 +1,5 @@
 import { isKept, type Word } from '../data/words';
+import { pausedByHand } from './course-settings';
 import { db, loadSavedCards, saveCard } from './db';
 import { daysUntil, examHappenedAt, examMoment, examWords, getExam, listExams, type Exam } from './exams';
 import { listUserGroups } from './user-words';
@@ -41,7 +42,7 @@ export function cramBelow(e: Exam): number {
 
 // The details page's Cram button: a dated exam not over yet, with studied words
 export function cramOffered(e: Exam | null): boolean {
-  if (!e || e.date === null || daysUntil(e.date) < 0) return false;
+  if (!e || e.date === null || daysUntil(e.date) < 0 || pausedByHand(e.groupId)) return false;
   const saved = loadSavedCards();
   return examWords(e).some((w) => isKept(w) && saved.has(w.id));
 }

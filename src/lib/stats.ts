@@ -1,4 +1,4 @@
-import { withoutPaused } from './course-pause';
+import { tonightWords } from './course-state';
 import { isKept, type Word } from '../data/words';
 import { finishedHomework } from './homework';
 import { allWords, getGroups, inUnit } from './groups';
@@ -81,7 +81,7 @@ function courseInfo(groupId: string, words: Word[], finished: Set<string>): Cour
 // Are words being added faster than they're learned? Shown on Home and Add words.
 export function newWordBacklog() {
   const saved = loadSavedCards();
-  const waiting = withoutPaused(allWords()).filter((w) => isKept(w) && !saved.has(w.id)).length;
+  const waiting = tonightWords(allWords()).filter((w) => isKept(w) && !saved.has(w.id)).length;
   const perDay = getNewPerDay();
   const addedThisWeek =
     db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM user_words WHERE created_at >= ?', [Date.now() - 7 * DAY_MS])?.n ?? 0;

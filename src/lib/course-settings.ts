@@ -58,7 +58,7 @@ export type CourseSettings = {
   // Target grade (study schedule Batch 6): every exam of the course aims at it (C 70 · B 80 · A 90 · A+ 95)
   goalGrade: GoalGrade;
   // After the course's last final (study schedule Batch 8, lib/course-state.ts): the answer on Home's card,
-  // and the final it answers (a later final asks again). '' = not answered.
+  // and the final it answers (a later final asks again). '' = not answered. 'stop' with no final = paused by you.
   afterEnd: AfterEnd;
   afterEndExam: string;
   // A textbook course only (lib/course-pause.ts): no new words from the other lists while it's on
@@ -190,12 +190,18 @@ export function setCourseSetting<K extends keyof CourseSettings>(groupId: string
   write(groupId, mine);
 }
 
-// Saves the answer after a course's last final (both values at once)
+// Saves the answer after a course's last final (both values at once). 'stop' with no exam = paused by you, any time
+// (pauseCourse in course-state.ts); built-in lists can have that one too
 export function setAfterEnd(groupId: string, afterEnd: AfterEnd, examId: string) {
-  if (!isUserGroup(groupId)) return;
   const mine = saved(groupId);
   if (afterEnd) { mine.afterEnd = afterEnd; mine.afterEndExam = examId; } else { delete mine.afterEnd; delete mine.afterEndExam; }
   write(groupId, mine);
+}
+
+// Paused by you: it stays paused until Study again, also when an exam or set is added to it
+export function pausedByHand(groupId: string): boolean {
+  const s = saved(groupId);
+  return s.afterEnd === 'stop' && !s.afterEndExam;
 }
 
 // The settings an exam review session uses: the homework ones, with the exam's "right in a row"

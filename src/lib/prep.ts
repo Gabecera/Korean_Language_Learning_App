@@ -1,5 +1,5 @@
 import { isKept, type Word } from '../data/words';
-import { getCourseSettings } from './course-settings';
+import { getCourseSettings, pausedByHand } from './course-settings';
 import { db, loadSavedCards } from './db';
 import { COUNTDOWN_DAYS, dayStart, daysUntil, studyDay, examWords, getExam, type Exam } from './exams';
 import { allWords } from './groups';
@@ -73,7 +73,7 @@ export function prepExams(): Exam[] {
   return ids
     .map((r) => getExam(r.id))
     .filter((e): e is Exam => {
-      if (!e || e.date === null) return false;
+      if (!e || e.date === null || pausedByHand(e.groupId)) return false;
       const w = prepWindowDays(e);
       const d = daysUntil(e.date);
       return w > 0 && d >= 1 && d <= w;
@@ -317,7 +317,7 @@ export function readinessExam(): Exam | null {
   const today = dayStart(Date.now());
   for (const r of db.getAllSync<{ id: string }>('SELECT id FROM exams WHERE exam_date >= ? ORDER BY exam_date, created_at', [today])) {
     const e = getExam(r.id);
-    if (!e || e.date === null) continue;
+    if (!e || e.date === null || pausedByHand(e.groupId)) continue;
     const s = getCourseSettings(e.groupId);
     if (daysUntil(e.date) > Math.max(COUNTDOWN_DAYS, s.prepDays)) return null; // sorted: the rest are later
     if (examWords(e).some(isKept)) return e;

@@ -1,6 +1,7 @@
 import { isKept } from '../data/words';
-import { getCourseSettings } from './course-settings';
+import { getCourseSettings, pausedByHand } from './course-settings';
 import { db, loadSavedCards } from './db';
+import { dataVersion } from './data-version';
 import { pct, projection } from './exam-projection';
 import { dayStart, daysUntil, examWords, getExam, weakestFirst, type Exam } from './exams';
 import { t } from './i18n';
@@ -37,7 +38,7 @@ export function windowExam(): Exam | null {
   );
   for (const r of rows) {
     const e = getExam(r.id);
-    if (!e || e.date === null) continue;
+    if (!e || e.date === null || pausedByHand(e.groupId)) continue;
     const s = getCourseSettings(e.groupId);
     if (s.prepDays === 0) continue;
     const d = daysUntil(e.date);
@@ -48,14 +49,14 @@ export function windowExam(): Exam | null {
 
 // Home asks for this a few times as it appears; predicting every exam word is slow-ish, so the
 // answer is kept for a few seconds
-let cache: { at: number; value: ExamStatus | null } | null = null;
+let cache: { at: number; version: number; value: ExamStatus | null } | null = null;
 export function forgetExamStatus() {
   cache = null;
 }
 export function examStatus(): ExamStatus | null {
-  if (cache && Date.now() - cache.at < 3000) return cache.value;
+  if (cache && cache.version === dataVersion() && Date.now() - cache.at < 3000) return cache.value;
   const value = statusOf(windowExam());
-  cache = { at: Date.now(), value };
+  cache = { at: Date.now(), version: dataVersion(), value };
   return value;
 }
 

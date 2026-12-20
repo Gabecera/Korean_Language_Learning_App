@@ -3,6 +3,7 @@
 //   node scripts/test-textbook.mjs                     the rules, with an invented mini course
 //   node scripts/test-textbook.mjs --db private/x.db   the real course on a copy of a phone's database
 //                                                      (Developer tools → Share a copy of my database)
+//   … --db private/x.db --pause                        pausing a course on that copy
 // The copy is copied again first, so the file itself never changes. Prints counts and dates, never the words.
 import assert from 'node:assert/strict';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -44,7 +45,8 @@ globalThis.Date = class extends RealDate {
 };
 const goTo = (day, time = '19:00') => { clock = new RealDate(`${day}T${time}:00`).getTime(); };
 
-const ENTRY = ['db', 'user-words', 'groups', 'homework', 'scheduler', 'exams', 'events', 'textbook', 'today', 'catchup', 'restore', 'reminder-plan', 'course-pause', 'course-state', 'course-settings', 'waves', 'nothing-due']
+const ENTRY = ['db', 'user-words', 'groups', 'homework', 'scheduler', 'exams', 'events', 'textbook', 'today', 'catchup', 'restore', 'reminder-plan', 'course-pause', 'course-state', 'course-settings', 'waves', 'nothing-due',
+  'makeup', 'mastery', 'goal-review', 'cram', 'exam-status', 'exam-projection', 'extra-plan', 'exam-boost', 'prep', 'early', 'budget', 'daily-goal', 'night', 'tonight-summary', 'tricky', 'progress', 'stats']
   .map((f) => `export * as ${f.replace(/-(\w)/g, (_, c) => c.toUpperCase())} from '${LIB}/${f}';`).join('\n');
 let bundled = null;
 let copies = 0;
@@ -354,6 +356,162 @@ async function rules() {
     }
   });
 
+  // ---------- Pause course (course-state.ts pauseCourse) ----------
+
+  // Two courses. A has everything a paused course could leak through; B is the one that goes on. `shared` lives in A and
+  // is linked into B, and waits in an unfinished homework of A.
+  const twoCourses = (app) => {
+    const K = app.textbook.keyDate;
+    const make = (name, spellings) => {
+      const g = app.userWords.addUserGroup(name).id;
+      const unit = app.userWords.addUnit(g, 'U1');
+      const set = app.userWords.addSet(unit.id, 'Set 1', clock - 20 * 86_400_000);
+      const ids = spellings.map((w) => app.userWords.addUserWord(g, { word: w, meaning: w, sentenceKo: '', sentenceEn: '' }, unit.id, set.id).id);
+      return { g, unit, set, ids };
+    };
+    const study = (id, o = {}) => {
+      const last = clock - (o.ago ?? 10) * 86_400_000;
+      const due = o.due ?? clock - 86_400_000;
+      app.db.saveCard(id, JSON.stringify({ ...emptyCard(), stability: o.s ?? 3, state: o.state ?? 2, last_review: new RealDate(last).toISOString(), due: new RealDate(due).toISOString() }), due);
+      for (let i = 0; i < 3; i++) app.db.db.runSync("INSERT INTO review_log (word_id, rating, was_new, reviewed_at, mode) VALUES (?, 3, ?, ?, 'review')", [id, i === 0 ? 1 : 0, last + i * 60_000]);
+    };
+    const a = make('Alpha', ['하나', '둘', '셋', '넷', '다섯', '여섯', '일곱']);
+    const b = make('Beta', ['가지', '나무', '다리']);
+    const [a1, a2, a3, a4, , , shared] = a.ids; // a5, a6 never studied
+    study(a1); study(a2); study(a3, { s: 40, due: clock + 30 * 86_400_000 }); study(a4, { due: clock + 4 * 86_400_000 });
+    study(shared, { state: 1 });
+    study(b.ids[0]);
+    app.userWords.linkWord(shared, b.g, b.unit.id, b.set.id);
+    const session = app.homework.startSession(a.g, a.set.id, [a.ids[4], a.ids[5], shared]);
+    const exam = (g, kind, name, day, unitIds = []) => app.exams.addExam(g, { name, kind, date: K(day), unitIds, books: [] });
+    const ex = { mid: exam(a.g, 'midterm', 'Midterm', '2026-12-27'), quiz: exam(a.g, 'quiz', 'Quiz 2', '2026-12-21'), old: exam(a.g, 'quiz', 'Quiz 1', '2026-12-19', [a.unit.id]) };
+    app.events.addEvent(a.g, { kind: 'presentation', name: 'Talk', date: K('2026-12-22') });
+    return { a, b, shared, session, ex, study };
+  };
+  // Everything the app would ask for, as one list of what comes from A
+  const asked = (app, x) => {
+    const td = app.today.today();
+    const mine = new Set(x.a.ids.filter((id) => id !== x.shared));
+    const has = (ids) => ids.some((id) => mine.has(id));
+    const w = app.budget.todaysWaves(app.groups.allWords());
+    const out = {
+      reviews: has([...w.required, ...w.leftover, ...w.bonus].map((c) => c.word.id)),
+      'new words': has(newIds(app)),
+      homework: [app.homework.tonight(), ...app.homework.upcomingHomework(), ...app.homework.lateHomework()].some((h) => h?.groupId === x.a.g),
+      'catch-up': app.catchup.catchupWords()?.groupId === x.a.g,
+      'exam words': has(app.prep.todaysPrep().map((i) => i.id)),
+      'exam line on Home': app.examStatus.windowExam()?.groupId === x.a.g || app.examStatus.examStatus()?.exam.groupId === x.a.g,
+      'quiz tomorrow': td.note !== null,
+      'last words night': app.night.testTomorrow(),
+      'missed words card': td.next.kind === 'quiz',
+      cram: app.cram.cramToday() !== null,
+      'busy night': app.events.busyTonight() !== null,
+      'extra study': app.extraPlan.activePlans().length > 0 || app.extraPlan.extraOn(app.textbook.keyDate('2026-12-21')).words > 0,
+      'real-speech checks': has(app.mastery.masteryDue().map((d) => d.word.id)),
+      'Exams tab': app.examProjection.allExams().upcoming.some((e) => e.groupId === x.a.g),
+      'this week': app.dailyGoal.upcomingExams().some((e) => e.groupId === x.a.g),
+      'tricky practice': has([...w.activities.keys()]),
+    };
+    return Object.entries(out).filter(([, v]) => v).map(([k]) => k);
+  };
+
+  test('Pause course: nothing from it is asked anywhere, the shared word is, Undo puts everything back', async () => {
+    const app = await fresh('2026-12-20');
+    const x = twoCourses(app);
+    app.extraPlan.savePlan(app.exams.getExam(x.ex.mid), 5, { weak: true, past: true, units: null });
+    app.db.db.runSync("INSERT INTO tricky_words (word_id, status, source, miss_count, first_marked_at, last_missed_at, correct_days, last_seen_at, reason, activity_day) VALUES (?, 'tricky', 'review', 3, ?, ?, 0, ?, 'slow', ?)",
+      [x.a.ids[1], clock, clock, clock, app.textbook.keyDate('2026-12-20')]);
+    goTo('2026-12-20');
+    const before = asked(app, x);
+    console.log(`    asked for before: ${before.join(', ')}`);
+    assert.deepEqual(['reviews', 'homework', 'exam words', 'exam line on Home', 'quiz tomorrow', 'last words night', 'missed words card', 'cram', 'busy night', 'extra study', 'real-speech checks', 'Exams tab', 'this week', 'tricky practice'].filter((k) => !before.includes(k)), [], 'the test must really ask for these first');
+    const was = snapshot(app);
+    const undo = app.courseState.pauseCourse(x.a.g);
+    assert.equal(app.courseState.courseState(x.a.g), 'stop');
+    assert.deepEqual(asked(app, x), []);
+    assert.ok(dueIds(app).includes(x.shared), 'the word that is also in Beta keeps coming, though it waits in Alpha’s homework');
+    assert.deepEqual(changedTables(was, snapshot(app)), ['course_settings'], 'only the setting changed');
+    app.exams.addExam(x.a.g, { name: 'Final', kind: 'final', date: app.textbook.keyDate('2027-01-20'), unitIds: [], books: [] });
+    assert.equal(app.courseState.courseState(x.a.g), 'stop', 'a new exam does not wake it up');
+    undo();
+    assert.deepEqual(asked(app, x), before);
+    assert.equal(app.homework.courseHomework(x.a.g)?.sessionId, x.session, 'the half-done homework is where it was');
+  });
+
+  test('paused: make-ups, early words, catch-up picked tonight and reminders', async () => {
+    const app = await fresh('2026-12-16'); // a Wednesday
+    const x = twoCourses(app);
+    const mine = new Set(x.a.ids.filter((id) => id !== x.shared));
+    const K = app.textbook.keyDate;
+    const due = (id, day) => x.study(id, { due: K(day) + 12 * 3_600_000, ago: 12 });
+    due(x.a.ids[0], '2026-12-15'); due(x.b.ids[0], '2026-12-15');
+    goTo('2026-12-16');
+    app.events.addEvent(x.b.g, { kind: 'away', name: 'Trip', date: K('2026-12-18'), endDate: K('2026-12-21') });
+    due(x.a.ids[3], '2026-12-19'); due(x.b.ids[1], '2026-12-19');
+    app.early.earlyTonight(10);
+    const early = () => app.early.earlyLeft().ids;
+    assert.ok(early().length > 0);
+    app.courseState.pauseCourse(x.a.g);
+    assert.ok(early().every((id) => !mine.has(id)), 'early words already picked leave');
+    localStorage.removeItem('early.tonight');
+    app.early.earlyTonight(10);
+    assert.deepEqual(early(), [x.b.ids[1]]);
+    localStorage.setItem('catchup.tonight', JSON.stringify({ day: app.textbook.keyDate('2026-12-16'), groupId: x.a.g, ids: [x.a.ids[4]], session: null, limitMin: 5 }));
+    assert.equal(app.catchup.startCatchupHref(), null);
+    const undo = app.courseState.studyAgain(x.a.g);
+    const frozen = app.makeup.makeupFor(K('2026-12-15'));
+    const rest = frozen.left.filter((id) => !mine.has(id));
+    assert.ok(rest.includes(x.b.ids[0]) && frozen.left.includes(x.a.ids[0]), 'Tuesday was missed: cards from both');
+    undo();
+    const left = app.makeup.makeupFor(K('2026-12-15'));
+    assert.deepEqual([left.left, left.waiting], [rest, frozen.left.length - rest.length]);
+    assert.ok(app.reminderPlan.plannedReminders().length > 0);
+    app.courseState.pauseCourse(x.b.g);
+    assert.equal(app.courseState.restNight()?.why, 'off');
+    assert.deepEqual(app.reminderPlan.plannedReminders(), [], 'everything paused: no reminders');
+  });
+
+  test('a plain folder and a built-in list can be paused; words added later wait too', async () => {
+    const app = await fresh();
+    const loose = app.userWords.addUserGroup('Loose');
+    const add = (w) => app.userWords.addUserWord(loose.id, { word: w, meaning: w, sentenceKo: '', sentenceEn: '' }).id;
+    const one_ = add('양파');
+    assert.ok(newIds(app).includes(one_));
+    app.courseState.pauseCourse(loose.id);
+    const two_ = add('당근');
+    assert.ok(!newIds(app).includes(one_) && !newIds(app).includes(two_));
+    app.db.db.runSync("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('starterWords', '1')");
+    add('무');
+    const starters = app.groups.getGroups().filter((g) => !app.userWords.isUserGroup(g.id));
+    const from = (g) => newIds(app).some((id) => g.words.some((w) => w.id === id));
+    assert.ok(starters.length > 0 && from(starters[0]), 'starter words are on');
+    const undos = starters.map((g) => app.courseState.pauseCourse(g.id));
+    assert.deepEqual(newIds(app), []);
+    assert.equal(app.courseState.restNight()?.why, 'off');
+    undos[0]();
+    assert.ok(from(starters[0]));
+  });
+
+  test('a paused textbook course: no sets, other lists’ new words come back; after it, the plan goes on from that day', async () => {
+    const app = await fresh();
+    const o = otherLists(app);
+    const g = app.textbook.startTextbook(MINI, '2026-12-21').groupId;
+    for (const d of ['2026-12-21', '2026-12-22', '2026-12-23']) { home(app, d); finish(app, g); home(app, d, '22:00'); }
+    const exams = examDates(app, g);
+    app.courseState.pauseCourse(g);
+    assert.equal(app.coursePause.pausingCourse(), null);
+    assert.ok(newIds(app).includes(o.fresh));
+    home(app, '2027-01-22');
+    assert.equal(added(app, g).length, 3);
+    assert.deepEqual(examDates(app, g), exams, 'its exams stay where they were');
+    app.courseState.studyAgain(g);
+    home(app, '2027-01-22'); // a Friday: the review day; midterm Monday
+    assert.equal(added(app, g).length, 3);
+    assert.deepEqual(examDates(app, g), { midterm: '2027-01-25', final: '2027-01-28' });
+    home(app, '2027-01-26');
+    assert.equal(added(app, g).length, 4);
+  });
+
   test('a reminder comes on a day with only a new set', async () => {
     const app = await fresh();
     app.textbook.startTextbook(MINI, '2026-12-21');
@@ -429,5 +587,32 @@ async function onCopy() {
   console.log(left.length ? `Changed compared with the start: ${left.join(', ')} (only from studying words you already had).` : 'Every table is exactly as it was before the course.');
 }
 
-await (COPY ? onCopy() : rules());
+// --pause with --db: pauses the biggest course with units on the copy, and shows what the app asks for (counts only)
+async function pauseOnCopy() {
+  goTo('2026-12-20', '19:00');
+  const app = await openApp(COPY);
+  app.db.db.runSync('DELETE FROM mastery_clips');
+  const courses = app.userWords.listUserGroups().filter((g) => app.userWords.listUnits(g.id).length);
+  const size = (g) => app.groups.getGroups().find((x) => x.id === g.id)?.words.length ?? 0;
+  const g = courses.sort((a, b) => size(b) - size(a))[0].id;
+  app.today.today();
+  const show = (label) => {
+    const words = app.groups.getGroups().find((x) => x.id === g).words;
+    const mine = new Set(words.map((w) => w.id));
+    const w = app.budget.todaysWaves(app.groups.allWords());
+    const n = (ids) => `${ids.filter((id) => mine.has(id)).length} / ${ids.length}`;
+    console.log(`${label.padEnd(16)} reviews ${n([...w.required, ...w.leftover, ...w.bonus].map((c) => c.word.id))} · new ${n(newIdsOf(app))} · exam words ${n(app.prep.todaysPrep().map((i) => i.id))} · real-speech ${n(app.mastery.masteryDue().map((d) => d.word.id))} · homework ${app.homework.tonight()?.groupId === g ? 'this course' : 'not this course'} · Exams tab ${app.examProjection.allExams().upcoming.filter((e) => e.groupId === g).length} of its exams · cards saved ${words.filter((x) => app.db.loadSavedCards().has(x.id)).length}`);
+  };
+  console.log(`Course with ${size({ id: g })} words (this course / everything)`);
+  show('Before');
+  const was = snapshot(app);
+  const undo = app.courseState.pauseCourse(g);
+  show('Paused');
+  console.log(`Tables changed by pausing: ${changedTables(was, snapshot(app)).join(', ')}`);
+  undo();
+  show('After Undo');
+}
+const newIdsOf = (app) => app.waves.newWordsSession(app.courseState.tonightWords(app.groups.allWords())).map((w) => w.id);
+
+await (COPY ? (process.argv.includes('--pause') ? pauseOnCopy() : onCopy()) : rules());
 process.exit();

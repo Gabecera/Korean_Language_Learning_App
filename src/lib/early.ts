@@ -5,7 +5,7 @@ import { tripAhead, type CourseEvent } from './events';
 import { allWords } from './groups';
 import { recallChance, startOfToday } from './scheduler';
 import { reviewSecondsPerCard } from './timing';
-import { tonightWords } from './course-state';
+import { tonightWords, withoutStopped } from './course-state';
 
 // Early words (study schedule Batch 5, docs/plans/study-schedule.md situation 3): on the 1–3 nights before a
 // trip (an away event, events.ts tripAhead), the Keep words that would come due while you're away are
@@ -23,7 +23,13 @@ type Stored = { day: number; trip: string; ids: string[]; limitMin: number };
 function stored(): Stored | null {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Stored | null;
-    return s && s.day === studyDay() ? s : null;
+    if (!s || s.day !== studyDay()) return null;
+    // A course paused tonight: its words leave the pile
+    const all = allWords();
+    const awake = withoutStopped(all);
+    if (awake.length === all.length) return s;
+    const ids = new Set(awake.map((w) => w.id));
+    return { ...s, ids: s.ids.filter((id) => ids.has(id)) };
   } catch {
     return null;
   }
@@ -31,7 +37,7 @@ function stored(): Stored | null {
 
 // Keep words due from the trip's first day to the day after it ends, not due tonight, shakiest first
 function wordsFor(trip: CourseEvent): string[] {
-  const kept = new Set(allWords().filter(isKept).map((w) => w.id));
+  const kept = new Set(tonightWords(allWords()).filter(isKept).map((w) => w.id));
   const saved = loadSavedCards();
   const tonightEnd = studyDayEnd();
   const from = trip.date;

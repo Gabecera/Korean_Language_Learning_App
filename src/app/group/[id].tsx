@@ -37,7 +37,8 @@ import { menuSheet, type MenuItem, type MenuSections } from '../../lib/menu-item
 import { josa, shortDate, t, weekday } from '../../lib/i18n';
 import { isPaused, pausingCourse } from '../../lib/course-pause';
 import { advanceTextbooks, textbookStatus } from '../../lib/textbook';
-import { answerAfterEnd, courseStatus } from '../../lib/course-state';
+import { courseStatus } from '../../lib/course-state';
+import { askPause, startAgain as studyAgain } from '../../lib/pause-course';
 import { Text } from '@/components/ui/text';
 import { textStyle, font } from '@/constants/typography';
 
@@ -70,9 +71,12 @@ export default function GroupScreen() {
   const [today, setToday] = useState(() => dayStart(Date.now()));
   const offline = useOfflineSnapshot();
   const [plan, setPlan] = useState(() => textbookStatus(id));
+  // On a break, light review or paused (course-state.ts)
+  const [status, setStatus] = useState(() => courseStatus(id));
   const refresh = useCallback(() => {
     advanceTextbooks();
     setPlan(textbookStatus(id));
+    setStatus(courseStatus(id));
     setGroups(getGroups()); setUnits(listUnits(id)); setSets(listGroupSets(id)); setFinished(finishedHomework()); setExams(listExams(id));
     setEvents(listEvents(id)); setTricky(allTricky()); setNext(courseHomework(id)); setToday(dayStart(Date.now())); setWritingN(writingCount(id));
   }, [id]);
@@ -306,13 +310,9 @@ export default function GroupScreen() {
   // Projects, presentations and away days: every one coming up, and the past week's (they set up a weekend catch-up)
   const shownEvents = events.filter((ev) => ev.endDate >= today - 7 * 86_400_000).sort((a, b) => a.date - b.date);
   const busyNights = getCourseSettings(group.id).busyNights;
-  // Batch 8 (course-state.ts): on a break, or the course is over (light review / stopped)
-  const status = courseStatus(group.id);
-  const startAgain = () => {
-    const undo = answerAfterEnd(group.id, 'again');
-    offerUndo(t(`${group.name} started again`, `${group.name} 다시 시작`), () => { undo(); refresh(); });
-    refresh();
-  };
+  const paused = status.state === 'stop';
+  const isCourse = units.length > 0 || exams.length > 0; // else a plain folder
+  const startAgain = () => studyAgain(group.id, group.name, refresh);
 
   // ---------- Pieces ----------
 
@@ -412,7 +412,7 @@ export default function GroupScreen() {
             <Text style={{ ...textStyle.note, color: c.textSecondary }}>{comes ? t('Its words come one set at a time, on class days.', '수업일마다 한 세트씩 단어가 나와요.') : t('No words yet. Add some with Add words, or move words here from a set.', '아직 단어가 없어요. 단어 추가로 넣거나 다른 세트에서 옮겨 오세요.')}</Text>
           )}
 
-          {words.length > 0 && (
+          {words.length > 0 && !paused && (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {legacy && legacy.state.queue.length > 0 && (
                 <PathPill icon="arrow.clockwise" main label={t(`Resume ${legacy.state.done.length}/${legacy.state.words.length}`, `이어서 ${legacy.state.done.length}/${legacy.state.words.length}`)}
@@ -495,9 +495,11 @@ export default function GroupScreen() {
     </PathRow>
   ));
 
-  // The one main button: this course's next homework, else study the whole course
+  // The one main button: this course's next homework, else study the whole course; paused = Study again
   const nextName = next ? pileName(group.id, next.key) : null;
-  const main = next && nextName
+  const main = paused
+    ? <GlowButton size="lg" icon="play.fill" label={t('Study again', '다시 공부하기')} onPress={startAgain} />
+    : next && nextName
     ? <GlowButton size="lg" icon={next.sessionId ? 'arrow.clockwise' : 'play.fill'}
         label={next.sessionId ? t(`Resume ${nextName} · ${next.done} of ${next.total}`, `${nextName} 이어서 · ${next.total}개 중 ${next.done}개`) : t(`Homework: ${nextName}`, `숙제: ${nextName}`)}
         onPress={() => startHomework(next.key, next.sessionId)} />
@@ -508,13 +510,13 @@ export default function GroupScreen() {
   const trickyNow = everTricky.filter((w) => tricky.get(w.id)!.status === 'tricky').length;
   const voices = wordsOffline(group.words.map((w) => w.id), offline);
   // A textbook course (lib/textbook.ts): when its next homework set comes
-  const planLine = !plan?.next || plan.next.kind === 'final' ? null
+  const planLine = paused || !plan?.next || plan.next.kind === 'final' ? null
     : plan.added === 0 && plan.nextWords ? t(`Your first ${plan.nextWords} words arrive ${weekday(plan.next.date)}, ${shortDate(plan.next.date)}`, `첫 단어 ${plan.nextWords}개는 ${shortDate(plan.next.date)} (${weekday(plan.next.date)})에 나와요`)
     : plan.waiting ? t('The next set comes after you finish this one', '이 세트를 끝내면 다음 세트가 나와요')
     : plan.next.kind !== 'homework' ? t(`No new words until after the ${plan.next.kind === 'review' ? 'review day' : 'midterm'}`, plan.next.kind === 'review' ? '복습하는 날까지 새 단어가 없어요' : '중간고사가 끝날 때까지 새 단어가 없어요')
     : t(`Next set: ${weekday(plan.next.date)}, ${shortDate(plan.next.date)}`, `다음 세트: ${shortDate(plan.next.date)} (${weekday(plan.next.date)})`);
   // Another course is on and holds this one's new words back (lib/course-pause.ts)
-  const waitsFor = isPaused(group.id) ? pausingCourse()?.name : null;
+  const waitsFor = !paused && isPaused(group.id) ? pausingCourse()?.name : null;
   const nearestP = nearest ? proj.get(nearest.id)! : null;
 
   return (
@@ -554,6 +556,9 @@ export default function GroupScreen() {
               <Menu label={<UIImage systemName="ellipsis.circle" size={24} color={c.ink} />}>
                 <UIButton label={t('Course settings', '과정 설정')} systemImage="slider.horizontal.3" onPress={() => nav.push({ pathname: '/course-settings', params: { group: group.id } })} />
                 <UIButton label={t('Add exam or event', '시험이나 일정 추가')} systemImage="calendar.badge.plus" onPress={addExamMenu} />
+                {!paused && (
+                  <UIButton label={isCourse ? t('Pause course', '과정 쉬기') : t('Pause folder', '폴더 쉬기')} systemImage="pause.circle" onPress={() => askPause(group.id, group.name, refresh)} />
+                )}
                 {group.words.some((w) => !w.homeGroupId) && (
                   <UIButton label={t('Reset progress', '진도 초기화')} systemImage="arrow.counterclockwise" role="destructive" onPress={confirmResetProgress} />
                 )}
@@ -566,7 +571,7 @@ export default function GroupScreen() {
           {waitsFor && <Text style={{ ...textStyle.note, color: c.textSecondary }}>{t(`New words here wait until ${waitsFor} ends. Reviews go on.`, `${waitsFor} 과정이 끝날 때까지 새 단어는 쉬어요. 복습은 계속 나와요.`)}</Text>}
           {/* Only while voices are still missing (Library's cards say Ready offline ✓) */}
           {voices && (voices.missing.length > 0 || voices.waiting > 0) && <OfflineLine status={voices} c={c} />}
-          {nearest && nearestP && (
+          {nearest && nearestP && !paused && (
             <Pressable onPress={() => nav.push({ pathname: '/exam-details', params: { id: nearest.id } })} accessibilityRole="button"
               style={({ pressed }) => ({
                 alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, paddingHorizontal: 12, minHeight: 32, borderRadius: 16,
@@ -595,19 +600,21 @@ export default function GroupScreen() {
               </Pressable>
             );
           })}
-          {(status.state === 'light' || status.state === 'stop') && (
+          {(status.state === 'light' || paused) && (
             <Glass radius={20} style={{ marginTop: 8, paddingHorizontal: 16, paddingVertical: 14, gap: 10 }}>
               <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>
-                {status.state === 'stop' ? t('Stopped · words paused', '멈춤 · 단어 쉬는 중') : t('Light review · Mon, Wed, Fri', '가볍게 복습 · 월, 수, 금')}
+                {paused ? t('Paused · progress saved', '쉬는 중 · 진도 저장됨') : t('Light review · Mon, Wed, Fri', '가볍게 복습 · 월, 수, 금')}
               </Text>
               <Text style={{ ...textStyle.note, color: c.textSecondary }}>
-                {status.state === 'stop'
-                  ? t('Nothing is deleted. Its words don’t come up until you start again.', '아무것도 지워지지 않았어요. 다시 시작할 때까지 단어가 나오지 않아요.')
+                {paused
+                  ? t('Nothing is deleted. Its words don’t come up until you study it again.', '아무것도 지워지지 않았어요. 다시 공부할 때까지 단어가 나오지 않아요.')
                   : t('About 5 minutes on those days. No new words or homework.', '그날만 5분 정도예요. 새 단어나 숙제는 없어요.')}
               </Text>
-              <View style={{ flexDirection: 'row' }}>
-                <PathPill icon="play.fill" label={t('Start again', '다시 시작')} onPress={startAgain} />
-              </View>
+              {!paused && (
+                <View style={{ flexDirection: 'row' }}>
+                  <PathPill icon="play.fill" label={t('Start again', '다시 시작')} onPress={startAgain} />
+                </View>
+              )}
             </Glass>
           )}
           {status.state === 'break' && status.breakEvent && (
@@ -616,7 +623,7 @@ export default function GroupScreen() {
             </Text>
           )}
           {/* New course (study schedule Batch 3): asked once, until it has a dated exam. Exam words need a date */}
-          {!askTestSkipped && !exams.some((e) => e.date !== null) && (
+          {!paused && !askTestSkipped && !exams.some((e) => e.date !== null) && (
             <Glass radius={20} style={{ marginTop: 8, paddingHorizontal: 16, paddingVertical: 14, gap: 10 }}>
               <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{t('When’s your next test?', '다음 시험이 언제예요?')}</Text>
               <Text style={{ ...textStyle.note, color: c.textSecondary }}>{t('Exam words start a week or two before it, a few each night.', '시험 1~2주 전부터 매일 밤 시험 단어가 조금씩 나와요.')}</Text>

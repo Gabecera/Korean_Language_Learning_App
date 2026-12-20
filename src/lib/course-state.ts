@@ -1,5 +1,5 @@
 import type { Word } from '../data/words';
-import { getCourseSettings, setAfterEnd, type AfterEnd } from './course-settings';
+import { getCourseSettings, pausedByHand, setAfterEnd, type AfterEnd } from './course-settings';
 import { dataVersion } from './data-version';
 import { db, loadSavedCards } from './db';
 import { dayStart, studyDay } from './day';
@@ -8,6 +8,7 @@ import { breakOn, type CourseEvent } from './events';
 import { listExams, type Exam } from './exams';
 import { getGroups } from './groups';
 import { courseHasHomework } from './homework';
+import { resumeTextbook } from './textbook';
 import { isUserGroup, listUserGroups } from './user-words';
 
 // Breaks and the end of a course (study schedule Batch 8). Each course you made has a state for tonight:
@@ -19,7 +20,9 @@ import { isUserGroup, listUserGroups } from './user-words';
 //   acts like a break
 // - light: its words come up only on Mon, Wed and Fri (no new words, no homework)
 // - stop: its words are paused (nothing deleted). "Start again" on the course page, or a new exam or
-//   set after the final, makes it active again
+//   set after the final, makes it active again. Or you paused it yourself (Pause course, any time, also plain
+//   folders and built-in lists): then it stays paused until Study again. Its exams, presentations and extra study
+//   rest too (pausedByHand in course-settings.ts, used where those are picked)
 // When no course is active (only courses with words count) the night is a rest night: 6 minutes of
 // review on a break, 5 on a light day, nothing otherwise (night.ts kind 'rest').
 
@@ -49,6 +52,7 @@ function compute(groupId: string): CourseStatus {
   const today = studyDay();
   const breakEvent = breakOn(groupId, today);
   const final = finishedFinal(groupId, today);
+  if (pausedByHand(groupId)) return { state: 'stop', final, breakEvent };
   if (final && !courseHasHomework(groupId)) {
     const s = getCourseSettings(groupId);
     const answer: AfterEnd = s.afterEndExam === final.id ? s.afterEnd : '';
@@ -64,7 +68,7 @@ export function courseStatus(groupId: string): CourseStatus {
   if (cache?.key !== key) cache = { key, map: new Map() };
   let s = cache.map.get(groupId);
   if (!s) {
-    s = isUserGroup(groupId) ? compute(groupId) : { state: 'active', final: null, breakEvent: null };
+    s = isUserGroup(groupId) ? compute(groupId) : { state: pausedByHand(groupId) ? 'stop' : 'active', final: null, breakEvent: null };
     cache.map.set(groupId, s);
   }
   return s;
@@ -79,24 +83,38 @@ export const lightDay = (day = studyDay()) => LIGHT_DAYS.includes(new Date(day).
 // is on, the other lists' never-studied words too (course-pause.ts)
 export function tonightWords(words: Word[], light = lightDay()): Word[] {
   const all = withoutPaused(words);
-  // Fast path (Home calls this a few times per look): every course active = nothing to leave out
-  const resting = new Set(listUserGroups().map((g) => g.id).filter((id) => courseState(id) !== 'active'));
-  if (!resting.size) return all;
-  const groupOf = new Map<string, string>();
-  // A word linked into a course that's still active keeps coming (one word in two units)
-  const active = new Set<string>();
-  for (const g of getGroups()) if (!resting.has(g.id)) for (const w of g.words) active.add(w.id);
-  for (const g of getGroups()) if (resting.has(g.id)) for (const w of g.words) if (!active.has(w.id) && !w.homeGroupId) groupOf.set(w.id, g.id);
+  const states = restingWords();
+  if (!states) return all;
   const cards = loadSavedCards();
   return all.filter((w) => {
-    const gid = groupOf.get(w.id);
-    if (!gid) return true;
-    const st = courseState(gid);
+    const st = states.get(w.id) ?? 'active';
     if (st === 'active') return true;
     if (st === 'stop') return false;
     if (st === 'light' && !light) return false;
     return cards.has(w.id);
   });
+}
+
+// Leaves out the words that are only in stopped courses (make-ups, real-speech checks…)
+export function withoutStopped(words: Word[]): Word[] {
+  const states = restingWords();
+  return states ? words.filter((w) => states.get(w.id) !== 'stop') : words;
+}
+
+// Each word's state: the most awake of the courses it's in, so a word that's also in a course you study keeps
+// coming. null = every course is active (Home asks a few times per look)
+const AWAKE: CourseState[] = ['active', 'break', 'ask', 'light', 'stop'];
+function restingWords(): Map<string, CourseState> | null {
+  const groups = getGroups().map((g) => ({ g, state: courseState(g.id) }));
+  if (groups.every((x) => x.state === 'active')) return null;
+  const out = new Map<string, CourseState>();
+  for (const { g, state } of groups) {
+    for (const w of g.words) {
+      const had = out.get(w.id);
+      if (!had || AWAKE.indexOf(state) < AWAKE.indexOf(had)) out.set(w.id, state);
+    }
+  }
+  return out;
 }
 
 // The night when no course is active: minutes of review allowed, and why. Null = a normal night.
@@ -105,7 +123,7 @@ export function restNight(light = lightDay()): RestNight | null {
   const groups = getGroups().filter((g) => isUserGroup(g.id) && g.words.length > 0);
   if (!groups.length) return null;
   // Built-in words you study (Starter words) are always "active"
-  if (getGroups().some((g) => !isUserGroup(g.id) && g.words.length > 0)) return null;
+  if (getGroups().some((g) => !isUserGroup(g.id) && g.words.length > 0 && courseState(g.id) !== 'stop')) return null;
   const states = groups.map((g) => courseStatus(g.id));
   if (states.some((s) => s.state === 'active')) return null;
   const breaks = states.filter((s) => s.state === 'break');
@@ -133,6 +151,32 @@ export function answerAfterEnd(groupId: string, answer: AfterEnd): () => void {
   const before = getCourseSettings(groupId);
   const final = courseStatus(groupId).final ?? finishedFinal(groupId);
   setAfterEnd(groupId, answer, final?.id ?? '');
+  cache = null;
+  return () => {
+    setAfterEnd(groupId, before.afterEnd, before.afterEndExam);
+    cache = null;
+  };
+}
+
+// Pause course: the stop state, any time. Only the setting changes: nothing is deleted and no word's schedule is
+// touched. Returns the undo.
+export function pauseCourse(groupId: string): () => void {
+  const before = getCourseSettings(groupId);
+  setAfterEnd(groupId, 'stop', '');
+  cache = null;
+  return () => {
+    setAfterEnd(groupId, before.afterEnd, before.afterEndExam);
+    cache = null;
+  };
+}
+
+// Study again, after Pause course or "Stop for now". A final that's over counts as answered, so Home doesn't ask
+// about it again. Returns the undo.
+export function studyAgain(groupId: string): () => void {
+  const before = getCourseSettings(groupId);
+  const final = isUserGroup(groupId) ? finishedFinal(groupId) : null;
+  if (before.afterEnd === 'stop') resumeTextbook(groupId);
+  setAfterEnd(groupId, final ? 'again' : '', final?.id ?? '');
   cache = null;
   return () => {
     setAfterEnd(groupId, before.afterEnd, before.afterEndExam);

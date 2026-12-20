@@ -1,4 +1,4 @@
-import { getCourseSettings } from './course-settings';
+import { getCourseSettings, pausedByHand } from './course-settings';
 import { db } from './db';
 import { dayStart, studyDay } from './day';
 import { queueChange } from './sync';
@@ -88,6 +88,7 @@ export function busyTonight(at = Date.now()): CourseEvent | null {
     [today, today + 3 * DAY], // 3 = the most busyNights allows
   );
   const r = rows.find((x) => {
+    if (pausedByHand(x.group_id)) return false;
     const nights = getCourseSettings(x.group_id).busyNights;
     return nights > 0 && x.event_date <= today + nights * DAY;
   });
@@ -104,7 +105,7 @@ export function catchUpDay(): boolean {
   return db.getAllSync<{ group_id: string }>("SELECT group_id FROM course_events WHERE kind IN ('project', 'presentation') AND event_date > ? AND event_date <= ?", [today - 7 * DAY, today])
     .some((r) => {
       const s = getCourseSettings(r.group_id);
-      return s.weekendCatchUp && s.busyNights > 0;
+      return s.weekendCatchUp && s.busyNights > 0 && !pausedByHand(r.group_id);
     });
 }
 

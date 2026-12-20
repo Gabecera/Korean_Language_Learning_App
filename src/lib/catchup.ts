@@ -1,4 +1,4 @@
-import { getCourseSettings } from './course-settings';
+import { getCourseSettings, pausedByHand } from './course-settings';
 import { isPaused } from './course-pause';
 import { dataVersion } from './data-version';
 import { db, loadSavedCards } from './db';
@@ -73,7 +73,7 @@ function findCatchupWords(): CatchupWords | null {
 function stored(): Stored | null {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Stored | null;
-    if (!s || s.day !== studyDay()) return null;
+    if (!s || s.day !== studyDay() || pausedByHand(s.groupId)) return null;
     return !s.session && isPaused(s.groupId) ? null : s; // a textbook course started today: this pile waits
   } catch {
     return null;

@@ -1,4 +1,5 @@
 import { isKept } from '../data/words';
+import { pausedByHand } from './course-settings';
 import { dayStart, studyDay, studyDayStart } from './day';
 import { db, loadSavedCards } from './db';
 import { awayDays } from './events';
@@ -195,14 +196,14 @@ export function fewestMinutes(kit: PlanKit, choice: PlanChoice, enough: (r: Plan
 // ---------- The plans that are on ----------
 
 // Every exam with extra minutes on and a night left, nearest first. Over (or deleted) = the plan is gone; an exam
-// whose date was taken away keeps it, asleep.
+// whose date was taken away, or whose course you paused, keeps it, asleep.
 export function activePlans(): { exam: Exam; b: Boost }[] {
   const out: { exam: Exam; b: Boost }[] = [];
   for (const [id, b] of Object.entries(allBoosts())) {
     const exam = getExam(id);
     const over = exam ? examHappenedAt(exam) : null;
     if (!exam || (over !== null && over <= Date.now())) removeBoost(id);
-    else if (nightsLeft(exam).length) out.push({ exam, b });
+    else if (nightsLeft(exam).length && !pausedByHand(exam.groupId)) out.push({ exam, b });
   }
   return out.sort((a, b) => a.exam.date! - b.exam.date!);
 }
@@ -314,7 +315,7 @@ export function extraOn(day: number): { min: number; words: number } {
 // Which exam the row plans for: a quiz plans for the next big exam that covers one of its units, else for itself
 // (also when its own extra minutes are already on). null = no night left or no words
 export function planTarget(e: Exam): Exam | null {
-  if (e.date === null) return null;
+  if (e.date === null || pausedByHand(e.groupId)) return null;
   let target = e;
   if (e.kind === 'quiz' && !getBoost(e.id)) {
     const units = listUnits(e.groupId);

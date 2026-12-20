@@ -1,7 +1,7 @@
 import { isKept } from '../data/words';
 import { tonightBudget } from './budget';
 import { coursePlan } from './course-plan';
-import { getCourseSettings } from './course-settings';
+import { getCourseSettings, pausedByHand } from './course-settings';
 import { lightDay, restNight, tonightWords } from './course-state';
 import { thisWeek } from './daily-goal';
 import { studyDay, studyDayEnd } from './day';
@@ -121,7 +121,7 @@ export function dayPlan(at: number, withHomework: boolean): DayPlan | null {
   min += extra.min;
   min += hw?.minutes ?? 0;
   // The first block: homework, except that exam words go first the night before a test (night.ts)
-  const testNext = withHomework && listUserGroups().some((g) => listExams(g.id).some((e) => e.date !== null && e.date > day && e.date <= studyDayEnd(at)));
+  const testNext = withHomework && listUserGroups().some((g) => !pausedByHand(g.id) && listExams(g.id).some((e) => e.date !== null && e.date > day && e.date <= studyDayEnd(at)));
   const block = limits.order.find((k) => limits.plannedMin[k] > 0) ?? null;
   const first: DayPlan['first'] = hw && !(testNext && block === 'exam') ? { kind: 'homework', n: hw.words }
     : block ? { kind: block, n: Math.max(1, Math.min(
