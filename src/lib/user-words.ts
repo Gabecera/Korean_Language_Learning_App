@@ -358,7 +358,12 @@ type UnitRow = { id: string; group_id: string; name: string; position: number; b
 const toUnit = (r: UnitRow): Unit => ({ id: r.id, groupId: r.group_id, name: r.name, position: r.position, book: r.book });
 
 // The unit made most recently in a group (Add words starts there), or null
+// (a textbook course: the unit of its newest set, since all its units are made at the start)
 export function latestUnitId(groupId: string): string | null {
+  const on = db.getFirstSync<{ id: string }>(
+    `SELECT d.unit_id AS id FROM textbook_days d JOIN units u ON u.id = d.unit_id WHERE d.group_id = ?
+     ORDER BY d.set_id IS NULL, CASE WHEN d.set_id IS NULL THEN d.day ELSE -d.day END LIMIT 1`, [groupId]);
+  if (on) return on.id;
   return db.getFirstSync<{ id: string }>('SELECT id FROM units WHERE group_id = ? ORDER BY created_at DESC LIMIT 1', [groupId])?.id ?? null;
 }
 
@@ -824,6 +829,7 @@ export function deleteUserGroup(id: string) {
     queueChange('link', l.id, 'delete');
     queueChange('word', l.word_id, 'upsert');
   }
+  removeTextbookPlan(id); // keeps the words you had before a textbook course started
   const ids = db.getAllSync<{ id: string }>('SELECT id FROM user_words WHERE group_id = ?', [id]).map((r) => r.id);
   const unitIds = db.getAllSync<{ id: string }>('SELECT id FROM units WHERE group_id = ?', [id]).map((r) => r.id);
   const examIds = db.getAllSync<{ id: string }>('SELECT id FROM exams WHERE group_id = ?', [id]).map((r) => r.id);
@@ -852,6 +858,38 @@ export function deleteUserGroup(id: string) {
   if (hadSettings) queueChange('course', id, 'delete');
   queueChange('group', id, 'delete');
   resetWords(ids);
+}
+
+// A textbook course (lib/textbook.ts) is being deleted: its plan goes, and what you had before it stays.
+// (Words only linked into it aren't touched at all: their home is elsewhere.)
+function removeTextbookPlan(groupId: string) {
+  const plan = db.getFirstSync<{ created_at: number }>('SELECT created_at FROM textbook_plans WHERE group_id = ?', [groupId]);
+  if (!plan) return;
+  const days = db.getAllSync<{ id: string; moved: string | null }>('SELECT id, moved FROM textbook_days WHERE group_id = ?', [groupId]);
+  // Starter words it took over: the built-in word is back, with the progress made since
+  for (const d of days) {
+    for (const [copy, original] of Object.entries(JSON.parse(d.moved ?? '{}') as Record<string, string>)) {
+      if (!isUserWord(copy)) continue; // you deleted it yourself
+      const card = db.getFirstSync<{ fsrs: string; due: number }>('SELECT fsrs, due FROM cards WHERE word_id = ?', [copy]);
+      if (card) db.runSync('INSERT INTO cards (word_id, fsrs, due) VALUES (?, ?, ?) ON CONFLICT(word_id) DO UPDATE SET fsrs = excluded.fsrs, due = excluded.due', [original, card.fsrs, card.due]);
+      db.runSync('UPDATE word_overrides SET deleted = 0 WHERE word_id = ?', [original]);
+      queueChange('edit', original, 'upsert');
+    }
+  }
+  // Older words that live in it now (moved here from another course): a folder of their own
+  const older = db.getAllSync<{ id: string }>('SELECT id FROM user_words WHERE group_id = ? AND created_at < ?', [groupId, plan.created_at]).map((r) => r.id);
+  if (older.length) {
+    const name = db.getFirstSync<{ name: string }>('SELECT name FROM user_groups WHERE id = ?', [groupId])?.name ?? '';
+    const folder = addUserGroup(t(`Kept from ${name}`, `${name}에서 남긴 단어`)).id;
+    for (const wordId of older) {
+      db.runSync('UPDATE user_words SET group_id = ?, unit_id = NULL, set_id = NULL WHERE id = ?', [folder, wordId]);
+      queueChange('word', wordId, 'upsert');
+    }
+  }
+  db.runSync('DELETE FROM textbook_days WHERE group_id = ?', [groupId]);
+  db.runSync('DELETE FROM textbook_plans WHERE group_id = ?', [groupId]);
+  for (const d of days) queueChange('textday', d.id, 'delete');
+  queueChange('textbook', groupId, 'delete');
 }
 
 // Deletes that were waiting when the app closed

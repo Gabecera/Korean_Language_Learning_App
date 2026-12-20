@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
-import { ScrollView, View } from 'react-native';
+import { AppState, ScrollView, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -83,7 +83,9 @@ export default function HomeScreen() {
       if (tr) nav.push({ pathname: '/trophy', params: { exam: tr.exam.id } });
       else setPlay(true);
     }
-    return () => setPlay(false);
+    // Back in the app with Home showing: it may be a new day (tonight's homework, the date, the greeting)
+    const back = AppState.addEventListener('change', (s) => { if (s === 'active') refresh(); });
+    return () => { back.remove(); setPlay(false); };
   }, [refresh]));
 
   const date = new Date().toLocaleDateString(isKo() ? 'ko-KR' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' });

@@ -14,7 +14,7 @@ import { newId } from './new-id';
 // what was accepted. Offline or on errors the lines just wait for the next try
 // (next change, app back in the foreground, or next launch).
 
-export type SyncKind = 'group' | 'unit' | 'set' | 'word' | 'link' | 'edit' | 'course' | 'exam' | 'tricky' | 'clip' | 'mastery' | 'writing' | 'event'
+export type SyncKind = 'group' | 'unit' | 'set' | 'word' | 'link' | 'edit' | 'course' | 'exam' | 'tricky' | 'clip' | 'mastery' | 'writing' | 'event' | 'textbook' | 'textday'
   | 'card' | 'log' | 'hwsession' | 'hwdone' | 'setting'; // study progress: queued by the triggers below
 type Op = 'upsert' | 'delete';
 type Line = { kind: SyncKind; row_id: string; op: Op; queued_at: number };
@@ -303,6 +303,32 @@ const TABLES = {
         )
         .map((r) => ({ key: r.id, row: { ...r } })),
   },
+  // A textbook course's plan and its class days (lib/textbook.ts, SQL 32)
+  textbook: {
+    table: 'user_textbook_plans',
+    key: 'group_id',
+    read: (ids: string[]) =>
+      db
+        .getAllSync<{ group_id: string; plan_id: string; start_date: string; weekdays: string; days_off: string; created_at: number }>(
+          `SELECT group_id, plan_id, start_date, weekdays, days_off, created_at FROM textbook_plans WHERE group_id IN (${marks(ids)})`,
+          ids,
+        )
+        .map((r) => ({ key: r.group_id, row: { ...r, weekdays: parseJson(r.weekdays), days_off: parseJson(r.days_off), created_at: iso(r.created_at) } })),
+  },
+  textday: {
+    table: 'user_textbook_days',
+    key: 'id',
+    read: (ids: string[]) =>
+      db
+        .getAllSync<{
+          id: string; group_id: string; day: number; kind: string; unit_id: string | null; name: string; words: string; set_id: string | null;
+          on_date: string | null; finished_on: string | null; exam_id: string | null; planned: string | null; moved: string | null;
+        }>(
+          `SELECT id, group_id, day, kind, unit_id, name, words, set_id, on_date, finished_on, exam_id, planned, moved FROM textbook_days WHERE id IN (${marks(ids)})`,
+          ids,
+        )
+        .map((r) => ({ key: r.id, row: { ...r, words: parseJson(r.words), moved: r.moved === null ? null : parseJson(r.moved) } })),
+  },
   tricky: {
     table: 'user_tricky_words',
     key: 'word_id',
@@ -587,6 +613,8 @@ async function pushLines(client: NonNullable<typeof supabase>, userId: string) {
     ['set', 'upsert'],
     ['exam', 'upsert'],
     ['event', 'upsert'],
+    ['textbook', 'upsert'],
+    ['textday', 'upsert'],
     ['word', 'upsert'],
     ['link', 'upsert'],
     ['edit', 'upsert'],
@@ -610,6 +638,8 @@ async function pushLines(client: NonNullable<typeof supabase>, userId: string) {
     ['word', 'delete'],
     ['exam', 'delete'],
     ['event', 'delete'],
+    ['textday', 'delete'],
+    ['textbook', 'delete'],
     ['set', 'delete'],
     ['unit', 'delete'],
     ['course', 'delete'],
@@ -661,6 +691,8 @@ function queueEverything() {
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'set', id, 'upsert', ? FROM homework_sets WHERE group_id NOT LIKE 'ugtest%'`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'exam', id, 'upsert', ? FROM exams WHERE group_id NOT LIKE 'ugtest%'`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'event', id, 'upsert', ? FROM course_events WHERE group_id NOT LIKE 'ugtest%'`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'textbook', group_id, 'upsert', ? FROM textbook_plans`, [t]);
+    db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'textday', id, 'upsert', ? FROM textbook_days`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'word', id, 'upsert', ? FROM user_words WHERE id NOT LIKE 'utest%'`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'link', id, 'upsert', ? FROM word_links WHERE word_id NOT LIKE 'utest%'`, [t]);
     db.runSync(`INSERT OR IGNORE INTO sync_queue SELECT 'edit', word_id, 'upsert', ? FROM word_overrides`, [t]);

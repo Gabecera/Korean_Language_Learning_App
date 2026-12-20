@@ -20,6 +20,7 @@ import { listUnits, listUserGroups } from './user-words';
 import { startOfToday } from './scheduler';
 import { isDev } from './dev';
 import { comebackToday } from './comeback';
+import { advanceTextbooks } from './textbook';
 import { courseStatus, courseToAsk, tonightWords } from './course-state';
 import { isKo, shortDate, t } from './i18n';
 
@@ -271,6 +272,7 @@ function quizTomorrow(): string | null {
 }
 
 export function today(): Today {
+  advanceTextbooks(); // a textbook course: tonight's new set, if one is due
   const all = allWords();
   const waves = todaysWaves(all); // with tonight's vocab time (lib/budget.ts)
   const sec = waves.budget.secPerCard;

@@ -150,6 +150,35 @@ db.execSync(`
   );
 `);
 
+// A textbook course's plan (lib/textbook.ts); made here because sync.ts reads them. One row per course, and one
+// per class day with that day's words, which wait here until the day comes
+db.execSync(`
+  CREATE TABLE IF NOT EXISTS textbook_plans (
+    group_id TEXT PRIMARY KEY NOT NULL,
+    plan_id TEXT NOT NULL UNIQUE,       -- the course file's id: one course per file
+    start_date TEXT NOT NULL,           -- "2026-12-21"
+    weekdays TEXT NOT NULL,             -- JSON [1,2,3,4,5] (0 = Sunday)
+    days_off TEXT NOT NULL,             -- JSON dates
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS textbook_days (
+    id TEXT PRIMARY KEY NOT NULL,
+    group_id TEXT NOT NULL,
+    day INTEGER NOT NULL,
+    kind TEXT NOT NULL,                 -- homework | review | midterm | final
+    unit_id TEXT,
+    name TEXT NOT NULL DEFAULT '',      -- the set's name
+    words TEXT NOT NULL DEFAULT '[]',   -- JSON [{ word, meaning, example, exampleEn, haeyo }]
+    set_id TEXT,
+    on_date TEXT,
+    finished_on TEXT,
+    exam_id TEXT,
+    planned TEXT,
+    moved TEXT                          -- JSON { new word id: starter word id }
+  );
+  CREATE INDEX IF NOT EXISTS textbook_days_group ON textbook_days (group_id, day);
+`);
+
 // Bot findings Batch 2: away days run from event_date to end_date (local midnights; null = one day)
 if (!db.getAllSync<{ name: string }>('PRAGMA table_info(course_events)').some((c) => c.name === 'end_date')) {
   db.execSync('ALTER TABLE course_events ADD COLUMN end_date INTEGER');

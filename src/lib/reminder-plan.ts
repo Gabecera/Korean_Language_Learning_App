@@ -5,6 +5,7 @@ import { awayDays } from './events';
 import { locale, t } from './i18n';
 import { shortNightToday, type BlockKind } from './night';
 import { dayPlan, nightFinished } from './tonight-summary';
+import { textbookSetOn } from './textbook';
 import { viewing } from './viewer/state';
 
 // The daily reminder: its settings, which of the next 7 days get one, and what it says. No phone code here
@@ -71,8 +72,9 @@ export function plannedReminders(now = Date.now()): PlannedReminder[] {
     const day = studyDay(at); // 12:30 AM still belongs to the evening before
     if (away.has(day)) continue;
     const plan = day === tonight ? leftTonight() : dayPlan(day + 12 * 3_600_000, true);
-    if (!plan?.first) continue;
-    out.push({ id: `reminder-${day}`, at, ...reminderText(day <= tomorrow ? plan : null, at, after) });
+    const newSet = day !== tonight && textbookSetOn(day); // a textbook course's next set: its minutes aren't known yet
+    if (!plan?.first && !newSet) continue;
+    out.push({ id: `reminder-${day}`, at, ...reminderText(day <= tomorrow && !newSet ? plan : null, at, after) });
   }
   return out;
 }

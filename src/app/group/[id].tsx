@@ -34,7 +34,8 @@ import { offerUndo } from '../../lib/undo';
 import { writingCount } from '../../lib/writing';
 import { setMenu, type CourseCtx } from '../../lib/course-menus';
 import { menuSheet, type MenuItem, type MenuSections } from '../../lib/menu-items';
-import { josa, shortDate, t } from '../../lib/i18n';
+import { josa, shortDate, t, weekday } from '../../lib/i18n';
+import { advanceTextbooks, textbookStatus } from '../../lib/textbook';
 import { answerAfterEnd, courseStatus } from '../../lib/course-state';
 import { Text } from '@/components/ui/text';
 import { textStyle, font } from '@/constants/typography';
@@ -51,7 +52,7 @@ export default function GroupScreen() {
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
   const { id, unit: unitParam } = useLocalSearchParams<{ id: string; unit?: string }>(); // unit = open this one and scroll to it (Library search)
-  const [groups, setGroups] = useState(() => getGroups());
+  const [groups, setGroups] = useState(() => { advanceTextbooks(); return getGroups(); }); // a textbook course: today's set first
   const [units, setUnits] = useState(() => listUnits(id));
   const [sets, setSets] = useState(() => listGroupSets(id));
   const [finished, setFinished] = useState(() => finishedHomework()); // words that have been through homework
@@ -67,7 +68,10 @@ export default function GroupScreen() {
   const [next, setNext] = useState(() => courseHomework(id));
   const [today, setToday] = useState(() => dayStart(Date.now()));
   const offline = useOfflineSnapshot();
+  const [plan, setPlan] = useState(() => textbookStatus(id));
   const refresh = useCallback(() => {
+    advanceTextbooks();
+    setPlan(textbookStatus(id));
     setGroups(getGroups()); setUnits(listUnits(id)); setSets(listGroupSets(id)); setFinished(finishedHomework()); setExams(listExams(id));
     setEvents(listEvents(id)); setTricky(allTricky()); setNext(courseHomework(id)); setToday(dayStart(Date.now())); setWritingN(writingCount(id));
   }, [id]);
@@ -119,6 +123,7 @@ export default function GroupScreen() {
   const nextUnitId = next ? (sets.find((x) => x.id === next.key)?.unitId ?? (units.some((u) => u.id === next.key) ? next.key : null)) : null;
   const currentId = nextUnitId
     ?? units.find((u) => { const w = unitWordsOf(u); return w.length > 0 && homeworkShare(w) < 1; })?.id
+    ?? plan?.unitId // a textbook course: its later units are still empty
     ?? units[units.length - 1]?.id ?? (noUnitWords.length ? 'none' : null);
   // Finished units fold into one line ("4 units done") when there are 2 or more; never the current one
   const doneUnits = units.filter((u) => u.id !== currentId && homeworkShare(unitWordsOf(u)) >= 1).map((u) => u.id);
@@ -402,7 +407,7 @@ export default function GroupScreen() {
             </View>
           )}
           {words.length === 0 && (
-            <Text style={{ ...textStyle.note, color: c.textSecondary }}>{t('No words yet. Add some with Add words, or move words here from a set.', '아직 단어가 없어요. 단어 추가로 넣거나 다른 세트에서 옮겨 오세요.')}</Text>
+            <Text style={{ ...textStyle.note, color: c.textSecondary }}>{plan ? t('Its words come one set at a time, on class days.', '수업일마다 한 세트씩 단어가 나와요.') : t('No words yet. Add some with Add words, or move words here from a set.', '아직 단어가 없어요. 단어 추가로 넣거나 다른 세트에서 옮겨 오세요.')}</Text>
           )}
 
           {words.length > 0 && (
@@ -500,6 +505,11 @@ export default function GroupScreen() {
   const everTricky = group.words.filter((w) => tricky.has(w.id));
   const trickyNow = everTricky.filter((w) => tricky.get(w.id)!.status === 'tricky').length;
   const voices = wordsOffline(group.words.map((w) => w.id), offline);
+  // A textbook course (lib/textbook.ts): when its next homework set comes
+  const planLine = !plan?.next || plan.next.kind === 'final' ? null
+    : plan.waiting ? t('The next set comes after you finish this one', '이 세트를 끝내면 다음 세트가 나와요')
+    : plan.next.kind !== 'homework' ? t(`No new words until after the ${plan.next.kind === 'review' ? 'review day' : 'midterm'}`, plan.next.kind === 'review' ? '복습하는 날까지 새 단어가 없어요' : '중간고사가 끝날 때까지 새 단어가 없어요')
+    : t(`Next set: ${weekday(plan.next.date)}, ${shortDate(plan.next.date)}`, `다음 세트: ${shortDate(plan.next.date)} (${weekday(plan.next.date)})`);
   const nearestP = nearest ? proj.get(nearest.id)! : null;
 
   return (
@@ -547,6 +557,7 @@ export default function GroupScreen() {
             </Host>
           </View>
           <Text style={{ ...textStyle.small, color: c.textSecondary }}>{t(`${group.words.length} words${units.length ? ` · ${units.length} unit${units.length === 1 ? '' : 's'}` : ''}`, `단어 ${group.words.length}개${units.length ? ` · 단원 ${units.length}개` : ''}`)}</Text>
+          {planLine && <Text style={{ ...textStyle.small, color: c.textSecondary }}>{planLine}</Text>}
           {/* Only while voices are still missing (Library's cards say Ready offline ✓) */}
           {voices && (voices.missing.length > 0 || voices.waiting > 0) && <OfflineLine status={voices} c={c} />}
           {nearest && nearestP && (

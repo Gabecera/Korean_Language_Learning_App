@@ -133,6 +133,8 @@ const REMOTE: [string, string[]][] = [
   ['user_course_settings', ['group_id']],
   ['user_exams', ['id']],
   ['user_course_events', ['id']],
+  ['user_textbook_plans', ['group_id']],
+  ['user_textbook_days', ['id']],
   ['user_tricky_words', ['word_id']],
   ['user_mastery_checks', ['id']],
   ['user_writing', ['id']],
@@ -178,7 +180,7 @@ async function download(userId: string, sameAccount: boolean): Promise<Backup> {
 
 // Every table the backup fills (also what Undo puts back)
 const LOCAL_TABLES = [
-  'user_groups', 'units', 'homework_sets', 'user_words', 'word_links', 'word_overrides', 'course_settings', 'exams', 'course_events',
+  'user_groups', 'units', 'homework_sets', 'user_words', 'word_links', 'word_overrides', 'course_settings', 'exams', 'course_events', 'textbook_plans', 'textbook_days',
   'tricky_words', 'mastery_checks', 'writing_entries', 'cards', 'review_log', 'homework_sessions', 'homework_done', 'app_settings',
 ] as const;
 // Phone-only tables that point at the replaced data: emptied (rebuilt or no longer meaningful)
@@ -271,6 +273,12 @@ function insertAll(b: Backup) {
       r.score == null ? null : Number(r.score), r.score_expected == null ? null : Number(r.score_expected), ms(r.score_at)]);
   run('INSERT INTO course_events (id, group_id, kind, name, event_date, end_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', t.user_course_events,
     (r) => [text(r.id), text(r.group_id), text(r.kind), text(r.name), ms(r.event_date), ms(r.end_date), ms(r.created_at), ms(r.updated_at) ?? now]);
+  run('INSERT INTO textbook_plans (group_id, plan_id, start_date, weekdays, days_off, created_at) VALUES (?, ?, ?, ?, ?, ?)', t.user_textbook_plans,
+    (r) => [text(r.group_id), text(r.plan_id), text(r.start_date), json(r.weekdays, '[]'), json(r.days_off, '[]'), ms(r.created_at) ?? now]);
+  run(`INSERT INTO textbook_days (id, group_id, day, kind, unit_id, name, words, set_id, on_date, finished_on, exam_id, planned, moved)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.user_textbook_days,
+    (r) => [text(r.id), text(r.group_id), Number(r.day), text(r.kind), text(r.unit_id), text(r.name) ?? '', json(r.words, '[]'), text(r.set_id),
+      text(r.on_date), text(r.finished_on), text(r.exam_id), text(r.planned), r.moved == null ? null : json(r.moved)]);
   run(`INSERT INTO tricky_words (word_id, status, source, miss_count, first_marked_at, last_missed_at, correct_days, last_correct_at, last_seen_at,
          misses_since_ask, reason, asked_at, activity_day, confused_with)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.user_tricky_words,

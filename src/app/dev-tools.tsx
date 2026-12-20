@@ -5,6 +5,7 @@ import { ActionSheetIOS, Alert, Pressable, ScrollView, Switch, View } from 'reac
 import { typography, useTheme } from '../constants/colors';
 import { AuroraBackground } from '../components/glass/aurora-background';
 import { BotPhoneCard } from '../components/bot-phone-card';
+import { TextbookCard } from '../components/textbook-card';
 import { CloseButton, chipStyle, chipText, glassCard } from '../components/glass/form';
 import { tonightBudget } from '../lib/budget';
 import { testCaptcha } from '../lib/captcha';
@@ -60,6 +61,7 @@ export default function DevTools() {
         <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Problem reports from users</Text>
         <Text style={{ ...textStyle.caption, color: c.textSecondary }}>Set a status (Looking into it, Fixed, Won’t fix) and a reply. Users see it in their Settings.</Text>
       </Pressable>
+      <TextbookCard />
       <BotPhoneCard />
       <Pressable style={card} accessibilityRole="button" onPress={() => {
         setReminderLine('Asking…');
