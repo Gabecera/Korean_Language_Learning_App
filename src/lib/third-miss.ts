@@ -73,9 +73,10 @@ export function trickyRoomSec(limitMin?: number): number {
 }
 
 // Saves the answer. Returns true when the activity is planned for tonight (the Tricky block has room for it).
-export function saveReason(wordId: string, reason: Reason, roomSec: number, at = Date.now()): boolean {
+// markAsked = false: asked outside Today's review (the mock test's results), so tonight's one question isn't used up
+export function saveReason(wordId: string, reason: Reason, roomSec: number, at = Date.now(), markAsked = true): boolean {
   const row = getRow(wordId);
-  localStorage.setItem(ASKED_KEY, String(studyDay(at)));
+  if (markAsked) localStorage.setItem(ASKED_KEY, String(studyDay(at)));
   if (!row) return false;
   const tonight = reason !== 'unsure' && roomSec >= ACTIVITY_SEC[reason];
   const day = studyDay(at);

@@ -5,7 +5,8 @@ import { allWords } from './groups';
 import { usesWord } from './korean-match';
 import { newId } from './new-id';
 import { applyRating, cardFor, stillLearning, type Choice } from './scheduler';
-import { noteAnswer } from './tricky';
+import { saveReason, setConfusedWith, trickyRoomSec } from './third-miss';
+import { ACTIVITY_SEC, getRow, noteAnswer, pendingActivities, type Reason } from './tricky';
 
 // Mock test (docs/plans/mock-test.md, Part 1): a short practice test before a midterm or final. Real practice:
 // every answer updates FSRS like a review (logged `prep` + the exam id, as "Fix your weak words" does), so the
@@ -44,6 +45,12 @@ db.execSync(`
     at INTEGER NOT NULL
   );
 `);
+// Part 2: why you missed it (the third-miss reasons) and the word you picked or typed instead
+{
+  const cols = new Set(db.getAllSync<{ name: string }>('PRAGMA table_info(mock_answers)').map((r) => r.name));
+  if (!cols.has('reason')) db.execSync('ALTER TABLE mock_answers ADD COLUMN reason TEXT');
+  if (!cols.has('other_id')) db.execSync('ALTER TABLE mock_answers ADD COLUMN other_id TEXT');
+}
 
 // ---------- Which words ----------
 
@@ -57,8 +64,6 @@ export function mockWords(e: Exam): Word[] {
 
 // ---------- Questions ----------
 
-export type Question = { word: Word; kind: 'listen' | 'write'; choices: string[] }; // choices = meanings (listening only)
-
 const shuffle = <T,>(xs: T[]): T[] => {
   const a = [...xs];
   for (let i = a.length - 1; i > 0; i--) {
@@ -68,6 +73,9 @@ const shuffle = <T,>(xs: T[]): T[] => {
   return a;
 };
 
+// choices = meanings (listening only); choiceIds = the word each meaning belongs to, in the same order
+export type Question = { word: Word; kind: 'listen' | 'write'; choices: string[]; choiceIds: string[] };
+
 // Phrases (경력을 쌓다) and grammar patterns (-는 반면에) are hard to type from an English meaning: listening only
 const typeable = (w: Word) => !/\s/.test(w.word.trim()) && !w.word.trim().startsWith('-');
 const isVerbLike = (w: Word) => w.word.trim().endsWith('다');
@@ -76,7 +84,7 @@ const syllables = (s: string) => new Set([...s].filter((ch) => ch >= '가' && ch
 
 // 3 wrong meanings from your own words, similar ones first: same kind of word (…다 or not), shares a syllable,
 // in the same exam. Never one with the same meaning as the answer (or as each other).
-function wrongChoices(w: Word, pool: Word[], inExam: Set<string>): string[] {
+function wrongChoices(w: Word, pool: Word[], inExam: Set<string>): Word[] {
   const key = meaningKey(w.meaning);
   const mine = syllables(w.word);
   const scored = pool
@@ -89,14 +97,14 @@ function wrongChoices(w: Word, pool: Word[], inExam: Set<string>): string[] {
       return { x, score };
     })
     .sort((a, b) => b.score - a.score);
-  const out: string[] = [];
+  const out: Word[] = [];
   const used = new Set([key]);
   for (const { x } of scored) {
     if (out.length >= 3) break;
     const k = meaningKey(x.meaning);
     if (used.has(k)) continue;
     used.add(k);
-    out.push(x.meaning);
+    out.push(x);
   }
   return out;
 }
@@ -108,11 +116,12 @@ export function buildQuestions(e: Exam, minutes: number): Question[] {
   const pool = allWords();
   return shuffle(words).map((word, i) => {
     const write = Math.floor((i + 1) * MOCK.writeShare) > Math.floor(i * MOCK.writeShare) && typeable(word);
-    if (write) return { word, kind: 'write', choices: [] };
+    if (write) return { word, kind: 'write', choices: [], choiceIds: [] };
     const wrong = wrongChoices(word, pool, inExam);
     // Too few words to make choices (a tiny list): ask it as writing instead, when it can be typed
-    if (wrong.length < 1 && typeable(word)) return { word, kind: 'write', choices: [] };
-    return { word, kind: 'listen', choices: shuffle([word.meaning, ...wrong]) };
+    if (wrong.length < 1 && typeable(word)) return { word, kind: 'write', choices: [], choiceIds: [] };
+    const picks = shuffle([word, ...wrong]);
+    return { word, kind: 'listen', choices: picks.map((x) => x.meaning), choiceIds: picks.map((x) => x.id) };
   });
 }
 
@@ -161,4 +170,35 @@ export function recordMockAnswer(testId: string, examId: string, q: Question, ri
 
 export function finishMockTest(testId: string, after: number | null) {
   db.runSync('UPDATE mock_tests SET finished_at = ?, score_after = ? WHERE id = ?', [Date.now(), after, testId]);
+}
+
+// ---------- Part 2: why you missed it ----------
+
+// The word you picked (its meaning) or typed instead, when it's another of your words: a likely mix-up
+export function otherWordFor(q: Question, answer: string): Word | null {
+  if (!answer) return null;
+  if (q.kind === 'listen') {
+    const id = q.choiceIds[q.choices.indexOf(answer)];
+    return id && id !== q.word.id ? allWords().find((w) => w.id === id) ?? null : null;
+  }
+  const a = norm(answer);
+  return allWords().find((w) => w.id !== q.word.id && w.word !== q.word.word && (norm(w.word) === a || (!!w.haeyo && norm(w.haeyo) === a))) ?? null;
+}
+
+// Only a word in the tricky history can get an activity (a miss on a learned word puts it there; a word still
+// in its first learning steps isn't asked)
+export const canAskWhy = (wordId: string) => getRow(wordId) !== null;
+
+// Saves the reason like a third miss (third-miss.ts saveReason): its activity goes into the Tricky block, tonight
+// when the block still has room after the activities already planned, else tomorrow. Tonight's one third-miss
+// question in Today's review stays unused. mixup + other = remembers the pair, so the activity starts side by side.
+// Returns true when the activity is tonight.
+export function saveMockReason(testId: string, wordId: string, reason: Reason, other: Word | null): boolean {
+  let planned = 0;
+  for (const [id, r] of pendingActivities()) if (id !== wordId) planned += ACTIVITY_SEC[r];
+  const tonight = saveReason(wordId, reason, Math.max(0, trickyRoomSec() - planned), Date.now(), false);
+  const otherId = reason === 'mixup' && other ? other.id : null;
+  if (otherId) setConfusedWith(wordId, otherId);
+  db.runSync('UPDATE mock_answers SET reason = ?, other_id = ? WHERE test_id = ? AND word_id = ?', [reason, otherId, testId, wordId]);
+  return tonight;
 }

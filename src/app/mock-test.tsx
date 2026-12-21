@@ -6,19 +6,21 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { typography, useTheme } from '../constants/colors';
 import { AuroraBackground } from '../components/glass/aurora-background';
-import { CloseButton, glassCard } from '../components/glass/form';
+import { CloseButton, capsule, glassCard } from '../components/glass/form';
 import { GlowButton } from '../components/glass/glow-button';
 import { QuestionCard, type Feedback } from '../components/mock-test/question-card';
-import { MockResults, type Answered } from '../components/mock-test/results';
+import { MockResults, type Answered, type WhyAnswer } from '../components/mock-test/results';
+import { ThirdMissQuestion } from '../components/third-miss/question';
 import { useWordAudio, voicesFor } from '../components/third-miss/use-word-audio';
 import { holdAudioSession } from '../lib/audio-mode';
 import { heardVoices, lastHeardGender, loadSavedCards, recordHeard } from '../lib/db';
 import { examHeadingShort, projection } from '../lib/exam-projection';
 import { examUnits, examWhen, getExam, scopeLabel } from '../lib/exams';
-import { t } from '../lib/i18n';
+import { josa, t } from '../lib/i18n';
 import {
-  MOCK, buildQuestions, finishMockTest, mockWords, questionsFor, recordMockAnswer, startMockTest, type Question,
+  MOCK, buildQuestions, canAskWhy, finishMockTest, mockWords, otherWordFor, questionsFor, recordMockAnswer, saveMockReason, startMockTest, type Question,
 } from '../lib/mock-test';
+import type { Reason } from '../lib/tricky';
 import { nav } from '../lib/nav';
 import { holdAudio } from '../lib/server-audio';
 import { fetchAudioFor } from '../lib/sync';
@@ -31,6 +33,8 @@ import { font, textStyle } from '@/constants/typography';
 // Mock test (docs/plans/mock-test.md, Part 1): /mock-test?exam=<id>. A start screen (units + 5 / 10 / 15
 // minutes), then one question per screen with a whole-test timer and a soft 20 s bar, then the results.
 // Every answer is saved right away (FSRS + the answer log, lib/mock-test.ts), so leaving early loses nothing.
+// Part 2: on the results, each missed word can say why it was missed (the third-miss question, one word a
+// screen); the answer plans its activity in the Tricky block.
 
 type Run = {
   testId: string;
@@ -80,6 +84,8 @@ export default function MockTestScreen() {
   const [s, dispatch] = useReducer(reducer, { pos: 0, shownAt: 0, feedback: null, timeUp: false, done: false });
   const [now, setNow] = useState(() => Date.now());
   const voice = useRef<AudioVariant | null>(null); // this question's voice (read only by taps)
+  const [why, setWhy] = useState<Map<string, WhyAnswer>>(() => new Map());
+  const [asking, setAsking] = useState<{ queue: Answered[]; i: number } | null>(null); // the why questions under way
   const audio = useWordAudio();
 
   useEffect(() => holdAudioSession(), []);
@@ -135,6 +141,12 @@ export default function MockTestScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.done, run, after]);
 
+  // Missed words that can be asked why (in the tricky history; read once the test is over)
+  const askable = useMemo(
+    () => new Set(s.done ? answered.filter((a) => !a.right && canAskWhy(a.q.word.id)).map((a) => a.q.word.id) : []),
+    [s.done, answered],
+  );
+
   if (!exam) {
     return (
       <AuroraBackground>
@@ -150,6 +162,41 @@ export default function MockTestScreen() {
   const note = { ...textStyle.note, color: c.textSecondary } as const;
   const label = { ...typography.label, color: c.muted } as const;
 
+  // ---------- Why did you miss it? (Part 2) ----------
+  if (run && s.done && asking) {
+    const a = asking.queue[asking.i];
+    const other = otherWordFor(a.q, a.answer);
+    const next = () => setAsking(asking.i + 1 < asking.queue.length ? { ...asking, i: asking.i + 1 } : null);
+    const pick = (reason: Reason) => {
+      const tonight = saveMockReason(run.testId, a.q.word.id, reason, other);
+      setWhy((m) => new Map(m).set(a.q.word.id, { reason, tonight, other: reason === 'mixup' ? other : null }));
+      next();
+    };
+    return (
+      <AuroraBackground variant="session">
+        <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink, flex: 1 }} maxFontSizeMultiplier={1.3} numberOfLines={1}>
+            {asking.queue.length > 1 ? t(`Word ${asking.i + 1} of ${asking.queue.length}`, `${asking.queue.length}개 중 ${asking.i + 1}번째`) : ''}
+          </Text>
+          <CloseButton c={c} onPress={() => setAsking(null)} label={t('Back to results', '결과로 돌아가기')} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <ThirdMissQuestion key={a.q.word.id} word={a.q.word} onPick={pick}
+            heading={t('Missed in the mock test', '모의시험에서 틀린 단어')}
+            first={other ? 'mixup' : undefined}
+            hints={other ? { mixup: t(`With ${other.word}? Both side by side`, `${josa(other.word, '과', '와')}? 두 단어 나란히 보기`) } : undefined} />
+        </View>
+        {asking.queue.length > 1 && (
+          <View style={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 16 }}>
+            <Pressable style={capsule(c)} onPress={next} accessibilityRole="button">
+              <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>{t('Skip this word', '이 단어 건너뛰기')}</Text>
+            </Pressable>
+          </View>
+        )}
+      </AuroraBackground>
+    );
+  }
+
   // ---------- Results ----------
   if (run && s.done) {
     return (
@@ -157,6 +204,13 @@ export default function MockTestScreen() {
         <MockResults examName={examName} answered={answered}
           notReached={run.questions.length - answered.length} timeUp={s.timeUp}
           before={run.before} after={after}
+          why={why} askable={askable}
+          onWhy={(a) => { audio.stop(); setAsking({ queue: [a], i: 0 }); }}
+          onWhyAll={() => {
+            audio.stop();
+            const queue = answered.filter((a) => !a.right && askable.has(a.q.word.id) && !why.has(a.q.word.id));
+            if (queue.length) setAsking({ queue, i: 0 });
+          }}
           onPlay={(a) => audio.play(a.q.word, 'word')}
           onDone={() => nav.back()} />
       </AuroraBackground>

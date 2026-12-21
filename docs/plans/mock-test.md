@@ -38,12 +38,24 @@ exam id, like "Fix your weak words"), so the expected grade moves with it.
    `listen`/`write`, right, ms, answer, at).
 8. Dev: Developer tools → **Start mock test** (pick any exam).
 
-## Part 2: why you missed it (not built)
+## Part 2: why you missed it (built Dec 21)
 
-On the results screen, each missed word gets the third-miss question (`ThirdMissQuestion`: hear /
-meaning / mixup / slow / unsure). The answer is saved like a third miss (`saveReason`), so its activity
-comes up in the Tricky block. A listening miss where you picked another of your words = suggest "mixup"
-with that word already filled in.
+- Results: each missed word that's in the tricky history (`canAskWhy`: a miss on a learned word puts it there;
+  a word still in its first learning steps isn't asked) has a **Why?** button, and the one main button is
+  "Why did you miss them? · N words", which walks through every unanswered one (one word a screen, Skip this
+  word, ✕ = back to the results). Done becomes a quiet capsule while some are left.
+- The question is the third-miss one (`ThirdMissQuestion`, with `heading` "Missed in the mock test"): hear /
+  meaning / mixup / slow / unsure. `saveMockReason` saves it with `saveReason` (third-miss.ts), so the activity
+  comes up in the Tricky block: tonight when the block still has room after the activities already planned
+  tonight, else tomorrow. It doesn't use up tonight's one third-miss question in Today's review
+  (`saveReason(…, markAsked = false)`).
+- A likely mix-up (`otherWordFor`): on a listening miss, the meaning you picked belongs to another of your words
+  (`Question.choiceIds`); on a writing miss, you typed another of your words (or its 해요체). Then "I mix it up
+  with another word" is first, its line says "With 반창? Both side by side", and picking it saves the pair
+  (`setConfusedWith`), so the activity starts side by side.
+- The row then shows the answer: "Mixed up with 반창 · activity tonight", "Hard to hear · activity tomorrow",
+  "Not sure · normal cards".
+- `mock_answers.reason` / `other_id` (added with ALTER TABLE on phones that had Part 1).
 
 ## Part 3: when it's offered + the retest (not built)
 
