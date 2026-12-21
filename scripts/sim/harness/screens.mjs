@@ -88,6 +88,11 @@ export function newGroup(name, level) {
 export function setGoalGrade(groupId, grade) {
   setCourseSetting(groupId, 'goalGrade', grade);
 }
+// ---------- Course settings → MOCK TESTS FOR → Midterm & final switch: src/app/course-settings.tsx (--no-mock) ----------
+export function setMockTests(groupId, on) {
+  setCourseSetting(groupId, 'mockBig', on);
+  setCourseSetting(groupId, 'mockQuizzes', false);
+}
 // ---------- Course settings → Vocab time stepper: src/app/course-settings.tsx (--adjust) ----------
 export function setVocabTime(groupId, minutes) {
   setCourseSetting(groupId, 'vocabBudget', minutes);

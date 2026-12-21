@@ -64,6 +64,8 @@ const REPEATS = VARIANT === 'ava-repeats';
 // Plan extra study (Dec 18): Ava adds a plan 7 days before the midterm and the final, does every night of it to the
 // end, except one night she skips before the midterm (the plan is worked out again); Undo is tried every night
 const PLAN = VARIANT === 'ava-plan' ? { before: 7, skip: { midterm: 2 } } : null;
+// --no-mock: every course has Course settings → Mock tests for → Midterm & final turned off (the comparison run)
+const NO_MOCK = process.env.SIM_MOCK === 'off';
 const APLUS = VARIANT === 'priya-aplus'; // Batch 6: Priya's course aims at A+ and she says Yes to the target question
 const TRIP = VARIANT === 'rosa-trip' ? { week: 10, addOn: 'Mon', from: 'Fri', days: 3 } : null; // a trip planned in advance
 // Batch 8: a one-week school break in week 6, put in the app on its Monday morning (--rosa-break)
@@ -1286,6 +1288,7 @@ async function main() {
         await addDueWords(date);
         addDueExams(date);
         adjustSettings(date);
+        if (NO_MOCK) for (const g of listUserGroups()) if (getCourseSettings(g.id).mockBig) screen.setMockTests(g.id, false);
         await session(Math.max(5, minutes), date, life);
       }
     }
