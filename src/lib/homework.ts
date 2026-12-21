@@ -11,6 +11,7 @@ import { isPaused } from './course-pause';
 import { isActive } from './course-state';
 import { t as tr } from './i18n';
 import { studyDayStart } from './day';
+import { aheadFrom, isAheadDay, NOT_AHEAD_SQL } from './ahead-sets';
 
 // Homework mode (Phase 2): learn a homework set (Phase 4a: a unit's daily vocab set) in one sitting, like a stack of paper
 // flashcards where the ones you miss go back into the pile.
@@ -255,8 +256,9 @@ function candidates(only?: string): Candidate[] {
   // 1. Homework you started
   const kinds = only ? `('unit')` : `('unit', 'tricky')`;
   const open = db.getAllSync<Row>(
-    `SELECT * FROM homework_sessions WHERE finished_at IS NULL AND kind IN ${kinds}${only ? ' AND group_id = ?' : ''} ORDER BY updated_at DESC`,
-    only ? [only] : [],
+    // (not a set for a later day: Free play's Study ahead, lib/ahead-sets.ts)
+    `SELECT * FROM homework_sessions WHERE finished_at IS NULL AND kind IN ${kinds} AND ${NOT_AHEAD_SQL}${only ? ' AND group_id = ?' : ''} ORDER BY updated_at DESC`,
+    only ? [aheadFrom(), only] : [aheadFrom()],
   );
   for (const row of open) {
     const session = toSession(row);
@@ -296,7 +298,7 @@ function candidates(only?: string): Candidate[] {
     for (const unit of listUnits(groupId)) {
       if (!only && s.tonightCard === 'quiz' && !nextExamFor(groupId, unit)) continue;
       for (const set of listSets(unit.id)) {
-        if (startedKeys.has(set.id)) continue;
+        if (startedKeys.has(set.id) || isAheadDay(set.day)) continue; // a set for a later day isn't homework yet
         const words = group.words.filter((w) => inSet(w, set.id) && w.track !== 'known');
         const todo = words.some((w) => !studied.has(w.id) && !finished.has(w.id));
         if (!todo) continue;
@@ -320,7 +322,7 @@ function candidates(only?: string): Candidate[] {
     if (!isUserGroup(gid)) continue;
     const withWords = new Set(group.words.flatMap((w) => placesOf(w).map((x) => x.setId)).filter(Boolean));
     let m = -1;
-    for (const unit of listUnits(gid)) for (const set of listSets(unit.id)) if (withWords.has(set.id)) m = Math.max(m, unit.position * 10_000 + set.position);
+    for (const unit of listUnits(gid)) for (const set of listSets(unit.id)) if (withWords.has(set.id) && !isAheadDay(set.day)) m = Math.max(m, unit.position * 10_000 + set.position);
     newest.set(gid, m);
   }
   for (const c of out) {
@@ -399,8 +401,8 @@ export type DoneToday = {
 // Homework finished this study day (since 4 AM; shown on Home until the study day ends)
 export function homeworkDoneToday(): DoneToday | null {
   const rows = db.getAllSync<Row>(
-    `SELECT * FROM homework_sessions WHERE finished_at >= ? AND kind IN ('unit', 'tricky') ORDER BY finished_at DESC`,
-    [studyDayStart()],
+    `SELECT * FROM homework_sessions WHERE finished_at >= ? AND kind IN ('unit', 'tricky') AND ${NOT_AHEAD_SQL} ORDER BY finished_at DESC`,
+    [studyDayStart(), aheadFrom()], // a set studied ahead (Free play) is done on its own night, not tonight
   );
   const sessions = rows.map(toSession).filter((s): s is HomeworkSession => !!s);
   const units = sessions.filter((s) => s.kind === 'unit');

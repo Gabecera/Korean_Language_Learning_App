@@ -111,6 +111,7 @@ export default function HomeScreen() {
     if (href) nav.push(href);
   }
   const openTonight = () => nav.push('/tonight');
+  const openFreePlay = () => nav.push('/free-play');
   function skip() {
     if (next.kind === 'quiz') skipQuizMisses(next.examId);
     if (next.kind === 'warmup') skipWarmup(next.examId);
@@ -182,9 +183,9 @@ export default function HomeScreen() {
             </Glass>
           )}
           {next.kind === 'done' ? (
-            <DoneCard question={offer !== null ? <ReminderQuestion time={offer} /> : null} onOpenTonight={openTonight} tomorrowMin={tomorrowMin} optional={homeOptional(t.optional)} onOpen={(o) => nav.push(o.href)} note={t.note} comeback={t.comeback} shortNight={t.shortNight} planLine={t.planLine} />
+            <DoneCard question={offer !== null ? <ReminderQuestion time={offer} /> : null} onOpenTonight={openTonight} tomorrowMin={tomorrowMin} optional={homeOptional(t.optional)} onOpen={(o) => nav.push(o.href)} onFreePlay={openFreePlay} note={t.note} comeback={t.comeback} shortNight={t.shortNight} planLine={t.planLine} />
           ) : (
-            <NextCard step={next} onOpenTonight={openTonight} onGo={() => go()} onSkip={skip} onShort={() => go(true)} note={t.note} comeback={t.comeback} night={t.night} planLine={t.planLine} />
+            <NextCard step={next} onOpenTonight={openTonight} onGo={() => go()} onSkip={skip} onShort={() => go(true)} onFreePlay={openFreePlay} note={t.note} comeback={t.comeback} night={t.night} planLine={t.planLine} />
           )}
           {/* Once you're done it's on the Tonight screen instead */}
           {makeup && next.kind !== 'done' && <MakeupLine m={makeup} onChange={refresh} />}

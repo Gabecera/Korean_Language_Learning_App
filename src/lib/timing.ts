@@ -1,5 +1,6 @@
 import { db } from './db';
 import { startOfToday } from './scheduler';
+import { aheadFrom, NOT_AHEAD_SQL } from './ahead-sets';
 
 // How long things really take you (review waves Part 3), from your own answers.
 // Gaps over 2 minutes don't count (you were away).
@@ -47,7 +48,8 @@ export function spentTodaySec(): number {
   const today = startOfToday();
   let ms = 0;
   for (const r of db.getAllSync<{ state: string; started_at: number }>(
-    `SELECT state, started_at FROM homework_sessions WHERE kind IN ('unit', 'tricky') AND updated_at >= ?`, [today],
+    // (not a set studied ahead in Free play: that time is free time, not tonight's)
+    `SELECT state, started_at FROM homework_sessions WHERE kind IN ('unit', 'tricky') AND updated_at >= ? AND ${NOT_AHEAD_SQL}`, [today, aheadFrom()],
   )) {
     try {
       // A session started on an earlier day: only part of it was today (count half, roughly)

@@ -189,14 +189,15 @@ function advance(p: Plan, now: number) {
   }
 }
 
-function addTodaysSet(p: Plan, d: PlanDay, today: string, now: number) {
+// `today` = the day the set is for (Free play's Study ahead: a later class day, `at` = noon that day)
+function addTodaysSet(p: Plan, d: PlanDay, today: string, now: number, at?: number): string | null {
   if (!d.unitId || !db.getFirstSync('SELECT 1 FROM units WHERE id = ?', [d.unitId])) { // you deleted the unit: skip its sets
     change(d.id, { on_date: today, finished_on: today });
-    return;
+    return null;
   }
   const words = JSON.parse(db.getFirstSync<{ words: string }>('SELECT words FROM textbook_days WHERE id = ?', [d.id])?.words ?? '[]') as PlanWord[];
   // Opened after midnight: the set belongs to the evening before
-  const set = addSet(d.unitId, d.name, dayStart(now) === keyDate(today) ? now : keyDate(today) + 12 * 3_600_000);
+  const set = addSet(d.unitId, d.name, at ?? (dayStart(now) === keyDate(today) ? now : keyDate(today) + 12 * 3_600_000));
   const bySpelling = new Map<string, Word[]>();
   for (const w of allWords()) bySpelling.set(w.word.trim(), [...(bySpelling.get(w.word.trim()) ?? []), w]);
   const moved: Record<string, string> = {};
@@ -207,6 +208,46 @@ function addTodaysSet(p: Plan, d: PlanDay, today: string, now: number) {
     else addUserWord(p.groupId, { word: w.word, meaning: w.meaning, sentenceKo: w.example ?? '', sentenceEn: w.exampleEn ?? '', haeyo: w.haeyo ?? null }, d.unitId, set.id);
   }
   change(d.id, { set_id: set.id, on_date: today, ...(Object.keys(moved).length ? { moved: JSON.stringify(moved) } : {}) });
+  return set.id;
+}
+
+// ---------- Free play: Study ahead (docs/plans/free-play.md) ----------
+// The next set of the plan, added now but dated on the class day it would come anyway (so nothing moves: not the
+// sets after it, not the exams). Only when every set so far is finished and the next day of the plan is homework
+// (a review or exam day in between stops it), and at most AHEAD_SETS of them wait. A set finished early is done
+// on its own night (setFinishedOn: later(onDate, …)); until that night it isn't homework (lib/ahead-sets.ts).
+// Returns the new set's id, or null.
+export const AHEAD_SETS = 3;
+export function addSetAhead(groupId: string, now = Date.now()): string | null {
+  if (!hasPlans() || pausedByHand(groupId)) return null;
+  const p = listPlans().find((x) => x.groupId === groupId);
+  if (!p) return null;
+  advanceTextbooks(now); // today's own set first, if it's time
+  const today = dateKey(studyDay(now));
+  let added = null as string | null; // (set inside the transaction)
+  try {
+    db.withTransactionSync(() => {
+      const days = listDays(groupId);
+      for (const d of days) {
+        if (d.kind !== 'homework' || !d.onDate || d.finishedOn) continue;
+        d.finishedOn = setFinishedOn(groupId, d);
+        if (!d.finishedOn) return; // a set isn't finished yet: no new one
+        change(d.id, { finished_on: d.finishedOn });
+      }
+      if (days.filter((d) => d.kind === 'homework' && d.onDate && d.onDate > today).length >= AHEAD_SETS) return;
+      const dates = layOut(days, p.start, today, classDays(p));
+      const next = days.find((d) => dates.has(d.day));
+      const on = next ? dates.get(next.day)! : null;
+      if (!next || next.kind !== 'homework' || !on || on <= today) return;
+      added = addTodaysSet(p, next, on, now, keyDate(on) + 12 * 3_600_000);
+    });
+  } catch (e) {
+    dataChanged();
+    console.warn('Study ahead', e instanceof Error ? e.message : e);
+    return null;
+  }
+  if (added) dataChanged();
+  return added;
 }
 
 // "to get along (well)" and "get along, be friendly" are the same word; "pear" and "boat" aren't. Careful on

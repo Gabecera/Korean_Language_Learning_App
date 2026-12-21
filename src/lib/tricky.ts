@@ -64,7 +64,7 @@ function applyAnswer(
     : mode === 'quiz' || mode === 'writing' ? true
     : choice === 'repeat' && !learning; // review, prep, mastery: a lapse
   if (miss) {
-    const source: Source = mode === 'cram' || mode === 'makeup' || mode === 'early' ? 'review' : mode; // (never passed: review.tsx notes these as 'review')
+    const source: Source = mode === 'cram' || mode === 'makeup' || mode === 'early' || mode === 'free' ? 'review' : mode; // (never passed: review.tsx notes these as 'review')
     // The third miss counts study days: a second miss on the same night doesn't add one
     const newMissDay = !row || dayOf(row.last_missed_at) !== dayOf(at);
     return row

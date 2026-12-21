@@ -90,6 +90,7 @@ export default function RootLayout() {
         <Stack.Screen name="exam" options={{ presentation: 'modal' }} />
         <Stack.Screen name="exam-start" options={{ presentation: 'modal' }} />
         <Stack.Screen name="mock-test" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+        <Stack.Screen name="free-play" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="tricky" options={{ presentation: 'modal' }} />
         <Stack.Screen name="quiz-misses" options={{ presentation: 'modal' }} />
         <Stack.Screen name="event" options={{ presentation: 'modal' }} />

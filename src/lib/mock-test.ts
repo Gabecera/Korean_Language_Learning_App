@@ -65,7 +65,7 @@ const syllables = (s: string) => new Set([...s].filter((ch) => ch >= '가' && ch
 
 // 3 wrong meanings from your own words, similar ones first: same kind of word (…다 or not), shares a syllable,
 // in the same exam. Never one with the same meaning as the answer (or as each other).
-function wrongChoices(w: Word, pool: Word[], inExam: Set<string>): Word[] {
+export function wrongChoices(w: Word, pool: Word[], inExam: Set<string>): Word[] {
   const key = meaningKey(w.meaning);
   const mine = syllables(w.word);
   const scored = pool

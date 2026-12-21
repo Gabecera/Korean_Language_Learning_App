@@ -47,7 +47,7 @@ globalThis.Date = class extends RealDate {
 const goTo = (day, time = '19:00') => { clock = new RealDate(`${day}T${time}:00`).getTime(); };
 
 const ENTRY = ['db', 'user-words', 'groups', 'homework', 'scheduler', 'exams', 'events', 'textbook', 'today', 'catchup', 'restore', 'reminder-plan', 'course-pause', 'course-state', 'course-settings', 'waves', 'nothing-due',
-  'makeup', 'mastery', 'goal-review', 'cram', 'exam-status', 'exam-projection', 'extra-plan', 'exam-boost', 'prep', 'early', 'budget', 'daily-goal', 'night', 'tonight-summary', 'tricky', 'progress', 'stats', 'new-course']
+  'makeup', 'mastery', 'goal-review', 'cram', 'exam-status', 'exam-projection', 'extra-plan', 'exam-boost', 'prep', 'early', 'budget', 'daily-goal', 'night', 'tonight-summary', 'tricky', 'progress', 'stats', 'new-course', 'free-play', 'day']
   .map((f) => `export * as ${f.replace(/-(\w)/g, (_, c) => c.toUpperCase())} from '${LIB}/${f}';`).join('\n');
 let bundled = null;
 let copies = 0;
@@ -367,7 +367,7 @@ async function rules() {
       const g = app.userWords.addUserGroup(name).id;
       const unit = app.userWords.addUnit(g, 'U1');
       const set = app.userWords.addSet(unit.id, 'Set 1', clock - 20 * 86_400_000);
-      const ids = spellings.map((w) => app.userWords.addUserWord(g, { word: w, meaning: w, sentenceKo: '', sentenceEn: '' }, unit.id, set.id).id);
+      const ids = spellings.map((w, i) => app.userWords.addUserWord(g, { word: w, meaning: `${name} word ${i}`, sentenceKo: '', sentenceEn: '' }, unit.id, set.id).id); // English meanings: Free play needs them for its choices
       return { g, unit, set, ids };
     };
     const study = (id, o = {}) => {
@@ -388,6 +388,17 @@ async function rules() {
     const ex = { mid: exam(a.g, 'midterm', 'Midterm', '2026-12-27'), quiz: exam(a.g, 'quiz', 'Quiz 2', '2026-12-21'), old: exam(a.g, 'quiz', 'Quiz 1', '2026-12-19', [a.unit.id]) };
     app.events.addEvent(a.g, { kind: 'presentation', name: 'Talk', date: K('2026-12-22') });
     return { a, b, shared, session, ex, study };
+  };
+  // Every word Free play would serve now (then forgotten again, so asking changes nothing)
+  const freePlayIds = (app) => {
+    const ids = [];
+    for (let i = 0, it = app.freePlay.nextItem(); it && i < 50; i++, it = app.freePlay.nextItem()) {
+      const got = it.kind === 'mixup' ? [it.word.id, it.other.id] : [it.word.id];
+      ids.push(...got);
+      app.freePlay.markServed(got);
+    }
+    localStorage.removeItem('freePlay.served');
+    return ids;
   };
   // Everything the app would ask for, as one list of what comes from A
   const asked = (app, x) => {
@@ -412,6 +423,7 @@ async function rules() {
       'Exams tab': app.examProjection.allExams().upcoming.some((e) => e.groupId === x.a.g),
       'this week': app.dailyGoal.upcomingExams().some((e) => e.groupId === x.a.g),
       'tricky practice': has([...w.activities.keys()]),
+      'free play': has(freePlayIds(app)),
     };
     return Object.entries(out).filter(([, v]) => v).map(([k]) => k);
   };
@@ -425,7 +437,7 @@ async function rules() {
     goTo('2026-12-20');
     const before = asked(app, x);
     console.log(`    asked for before: ${before.join(', ')}`);
-    assert.deepEqual(['reviews', 'homework', 'exam words', 'exam line on Home', 'quiz tomorrow', 'last words night', 'missed words card', 'cram', 'busy night', 'extra study', 'real-speech checks', 'Exams tab', 'this week', 'tricky practice'].filter((k) => !before.includes(k)), [], 'the test must really ask for these first');
+    assert.deepEqual(['reviews', 'homework', 'exam words', 'exam line on Home', 'quiz tomorrow', 'last words night', 'missed words card', 'cram', 'busy night', 'extra study', 'real-speech checks', 'Exams tab', 'this week', 'tricky practice', 'free play'].filter((k) => !before.includes(k)), [], 'the test must really ask for these first');
     const was = snapshot(app);
     const undo = app.courseState.pauseCourse(x.a.g);
     assert.equal(app.courseState.courseState(x.a.g), 'stop');
@@ -597,6 +609,54 @@ async function rules() {
     assert.deepEqual(examDates(app, g), { midterm: '2027-01-25', final: '2027-01-28' });
     home(app, '2027-01-26');
     assert.equal(added(app, g).length, 4);
+  });
+
+  test('Free play studies ahead: the next sets come early on their own days, count on their nights, nothing moves', async () => {
+    const app = await fresh();
+    const g = app.textbook.startTextbook(MINI, '2026-12-21').groupId;
+    home(app, '2026-12-21'); finish(app, g); home(app, '2026-12-21', '21:00');
+    const before = examDates(app, g);
+    let item = app.freePlay.nextItem();
+    assert.equal(item?.kind, 'ahead');
+    assert.deepEqual(added(app, g).map((d) => d.on_date), ['2026-12-21', '2026-12-22'], 'set 2, dated on its own class day');
+    assert.equal(app.homework.tonight(), null, 'a set for tomorrow is not tonight’s homework');
+    assert.equal(app.homework.lateHomework().length, 0, 'and it doesn’t make set 1 late');
+    for (let n = 0; item?.kind === 'ahead' && n < 30; n++) {
+      app.freePlay.answerAhead(item, 'okay', null, clock);
+      clock += 15_000;
+      item = app.freePlay.nextItem();
+    }
+    // Sets 2 and 3; day 4 is a review day, so study ahead stops there
+    assert.deepEqual(added(app, g).map((d) => d.on_date), ['2026-12-21', '2026-12-22', '2026-12-23']);
+    assert.deepEqual(examDates(app, g), before, 'exam dates stay');
+    assert.equal(app.homework.homeworkDoneToday()?.words, 2, 'tonight’s homework done = set 1 only');
+    const end = app.day.studyDayEnd();
+    assert.equal(one(app, 'SELECT COUNT(*) FROM cards WHERE due < ?', [end]), 0, 'no card comes back tonight');
+    assert.ok(one(app, "SELECT COUNT(*) FROM review_log WHERE mode = 'free'") >= 8);
+    assert.equal(app.db.countToday(app.scheduler.startOfToday()).reviewCount, 0, 'outside the daily limits');
+    // Its night comes: done already, no homework, no extra set
+    home(app, '2026-12-22');
+    assert.equal(app.homework.tonight(), null);
+    assert.equal(added(app, g).length, 3);
+    assert.equal(added(app, g)[1].finished_on, '2026-12-22');
+    home(app, '2026-12-23');
+    assert.equal(app.homework.tonight(), null);
+    assert.deepEqual(examDates(app, g), before);
+  });
+
+  test('Free play: a set started ahead and left half done is that night’s homework, resumed', async () => {
+    const app = await fresh();
+    const g = app.textbook.startTextbook(MINI, '2026-12-21').groupId;
+    home(app, '2026-12-21'); finish(app, g); home(app, '2026-12-21', '21:00');
+    const item = app.freePlay.nextItem();
+    app.freePlay.answerAhead(item, 'okay', null, clock);
+    assert.equal(app.homework.tonight(), null);
+    assert.equal(app.freePlay.nextItem()?.setId, item.setId, 'the same set goes on, no second one');
+    assert.equal(added(app, g).length, 2);
+    home(app, '2026-12-22');
+    const hw = app.homework.tonight();
+    assert.equal(hw?.unitId, item.setId);
+    assert.equal(hw?.sessionId, item.sessionId, 'resumed, not started again');
   });
 
   test('a reminder comes on a day with only a new set', async () => {

@@ -7,6 +7,7 @@ import { typography, useTheme } from '../../constants/colors';
 import { nextBlock, nextLabel, type Optional, type NextStep } from '../../lib/today';
 import { blockKey, type NightPlan } from '../../lib/night';
 import { Glass } from '../glass/glass';
+import { chipStyle, chipText } from '../glass/form';
 import { GlowButton } from '../glass/glow-button';
 import { nav } from '../../lib/nav';
 import { t } from '../../lib/i18n';
@@ -18,7 +19,7 @@ import { textStyle, font } from '@/constants/typography';
 // Study schedule Batch 2: when the next thing is tonight's homework or a review block, the card lists
 // tonight's blocks with their minutes ("TONIGHT · 14 min"; done = ✓ + the real minutes) above the button.
 // The top of the Next card opens the Tonight screen (app/tonight.tsx); a small chevron says so.
-export function NextCard({ step, onOpenTonight, onGo, onSkip, onShort, note, comeback = null, night = null, planLine = null }: { step: Exclude<NextStep, { kind: 'done' }>; onOpenTonight: () => void; onGo: () => void; onSkip: () => void; onShort?: () => void; note: string | null; comeback?: string | null; night?: NightPlan | null; planLine?: string | null }) {
+export function NextCard({ step, onOpenTonight, onGo, onSkip, onShort, onFreePlay, note, comeback = null, night = null, planLine = null }: { step: Exclude<NextStep, { kind: 'done' }>; onOpenTonight: () => void; onGo: () => void; onSkip: () => void; onShort?: () => void; onFreePlay?: () => void; note: string | null; comeback?: string | null; night?: NightPlan | null; planLine?: string | null }) {
   const c = useTheme();
   const block = step.kind === 'homework' || step.kind === 'wave' || step.kind === 'catchup' || step.kind === 'early' || step.kind === 'extra' || step.kind === 'mock';
   const list = night && block && night.blocks.some((b) => !b.done) ? night : null;
@@ -81,7 +82,22 @@ export function NextCard({ step, onOpenTonight, onGo, onSkip, onShort, note, com
       {comeback && <NoteLine text={comeback} icon="arrow.uturn.backward" />}
       {planLine && <NoteLine text={planLine} icon="chart.line.uptrend.xyaxis" />}
       {note && <NoteLine text={note} />}
+      {/* Free play before tonight's plan is done: a small chip, so it never stands in front of tonight's work */}
+      {onFreePlay && step.kind !== 'start' && <FreePlayChip onPress={onFreePlay} />}
     </Glass>
+  );
+}
+
+// "Free play" as a small chip (docs/plans/free-play.md): before tonight's plan is done
+function FreePlayChip({ onPress }: { onPress: () => void }) {
+  const c = useTheme();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityHint={t('Extra study in your free time. Tonight’s plan stays as it is.', '자유 시간에 하는 추가 공부예요. 오늘 밤 계획은 그대로예요.')}
+      hitSlop={6} style={({ pressed }) => ({ ...chipStyle(c, false), alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6,
+        minHeight: 32, paddingHorizontal: 14, marginTop: 12, opacity: pressed ? 0.6 : 1 })}>
+      <SymbolView name="gamecontroller" size={14} tintColor={c.textSecondary} />
+      <Text maxFontSizeMultiplier={1.4} style={chipText(c, false)}>{t('Free play', '자유 연습')}</Text>
+    </Pressable>
   );
 }
 
@@ -132,7 +148,7 @@ function NoteLine({ text, icon = 'calendar' }: { text: string; icon?: 'calendar'
 // Done for today (made calm Dec 18): tomorrow's review minutes, one optional row (`homeOptional`), and "More
 // choices" = the Tonight screen, which has the other extras and Go over today's again.
 // tomorrowMin: 0 = nothing waiting, null = tomorrow is an away day (no line)
-export function DoneCard({ onOpenTonight, tomorrowMin, optional, onOpen, note, comeback = null, shortNight = null, planLine = null, question = null }: { onOpenTonight: () => void; tomorrowMin: number | null; question?: ReactNode; optional: Optional | null; onOpen: (o: Optional) => void; note: string | null; comeback?: string | null; shortNight?: string | null; planLine?: string | null }) {
+export function DoneCard({ onOpenTonight, tomorrowMin, optional, onOpen, onFreePlay, note, comeback = null, shortNight = null, planLine = null, question = null }: { onOpenTonight: () => void; tomorrowMin: number | null; question?: ReactNode; optional: Optional | null; onOpen: (o: Optional) => void; onFreePlay?: () => void; note: string | null; comeback?: string | null; shortNight?: string | null; planLine?: string | null }) {
   const c = useTheme();
   return (
     <Glass style={{ padding: 18, gap: 12 }}>
@@ -144,6 +160,9 @@ export function DoneCard({ onOpenTonight, tomorrowMin, optional, onOpen, note, c
           </Text>
         )}
       </View>
+      {/* Tonight's plan is done: Free play is the main button (docs/plans/free-play.md) */}
+      {onFreePlay && <GlowButton label={t('Free play', '자유 연습')} icon="gamecontroller.fill" onPress={onFreePlay}
+        accessibilityHint={t('Extra study in your free time, rounds of 10', '자유 시간에 하는 추가 공부, 10개씩')} />}
       {optional && (
         <Glass radius={18} blur={false} onPress={() => onOpen(optional)} accessibilityRole="button"
           accessibilityLabel={t(`${optional.label}, optional, about ${optional.minutes} minutes`, `${optional.label}, 선택, 약 ${optional.minutes}분`) + (optional.question ? `, ${optional.question}` : '')}
