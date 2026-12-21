@@ -11,7 +11,8 @@ import { CloseButton, chipStyle, chipText, glassCard } from '../components/glass
 import { tonightBudget } from '../lib/budget';
 import { testCaptcha } from '../lib/captcha';
 import { isDev } from '../lib/dev';
-import { getPretendShort, getPreviewGain, setPretendShort, setPreviewGain } from '../lib/exam-projection';
+import { allExams, getPretendShort, getPreviewGain, setPretendShort, setPreviewGain } from '../lib/exam-projection';
+import { mockWords } from '../lib/mock-test';
 import { allWords } from '../lib/groups';
 import { setMissCountForTest } from '../lib/third-miss';
 import { forgetTrickyPick, trickyToUseForTest, trickyButtonWhy } from '../lib/use-tricky';
@@ -61,6 +62,23 @@ export default function DevTools() {
       <Pressable style={card} onPress={() => nav.push('/dev-reports' as Href)} accessibilityRole="button">
         <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Problem reports from users</Text>
         <Text style={{ ...textStyle.caption, color: c.textSecondary }}>Set a status (Looking into it, Fixed, Won’t fix) and a reply. Users see it in their Settings.</Text>
+      </Pressable>
+      <Pressable style={card} accessibilityRole="button" onPress={() => {
+        // Any exam with studied words: upcoming first, then undated, then past
+        const { upcoming, undated, past, groupNames } = allExams();
+        const exams = [...upcoming, ...undated, ...past].filter((e) => mockWords(e).length > 0);
+        if (!exams.length) {
+          Alert.alert('No exam to test', 'None of your exams has studied words yet.');
+          return;
+        }
+        const names = exams.map((e) => `${e.name} · ${groupNames.get(e.groupId) ?? ''}${e.date === null ? ' · no date' : ''}`);
+        ActionSheetIOS.showActionSheetWithOptions(
+          { title: 'Mock test for which exam?', options: [...names, 'Cancel'], cancelButtonIndex: names.length },
+          (i) => { if (i < exams.length) nav.push({ pathname: '/mock-test' as never, params: { exam: exams[i].id } }); },
+        );
+      }}>
+        <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.ink }}>Start mock test</Text>
+        <Text style={{ ...textStyle.caption, color: c.textSecondary }}>Pick any exam. Real practice: answers update the schedule (logged as prep for that exam).</Text>
       </Pressable>
       <TextbookCard />
       <BotPhoneCard />
