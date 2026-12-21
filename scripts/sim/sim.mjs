@@ -31,6 +31,9 @@
 // --priya-aplus                     study schedule Batch 6: Priya's course aims at A+ and she says Yes to the target question
 // --no-mock                         every course has Mock tests for → Midterm & final off (compare with the same seed
 //                                   without it: node scripts/sim/harness/mock-table.mjs <run> <no-mock run>)
+// --free-play [bots]                Free play Part 2: these bots (default ava,tom) play 20 min of Free play on Saturday and
+//                                   Sunday afternoons and get the next class's list early (compare with the same seed
+//                                   without it: node scripts/sim/harness/free-play-table.mjs <run> <run without>)
 // --save-phone <bot>@<date>         (repeatable) at the end of that study day, a copy of the bot's phone database in
 //                                   runs/<run>/phones/<bot>-<date>.db + .json (date, time zone, localStorage), for the
 //                                   app's Developer tools → Open bot's phone (start node scripts/sim/phone-server.mjs)
@@ -52,7 +55,7 @@ import { reviewsMd } from './harness/reviews.mjs';
 import { compareRuns } from './harness/compare.mjs';
 
 const DEFAULT_START = '2026-09-07'; // a Monday, for courses without real dates (week numbers and weekdays are kept)
-const FLAGS = ['--bot', '--days', '--start', '--seed', '--all', '--until-final', '--keep-remote', '--check-adds', '--no-restore', '--no-repeat', '--rosa-skips-hospital-homework', '--marcus-no-cram', '--ava-joins-late', '--ava-five-min', '--ava-repeats', '--ava-plan', '--rosa-trip', '--rosa-break', '--past-final', '--after-final', '--priya-aplus', '--adjust', '--split-homework', '--parts', '--compare', '--save-phone', '--no-mock'];
+const FLAGS = ['--bot', '--days', '--start', '--seed', '--all', '--until-final', '--keep-remote', '--check-adds', '--no-restore', '--no-repeat', '--rosa-skips-hospital-homework', '--marcus-no-cram', '--ava-joins-late', '--ava-five-min', '--ava-repeats', '--ava-plan', '--rosa-trip', '--rosa-break', '--past-final', '--after-final', '--priya-aplus', '--adjust', '--split-homework', '--parts', '--compare', '--save-phone', '--no-mock', '--free-play'];
 const argv = process.argv.slice(2);
 const opt = (name) => {
   const i = argv.indexOf(`--${name}`);
@@ -106,6 +109,8 @@ const parts = opt('parts') ?? null;
 if (parts !== null && !/^(goal|recall|ahead|known|thirdmiss|none)(,(goal|recall|ahead|known|thirdmiss))*$/.test(parts)) stop('--parts takes a comma list of goal, recall, ahead, known, thirdmiss (or none).');
 const adjust = has('adjust');
 const noMock = has('no-mock');
+const freePlayArg = opt('free-play');
+const freePlay = has('free-play') ? (freePlayArg && !freePlayArg.startsWith('--') ? freePlayArg : 'ava,tom') : null;
 const split = has('split-homework') ? (opt('split-homework') === 'always' ? 'always' : 'pile') : null;
 const priyaAplus = has('priya-aplus');
 if (priyaAplus && !bots.includes('priya')) stop('--priya-aplus needs Priya in the run (--bot priya).');
@@ -168,7 +173,7 @@ if (Object.keys(savePhones).length && checkAdds) stop('--save-phone can\'t be us
 
 // One bundle for this run, in runs/<today>-seed<n>/ (-2, -3… if that exists)
 const localToday = new Date().toLocaleDateString('en-CA');
-const baseId = checkAdds ? `${localToday}-check-adds` : `${localToday}-seed${seed}${rosaSkips ? '-rosa-skips-hospital-homework' : ''}${noCram ? '-marcus-no-cram' : ''}${lateJoin ? '-ava-joins-late' : ''}${fiveMin ? '-ava-five-min' : ''}${repeats ? '-ava-repeats' : ''}${avaPlan ? '-ava-plan' : ''}${rosaTrip ? '-rosa-trip' : ''}${rosaBreak ? '-rosa-break' : ''}${pastFinal ? `-past-final-${pastFinal}` : ''}${afterFinal ? `-after-final-${afterFinal}` : ''}${priyaAplus ? '-priya-aplus' : ''}${adjust ? '-adjust' : ''}${split ? `-split-homework${split === 'always' ? '-always' : ''}` : ''}${parts !== null ? `-parts-${parts.replace(/,/g, '+')}` : ''}${noMock ? '-no-mock' : ''}`;
+const baseId = checkAdds ? `${localToday}-check-adds` : `${localToday}-seed${seed}${rosaSkips ? '-rosa-skips-hospital-homework' : ''}${noCram ? '-marcus-no-cram' : ''}${lateJoin ? '-ava-joins-late' : ''}${fiveMin ? '-ava-five-min' : ''}${repeats ? '-ava-repeats' : ''}${avaPlan ? '-ava-plan' : ''}${rosaTrip ? '-rosa-trip' : ''}${rosaBreak ? '-rosa-break' : ''}${pastFinal ? `-past-final-${pastFinal}` : ''}${afterFinal ? `-after-final-${afterFinal}` : ''}${priyaAplus ? '-priya-aplus' : ''}${adjust ? '-adjust' : ''}${split ? `-split-homework${split === 'always' ? '-always' : ''}` : ''}${parts !== null ? `-parts-${parts.replace(/,/g, '+')}` : ''}${noMock ? '-no-mock' : ''}${freePlay ? `-free-play-${freePlay.replace(/,/g, '+')}` : ''}`;
 let runId = baseId;
 for (let n = 2; existsSync(join(ROOT, 'scripts', 'sim', 'runs', runId)); n++) runId = `${baseId}-${n}`;
 const runDir = join(ROOT, 'scripts', 'sim', 'runs', runId);
@@ -217,6 +222,7 @@ function child(bot, { mode = 'run', outDir = runDir, dbDir, startAt, tz, log, ex
         ...(adjust ? { SIM_ADJUST: '1' } : {}),
         ...(split ? { SIM_SPLIT: split } : {}),
         ...(noMock ? { SIM_MOCK: 'off' } : {}),
+        ...(freePlay ? { SIM_FREE_PLAY: freePlay } : {}),
         ...(parts !== null ? { SIM_PARTS: parts } : {}),
         NODE_NO_WARNINGS: '1',
         ...(process.env.SIM_DEBUG ? { SIM_DEBUG: '1' } : {}),

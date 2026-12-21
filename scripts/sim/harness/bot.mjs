@@ -66,6 +66,13 @@ const REPEATS = VARIANT === 'ava-repeats';
 const PLAN = VARIANT === 'ava-plan' ? { before: 7, skip: { midterm: 2 } } : null;
 // --no-mock: every course has Course settings → Mock tests for → Midterm & final turned off (the comparison run)
 const NO_MOCK = process.env.SIM_MOCK === 'off';
+// --free-play (docs/plans/free-play.md Part 2): these bots play 20 minutes of Free play on Saturday and Sunday
+// afternoons, and get the next class's word list early (up to 3 sets, each dated on its own class day, as the app
+// does for a textbook course), so Free play can study ahead
+const FREE_PLAY = (process.env.SIM_FREE_PLAY ?? '').split(',').includes(BOT);
+const FREE_MIN = 20;
+const freeLog = []; // { date, minutes, cards, right, rounds, ahead, kinds, payoffs, setsAhead }
+const aheadSets = new Map(); // built set id → app word ids added early (their class introduces them, as before)
 const APLUS = VARIANT === 'priya-aplus'; // Batch 6: Priya's course aims at A+ and she says Yes to the target question
 const TRIP = VARIANT === 'rosa-trip' ? { week: 10, addOn: 'Mon', from: 'Fri', days: 3 } : null; // a trip planned in advance
 // Batch 8: a one-week school break in week 6, put in the app on its Monday morning (--rosa-break)
@@ -178,6 +185,11 @@ async function addDueWords(date) {
   const byId = new Map(built.words.map((w) => [w.id, w]));
   for (const set of cal.sets) {
     // A class's words go in once the class has happened (a morning learner adds Tuesday's words on Wednesday)
+    if (addedSets.has(set.id) && aheadSets.has(set.id) && set.date <= date && Date.now() >= localAt(set.date, cal.classTime)) {
+      // A list given out early: the class still teaches it (a word already met in Free play keeps its memory)
+      for (const id of aheadSets.get(set.id)) memory.introduce(id, localAt(set.date, cal.classTime));
+      aheadSets.delete(set.id);
+    }
     if (set.date > date || addedSets.has(set.id)) continue;
     if (set.date === date && Date.now() < localAt(set.date, cal.classTime)) continue;
     addedSets.add(set.id);
@@ -208,6 +220,41 @@ async function addDueWords(date) {
       memory.introduce(r.word.id, Math.min(taught, Date.now()));
     }
   }
+}
+
+// --free-play: the next classes' lists, early. Up to 3 sets for later days wait at a time (textbook.ts AHEAD_SETS),
+// each in a set dated on its own class day; their words are met for the first time in Free play
+async function addSetsAhead(date) {
+  const byId = new Map(built.words.map((w) => [w.id, w]));
+  const waiting = cal.sets.filter((s) => s.date > date && addedSets.has(s.id)).length;
+  const next = cal.sets.filter((s) => s.date > date && !addedSets.has(s.id)).sort((a, b) => a.date.localeCompare(b.date)).slice(0, Math.max(0, 3 - waiting));
+  for (const set of next) {
+    addedSets.add(set.id);
+    ensureGroup();
+    if (!unitIds.has(set.unit)) unitIds.set(set.unit, screen.newUnit(groupId, set.unit));
+    const appSet = screen.newSetFor(unitIds.get(set.unit), localAt(set.date, cal.classTime));
+    builtSetOf.set(appSet, set.id);
+    const ids = [];
+    for (const id of [...set.word_ids, ...(repeatsOf.get(set.id) ?? [])]) {
+      const w = byId.get(id);
+      const r = await screen.addOneWord(groupId, unitIds.get(set.unit), w, appSet);
+      if (r.here || r.linked || r.refused || r.skipped) continue;
+      appWordOf.set(id, r.word.id);
+      ids.push(r.word.id);
+    }
+    aheadSets.set(set.id, ids);
+  }
+  return next.length;
+}
+
+async function freePlayTime(date) {
+  const setsAhead = await addSetsAhead(date);
+  const secPerCard = habit('free-pace').between(...persona.secPerCard);
+  const started = Date.now();
+  const r = await screen.freePlay(FREE_MIN, memory, { secPerCard, spelling: persona.types ? persona.spelling : 1, rng: habit('free') });
+  const minutes = (Date.now() - started) / 60_000;
+  freeLog.push({ date, minutes, cards: r.cards, right: r.right, rounds: r.rounds.length, ahead: r.ahead, kinds: r.kinds, payoffs: r.rounds.map((x) => x.payoff), setsAhead });
+  note('free-play', `Free play ${Math.round(minutes)} min: ${r.cards} cards (${r.ahead} ahead), ${r.right} right, ${r.rounds.length} rounds${r.rounds.length ? `: "${r.rounds.at(-1).payoff}"` : ''}.`);
 }
 
 // Quizzes and exams go into the app once all their units exist, before the exam day
@@ -479,7 +526,7 @@ const homeworkChoice = new Map(); // set id + day → does the bot do it today
 const quizEarly = new Set();
 let lastStreak = { days: 0, restUsed: false };
 const boosted = new Set();
-const day = { answers: 0, pile: 0, minutes: 0, studied: false, done: false, boostSeen: 0, reviewPlan: null };
+const day = { hwMin: 0, answers: 0, pile: 0, minutes: 0, studied: false, done: false, boostSeen: 0, reviewPlan: null };
 const timings = []; // how long today() took on each Home visit (real ms)
 const homeOffers = []; // what Home and the Tonight screen's homework lists offered at the first look of each session
 // Calendar days the bot chose to go over the review limit for exam words (check 4): it took the
@@ -523,7 +570,9 @@ async function reviewScreen(params, decideFn, o) {
     if (part) { o = { ...o, part }; splitNight = studyDay(); }
   }
   const night = todayIso(studyDay()); // check 4 counts by study night (4 AM to 4 AM)
+  const t0 = Date.now();
   const r = await screen.review(params, decideFn, o);
+  if (params?.mode === 'homework' && params.unit !== 'catchup') day.hwMin += (Date.now() - t0) / 60_000; // --free-play table
   if (r.examYes) examYesDates.add(night);
   if (params?.ahead === '1' && r.answers.length > 0) aheadDates.add(night);
   return r;
@@ -937,6 +986,7 @@ function recordDay(date, life) {
     stage: getMaxStage(), remembered: rememberedCount(), safeWeek: safeCount(),
     stronger: day.studied ? strongerTonight().length : null, // What tonight did (tonight-summary.ts)
     reviewPlan: day.studied ? day.reviewPlan : null,
+    hwMin: Math.round(day.hwMin * 10) / 10, // minutes in tonight's homework screen (--free-play table)
     tomorrowMin: day.studied ? tomorrowMinutes() : null,
   });
 }
@@ -1004,7 +1054,7 @@ function reportData(left, sync) {
   return {
     bot: BOT, seed: SEED, variant: VARIANT, scenario, start: cal.start, finalTz: process.env.TZ, days, away, awayDays, exams: examLog,
     limits: { newPerDay: getNewPerDay(), reviewsPerDay: getReviewsPerDay(), byDate: limits, changes: adjustLog, splits: splitLog },
-    streakKeys: keys, timings, homeOffers, sets,
+    streakKeys: keys, timings, homeOffers, sets, freePlay: FREE_PLAY ? freeLog : null,
     batch6: {
       plans: planResults(),
       examMoves, homeworkStarts: screen.homeworkStarts, makeups: makeupLog, shorts: shortLog, mocks: mockLog, goalAsks: goalLog, planLines, courseEnds: courseEndLog, breaks: breakLog, goalFixes: goalFixLog, knownLeft: knownLeftLog, trip: tripLog.map(({ dueIds, ...x }) => ({ ...x, dueDuring: dueIds.length })), crams: cramLog.map(({ words, measured, ...c }) => c), cramFollowUp: cramFollowUp(), boostNights, weekLines,
@@ -1222,7 +1272,7 @@ async function main() {
     }
     weekNo = wk;
     week.days++;
-    Object.assign(day, { answers: 0, pile: 0, minutes: 0, studied: false, done: false, boostSeen: 0, reviewPlan: null });
+    Object.assign(day, { hwMin: 0, answers: 0, pile: 0, minutes: 0, studied: false, done: false, boostSeen: 0, reviewPlan: null });
     const wd = cal.weekday(date);
     const life = lifeToday(date, wk, wd);
     const flight = event('flight');
@@ -1279,10 +1329,13 @@ async function main() {
       note('away', `Added a trip in the app: ${from} to ${last} (${due.length} words come due then).`);
     }
 
-    const steps = [{ at: testAt, what: 'test' }, { at: studyAt, what: 'study' }].sort((a, b) => a.at - b.at);
+    const steps = [{ at: testAt, what: 'test' }, { at: studyAt, what: 'study' }];
+    if (FREE_PLAY && ['Sat', 'Sun'].includes(wd) && !life.away && !beforeJoin) steps.push({ at: localAt(date, '15:00'), what: 'free' });
+    steps.sort((a, b) => a.at - b.at);
     for (const step of steps) {
       if (step.at > Date.now()) await advanceTo(step.at);
       if (step.what === 'test') { if (!beforeJoin) sitExams(date); }
+      else if (step.what === 'free') await freePlayTime(date);
       else if (study) {
         if (d === 1 && built.import_on_day_1) await importList();
         await addDueWords(date);

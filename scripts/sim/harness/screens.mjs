@@ -8,7 +8,8 @@ import { startSync, pushQueue, backupState, fetchAudioFor } from '../../../src/l
 import { startHanjaPrefetch, prefetchHanja } from '../../../src/lib/hanja';
 import { startDevCheck } from '../../../src/lib/dev';
 import { startMasteryPrep, prepareMasteryClips } from '../../../src/lib/mastery';
-import { addUserGroup, addUnit, addUserWord, linkCheck, linkWord, moveWordHere } from '../../../src/lib/user-words';
+import { addSet, addUserGroup, addUnit, addUserWord, linkCheck, linkWord, moveWordHere } from '../../../src/lib/user-words';
+import { ROUND, afterCard, answerAhead, answerMixup, answerPick, finishRound, loadRound, nextItem, saveRound } from '../../../src/lib/free-play';
 import { setCourseSetting, getCourseSettings, examSessionSettings } from '../../../src/lib/course-settings';
 import { allWords, existingWord, getGroups } from '../../../src/lib/groups';
 import { searchWord, examplesFor } from '../../../src/lib/krdict';
@@ -112,7 +113,7 @@ export function newUnit(groupId, name) {
 // Group and unit chosen, set = "today" (setIdForAdd undefined → today's set).
 // "<word> is already in <group>" (components/already-in.tsx): the bot taps Move it here, so the class word
 // joins this unit with its progress. Returns { word, moved: <group name> }.
-export async function addOneWord(groupId, unitId, built) {
+export async function addOneWord(groupId, unitId, built, setId) {
   const q = built.word.trim();
   const ex = existingWord(q);
   if (ex) {
@@ -121,10 +122,10 @@ export async function addOneWord(groupId, unitId, built) {
     const check = linkCheck(ex.word.id, { groupId, unitId });
     if (check === 'here') return { word: ex.word, here: true };
     if (check === 'yes') {
-      linkWord(ex.word.id, groupId, unitId);
+      linkWord(ex.word.id, groupId, unitId, setId);
       return { word: ex.word, linked: ex.where };
     }
-    const m = moveWordHere(ex.word, groupId, unitId, undefined);
+    const m = moveWordHere(ex.word, groupId, unitId, setId);
     const w = getGroups().find((g) => g.id === groupId)?.words.find((x) => x.id === m.id);
     return { word: w ?? { ...ex.word, id: m.id }, moved: ex.groupName };
   }
@@ -141,8 +142,67 @@ export async function addOneWord(groupId, unitId, built) {
   const sentenceEn = built.example_en ?? ''; // the learner types the sentence's translation
   if (!q || !meaning.trim() || !sentenceKo.trim()) return { skipped: `${q}: no meaning or sentence` };
   const track = getCourseSettings(groupId).defaultTrack;
-  const w = addUserWord(groupId, { word: q, meaning, sentenceKo, sentenceEn, level, track }, unitId, undefined);
+  const w = addUserWord(groupId, { word: q, meaning, sentenceKo, sentenceEn, level, track }, unitId, setId);
   return { word: w };
+}
+
+// ---------- A homework set for a later day (the next class's list, given out early) ----------
+// The app makes these for a textbook course (textbook.ts addSetAhead: a set dated on its own class day). The
+// simulator's courses aren't textbook courses, so a Free play bot gets the next class's list the same way.
+export function newSetFor(unitId, at) {
+  return addSet(unitId, undefined, at).id;
+}
+
+// ---------- Free play: src/app/free-play.tsx (docs/plans/free-play.md Parts 1–2) ----------
+// The bot plays for `minutes`: each card from nextItem(), answered from its hidden memory, the clock moving on by
+// the card's time; a round of 10 ends with finishRound() (the finish moment's line), then Another round.
+// mem = the bot's memory (makeMemory); spelling = Danny's chance to spell what he heard (Type cards).
+export async function freePlay(minutes, mem, { secPerCard, spelling = 1, rng = Math.random } = {}) {
+  const end = Date.now() + minutes * 60_000;
+  let r = loadRound();
+  let lastAt = Date.now();
+  const out = { cards: 0, right: 0, rounds: [], kinds: {}, ahead: 0 };
+  while (Date.now() < end) {
+    const n = nextItem(r);
+    r = n.round;
+    saveRound(r);
+    const it = n.item;
+    if (!it) break;
+    let right;
+    let ids = [it.word.id];
+    let stronger = [];
+    let sec = secPerCard;
+    if (it.kind === 'ahead') {
+      const { choice } = mem.rate(it.word.id);
+      answerAhead(it, choice, null, lastAt);
+      right = choice === 'okay' || choice === 'easy';
+      sec = secPerCard * 1.5; // listen, Show, read, rate
+      out.ahead++;
+    } else if (it.kind === 'mixup') {
+      ids = [it.word.id, it.other.id];
+      right = ids.map((id) => mem.see(id).remembered).every(Boolean);
+      stronger = answerMixup(ids, right);
+      sec = 60; // side by side + 5 rounds (ACTIVITY_SEC.mixup)
+    } else {
+      right = mem.see(it.word.id).remembered;
+      if (it.kind === 'type' && right && rng() > spelling) right = false; // heard it, spelled it wrong
+      if (answerPick(it.word, right, null)) stronger = [it.word.id];
+      sec = it.kind === 'type' ? secPerCard * 1.6 : it.kind === 'speech' ? secPerCard * 1.3 : secPerCard;
+    }
+    await advance(Math.round(sec * 1000));
+    r = afterCard(r, right, ids, Date.now() - lastAt);
+    if (stronger.length) r = { ...r, stronger: [...new Set([...r.stronger, ...stronger])] };
+    lastAt = Date.now();
+    saveRound(r);
+    out.cards++;
+    if (right) out.right++;
+    out.kinds[it.kind] = (out.kinds[it.kind] ?? 0) + 1;
+    if (r.done >= ROUND) {
+      out.rounds.push(finishRound(r));
+      r = { ...loadRound(), block: r.block, recent: r.recent }; // Another round
+    }
+  }
+  return out;
 }
 
 // ---------- Add words, "Paste a list": src/components/paste-list.tsx (look up each row → addAll) ----------

@@ -131,6 +131,8 @@ async function rules() {
   const test = (name, fn) => tests.push([name, fn]);
   const fresh = async (day = '2026-12-20') => { goTo(day, '12:00'); return openApp(null); };
   const finish = (app, g) => doHomework(app, g, added(app, g).at(-1).set_id);
+  // Free play's next card inside a listen block (Study ahead comes first there)
+  const listenNext = (app) => app.freePlay.nextItem({ ...app.freePlay.loadRound(), block: { kind: 'listen', left: 99 } }).item;
 
   test('starts with units, books and exam dates; no words before day 1; twice = one course', async () => {
     const app = await fresh();
@@ -389,10 +391,12 @@ async function rules() {
     app.events.addEvent(a.g, { kind: 'presentation', name: 'Talk', date: K('2026-12-22') });
     return { a, b, shared, session, ex, study };
   };
-  // Every word Free play would serve now (then forgotten again, so asking changes nothing)
+  // Every word Free play would serve now, every card type (then forgotten again, so asking changes nothing)
   const freePlayIds = (app) => {
     const ids = [];
-    for (let i = 0, it = app.freePlay.nextItem(); it && i < 50; i++, it = app.freePlay.nextItem()) {
+    let r = app.freePlay.loadRound();
+    const next = () => { const n = app.freePlay.nextItem(r); r = n.round; return n.item; };
+    for (let i = 0, it = next(); it && i < 50; i++, it = next()) {
       const got = it.kind === 'mixup' ? [it.word.id, it.other.id] : [it.word.id];
       ids.push(...got);
       app.freePlay.markServed(got);
@@ -616,7 +620,7 @@ async function rules() {
     const g = app.textbook.startTextbook(MINI, '2026-12-21').groupId;
     home(app, '2026-12-21'); finish(app, g); home(app, '2026-12-21', '21:00');
     const before = examDates(app, g);
-    let item = app.freePlay.nextItem();
+    let item = listenNext(app);
     assert.equal(item?.kind, 'ahead');
     assert.deepEqual(added(app, g).map((d) => d.on_date), ['2026-12-21', '2026-12-22'], 'set 2, dated on its own class day');
     assert.equal(app.homework.tonight(), null, 'a set for tomorrow is not tonight’s homework');
@@ -624,7 +628,7 @@ async function rules() {
     for (let n = 0; item?.kind === 'ahead' && n < 30; n++) {
       app.freePlay.answerAhead(item, 'okay', null, clock);
       clock += 15_000;
-      item = app.freePlay.nextItem();
+      item = listenNext(app);
     }
     // Sets 2 and 3; day 4 is a review day, so study ahead stops there
     assert.deepEqual(added(app, g).map((d) => d.on_date), ['2026-12-21', '2026-12-22', '2026-12-23']);
@@ -648,15 +652,57 @@ async function rules() {
     const app = await fresh();
     const g = app.textbook.startTextbook(MINI, '2026-12-21').groupId;
     home(app, '2026-12-21'); finish(app, g); home(app, '2026-12-21', '21:00');
-    const item = app.freePlay.nextItem();
+    const item = listenNext(app);
     app.freePlay.answerAhead(item, 'okay', null, clock);
     assert.equal(app.homework.tonight(), null);
-    assert.equal(app.freePlay.nextItem()?.setId, item.setId, 'the same set goes on, no second one');
+    assert.equal(listenNext(app)?.setId, item.setId, 'the same set goes on, no second one');
     assert.equal(added(app, g).length, 2);
     home(app, '2026-12-22');
     const hw = app.homework.tonight();
     assert.equal(hw?.unitId, item.setId);
     assert.equal(hw?.sessionId, item.sessionId, 'resumed, not started again');
+  });
+
+  test('Free play Part 2: card types turn every 3–4 cards, an easy win after 2 misses, the round’s finish line', async () => {
+    const app = await fresh();
+    const g = app.textbook.startTextbook(MINI, '2026-12-21').groupId;
+    home(app, '2026-12-21'); finish(app, g);
+    home(app, '2026-12-22'); finish(app, g); home(app, '2026-12-22', '21:00');
+    // Set 1's words are learned, not due for a while and not answered today: Type and Easy wins can use them
+    const far = Date.now() + 20 * 86_400_000;
+    for (const r of app.db.db.getAllSync('SELECT word_id, fsrs FROM cards')) {
+      const f = JSON.parse(r.fsrs);
+      app.db.db.runSync('UPDATE cards SET fsrs = ?, due = ? WHERE word_id = ?', [JSON.stringify({ ...f, state: 2, stability: 30, due: new Date(far) }), far, r.word_id]);
+    }
+    let r = app.freePlay.loadRound();
+    const kinds = [];
+    for (let i = 0; i < 9; i++) { const n = app.freePlay.nextItem(r); r = n.round; kinds.push(n.item?.kind); }
+    const firstType = kinds.indexOf('type');
+    assert.ok(firstType === 3 || firstType === 4, `listen first for 3–4 cards, then type: ${kinds.join(' ')}`);
+    assert.ok(kinds.slice(0, firstType).every((k) => k === 'ahead'), kinds.join(' '));
+    const back = kinds.indexOf('ahead', firstType);
+    assert.ok(back - firstType === 3 || back - firstType === 4, `type for 3–4 cards, no pairs, then listen again: ${kinds.join(' ')}`);
+    // 2 misses in the last 5, the last one a miss: an easy win, which doesn't use up the card type
+    const missed = { ...app.freePlay.loadRound(), recent: [true, false, true, true, false], block: { kind: 'type', left: 2 } };
+    const easy = app.freePlay.nextItem(missed);
+    assert.equal(easy.item?.kind, 'easy');
+    assert.equal(easy.round.block.left, 2);
+    assert.equal(app.freePlay.nextItem({ ...missed, recent: [false, true, true, false, true] }).item?.kind, 'type', 'a right answer after: back to the card type');
+    // A round of study ahead: the finish line names the set done early, else its pile going down
+    r = { ...app.freePlay.loadRound(), block: { kind: 'listen', left: 99 } };
+    for (let i = 0; i < 10; i++) {
+      const n = app.freePlay.nextItem(r);
+      r = n.round;
+      if (n.item?.kind !== 'ahead') break;
+      app.freePlay.answerAhead(n.item, 'okay', null, clock);
+      clock += 15_000;
+      r = app.freePlay.afterCard(r, true, [n.item.word.id], 15_000);
+    }
+    const end = app.freePlay.finishRound(r);
+    assert.equal(end.number, 1);
+    assert.ok(end.minutes >= 1);
+    assert.match(end.payoff, /done early ✓|homework: \d+ → \d+ words/, end.payoff);
+    assert.equal(app.freePlay.finishRound(app.freePlay.loadRound()).number, 2, 'rounds count up through the day');
   });
 
   test('a reminder comes on a day with only a new set', async () => {

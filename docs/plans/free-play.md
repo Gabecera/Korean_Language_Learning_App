@@ -3,8 +3,7 @@
 Studying in your free time with one tap and no choices. Tonight's plan stays the plan: free play never adds a card
 to tonight's blocks, never counts against the daily limits, and never stands in front of tonight's work on Home.
 
-Status: **Part 1 built (Dec 21)**. Parts 2–6 are proposals. Only Part 1 was written out in the request, so
-Parts 2–6 below are a draft to confirm or replace.
+Status: **Parts 1 and 2 built (Dec 21)**. Parts 3–7 are proposals, a draft to confirm or replace.
 
 ---
 
@@ -69,28 +68,67 @@ its night; a half-done set is that night's homework, resumed. The pause test ask
 
 ---
 
-## Part 2 (proposal): study ahead everywhere
+## Part 2: the finish moment, card types, staying around 80–85% right (built, Dec 21)
+
+### The finish moment (`components/free-play/round-done.tsx`)
+- After 10 cards: "Round 3 done · 10 words · 3 min" (`finishRound()` in free-play.ts: the round number of the study
+  day, distinct words, minutes = gaps between cards, max 2 min each) and **one payoff line**, the first that fits:
+  a set finished in this round ("Unit 3 · Set 2 done early ✓", green) → a set's pile went down ("Tomorrow's
+  homework: 30 → 18 words", or the weekday: "Tuesday's homework") → "7 words made stronger" (stability up, as
+  tonight-summary.ts counts it) → "10 words practised".
+- The companion gets the round: plant = `PlantWatering` with one soil band per round today (last 8; localStorage
+  `freePlay.rounds`), the can pours this round's drop and its band turns wet (close-up splash); warrior =
+  `Training`, one hit. Both with `test`, so Home's pours and hits aren't marked. No growth moment here (that stays
+  on Home and the night's last screen).
+- **Another round sits where the last answer was tapped** (the screen notes the last touch's `pageY`; the button is
+  centered on it, kept on screen), so you can keep tapping. **Done** is a small text button under it. The scene
+  shrinks to fit the room above.
+
+### Card types turn every 3–4 cards
+- Blocks of 3 or 4: **listen** (Study ahead, else Real speech, else Easy wins) → **type** (hear a word, write it:
+  `TypeCard`, `typedRight` = the word or its 해요체, spaces and punctuation aside; right = Okay, wrong = Repeat) →
+  **pair** (Mixed-up pairs) → listen … A type with nothing to serve is skipped. The block is saved in the round, and
+  goes on into the next round.
+
+### About 80–85% right
+- After the 2nd miss in the last 5 cards (the newest card a miss), the next card is an **easy win** (recall ≥ 90%,
+  else the surest word there is). It doesn't use up the block's cards. A Hard or Repeat on Study ahead is a miss.
+
+### Nothing that pushes
+- No streak, no notification, no "N left" anywhere in Free play (the header says "4 of 10"; the payoff line's
+  "30 → 18 words" is the set's own homework).
+
+### Simulator
+- `--free-play [bots]` (default ava,tom): 20 min of Free play on Saturday and Sunday afternoons (15:00), and the next
+  classes' lists early (up to 3 sets for later days, each dated on its own class day, as the app does for a textbook
+  course; their words are met first in Free play, and the class still introduces any word not met yet).
+  `screens.mjs freePlay()` answers from the bot's memory; Type cards use Danny's spelling. days.csv's nights don't
+  include Free play; reports carry `freePlay` and each night's `hwMin`.
+- `node scripts/sim/harness/free-play-table.mjs <run> <same seed without>`: longest night, nights over 45 min, and
+  minutes per homework night, from the first Free play day on.
+
+## Part 3 (proposal): study ahead everywhere
 - Folders without a textbook plan: once tonight is done, also the "Coming up" sets of other courses
   (`upcomingHomework()`), and sets you made for later days.
 - Course page: an ahead set's card says "Studied ahead ✓ · Tue". Its night on Home: "Set 13 already done ✓".
 - Settings → STUDYING: how many sets ahead (0–3; 0 = off).
 
-## Part 3 (proposal): more real speech
+## Part 4 (proposal): more real speech
 - Beyond the card's own sentence: the krdict dialogues the mastery test already finds (`findClipText`), using
   clips that are ready (`masteryOffer`), without using up a mastery check.
 - The dictionary voice for the word, every so often, as in review.
 - A slower replay (0.75×) after a wrong pick.
 
-## Part 4 (proposal): find mix-ups from free play
+## Part 5 (proposal): find mix-ups from free play
 - A wrong pick that is the meaning of one of your own words (as `otherWordFor` in mock-test.ts) suggests the pair:
   "Do you mix up 가리키다 and 가르치다?" Yes saves `confused_with`, and the pair comes up in free play.
 
-## Part 5 (proposal): what free play did
+## Part 6 (proposal): what free play did
 - Round end: "6 words made stronger" (from the stability change, as `TonightSummary` does), the biggest jump, and
   "Set 13 is done for Tuesday".
 - Progress: free-play minutes and rounds a week. Decide whether a round counts for the streak (now: no).
 
-## Part 6 (proposal): simulator
+## Part 7 (proposal): simulator
 - Bots with spare time play 1–2 rounds after their night (`--free-play`), paired runs with and without.
 - Checks: tonight's plan never grows because of free play; a set studied ahead is done on its night and its exams
   don't move; exam grades with vs without.
