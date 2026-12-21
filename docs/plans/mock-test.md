@@ -38,30 +38,38 @@ exam id, like "Fix your weak words"), so the expected grade moves with it.
    `listen`/`write`, right, ms, answer, at).
 8. Dev: Developer tools → **Start mock test** (pick any exam).
 
-## Part 2: why you missed it (built Dec 21)
+## Part 2: why you missed it, one fix each (rebuilt Dec 21)
 
-- Results: each missed word that's in the tricky history (`canAskWhy`: a miss on a learned word puts it there;
-  a word still in its first learning steps isn't asked) has a **Why?** button, and the one main button is
-  "Why did you miss them? · N words", which walks through every unanswered one (one word a screen, Skip this
-  word, ✕ = back to the results). Done becomes a quiet capsule while some are left.
-- The question is the third-miss one (`ThirdMissQuestion`, with `heading` "Missed in the mock test"): hear /
-  meaning / mixup / slow / unsure. `saveMockReason` saves it with `saveReason` (third-miss.ts), so the activity
-  comes up in the Tricky block: tonight when the block still has room after the activities already planned
-  tonight, else tomorrow. It doesn't use up tonight's one third-miss question in Today's review
-  (`saveReason(…, markAsked = false)`).
-- A likely mix-up (`otherWordFor`): on a listening miss, the meaning you picked belongs to another of your words
-  (`Question.choiceIds`); on a writing miss, you typed another of your words (or its 해요체). Then "I mix it up
-  with another word" is first, its line says "With 반창? Both side by side", and picking it saves the pair
-  (`setConfusedWith`), so the activity starts side by side.
-- The row then shows the answer: "Mixed up with 반창 · activity tonight", "Hard to hear · activity tomorrow",
-  "Not sure · normal cards".
-- `mock_answers.reason` / `other_id` (added with ALTER TABLE on phones that had Part 1).
+Replaces the first Part 2 (the third-miss question for each word). The app sorts each missed word under one
+reason and gives it one fix; you can tap a word to change the reason (you're in control, no tricks). Every fix
+goes into review blocks inside the night's limits (night.ts), never into homework.
+
+| Reason | The app's guess (`guessReason`, in this order) | Fix |
+|---|---|---|
+| Ran out of time or misread | the test clock ran out while it was on screen, or a wrong answer in under 2 s (`MISREAD_MS`; "I don't know" never counts) | a timed round in the retest (Part 3); nothing added before then |
+| Mixed up | the meaning you picked belongs to another of your words, or you typed another of your words / its 해요체 (`otherWordFor`) | `tricky_words.confused_with` + a side-by-side activity (mixup-rounds.ts) in the Tricky block; a word not in the tricky history yet gets a row (source `prep`) |
+| Forgot | 2+ good answers (Okay / Easy, not `quiz`) before the test, and its homework wasn't skipped | 2 extra reviews on different days before the exam: prep.ts `examPrep` puts it in the pool (`PrepWord.mock`, first in line), counting only reviews on days after the test |
+| Never learned | everything else: 0–1 good answers, or its set's homework was due before the test and the word never went through it | a learn-again card: on its planned night it joins wave 1 (Tricky) also when not due, a normal rated card, the review line says "learn again (missed in the mock test)" (`learnAgainTonight`, waves.ts `learnAgain`); done once answered from that night on |
+
+- Planning (`saveFixes` in mock-test.ts): mix-ups from tonight, learn-again cards from tomorrow, over the nights
+  before the exam (at most 7), each night using at most half of the Tricky block's usual minutes
+  (`trickyLimitSec`), tonight only what the block still has after the activities already planned; a full night
+  passes them on. A card that still doesn't fit is leftover and comes the next night. Forgot words are spaced by
+  prep itself (Exam words block, its own limit).
+- Results screen: sections per reason (name, count, the fix in one line), rows "Learn again · Wed", "With 반찬 ·
+  Tonight", "Answered in 1.2 s", "· your choice" when you changed it; tap = action sheet with the 4 reasons (the
+  app's guess marked). "WHAT THE FIXES ADD": "At most 3 min a night" + a chip per night ("Tonight +1 min",
+  "Wed +2 min"; forgot reviews are an estimate of prep's nights) + "Inside your 45-minute night".
+- Changing a reason saves every fix of the test again from the tricky rows as they were right after the test.
+- SQLite `mock_fixes` (phone only, `src/lib/mock-fixes.ts`, imports only the database so waves.ts and prep.ts
+  can read it): test, word, exam, reason, guess, other word, planned day, saved at. Learn-again cards stop once
+  the exam is over.
 
 ## Part 3: when it's offered + the retest (not built)
 
 - A midterm / final 6–8 days away with studied words: one optional row on the Tonight screen and the exam
   page ("Mock test · 10 min"); never in tonight's plan, never on Home's Next card.
-- Retest 2–3 days before: the missed words of the first test + a fresh sample, same length choice; results
+- Retest 2–3 days before: the missed words of the first test (the `time` ones as a timed round) + a fresh sample, same length choice; results
   compare with the first test ("18 of 30 → 25 of 30").
 - `mock_tests.kind = 'retest'`; at most one of each per exam (Redo stays in the ••• menu).
 - Simulator: bots take both; check that the expected grade moves no more than normal prep would.

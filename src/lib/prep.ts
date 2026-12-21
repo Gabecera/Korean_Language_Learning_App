@@ -7,6 +7,7 @@ import { examBlockCards } from './night';
 import { examDayRecall } from './scheduler';
 import { activeTricky, nowTricky } from './tricky';
 import { studyDayStart } from './day';
+import { mockForgot } from './mock-fixes';
 
 // Exam prep (Phase 3 part 2; review waves Part 1; study schedule Batch 3, docs/plans/study-schedule.md):
 // a little every night instead of a cram.
@@ -110,7 +111,8 @@ function learnedSince(since: number): Set<string> {
 }
 
 // need = prep reviews it should get in the window: 2 for a word the app doubts, 1 for every other studied word
-export type PrepWord = { word: Word; recall: number; tricky: boolean; reps: number; lastRep: number | null; need: number; lastSeen: number };
+// mock = forgotten in a mock test (mock-fixes.ts): reps only count the days after the test, and it comes first
+export type PrepWord = { word: Word; recall: number; tricky: boolean; reps: number; lastRep: number | null; need: number; lastSeen: number; mock?: boolean };
 
 export type ExamPrep = {
   exam: Exam;
@@ -138,6 +140,7 @@ export function examPrep(e: Exam, saved = loadSavedCards()): ExamPrep {
   const last = lastAnswered();
   const active = activeTricky();
   const known = knownForPrep(e.id);
+  const forgot = mockForgot(e.id);
   const all = examWords(e);
   const words = all.filter(isKept);
   let notStudied = 0;
@@ -163,7 +166,12 @@ export function examPrep(e: Exam, saved = loadSavedCards()): ExamPrep {
     if (x?.missed) missed.add(w.id);
     const tricky = active.has(w.id);
     const item = { word: w, recall, tricky, reps: days.length, lastRep: days.length ? Math.max(...days) : null, lastSeen: last.get(w.id) ?? 0 };
-    if (recall < s.prepTarget / 100 || tricky) pool.push({ ...item, need: PREP.reviewsPerWord });
+    const testDay = forgot.get(w.id);
+    if (testDay !== undefined) {
+      // Forgotten in a mock test: 2 extra reviews on different days after it (the test's own answer doesn't count)
+      const after = days.filter((d) => d > testDay);
+      pool.push({ ...item, reps: after.length, lastRep: after.length ? Math.max(...after) : testDay, need: PREP.reviewsPerWord, mock: true });
+    } else if (recall < s.prepTarget / 100 || tricky) pool.push({ ...item, need: PREP.reviewsPerWord });
     else if (!days.length) unseen.push({ ...item, need: 1 });
   }
   return {
@@ -231,7 +239,8 @@ export function todaysPrep(): PrepItem[] {
     const doubted = p.pool
       .filter((w) => w.reps < w.need && (w.lastRep === null || today - w.lastRep >= gap))
       .sort((a, b) =>
-        Number(now.has(b.word.id)) - Number(now.has(a.word.id))
+        Number(!!b.mock) - Number(!!a.mock)
+        || Number(now.has(b.word.id)) - Number(now.has(a.word.id))
         || b.reps - a.reps
         || a.recall - b.recall);
     const unseen = [...p.unseen].sort((a, b) => a.lastSeen - b.lastSeen);

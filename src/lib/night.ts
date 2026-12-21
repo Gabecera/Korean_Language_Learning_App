@@ -141,6 +141,11 @@ export function examBlockCards(groupId: string): number {
   return Math.max(1, Math.floor((min * 60) / Math.max(1, reviewSecondsPerCard())));
 }
 
+// The Tricky block's usual limit for a course's Vocab time, in seconds (the mock test's fixes plan by it)
+export function trickyLimitSec(groupId: string): number {
+  return BASE.tricky * (getCourseSettings(groupId).vocabBudget / NIGHT) * 60;
+}
+
 // demandSec = what each review block would take tonight in full (time already spent + cards left)
 export function planLimits(o: {
   nightMin: number; vocabMin: number; homeworkMin: number; kind: NightKind; demandSec: Record<ReviewKind, number>;

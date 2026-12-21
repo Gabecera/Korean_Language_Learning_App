@@ -5,8 +5,15 @@ import { allWords } from './groups';
 import { usesWord } from './korean-match';
 import { newId } from './new-id';
 import { applyRating, cardFor, stillLearning, type Choice } from './scheduler';
-import { saveReason, setConfusedWith, trickyRoomSec } from './third-miss';
-import { ACTIVITY_SEC, getRow, noteAnswer, pendingActivities, type Reason } from './tricky';
+import { getCourseSettings } from './course-settings';
+import { dayStart, studyDay } from './day';
+import { deleteFixes, nextDay, plannedFixSec, saveFix, type FixReason } from './mock-fixes';
+import { trickyLimitSec } from './night';
+import { PREP } from './prep';
+import { queueChange } from './sync';
+import { trickyRoomSec } from './third-miss';
+import { reviewSecondsPerCard } from './timing';
+import { ACTIVITY_SEC, getRow, noteAnswer, pendingActivities, restoreTricky, saveRow, type TrickyRow } from './tricky';
 
 // Mock test (docs/plans/mock-test.md, Part 1): a short practice test before a midterm or final. Real practice:
 // every answer updates FSRS like a review (logged `prep` + the exam id, as "Fix your weak words" does), so the
@@ -45,12 +52,6 @@ db.execSync(`
     at INTEGER NOT NULL
   );
 `);
-// Part 2: why you missed it (the third-miss reasons) and the word you picked or typed instead
-{
-  const cols = new Set(db.getAllSync<{ name: string }>('PRAGMA table_info(mock_answers)').map((r) => r.name));
-  if (!cols.has('reason')) db.execSync('ALTER TABLE mock_answers ADD COLUMN reason TEXT');
-  if (!cols.has('other_id')) db.execSync('ALTER TABLE mock_answers ADD COLUMN other_id TEXT');
-}
 
 // ---------- Which words ----------
 
@@ -172,7 +173,23 @@ export function finishMockTest(testId: string, after: number | null) {
   db.runSync('UPDATE mock_tests SET finished_at = ?, score_after = ? WHERE id = ?', [Date.now(), after, testId]);
 }
 
-// ---------- Part 2: why you missed it ----------
+// ---------- Part 2: why you missed it, and one fix each ----------
+// The app sorts each missed word under one reason (guessReason); you can change it (saveFixes again). Every fix
+// goes into review blocks, inside the night's limits (night.ts), never into homework:
+//   learn   a learn-again card in the Tricky block on a night this week (waves.ts, mock-fixes.ts)
+//   forgot  2 extra reviews on different days before the exam (the prep pool, prep.ts → Exam words block)
+//   mixup   the pair saved as tricky_words.confused_with + a side-by-side activity in the Tricky block (mixup-rounds.ts)
+//   time    a timed round in the retest (Part 3): nothing added before then
+
+export type { FixReason } from './mock-fixes';
+export const MISREAD_MS = 2000;   // a wrong answer this fast = misread
+const LEARN_SHOWINGS = 2;         // a learn-again card: about 2 showings (a miss comes back once)
+const FIX_SHARE = 0.5;            // the fixes use at most half of a night's Tricky minutes
+const DAY = 86_400_000;
+
+// timeUp = the whole-test clock ran out while this question was on screen
+export type MissedAnswer = { q: Question; answer: string; ms: number; timeUp: boolean };
+export type FixEntry = { wordId: string; reason: FixReason; guess: FixReason; other: Word | null };
 
 // The word you picked (its meaning) or typed instead, when it's another of your words: a likely mix-up
 export function otherWordFor(q: Question, answer: string): Word | null {
@@ -185,20 +202,102 @@ export function otherWordFor(q: Question, answer: string): Word | null {
   return allWords().find((w) => w.id !== q.word.id && w.word !== q.word.word && (norm(w.word) === a || (!!w.haeyo && norm(w.haeyo) === a))) ?? null;
 }
 
-// Only a word in the tricky history can get an activity (a miss on a learned word puts it there; a word still
-// in its first learning steps isn't asked)
-export const canAskWhy = (wordId: string) => getRow(wordId) !== null;
+// Its set's homework was due before the test and the word never went through it
+function homeworkSkipped(w: Word, before: number): boolean {
+  if (!w.setId) return false;
+  const set = db.getFirstSync<{ created_at: number }>('SELECT created_at FROM homework_sets WHERE id = ?', [w.setId]);
+  if (!set || dayStart(set.created_at) >= dayStart(before)) return false;
+  return !db.getFirstSync('SELECT 1 FROM homework_done WHERE word_id = ?', [w.id]);
+}
 
-// Saves the reason like a third miss (third-miss.ts saveReason): its activity goes into the Tricky block, tonight
-// when the block still has room after the activities already planned, else tomorrow. Tonight's one third-miss
-// question in Today's review stays unused. mixup + other = remembers the pair, so the activity starts side by side.
-// Returns true when the activity is tonight.
-export function saveMockReason(testId: string, wordId: string, reason: Reason, other: Word | null): boolean {
-  let planned = 0;
-  for (const [id, r] of pendingActivities()) if (id !== wordId) planned += ACTIVITY_SEC[r];
-  const tonight = saveReason(wordId, reason, Math.max(0, trickyRoomSec() - planned), Date.now(), false);
-  const otherId = reason === 'mixup' && other ? other.id : null;
-  if (otherId) setConfusedWith(wordId, otherId);
-  db.runSync('UPDATE mock_answers SET reason = ?, other_id = ? WHERE test_id = ? AND word_id = ?', [reason, otherId, testId, wordId]);
-  return tonight;
+// The app's guess, in this order: ran out of time or misread (the clock ran out on it, or a wrong answer in under
+// 2 s) → mixed up (you picked or typed another of your words) → forgot (2+ good reviews before the test, and its
+// homework wasn't skipped) → never learned (0–1 good reviews, or its homework was skipped)
+export function guessReason(a: MissedAnswer, startedAt: number): { reason: FixReason; other: Word | null } {
+  const other = otherWordFor(a.q, a.answer);
+  if (a.timeUp || (!!a.answer && a.ms < MISREAD_MS)) return { reason: 'time', other };
+  if (other) return { reason: 'mixup', other };
+  const good = db.getFirstSync<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM review_log WHERE word_id = ? AND reviewed_at < ? AND rating >= 3 AND mode != 'quiz'`, [a.q.word.id, startedAt],
+  )?.n ?? 0;
+  return { reason: good >= 2 && !homeworkSkipped(a.q.word, startedAt) ? 'forgot' : 'learn', other };
+}
+
+export type FixPlan = {
+  days: Map<string, number>;                // learn / mixup: the study day it's planned for
+  nightly: { day: number; sec: number }[];  // what the fixes add each night, tonight first (only nights with some)
+  nightMin: number;                         // the course's night (Vocab time, 45 min)
+};
+
+// Saves every fix of a test as the reasons are now (call again after a change: it starts over from the tricky rows
+// as they were right after the test, `before`). Tricky-block fixes (mix-ups from tonight, learn-again cards from
+// tomorrow) are spread over the nights before the exam, at most a week, using at most half of each night's Tricky
+// minutes (tonight: what the block still has after the activities already planned); a night that's full passes
+// them to the next one. Forgot words go to the prep pool, which spaces their 2 reviews itself.
+export function saveFixes(testId: string, exam: Exam, entries: FixEntry[], before: Map<string, TrickyRow | null>): FixPlan {
+  for (const [id, row] of before) {
+    const now = getRow(id);
+    if (JSON.stringify(now) !== JSON.stringify(row)) restoreTricky(id, row);
+  }
+  deleteFixes(testId);
+
+  const today = studyDay();
+  const examDay = exam.date !== null ? dayStart(exam.date) : null;
+  // Nights before the exam, at most this week
+  const nights: number[] = [today];
+  for (let d = nextDay(today); nights.length < 7 && (examDay === null || d < examDay); d = nextDay(d)) nights.push(d);
+  const sec = Math.max(1, reviewSecondsPerCard());
+  const learnSec = LEARN_SHOWINGS * sec;
+  const mixSec = ACTIVITY_SEC.mixup;
+  const share = FIX_SHARE * trickyLimitSec(exam.groupId);
+  const mine = new Set(entries.map((e) => e.wordId));
+  let otherActs = 0;
+  for (const [id, r] of pendingActivities()) if (!mine.has(id)) otherActs += ACTIVITY_SEC[r];
+  const used = new Map<number, number>();
+  const room = (d: number) => {
+    let cap = share - plannedFixSec(d, testId, learnSec, mixSec);
+    if (d === today) cap = Math.min(cap, trickyRoomSec() - otherActs);
+    return cap - (used.get(d) ?? 0);
+  };
+  const place = (cost: number, from: number[]): number => {
+    const list = from.length ? from : nights;
+    const d = list.find((x) => room(x) >= cost) ?? list[list.length - 1];
+    used.set(d, (used.get(d) ?? 0) + cost);
+    return d;
+  };
+
+  const days = new Map<string, number>();
+  const at = Date.now();
+  for (const e of entries.filter((x) => x.reason === 'mixup')) {
+    const day = place(mixSec, nights);
+    days.set(e.wordId, day);
+    // A word still in its first learning steps isn't in the tricky history yet: a mix-up puts it there
+    const row: TrickyRow = getRow(e.wordId) ?? {
+      word_id: e.wordId, status: 'tricky', source: 'prep', miss_count: 1, first_marked_at: at, last_missed_at: at,
+      correct_days: 0, last_correct_at: null, last_seen_at: at, misses_since_ask: 0, reason: null, asked_at: null, activity_day: null, confused_with: null,
+    };
+    saveRow({ ...row, reason: 'mixup', misses_since_ask: 0, asked_at: at, activity_day: day, confused_with: e.other?.id ?? row.confused_with });
+    queueChange('tricky', e.wordId, 'upsert');
+  }
+  for (const e of entries.filter((x) => x.reason === 'learn')) days.set(e.wordId, place(learnSec, nights.slice(1)));
+  for (const e of entries) {
+    saveFix({ testId, wordId: e.wordId, examId: exam.id, reason: e.reason, guess: e.guess, otherId: e.reason === 'mixup' ? e.other?.id ?? null : null, day: days.get(e.wordId) ?? today });
+  }
+
+  // Forgot: the prep pool gives 2 reviews on different days, 2 days apart (1 when the exam is close); only an estimate
+  // of which nights, for the minutes
+  if (examDay !== null) {
+    const left = Math.round((examDay - today) / DAY);
+    const gap = left >= 4 ? PREP.minGapDays : 1;
+    const ahead = nights.slice(1);
+    const forgot = ahead.length ? entries.filter((x) => x.reason === 'forgot').length : 0;
+    for (let i = 0; i < forgot; i++) {
+      for (let k = 1; k <= PREP.reviewsPerWord; k++) {
+        const d = ahead[Math.min(ahead.length - 1, k * gap - 1)];
+        used.set(d, (used.get(d) ?? 0) + sec);
+      }
+    }
+  }
+  const nightly = [...used].filter(([, v]) => v > 0).sort((a, b) => a[0] - b[0]).map(([day, v]) => ({ day, sec: v }));
+  return { days, nightly, nightMin: getCourseSettings(exam.groupId).vocabBudget };
 }

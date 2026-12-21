@@ -246,6 +246,7 @@ export default function ReviewScreen() {
     return {
       required: w.required, bonus, leftover: returning ? 0 : w.leftover.length, budget: w.budget, limits: 'limits' in w ? w.limits : null, exam: new Set(w.bonus.slice(0, w.examExtra).map((c) => c.word.id)),
       activities: w.activities, // third-miss activities in wave 1 (study schedule Batch 7)
+      learnAgain: w.learnAgain, // mock test: never-learned words back as learn-again cards (mock-fixes.ts)
     };
   };
   const [waves] = useState(() => {
@@ -262,7 +263,7 @@ export default function ReviewScreen() {
         .filter((w): w is Word => !!w)
         .map((word) => ({ word, wave: waveToday.get(word.id) ?? 3, recall: 0 }));
       required.sort((a, b) => a.wave - b.wave); // stable: keeps today's order within a wave
-      return { required, bonus: [] as WaveCard[], leftover: 0, budget: null, limits: null, exam: new Set<string>(), activities: new Map<string, Reason>() };
+      return { required, bonus: [] as WaveCard[], leftover: 0, budget: null, limits: null, exam: new Set<string>(), activities: new Map<string, Reason>(), learnAgain: new Set<string>() };
     }
     return null;
   });
@@ -1576,6 +1577,7 @@ export default function ReviewScreen() {
                 : w < 4 ? tr(`Bonus · at risk, didn’t fit tonight · ${left} left`, `보너스 · 위험, 오늘 밤에 못 들어감 · ${left}개 남음`)
                 : tr(`Bonus · optional · ${left} left`, `보너스 · 선택 · ${left}개 남음`)
                 : w === 0 ? tr(`Exam words · ${left} left`, `시험 단어 · ${left}개 남음`)
+                : w === 1 && waves.learnAgain.has(card.id) ? tr(`Wave 1 · ${WAVE_NAMES[1]} · learn again (missed in the mock test) · ${left} left`, `웨이브 1 · ${WAVE_NAMES[1]} · 다시 익히기(모의시험에서 틀림) · ${left}개 남음`)
                 : tr(`Wave ${w} · ${WAVE_NAMES[w]}${w === 2 ? ' · one answer each' : ''} · ${left} left`, `웨이브 ${w} · ${WAVE_NAMES[w]}${w === 2 ? ' · 한 번씩만 답해요' : ''} · ${left}개 남음`)}
             </Text>
           );
@@ -1745,5 +1747,5 @@ function testWavesFor(words: Word[]) {
       .map((word, i) => ({ word, wave: (Math.floor(i / TEST_PER_WAVE) + 1) as Wave, recall: 0 }));
   }
   const kept = ([0, 1, 2, 3] as const).flatMap((w) => required.filter((x) => x.wave === w).slice(0, TEST_PER_WAVE));
-  return { required: kept, bonus: [] as WaveCard[], leftover: 0, budget: null, limits: null, exam: new Set<string>(), activities: new Map<string, Reason>() };
+  return { required: kept, bonus: [] as WaveCard[], leftover: 0, budget: null, limits: null, exam: new Set<string>(), activities: new Map<string, Reason>(), learnAgain: new Set<string>() };
 }

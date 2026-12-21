@@ -4,6 +4,7 @@ import { studyDay, studyDayEnd } from './day';
 import { recallChance, reviewRoom, sessionPieces, startOfToday } from './scheduler';
 import { getNewPerDay, getTargetRecall } from './settings';
 import { ACTIVITY_SEC, allTricky, pendingActivities, type Reason } from './tricky';
+import { learnAgainTonight } from './mock-fixes';
 import { t } from './i18n';
 
 // Review waves (docs/plans/review-waves.md, Part 2): Today's review in order of importance.
@@ -53,7 +54,7 @@ export type WaveOpts = {
 // join wave 1 first (also when not due) and the activity takes the card's place (Gabe, Dec 16); each counts as its
 // minutes in cards.
 export function buildWaves(allWords: Word[], budgetSec: number | null = null, secPerCard = 0, wave1Only = false, opts: WaveOpts = {}): {
-  required: WaveCard[]; leftover: WaveCard[]; bonus: WaveCard[]; examExtra: number; activities: Map<string, Reason>;
+  required: WaveCard[]; leftover: WaveCard[]; bonus: WaveCard[]; examExtra: number; activities: Map<string, Reason>; learnAgain: Set<string>;
 } {
   const pieces = sessionPieces(allWords);
   const { saved, counts } = pieces;
@@ -103,7 +104,22 @@ export function buildWaves(allWords: Word[], budgetSec: number | null = null, se
       else cards.push({ word, wave: 1, recall: saved.has(id) ? recallChance(saved.get(id)!.fsrs, at) : 0 });
     }
   }
-  const isAct = (id: string) => (activities.has(id) ? 1 : 0);
+  // Mock test fixes (mock-fixes.ts): a word never really learned comes back as a learn-again card in wave 1 on its
+  // planned night, also when not due. A normal card (rated, FSRS updated); it counts as one card in Tricky's minutes.
+  const learnAgain = new Set<string>();
+  const learn = learnAgainTonight();
+  if (learn.size) {
+    const byId = new Map(allWords.map((w) => [w.id, w] as const));
+    for (const id of learn) {
+      const word = byId.get(id);
+      if (!word || activities.has(id) || opts.hold?.has(id)) continue;
+      learnAgain.add(id);
+      const c = cards.find((x) => x.word.id === id);
+      if (c) c.wave = 1;
+      else cards.push({ word, wave: 1, recall: saved.has(id) ? recallChance(saved.get(id)!.fsrs, at) : 0 });
+    }
+  }
+  const isAct = (id: string) => (activities.has(id) ? 2 : learnAgain.has(id) ? 1 : 0);
   // An activity takes about a minute or two: it counts as that many cards against wave 1's minutes
   const weight = (c: WaveCard) => (activities.has(c.word.id) ? Math.max(1, Math.ceil(ACTIVITY_SEC[activities.get(c.word.id)!] / Math.max(1, secPerCard || 15))) : 1);
   cards.sort((a, b) => a.wave - b.wave
@@ -136,7 +152,7 @@ export function buildWaves(allWords: Word[], budgetSec: number | null = null, se
         used[w] += weight(c);
       } else leftover.push(c);
     }
-    return { required, leftover, bonus: [...examExtra, ...kept.filter((c) => c.wave === 4)], examExtra: examExtra.length, activities: keptActs(required) };
+    return { required, leftover, bonus: [...examExtra, ...kept.filter((c) => c.wave === 4)], examExtra: examExtra.length, activities: keptActs(required), learnAgain: keptLearn(required) };
   }
   let used = 0;
   for (const c of kept.filter((x) => x.wave < 4)) {
@@ -146,7 +162,11 @@ export function buildWaves(allWords: Word[], budgetSec: number | null = null, se
       used += secPerCard;
     } else leftover.push(c);
   }
-  return { required, leftover, bonus: [...examExtra, ...kept.filter((c) => c.wave === 4)], examExtra: examExtra.length, activities: keptActs(required) };
+  return { required, leftover, bonus: [...examExtra, ...kept.filter((c) => c.wave === 4)], examExtra: examExtra.length, activities: keptActs(required), learnAgain: keptLearn(required) };
+
+  function keptLearn(req: WaveCard[]): Set<string> {
+    return new Set(req.filter((c) => learnAgain.has(c.word.id)).map((c) => c.word.id));
+  }
 
   // Only the activities that made it into tonight's waves (one that didn't fit waits for tomorrow)
   function keptActs(req: WaveCard[]): Map<string, Reason> {
