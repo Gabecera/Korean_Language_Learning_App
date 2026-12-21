@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Animated, Pressable, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { SymbolView } from 'expo-symbols';
 
 import { useTheme } from '../../constants/colors';
 import type { RoundEnd } from '../../lib/free-play';
@@ -25,11 +26,12 @@ const STAGE = { w: 250, h: 200 };
 const LINES_H = 74; // the two lines under the scene
 const MAX_BANDS = 8; // the soil row shows today's last 8 rounds
 
-export function RoundDone({ end, tapY, onAnother, onDone }: {
+export function RoundDone({ end, tapY, onAnother, onDone, onListen }: {
   end: RoundEnd;
   tapY: number | null;
   onAnother: () => void;
   onDone: () => void;
+  onListen: () => void; // Listen (Part 3): the same words as a podcast
 }) {
   const c = useTheme();
   const box = useRef<ComponentRef<typeof View>>(null);
@@ -83,10 +85,19 @@ export function RoundDone({ end, tapY, onAnother, onDone }: {
           </View>
           <View style={{ position: 'absolute', top: btnTop, left: 0, right: 0, gap: 2 }}>
             <GlowButton label={t('Another round', '한 판 더')} icon="arrow.clockwise" onPress={onAnother} />
-            <Pressable onPress={onDone} accessibilityRole="button" hitSlop={6}
-              style={({ pressed }) => ({ height: DONE_H, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
-              <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.textSecondary }}>{t('Done', '완료')}</Text>
-            </Pressable>
+            {/* Done and Listen: small, side by side, so Another round stays the one to tap */}
+            <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 28 }}>
+              <Pressable onPress={onDone} accessibilityRole="button" hitSlop={6}
+                style={({ pressed }) => ({ height: DONE_H, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+                <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.textSecondary }}>{t('Done', '완료')}</Text>
+              </Pressable>
+              <Pressable onPress={onListen} accessibilityRole="button" hitSlop={6}
+                accessibilityHint={t('Plays this week’s homework and tricky words like a podcast', '이번 주 숙제와 어려운 단어를 팟캐스트처럼 들려줘요')}
+                style={({ pressed }) => ({ height: DONE_H, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, opacity: pressed ? 0.6 : 1 })}>
+                <SymbolView name="headphones" size={14} tintColor={c.textSecondary} />
+                <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.textSecondary }}>{t('Listen', '듣기')}</Text>
+              </Pressable>
+            </View>
           </View>
         </Animated.View>
       )}

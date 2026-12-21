@@ -47,7 +47,7 @@ globalThis.Date = class extends RealDate {
 const goTo = (day, time = '19:00') => { clock = new RealDate(`${day}T${time}:00`).getTime(); };
 
 const ENTRY = ['db', 'user-words', 'groups', 'homework', 'scheduler', 'exams', 'events', 'textbook', 'today', 'catchup', 'restore', 'reminder-plan', 'course-pause', 'course-state', 'course-settings', 'waves', 'nothing-due',
-  'makeup', 'mastery', 'goal-review', 'cram', 'exam-status', 'exam-projection', 'extra-plan', 'exam-boost', 'prep', 'early', 'budget', 'daily-goal', 'night', 'tonight-summary', 'tricky', 'progress', 'stats', 'new-course', 'free-play', 'day']
+  'makeup', 'mastery', 'goal-review', 'cram', 'exam-status', 'exam-projection', 'extra-plan', 'exam-boost', 'prep', 'early', 'budget', 'daily-goal', 'night', 'tonight-summary', 'tricky', 'progress', 'stats', 'new-course', 'free-play', 'listen', 'day']
   .map((f) => `export * as ${f.replace(/-(\w)/g, (_, c) => c.toUpperCase())} from '${LIB}/${f}';`).join('\n');
 let bundled = null;
 let copies = 0;
@@ -428,6 +428,7 @@ async function rules() {
       'this week': app.dailyGoal.upcomingExams().some((e) => e.groupId === x.a.g),
       'tricky practice': has([...w.activities.keys()]),
       'free play': has(freePlayIds(app)),
+      listen: has(app.listen.listenWords().map((i) => i.word.id)),
     };
     return Object.entries(out).filter(([, v]) => v).map(([k]) => k);
   };
@@ -441,7 +442,7 @@ async function rules() {
     goTo('2026-12-20');
     const before = asked(app, x);
     console.log(`    asked for before: ${before.join(', ')}`);
-    assert.deepEqual(['reviews', 'homework', 'exam words', 'exam line on Home', 'quiz tomorrow', 'last words night', 'missed words card', 'cram', 'busy night', 'extra study', 'real-speech checks', 'Exams tab', 'this week', 'tricky practice', 'free play'].filter((k) => !before.includes(k)), [], 'the test must really ask for these first');
+    assert.deepEqual(['reviews', 'homework', 'exam words', 'exam line on Home', 'quiz tomorrow', 'last words night', 'missed words card', 'cram', 'busy night', 'extra study', 'real-speech checks', 'Exams tab', 'this week', 'tricky practice', 'free play', 'listen'].filter((k) => !before.includes(k)), [], 'the test must really ask for these first');
     const was = snapshot(app);
     const undo = app.courseState.pauseCourse(x.a.g);
     assert.equal(app.courseState.courseState(x.a.g), 'stop');

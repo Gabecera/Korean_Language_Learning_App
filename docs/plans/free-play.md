@@ -3,7 +3,7 @@
 Studying in your free time with one tap and no choices. Tonight's plan stays the plan: free play never adds a card
 to tonight's blocks, never counts against the daily limits, and never stands in front of tonight's work on Home.
 
-Status: **Parts 1 and 2 built (Dec 21)**. Parts 3–7 are proposals, a draft to confirm or replace.
+Status: **Parts 1, 2 and 3 built (Dec 21)**. Parts 4–8 are proposals, a draft to confirm or replace.
 
 ---
 
@@ -107,11 +107,42 @@ its night; a half-done set is that night's homework, resumed. The pause test ask
 - `node scripts/sim/harness/free-play-table.mjs <run> <same seed without>`: longest night, nights over 45 min, and
   minutes per homework night, from the first Free play day on.
 
-## Part 3 (proposal): study ahead everywhere
-- Folders without a textbook plan: once tonight is done, also the "Coming up" sets of other courses
-  (`upcomingHomework()`), and sets you made for later days.
-- Course page: an ahead set's card says "Studied ahead ✓ · Tue". Its night on Home: "Set 13 already done ✓".
-- Settings → STUDYING: how many sets ahead (0–3; 0 = off).
+## Part 3: Listen (built, Dec 21)
+
+A podcast of your words: `/listen` (`src/app/listen.tsx`, fullScreenModal). Nothing is tested.
+
+### What plays (`listenWords()` in `src/lib/listen.ts`, the only place it's decided)
+1. **This week's homework words**: words in homework sets dated Monday through today (newest set first; a set for
+   a later day isn't homework yet, so it waits), then words that finished homework this week from older sets
+   (catch-up).
+2. **Tricky words**: status tricky before improving, most misses first.
+- Through `tonightWords` (no stopped or paused course, nothing from lists waiting for a textbook course; the pause
+  test's `asked()` checks it). "I know it" words are left out.
+
+### Each word (`components/listen/use-listen-player.ts`)
+Korean word in a recorded voice (`pickVariant`: not one of the word's last 2, gender switches; `recordHeard`) →
+2 s pause → English meaning (iPhone voice, `en-US`) → the 해요체 sentence in the same voice → a short gap → next.
+No recording on the phone (or not loaded in 2.5 s) = the iPhone's Korean voice, so it never goes silent or stuck.
+Listening first: the word is written only after it's been heard, the meaning as it's said, the sentence as it's
+played.
+
+### Controls
+- Big play / pause (pause stops at once; play starts the current word again from its top), skip (next word,
+  plays at once if it was playing), **Slower** (Korean 0.75×, slower English, 3 s pause instead of 2).
+- It starts by itself once the list is ready. The app going to the background pauses it.
+- The screen stays awake while it plays (`expo-keep-awake`, tag `listen`).
+- End: "That's all 24 words ✓ · 9 min of listening" + Play again / Done.
+
+### What it saves
+- **Never an answer**: no review_log row, FSRS untouched, no tricky history, no streak.
+- `recordHeard` only (so review's voice rotation counts what you heard).
+- Minutes in SQLite `listen_log` (id, study day, started_at, seconds really playing, words heard to the end;
+  phone only, not backed up or restored). Progress's LAST 14 DAYS card: "Listening: 12 min" (`listeningMinutes`).
+
+### Where it starts
+- Home: a **Listen** chip next to the Free play chip on the Next card, and under the Free play button on the Done
+  card.
+- Free play's finish moment: **Listen** next to Done, under Another round (replaces Free play with Listen).
 
 ## Part 4 (proposal): more real speech
 - Beyond the card's own sentence: the krdict dialogues the mastery test already finds (`findClipText`), using
@@ -132,3 +163,9 @@ its night; a half-done set is that night's homework, resumed. The pause test ask
 - Bots with spare time play 1–2 rounds after their night (`--free-play`), paired runs with and without.
 - Checks: tonight's plan never grows because of free play; a set studied ahead is done on its night and its exams
   don't move; exam grades with vs without.
+
+## Part 8 (proposal): study ahead everywhere
+- Folders without a textbook plan: once tonight is done, also the "Coming up" sets of other courses
+  (`upcomingHomework()`), and sets you made for later days.
+- Course page: an ahead set's card says "Studied ahead ✓ · Tue". Its night on Home: "Set 13 already done ✓".
+- Settings → STUDYING: how many sets ahead (0–3; 0 = off).

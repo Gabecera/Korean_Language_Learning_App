@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 
 import { typography, useTheme } from '../constants/colors';
 import { AuroraBackground } from '../components/glass/aurora-background';
@@ -18,6 +19,7 @@ import { makeupSheet } from '../components/home/makeup-card';
 import { WeekChart } from '../components/progress/week-chart';
 import { locale, t as tr, voiceName } from '../lib/i18n';
 import { studyDay } from '../lib/day';
+import { listeningMinutes } from '../lib/listen';
 import { Text } from '@/components/ui/text';
 import { textStyle, font } from '@/constants/typography';
 
@@ -49,6 +51,7 @@ function load() {
     voices: voiceRows(),
     exams: examReadiness(),
     trophies: trophies(),
+    listenMin: listeningMinutes(14),
   };
 }
 
@@ -169,6 +172,13 @@ export default function ProgressScreen() {
           ))}
         </View>
         <Text style={small}>{tr('Every answer counts: Today’s review, homework, exam review and prep.', '모든 답이 들어가요: 오늘의 복습, 숙제, 시험 복습, 시험 준비.')}</Text>
+        {/* Listen (docs/plans/free-play.md Part 3): kept apart, since nothing is answered there */}
+        {p.listenMin > 0 && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <SymbolView name="headphones" size={14} tintColor={c.textSecondary} />
+            <Text style={small}>{tr(`Listening: ${p.listenMin} min`, `듣기: ${p.listenMin}분`)}</Text>
+          </View>
+        )}
       </View>
 
       {/* How well you remember */}

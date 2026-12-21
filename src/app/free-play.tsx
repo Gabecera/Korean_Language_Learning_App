@@ -222,7 +222,7 @@ export default function FreePlayScreen() {
         {header}
         {end ? (
           <View style={{ flex: 1, paddingHorizontal: 20 }}>
-            <RoundDone end={end.round} tapY={end.tapY} onAnother={anotherRound} onDone={() => nav.back()} />
+            <RoundDone end={end.round} tapY={end.tapY} onAnother={anotherRound} onDone={() => nav.back()} onListen={() => { audio.stop(); nav.replace('/listen'); }} />
           </View>
         ) : (
           <KeyboardAvoidingView style={{ flex: 1 }} behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined}>
