@@ -18,9 +18,11 @@ import { examUnits, examWhen, getExam, scopeLabel } from '../lib/exams';
 import { t } from '../lib/i18n';
 import { menuSheet } from '../lib/menu-items';
 import {
-  MOCK, buildQuestions, finishMockTest, guessReason, mockWords, questionsFor, recordMockAnswer, saveFixes, startMockTest,
-  type FixEntry, type FixPlan, type FixReason, type Question,
+  MOCK, buildQuestions, buildRetest, finishMockTest, guessReason, mockWords, questionsFor, recordMockAnswer, retestPlan, saveFixes, startMockTest,
+  type FixEntry, type FixPlan, type FixReason, type Question, type RetestPlan,
 } from '../lib/mock-test';
+import { MOCK_PLAN, type MockKind } from '../lib/mock-plan';
+import { getCourseSettings } from '../lib/course-settings';
 import { trickySnapshot, type TrickyRow } from '../lib/tricky';
 import { nav } from '../lib/nav';
 import { holdAudio } from '../lib/server-audio';
@@ -36,6 +38,8 @@ import { font, textStyle } from '@/constants/typography';
 // Every answer is saved right away (FSRS + the answer log, lib/mock-test.ts), so leaving early loses nothing.
 // Part 2: on the results, each missed word is sorted under one reason with one fix (lib/mock-test.ts saveFixes);
 // tap a word to change its reason.
+// Part 3: opened from tonight's plan with &kind=first|retest&min=. The retest (about 5 min) has no length choice:
+// its timed round comes first (a real 20 s limit), then the mock test's other misses, late words, weakest words.
 
 type Run = {
   testId: string;
@@ -76,11 +80,17 @@ const clock = (ms: number) => {
 export default function MockTestScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
-  const { exam: examId } = useLocalSearchParams<{ exam: string }>();
+  const { exam: examId, kind: kindParam, min } = useLocalSearchParams<{ exam: string; kind?: MockKind; min?: string }>();
   const [exam] = useState(() => getExam(examId));
+  const retest = kindParam === 'retest';
+  const [rplan] = useState<RetestPlan | null>(() => (exam && retest ? retestPlan(exam) : null));
   const [units] = useState(() => (exam ? examUnits(exam, listUnits(exam.groupId)) : []));
   const [words] = useState<Word[]>(() => (exam ? mockWords(exam) : []));
-  const [minutes, setMinutes] = useState<number>(MOCK.defaultMinutes);
+  const [minutes, setMinutes] = useState<number>(() => {
+    if (retest) return MOCK_PLAN.retestMin;
+    const m = Number(min);
+    return (MOCK.lengths as readonly number[]).includes(m) ? m : exam ? getCourseSettings(exam.groupId).mockMinutes : MOCK.defaultMinutes;
+  });
   const [run, setRun] = useState<Run | null>(null);
   const [answered, setAnswered] = useState<Answered[]>([]);
   const [s, dispatch] = useReducer(reducer, { pos: 0, shownAt: 0, feedback: null, timeUp: false, done: false });
@@ -175,6 +185,24 @@ export default function MockTestScreen() {
       t(`Now: ${reasonName(cur.reason)}`, `지금: ${reasonName(cur.reason)}`));
   };
 
+  // One answer, saved right away. timedOut = the timed round's 20 s ran out (counts as "ran out of time")
+  const answer = (right: boolean, given: string, timedOut = false) => {
+    if (!run || !q || !exam || s.feedback) return;
+    const ms = Date.now() - s.shownAt;
+    recordMockAnswer(run.testId, exam.id, q, right, ms, given, q.kind === 'listen' ? voice.current?.id ?? null : null);
+    setAnswered((xs) => [...xs, { q, right, answer: given, ms, timeUp: s.timeUp || timedOut }]);
+    dispatch({ type: 'answer', feedback: { right, answer: given } });
+    if (q.kind === 'write') audio.play(q.word, 'word', voice.current); // hear the word you just wrote
+  };
+
+  // The retest's timed round: the 20 s are real
+  useEffect(() => {
+    if (!run || s.done || s.feedback || !q?.timed) return;
+    const id = setTimeout(() => answer(false, '', true), Math.max(0, s.shownAt + MOCK.secPerQuestion * 1000 - Date.now()));
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [run, s.done, s.feedback, s.shownAt, q]);
+
   if (!exam) {
     return (
       <AuroraBackground>
@@ -196,7 +224,7 @@ export default function MockTestScreen() {
       <AuroraBackground variant="session">
         <MockResults examName={examName} answered={answered}
           notReached={run.questions.length - answered.length} timeUp={s.timeUp}
-          before={run.before} after={after}
+          before={run.before} after={after} retest={retest ? { first: rplan?.first ?? null } : null}
           fixes={fixes} plan={plan} onChange={changeReason}
           onPlay={(a) => audio.play(a.q.word, 'word')}
           onDone={() => nav.back()} />
@@ -211,14 +239,7 @@ export default function MockTestScreen() {
     const share = Math.min(1, elapsed / (MOCK.secPerQuestion * 1000));
     const slow = elapsed > MOCK.secPerQuestion * 1000;
     const last = s.timeUp || s.pos + 1 >= run.questions.length;
-    const answer = (right: boolean, given: string) => {
-      if (s.feedback) return;
-      const ms = Date.now() - s.shownAt;
-      recordMockAnswer(run.testId, exam.id, q, right, ms, given, q.kind === 'listen' ? voice.current?.id ?? null : null);
-      setAnswered((xs) => [...xs, { q, right, answer: given, ms, timeUp: s.timeUp }]);
-      dispatch({ type: 'answer', feedback: { right, answer: given } });
-      if (q.kind === 'write') audio.play(q.word, 'word', voice.current); // hear the word you just wrote
-    };
+    const timedCount = run.questions.filter((x) => x.timed).length;
     const leave = () => {
       if (!answered.length) {
         nav.back();
@@ -247,7 +268,12 @@ export default function MockTestScreen() {
             </View>
             <CloseButton c={c} onPress={leave} label={t('End test', '시험 끝내기')} />
           </View>
-          {/* The soft 20 s per question: fills, then turns slate. Nothing is cut off. */}
+          {q.timed && (
+            <Text style={{ ...textStyle.note, fontFamily: font.semibold, color: c.ink }} maxFontSizeMultiplier={1.3}>
+              {t(`Timed round · ${s.pos + 1} of ${timedCount} · answer within 20 seconds`, `시간 제한 · ${timedCount}문제 중 ${s.pos + 1}번 · 20초 안에 답하세요`)}
+            </Text>
+          )}
+          {/* The soft 20 s per question: fills, then turns slate. Nothing is cut off (the retest's timed round: it is). */}
           <View style={{ height: 4, borderRadius: 2, backgroundColor: c.glassChip, overflow: 'hidden' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <View style={{ width: `${(s.feedback ? 1 : share) * 100}%`, height: 4, borderRadius: 2, backgroundColor: slow ? c.amberLine : c.good, opacity: s.feedback ? 0.4 : 1 }} />
           </View>
@@ -262,13 +288,13 @@ export default function MockTestScreen() {
   }
 
   // ---------- Start ----------
-  const count = Math.min(words.length, questionsFor(minutes));
+  const count = rplan ? rplan.timed.length + rplan.missed.length + rplan.late.length + rplan.weak.length : Math.min(words.length, questionsFor(minutes));
   const start = () => {
-    const questions = buildQuestions(exam, minutes);
+    const questions = rplan ? buildRetest(exam, rplan) : buildQuestions(exam, minutes);
     if (!questions.length) return;
     const before = projection(exam, loadSavedCards(), true)?.score ?? null;
     const at = Date.now();
-    const testId = startMockTest(exam.id, minutes, before);
+    const testId = startMockTest(exam.id, minutes, before, retest ? 'retest' : 'first');
     dispatch({ type: 'begin', at });
     setRun({ testId, questions, endAt: at + minutes * 60_000, before, startedAt: at });
     setNow(at);
@@ -280,7 +306,7 @@ export default function MockTestScreen() {
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
           <View style={{ flex: 1, gap: 2 }}>
             <Text maxFontSizeMultiplier={1.3} accessibilityRole="header" style={{ ...typography.title, color: c.ink }} numberOfLines={2}>
-              {t(`${exam.name} mock test`, `${exam.name} 모의시험`)}
+              {retest ? t(`${exam.name} retest`, `${exam.name} 재시험`) : t(`${exam.name} mock test`, `${exam.name} 모의시험`)}
             </Text>
             <Text style={{ ...textStyle.small, color: c.textSecondary }}>
               {exam.date !== null ? `${examWhen(exam)} · ` : ''}{scopeLabel(exam, listUnits(exam.groupId))}
@@ -289,6 +315,7 @@ export default function MockTestScreen() {
           <CloseButton c={c} onPress={() => nav.back()} />
         </View>
 
+        {rplan ? <RetestParts plan={rplan} /> : (<>
         <Text style={label}>{t('UNITS', '단원')}</Text>
         <View style={{ ...glassCard(c), gap: 4 }}>
           {units.length
@@ -316,6 +343,7 @@ export default function MockTestScreen() {
             <Text style={note}>{t(`You have ${words.length} studied words here, so this test has ${words.length} questions.`, `여기서 공부한 단어가 ${words.length}개라서 ${words.length}문제가 나와요.`)}</Text>
           )}
         </View>
+        </>)}
 
         <Text style={note}>
           {t('Mostly listening (hear the word, pick its meaning), some writing (see the meaning, type the Korean). About 20 seconds a question. Your answers count as reviews.',
@@ -326,5 +354,32 @@ export default function MockTestScreen() {
           label={count === 0 ? t('No studied words yet', '아직 공부한 단어가 없어요') : t(`Start · ${minutes} min`, `시작 · ${minutes}분`)} />
       </ScrollView>
     </AuroraBackground>
+  );
+}
+
+// The retest's start: what's in it, one line per part (parts with nothing are left out)
+function RetestParts({ plan }: { plan: RetestPlan }) {
+  const c = useTheme();
+  const note = { ...textStyle.note, color: c.textSecondary } as const;
+  const n = (k: number) => (k === 1 ? t('1 word', '1개') : t(`${k} words`, `${k}개`));
+  const rows: [number, string][] = plan.first ? [
+    [plan.timed.length, t('you ran out of time on or misread · a timed round first', '시간이 부족했거나 잘못 읽은 단어 · 먼저 시간 제한으로')],
+    [plan.missed.length, t('you missed in the mock test', '모의시험에서 틀린 단어')],
+    [plan.late.length, t('studied since the mock test', '모의시험 뒤에 배운 단어')],
+    [plan.weak.length, t('of your weakest words', '가장 약한 단어')],
+  ] : [[plan.weak.length, t('your weakest words for this exam', '이 시험에서 가장 약한 단어')]];
+  return (
+    <>
+      <Text style={{ ...typography.label, color: c.muted }}>{t('WHAT’S IN IT', '문제 구성')}</Text>
+      <View style={{ ...glassCard(c), gap: 6 }}>
+        {rows.filter(([k]) => k > 0).map(([k, what]) => (
+          <Text key={what} style={{ ...textStyle.small, color: c.ink }}>
+            <Text style={{ fontFamily: font.semibold }}>{n(k)}</Text> {what}
+          </Text>
+        ))}
+        {plan.first && <Text style={note}>{t(`Mock test: ${plan.first.correct} of ${plan.first.asked} right`, `모의시험: ${plan.first.asked}개 중 ${plan.first.correct}개 정답`)}</Text>}
+        <Text style={note}>{t(`About ${MOCK_PLAN.retestMin} minutes`, `약 ${MOCK_PLAN.retestMin}분`)}</Text>
+      </View>
+    </>
   );
 }

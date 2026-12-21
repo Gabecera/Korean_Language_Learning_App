@@ -20,7 +20,7 @@ import { textStyle, font } from '@/constants/typography';
 // The top of the Next card opens the Tonight screen (app/tonight.tsx); a small chevron says so.
 export function NextCard({ step, onOpenTonight, onGo, onSkip, onShort, note, comeback = null, night = null, planLine = null }: { step: Exclude<NextStep, { kind: 'done' }>; onOpenTonight: () => void; onGo: () => void; onSkip: () => void; onShort?: () => void; note: string | null; comeback?: string | null; night?: NightPlan | null; planLine?: string | null }) {
   const c = useTheme();
-  const block = step.kind === 'homework' || step.kind === 'wave' || step.kind === 'catchup' || step.kind === 'early' || step.kind === 'extra';
+  const block = step.kind === 'homework' || step.kind === 'wave' || step.kind === 'catchup' || step.kind === 'early' || step.kind === 'extra' || step.kind === 'mock';
   const list = night && block && night.blocks.some((b) => !b.done) ? night : null;
   const current = list ? nextBlock(step, list) : null; // the row the button opens
   const also = 'also' in step ? step.also : undefined;
@@ -63,9 +63,9 @@ export function NextCard({ step, onOpenTonight, onGo, onSkip, onShort, note, com
       {/* Quiet second choices: 5 minutes of the block the button opens (study schedule Batch 5), and tonight's
           waiting wave under homework. One row (under the list, which has the minutes, the short "Or: Tricky"); the
           second wraps to its own line when both don't fit */}
-      {((block && onShort) || also) && (
+      {((block && onShort && step.kind !== 'mock') || also) && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 24, rowGap: 12, marginTop: 10 }}>
-          {block && onShort && (
+          {block && onShort && step.kind !== 'mock' && (
             <Pressable onPress={onShort} accessibilityRole="button" hitSlop={8}>
               <Text maxFontSizeMultiplier={1.5} style={{ ...textStyle.small, color: c.textSecondary }}>{t('Only 5 minutes', '5분만 하기')}</Text>
             </Pressable>
@@ -73,7 +73,7 @@ export function NextCard({ step, onOpenTonight, onGo, onSkip, onShort, note, com
           {also && <AlsoLine label={list ? also.short : also.label} full={also.label} href={also.href} />}
         </View>
       )}
-      {(step.kind === 'quiz' || step.kind === 'warmup') && (
+      {(step.kind === 'quiz' || step.kind === 'warmup' || step.kind === 'mock') && (
         <Pressable onPress={onSkip} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', marginTop: 10 }}>
           <Text style={{ ...textStyle.small, color: c.textSecondary }}>{step.skip}</Text>
         </Pressable>

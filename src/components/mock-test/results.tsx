@@ -38,7 +38,7 @@ export function nightName(day: number): string {
 const minutes = (sec: number) => Math.max(1, Math.round(sec / 60));
 const grade = (x: number) => `${letterOf(x)} · ${pct(x)}`;
 
-export function MockResults({ examName, answered, notReached, timeUp, before, after, fixes, plan, onChange, onPlay, onDone }: {
+export function MockResults({ examName, answered, notReached, timeUp, before, after, fixes, plan, onChange, onPlay, onDone, retest = null }: {
   examName: string;          // "Midterm"
   answered: Answered[];
   notReached: number;        // questions not asked (time ran out, or you ended it)
@@ -50,6 +50,7 @@ export function MockResults({ examName, answered, notReached, timeUp, before, af
   onChange: (a: Answered) => void; // tap a missed word = change its reason
   onPlay: (a: Answered) => void;
   onDone: () => void;
+  retest?: { first: { asked: number; correct: number } | null } | null; // Part 3: the retest, with the mock test's score
 }) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
@@ -63,7 +64,8 @@ export function MockResults({ examName, answered, notReached, timeUp, before, af
     learn: t('Comes back as a learn-again card in review this week.', '이번 주 복습에서 다시 익히기 카드로 나와요.'),
     forgot: t(`2 extra reviews on different days before the ${examName}.`, `${examName} 전에 다른 날 두 번 더 복습해요.`),
     mixup: t('Saved as a pair, then a side-by-side round in your Tricky words.', '두 단어를 짝으로 저장하고, 어려운 단어 시간에 나란히 비교해요.'),
-    time: t('Goes into a timed round in the retest.', '재시험에서 시간 제한 문제로 나와요.'),
+    time: retest ? t('Nothing added: on the exam, read each question to the end.', '더해지는 건 없어요. 시험에서는 문제를 끝까지 읽어요.')
+      : t('Goes into a timed round in the retest.', '재시험에서 시간 제한 문제로 나와요.'),
   })[r];
 
   // What this word's fix looks like: "With 반찬 · Tonight", "Learn again · Wed", "Answered in 1.2 s"
@@ -76,7 +78,7 @@ export function MockResults({ examName, answered, notReached, timeUp, before, af
     if (f.reason === 'learn') return t(`Learn again · ${when}`, `다시 익히기 · ${when}`);
     if (f.reason === 'time') return a.timeUp ? t('Time ran out on it', '이 문제에서 시간이 끝났어요')
       : a.ms < MISREAD_MS ? t(`Answered in ${(a.ms / 1000).toFixed(1)} s`, `${(a.ms / 1000).toFixed(1)}초 만에 답했어요`)
-      : t('In the retest', '재시험에서');
+      : retest ? t('Answered wrong', '틀렸어요') : t('In the retest', '재시험에서');
     return t('2 reviews before the exam', '시험 전 복습 2번');
   };
 
@@ -85,13 +87,18 @@ export function MockResults({ examName, answered, notReached, timeUp, before, af
 
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 32, gap: 14 }}>
-      <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} style={{ ...typography.title, color: c.ink }}>{t('Mock test done', '모의시험 끝')}</Text>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} style={{ ...typography.title, color: c.ink }}>{retest ? t('Retest done', '재시험 끝') : t('Mock test done', '모의시험 끝')}</Text>
 
       <View style={{ ...glassCard(c), alignItems: 'center', gap: 2 }}>
         <Text style={{ ...textStyle.number, color: c.ink }} maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit>
           {t(`${right} of ${answered.length}`, `${answered.length}개 중 ${right}개`)}
         </Text>
         <Text style={{ ...textStyle.small, color: c.textSecondary }}>{t('right', '정답')}</Text>
+        {retest?.first && (
+          <Text style={[note, { textAlign: 'center', marginTop: 6 }]}>
+            {t(`Mock test: ${retest.first.correct} of ${retest.first.asked} right`, `모의시험: ${retest.first.asked}개 중 ${retest.first.correct}개 정답`)}
+          </Text>
+        )}
         {notReached > 0 && (
           <Text style={[note, { textAlign: 'center', marginTop: 6 }]}>
             {timeUp
@@ -178,7 +185,7 @@ export function MockResults({ examName, answered, notReached, timeUp, before, af
                 </Text>
               </>
             ) : (
-              <Text style={note}>{t('Nothing added to your nights: these wait for the retest.', '밤 공부에 더해지는 건 없어요: 재시험에서 다시 나와요.')}</Text>
+              <Text style={note}>{retest ? t('Nothing added to your nights.', '밤 공부에 더해지는 건 없어요.') : t('Nothing added to your nights: these wait for the retest.', '밤 공부에 더해지는 건 없어요: 재시험에서 다시 나와요.')}</Text>
             )}
           </View>
         </>

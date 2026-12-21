@@ -13,7 +13,9 @@ import { setCourseSetting, getCourseSettings, examSessionSettings } from '../../
 import { allWords, existingWord, getGroups } from '../../../src/lib/groups';
 import { searchWord, examplesFor } from '../../../src/lib/krdict';
 import { growth, markGrowthShown, rememberedCount } from '../../../src/lib/growth';
-import { today, homeworkPart, startHomeworkHref, startWarmupHref, skipQuizMisses, skipWarmup } from '../../../src/lib/today';
+import { today, homeworkPart, startHomeworkHref, startWarmupHref, skipMock, skipQuizMisses, skipWarmup } from '../../../src/lib/today';
+import { buildQuestions, buildRetest, finishMockTest, guessReason, recordMockAnswer, retestPlan, saveFixes, startMockTest } from '../../../src/lib/mock-test';
+import { trickySnapshot } from '../../../src/lib/tricky';
 import { examStatus, forgetExamStatus, windowExam } from '../../../src/lib/exam-status';
 import { projection, restoreBoost, startBoost, stopBoost, tonightGain, setPretendShort } from '../../../src/lib/exam-projection';
 import { addExam, updateExam, suggestExam, suggestQuiz, dayStart, getExam as getExamById } from '../../../src/lib/exams';
@@ -396,6 +398,7 @@ function goTo(next) {
 export function skip(next) {
   if (next.kind === 'quiz') skipQuizMisses(next.examId);
   if (next.kind === 'warmup') skipWarmup(next.examId);
+  skipMock(next); // Not tonight on the mock test / retest
 }
 // Tonight's homework started directly (as from its set's page), whatever Home suggests
 export function homeworkDirect() {
@@ -415,6 +418,49 @@ export function paramsOf(href) {
     return { pathname: u.pathname, ...Object.fromEntries(u.searchParams) };
   }
   return { pathname: href.pathname, ...(href.params ?? {}) };
+}
+
+// ---------- Tonight's mock test or retest: src/app/mock-test.tsx (Start, each answer, then the results' fixes) ----------
+// The bot answers from memory like a card: Repeat = wrong ("I don't know"), Hard = right but slower than 20 s. In the
+// retest's timed round a slow answer runs out of time (a miss).
+export async function mockTest(next, decide) {
+  const e = getExamById(next.examId);
+  if (!e) return null;
+  const retest = next.test === 'retest';
+  const minutes = Number(paramsOf(next.href)?.min) || 10;
+  const plan = retest ? retestPlan(e) : null;
+  const questions = plan ? buildRetest(e, plan) : buildQuestions(e, minutes);
+  if (!questions.length) return null;
+  const before = projection(e, undefined, true)?.score ?? null;
+  const startedAt = Date.now();
+  const endAt = startedAt + minutes * 60_000;
+  const testId = startMockTest(e.id, minutes, before, retest ? 'retest' : 'first');
+  const answered = [];
+  for (const q of questions) {
+    const { choice } = decide(q.word, { mode: 'mock', wave: null, isNew: false });
+    const ms = choice === 'hard' ? 24_000 : choice === 'easy' ? 4_000 : choice === 'okay' ? 7_000 : 9_000;
+    const timedOut = !!q.timed && ms > 20_000;
+    await advance(timedOut ? 20_000 : ms);
+    const right = choice !== 'repeat' && !timedOut;
+    recordMockAnswer(testId, e.id, q, right, timedOut ? 20_000 : ms, right ? (q.kind === 'listen' ? q.word.meaning : q.word.word) : '', null);
+    const timeUp = Date.now() >= endAt;
+    answered.push({ q, right, answer: right ? q.word.meaning : '', ms, timeUp: timeUp || timedOut });
+    if (timeUp) break; // the clock ran out: the question on screen was the last
+  }
+  const after = projection(e, undefined, true)?.score ?? null;
+  finishMockTest(testId, after);
+  const missed = answered.filter((a) => !a.right);
+  const snap = new Map(missed.map((a) => [a.q.word.id, trickySnapshot(a.q.word.id)]));
+  const entries = missed.map((a) => {
+    const g = guessReason(a, startedAt);
+    return { wordId: a.q.word.id, reason: g.reason, guess: g.reason, other: g.other };
+  });
+  saveFixes(testId, e, entries, snap);
+  return {
+    retest, asked: answered.length, correct: answered.length - missed.length, before, after,
+    reasons: entries.reduce((m, x) => ({ ...m, [x.reason]: (m[x.reason] ?? 0) + 1 }), {}),
+    answers: answered.map((a) => ({ id: a.q.word.id, choice: a.right ? (a.ms > 20_000 ? 'hard' : 'okay') : 'repeat' })),
+  };
 }
 
 // review.tsx lettersOff(): how many letters (syllables) apart a typed guess is (copied: it isn't exported)

@@ -110,7 +110,7 @@ export function dayPlan(at: number, withHomework: boolean): DayPlan | null {
   const limits = planLimits({
     nightMin: rest ? rest.min : busy ? getCourseSettings(busy.groupId).busyBudget : s.vocabBudget,
     vocabMin: rest ? 45 : s.vocabBudget, homeworkMin: hw?.minutes ?? 0, kind: rest ? 'rest' : busy ? 'busy' : 'normal',
-    demandSec: { exam: n.exam * sec, tricky: n.tricky * sec, check: n.check * sec, fresh: n.fresh * sec, catchup: late ? late.ids.length * late.secPerWord : 0, early: 0 },
+    demandSec: { exam: n.exam * sec, tricky: n.tricky * sec, check: n.check * sec, fresh: n.fresh * sec, catchup: late ? late.ids.length * late.secPerWord : 0, early: 0, mock: 0 }, // (a mock test isn't foreseen)
     testTomorrow: false, catchupTest: !!late?.testSoon, ahead: !busy && !!coursePlan(b.groupId)?.ahead,
   });
   let min = limits.order.reduce((a, k) => a + limits.plannedMin[k], 0);
@@ -125,7 +125,7 @@ export function dayPlan(at: number, withHomework: boolean): DayPlan | null {
   const block = limits.order.find((k) => limits.plannedMin[k] > 0) ?? null;
   const first: DayPlan['first'] = hw && !(testNext && block === 'exam') ? { kind: 'homework', n: hw.words }
     : block ? { kind: block, n: Math.max(1, Math.min(
-      block === 'catchup' ? late!.ids.length : block === 'early' ? 1 : n[block],
+      block === 'catchup' ? late!.ids.length : block === 'early' || block === 'mock' ? 1 : n[block],
       Math.round((limits.plannedMin[block] * 60) / (block === 'catchup' ? Math.max(1, late!.secPerWord) : sec)))) }
     : extra.words > 0 ? { kind: 'extra', n: extra.words } : null;
   return { min: min <= 0 ? 0 : Math.max(1, Math.round(min)), first };

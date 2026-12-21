@@ -8,6 +8,7 @@ import { applyRating, cardFor, stillLearning, type Choice } from './scheduler';
 import { getCourseSettings } from './course-settings';
 import { dayStart, studyDay } from './day';
 import { deleteFixes, nextDay, plannedFixSec, saveFix, type FixReason } from './mock-fixes';
+import { MOCK_PLAN, questionsIn, takenTest } from './mock-plan';
 import { trickyLimitSec } from './night';
 import { PREP } from './prep';
 import { queueChange } from './sync';
@@ -27,31 +28,9 @@ export const MOCK = {
   writeShare: 0.3,            // the rest is listening
 };
 export type MockMinutes = (typeof MOCK.lengths)[number];
-export const questionsFor = (minutes: number) => Math.round((minutes * 60) / MOCK.secPerQuestion);
+export const questionsFor = questionsIn;
 
-db.execSync(`
-  CREATE TABLE IF NOT EXISTS mock_tests (
-    id TEXT PRIMARY KEY NOT NULL,
-    exam_id TEXT NOT NULL,
-    kind TEXT NOT NULL,              -- 'first' | 'retest' (Part 3)
-    minutes INTEGER NOT NULL,
-    started_at INTEGER NOT NULL,
-    finished_at INTEGER,             -- null = left early (its answers still count)
-    asked INTEGER NOT NULL DEFAULT 0,
-    correct INTEGER NOT NULL DEFAULT 0,
-    score_before REAL,               -- expected score (0–1) when it started
-    score_after REAL                 -- and when it ended
-  );
-  CREATE TABLE IF NOT EXISTS mock_answers (
-    test_id TEXT NOT NULL,
-    word_id TEXT NOT NULL,
-    kind TEXT NOT NULL,              -- 'listen' | 'write'
-    correct INTEGER NOT NULL,
-    ms INTEGER NOT NULL,             -- from the question appearing to the answer
-    answer TEXT,                     -- the meaning picked, or what was typed ('' = I don't know)
-    at INTEGER NOT NULL
-  );
-`);
+// The tables mock_tests / mock_answers are made in mock-plan.ts (Part 3 reads them before this file loads)
 
 // ---------- Which words ----------
 
@@ -75,7 +54,8 @@ const shuffle = <T,>(xs: T[]): T[] => {
 };
 
 // choices = meanings (listening only); choiceIds = the word each meaning belongs to, in the same order
-export type Question = { word: Word; kind: 'listen' | 'write'; choices: string[]; choiceIds: string[] };
+// timed = the retest's timed round (Part 3): the 20 s are a real limit, and time up counts as a miss
+export type Question = { word: Word; kind: 'listen' | 'write'; choices: string[]; choiceIds: string[]; timed?: boolean };
 
 // Phrases (경력을 쌓다) and grammar patterns (-는 반면에) are hard to type from an English meaning: listening only
 const typeable = (w: Word) => !/\s/.test(w.word.trim()) && !w.word.trim().startsWith('-');
@@ -112,10 +92,13 @@ function wrongChoices(w: Word, pool: Word[], inExam: Set<string>): Word[] {
 
 // The test's questions: the weakest `count` words, shuffled; every ~3rd one (30%) is writing
 export function buildQuestions(e: Exam, minutes: number): Question[] {
-  const words = mockWords(e).slice(0, questionsFor(minutes));
+  return questionsFrom(e, shuffle(mockWords(e).slice(0, questionsFor(minutes))));
+}
+
+function questionsFrom(e: Exam, words: Word[]): Question[] {
   const inExam = new Set(examWords(e).map((w) => w.id));
   const pool = allWords();
-  return shuffle(words).map((word, i) => {
+  return words.map((word, i) => {
     const write = Math.floor((i + 1) * MOCK.writeShare) > Math.floor(i * MOCK.writeShare) && typeable(word);
     if (write) return { word, kind: 'write', choices: [], choiceIds: [] };
     const wrong = wrongChoices(word, pool, inExam);
@@ -124,6 +107,55 @@ export function buildQuestions(e: Exam, minutes: number): Question[] {
     const picks = shuffle([word, ...wrong]);
     return { word, kind: 'listen', choices: picks.map((x) => x.meaning), choiceIds: picks.map((x) => x.id) };
   });
+}
+
+// ---------- The retest (Part 3) ----------
+// About 5 minutes, 2 nights before the exam: first the mock test's "ran out of time or misread" words as a timed
+// round, then its other misses, then words studied for the first time after it (late words), then your weakest
+// words to fill it up. No mock test taken = only your weakest words.
+export type RetestPlan = { timed: Word[]; missed: Word[]; late: Word[]; weak: Word[]; first: { asked: number; correct: number } | null };
+
+export function retestPlan(e: Exam): RetestPlan {
+  const pool = mockWords(e); // studied Keep words, weakest first
+  const room = questionsFor(MOCK_PLAN.retestMin);
+  const first = takenTest(e.id, 'first');
+  const out: RetestPlan = { timed: [], missed: [], late: [], weak: [], first: first ? { asked: first.asked, correct: first.correct } : null };
+  const used = new Set<string>();
+  const take = (list: Word[], into: Word[]) => {
+    for (const w of list) {
+      if (used.size >= room) return;
+      if (used.has(w.id)) continue;
+      used.add(w.id);
+      into.push(w);
+    }
+  };
+  if (first) {
+    const byId = new Map(pool.map((w) => [w.id, w] as const));
+    const misses = db.getAllSync<{ word_id: string }>(
+      'SELECT word_id FROM mock_answers WHERE test_id = ? AND correct = 0 GROUP BY word_id ORDER BY MIN(at)', [first.id],
+    ).map((r) => byId.get(r.word_id)).filter((w): w is Word => !!w);
+    const reasons = new Map(db.getAllSync<{ word_id: string; reason: string }>(
+      'SELECT word_id, reason FROM mock_fixes WHERE test_id = ?', [first.id],
+    ).map((r) => [r.word_id, r.reason] as const));
+    take(misses.filter((w) => reasons.get(w.id) === 'time'), out.timed);
+    take(misses.filter((w) => reasons.get(w.id) !== 'time'), out.missed);
+    // Words whose first answer came after the mock test started (they weren't studied yet then)
+    const asked = new Set(db.getAllSync<{ word_id: string }>('SELECT word_id FROM mock_answers WHERE test_id = ?', [first.id]).map((r) => r.word_id));
+    const firstSeen = new Map(db.getAllSync<{ word_id: string; t: number }>(
+      `SELECT word_id, MIN(reviewed_at) AS t FROM review_log WHERE mode != 'quiz' GROUP BY word_id`,
+    ).map((r) => [r.word_id, r.t] as const));
+    take(pool.filter((w) => !asked.has(w.id) && (firstSeen.get(w.id) ?? 0) > first.startedAt), out.late);
+  }
+  take(pool, out.weak);
+  return out;
+}
+
+// The retest's questions: the timed round first, then the rest shuffled
+export function buildRetest(e: Exam, plan: RetestPlan): Question[] {
+  return [
+    ...questionsFrom(e, shuffle(plan.timed)).map((q) => ({ ...q, timed: true })),
+    ...questionsFrom(e, shuffle([...plan.missed, ...plan.late, ...plan.weak])),
+  ];
 }
 
 // ---------- Grading ----------

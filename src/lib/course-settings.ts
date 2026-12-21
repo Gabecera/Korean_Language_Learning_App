@@ -35,6 +35,10 @@ export type CourseSettings = {
   prepQuizzes: boolean;      // also for quizzes (midterms, finals and "other" always)
   quizPrepDays: number;      // a quiz's window (study schedule Batch 3; 0 = no prep for quizzes)
   prepNightBefore: boolean;  // the night before: "Last words" (words learned in the last 4 days, then the longest unseen)
+  // Mock tests (docs/plans/mock-test.md Part 3, lib/mock-plan.ts): a practice test in tonight's plan before an exam
+  mockBig: boolean;          // before midterms and finals
+  mockQuizzes: boolean;      // before unit quizzes
+  mockMinutes: number;       // its length (5 / 10 / 15); the retest is always about 5
   // Adding words (Phase 4)
   defaultTrack: Track;       // the track new words start with
   courseLevel: CourseLevel;  // compared with the dictionary level for "Already know?" / "Quiz only?" hints
@@ -86,6 +90,9 @@ export const COURSE_DEFAULTS: CourseSettings = {
   prepQuizzes: true,
   quizPrepDays: 7,
   prepNightBefore: true,
+  mockBig: true,
+  mockQuizzes: false,
+  mockMinutes: 10,
   defaultTrack: 'keep',
   courseLevel: '중급',
   masteryLearned: true,
@@ -124,6 +131,7 @@ export const LIMITS = {
   busyBudget: { min: 10, max: 45, step: 5 },
   busyNights: { min: 0, max: 3, step: 1 },
   catchUpMin: { min: 15, max: 120, step: 15 },
+  mockMinutes: { min: 5, max: 15, step: 5 },
 } as const;
 
 type NumberKey = keyof typeof LIMITS;
@@ -147,7 +155,8 @@ function clean<K extends keyof CourseSettings>(key: K, value: unknown): CourseSe
     return (Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback) as CourseSettings[K];
   }
   if (key === 'easyFirstFinishes' || key === 'examWeakestFirst' || key === 'examChangesSchedule'
-    || key === 'prepQuizzes' || key === 'prepNightBefore' || key === 'masteryLearned' || key === 'masteryPrep' || key === 'weekendCatchUp' || key === 'writingTricky' || key === 'pauseOthers') return (typeof value === 'boolean' ? value : fallback) as CourseSettings[K];
+    || key === 'prepQuizzes' || key === 'prepNightBefore' || key === 'masteryLearned' || key === 'masteryPrep' || key === 'weekendCatchUp' || key === 'writingTricky' || key === 'pauseOthers'
+    || key === 'mockBig' || key === 'mockQuizzes') return (typeof value === 'boolean' ? value : fallback) as CourseSettings[K];
   if (key === 'tonightCard') return (['any', 'quiz', 'off'].includes(value as string) ? value : fallback) as CourseSettings[K];
   if (key === 'finalCovers') return (['all', 'last'].includes(value as string) ? value : fallback) as CourseSettings[K];
   if (key === 'defaultTrack') return (['keep', 'quiz', 'known'].includes(value as string) ? value : fallback) as CourseSettings[K];

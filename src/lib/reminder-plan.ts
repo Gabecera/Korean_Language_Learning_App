@@ -116,6 +116,7 @@ function firstWords({ kind, n }: { kind: BlockKind; n: number }): string {
     case 'check': return t(`${n} quick ${w}`, `빠른 확인 단어 ${n}개`);
     case 'early': return t(`${n} ${w} for your trip`, `여행 전에 볼 단어 ${n}개`);
     case 'extra': return t(`${n} extra ${w}`, `추가 단어 ${n}개`);
+    case 'mock': return t('a short practice test', '짧은 모의시험');
     case 'fresh': return t(`${n} ${w} to keep fresh`, `기억 유지 단어 ${n}개`);
   }
 }

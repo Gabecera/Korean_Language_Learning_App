@@ -18,7 +18,7 @@ import { t } from '../lib/i18n';
 import { homeMakeupLine } from '../lib/makeup';
 import { nav } from '../lib/nav';
 import { blockKey, shortNightToday } from '../lib/night';
-import { nextBlock, nextHref, nextLabel, today } from '../lib/today';
+import { nextBlock, nextHref, nextLabel, skipMock, today } from '../lib/today';
 import { trickyToUseTonight } from '../lib/use-tricky';
 import { getSet } from '../lib/user-words';
 import { Text } from '@/components/ui/text';
@@ -68,7 +68,9 @@ export default function TonightScreen() {
             {blocks.map((b, i) => {
               const isNow = b === now;
               // Another homework set can wait after one is done tonight: its row is ✓, and Continue opens the next set
-              const unit = b.kind === 'homework' ? (b.left === 1 ? t('word', '단어') : t('words', '단어')) : b.left === 1 ? t('card', '카드') : t('cards', '카드');
+              const unit = b.kind === 'homework' ? (b.left === 1 ? t('word', '단어') : t('words', '단어'))
+                : b.kind === 'mock' ? (b.left === 1 ? t('question', '문제') : t('questions', '문제'))
+                : b.left === 1 ? t('card', '카드') : t('cards', '카드');
               const set = b.kind === 'homework' && !b.done && hw ? hw.title + (hw.examLabel ? ` · ${hw.examLabel}` : '') : null;
               return (
                 <Fragment key={blockKey(b)}>
@@ -115,6 +117,11 @@ export default function TonightScreen() {
             {/* Not one of the blocks (new words, a warm-up, marking missed words): say what it is first */}
             {!now && <Text style={{ ...textStyle.small, color: c.textSecondary, textAlign: 'center' }}>{step.title} · {step.detail}</Text>}
             <GlowButton label={nextLabel(step, td.night)} icon={step.kind === 'quiz' ? undefined : step.kind === 'start' ? 'plus' : 'play.fill'} size="lg" onPress={go} />
+            {step.kind === 'mock' && (
+              <Pressable onPress={() => { skipMock(step); setData(load()); }} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 4 }}>
+                <Text style={{ ...textStyle.small, color: c.textSecondary }}>{step.skip}</Text>
+              </Pressable>
+            )}
           </View>
         )}
         {/* No tricky cards due tonight, so no Tricky row to put it under: its own small section, optional */}

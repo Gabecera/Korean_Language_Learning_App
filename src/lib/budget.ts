@@ -15,6 +15,7 @@ import { capsFor, homeworkMinutes, type Limits } from './night';
 import { coursePlan } from './course-plan';
 import { firstNightBack } from './comeback';
 import { courseState, restNight, tonightWords, type RestNight } from './course-state';
+import { mockTonight } from './mock-plan';
 
 // Vocab time budget (review waves Part 3): each course's "Vocab time a day" (default 45 min)
 // covers tonight's homework + Today's review waves 1–3. Today's review uses the budget of the
@@ -87,9 +88,15 @@ export function todaysWaves(allWords: Word[]) {
   const b = tonightBudget();
   const hold = heldForMakeup();
   const night: { limits: Limits | null } = { limits: null };
+  const kind = b.rest ? 'rest' : b.busy ? 'busy' : firstNightBack() ? 'comeback' : 'normal';
+  // The mock test or its retest (mock test Part 3, lib/mock-plan.ts): a normal night only. The mock test's night
+  // has no Exam words block: the test takes its place (prep spreads those words over the nights left)
+  const mock = kind === 'normal' ? mockTonight() : null;
+  const noExamWords = mock?.kind === 'first';
   const caps = capsFor({
     nightMin: b.budgetMin, vocabMin: b.vocabMin, homeworkMin: b.rest ? 0 : homeworkMinutes(), secPerCard: b.secPerCard,
-    kind: () => (b.rest ? 'rest' : b.busy ? 'busy' : firstNightBack() ? 'comeback' : 'normal'),
+    kind: () => kind,
+    mock: () => (mock ? mock.minutes * 60 : 0),
     catchup: catchupDemand, // late homework's words (Batch 4)
     early: earlyDemand, // words due during a trip, the nights before it (Batch 5)
     ahead: !b.busy && !!coursePlan(b.groupId)?.ahead, // 2 good real grades in a row (Batch 6)
@@ -99,7 +106,7 @@ export function todaysWaves(allWords: Word[]) {
     wholePile: true,
     hold,
     caps,
-    exam: () => ({ ids: prepLeftToday().map((i) => i.id) }),
+    exam: () => ({ ids: noExamWords ? [] : prepLeftToday().map((i) => i.id) }),
   });
-  return { ...w, budget: b, limits: night.limits };
+  return { ...w, budget: b, limits: night.limits, mock };
 }

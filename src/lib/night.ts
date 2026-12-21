@@ -18,12 +18,14 @@ import type { RequiredWave } from './waves';
 // A review block's limit is real: review.tsx closes a block once its time tonight reaches the limit
 // (closeBlock), and the cards left wait for tomorrow.
 
-export type BlockKind = 'homework' | 'catchup' | 'early' | 'exam' | 'tricky' | 'check' | 'fresh' | 'extra';
+export type BlockKind = 'homework' | 'catchup' | 'early' | 'exam' | 'mock' | 'tricky' | 'check' | 'fresh' | 'extra';
 type ReviewKind = Exclude<BlockKind, 'homework' | 'extra'>; // extra = the planner's minutes (extra-plan.ts): no limit to work out
 
 // Limits in minutes for a 45-minute night; they scale with the course's Vocab time
 const NIGHT = 45;
-const BASE: Record<ReviewKind, number> = { exam: 10, tricky: 10, check: 3, fresh: 7, catchup: 5, early: 5 };
+const BASE: Record<ReviewKind, number> = { exam: 10, mock: 0, tricky: 10, check: 3, fresh: 7, catchup: 5, early: 5 };
+// The mock test (docs/plans/mock-test.md Part 3, lib/mock-plan.ts): its own minutes, not scaled and never given up to
+// homework. The night of the mock test it takes the Exam words block's place; the retest night it comes after it.
 export const AHEAD = { fresh: 4, tricky: 7 }; // when the course is ahead (study schedule Batch 6)
 const TRICKY_MAX = 10;                 // Tricky never goes over this, even with minutes passed on
 const TEST_TOMORROW_EXAM_MIN = 5;      // homework fills the night but there's a test tomorrow
@@ -31,7 +33,7 @@ const CATCHUP_TEST_MIN = 10;           // Catch-up's limit when a test within 3 
 // When homework is long, the reviews give up their minutes in this order
 const GIVE_UP: ReviewKind[] = ['fresh', 'check', 'early', 'catchup', 'tricky', 'exam'];
 
-export const WAVE_OF: Record<ReviewKind, RequiredWave | null> = { exam: 0, tricky: 1, check: 2, fresh: 3, catchup: null, early: null };
+export const WAVE_OF: Record<ReviewKind, RequiredWave | null> = { exam: 0, mock: null, tricky: 1, check: 2, fresh: 3, catchup: null, early: null };
 const KIND_OF: Record<RequiredWave, ReviewKind> = { 0: 'exam', 1: 'tricky', 2: 'check', 3: 'fresh' };
 
 export const BLOCK_NAMES: Record<BlockKind, string> = {
@@ -39,6 +41,7 @@ export const BLOCK_NAMES: Record<BlockKind, string> = {
   catchup: t('Catch-up', '밀린 단어'),
   early: t('Early words', '미리 할 단어'),
   exam: t('Exam words', '시험 단어'),
+  mock: t('Mock test', '모의시험'),
   tricky: t('Tricky', '어려운 단어'),
   check: t('Quick check', '빠른 확인'),
   fresh: t('Words to keep fresh', '기억 유지'),
@@ -153,27 +156,28 @@ export function planLimits(o: {
 }): Limits {
   const scale = o.vocabMin / NIGHT;
   const hasExam = o.demandSec.exam > 0;
+  const mock: ReviewKind[] = o.demandSec.mock > 0 ? ['mock'] : [];
   // Normal: Catch-up after Tricky (a short night still gets its most-missed words). Busy night: homework, exam
   // words, Tricky, then stop. Back after 2+ days: Catch-up first (Batch 4). Early words before a trip (Batch 5):
   // after Tricky on a normal night only
   const order: ReviewKind[] = o.kind === 'normal'
-    ? [...(hasExam ? ['exam' as const] : []), 'tricky', 'early', 'catchup', 'check', 'fresh']
+    ? [...(hasExam ? ['exam' as const] : []), ...mock, 'tricky', 'early', 'catchup', 'check', 'fresh']
     : o.kind === 'comeback' ? ['catchup', 'exam', 'tricky']
     // Rest night (Batch 8: every course on a break or over): nightMin is the few minutes allowed; the long-homework
     // cut below trims the blocks to it (Keep fresh first), and unused minutes pass on
     : o.kind === 'rest' ? [...(hasExam ? ['exam' as const] : []), 'tricky', 'check', 'fresh']
     : ['exam', 'tricky'];
-  const lim: Record<ReviewKind, number> = { exam: 0, tricky: 0, check: 0, fresh: 0, catchup: 0, early: 0 };
+  const lim: Record<ReviewKind, number> = { exam: 0, mock: 0, tricky: 0, check: 0, fresh: 0, catchup: 0, early: 0 };
   // Ahead (study schedule Batch 6, course-plan.ts: the last 2 real grades at or above the target): Keep fresh and
   // Tricky get less. Exam words, Catch-up and Early words never do.
-  const base = (k: ReviewKind) => (k === 'catchup' && o.catchupTest ? CATCHUP_TEST_MIN : o.ahead && k in AHEAD ? AHEAD[k as 'fresh' | 'tricky'] : BASE[k]);
+  const base = (k: ReviewKind) => (k === 'mock' ? o.demandSec.mock / 60 : k === 'catchup' && o.catchupTest ? CATCHUP_TEST_MIN : o.ahead && k in AHEAD ? AHEAD[k as 'fresh' | 'tricky'] : BASE[k]);
   for (const k of order) lim[k] = base(k) * scale;
   let avail = Math.max(0, o.nightMin - o.homeworkMin);
   if (avail <= 0) {
     // Homework fills the night: no reviews, except a few exam words before a test
-    for (const k of order) lim[k] = 0;
+    for (const k of order) lim[k] = k === 'mock' ? lim[k] : 0;
     if (o.testTomorrow) lim.exam = TEST_TOMORROW_EXAM_MIN * scale;
-    avail = lim.exam;
+    avail = lim.exam + lim.mock;
   }
   // Long homework: the reviews give up minutes, Keep fresh first
   let over = order.reduce((a, k) => a + lim[k], 0) - avail;
@@ -185,9 +189,14 @@ export function planLimits(o: {
   }
   // Minutes a block doesn't need pass to the next one (Tricky never over its maximum)
   const limitMin = { ...lim };
-  const plannedMin: Record<ReviewKind, number> = { exam: 0, tricky: 0, check: 0, fresh: 0, catchup: 0, early: 0 };
+  const plannedMin: Record<ReviewKind, number> = { exam: 0, mock: 0, tricky: 0, check: 0, fresh: 0, catchup: 0, early: 0 };
   let carry = 0;
   for (const k of order) {
+    if (k === 'mock') {
+      // Its own minutes: it neither takes the minutes passed on nor passes any
+      limitMin.mock = plannedMin.mock = lim.mock;
+      continue;
+    }
     const room = lim[k] + carry;
     const cap = k === 'tricky' ? Math.min(room, TRICKY_MAX * scale) : room;
     const need = o.demandSec[k] / 60;
@@ -204,17 +213,19 @@ export function capsFor(o: {
   nightMin: number; vocabMin: number; homeworkMin: number; kind: () => NightKind; secPerCard: number;
   catchup?: () => { sec: number; testSoon: boolean };
   early?: () => number;
+  mock?: () => number;
   ahead?: boolean;
 }, out: { limits: Limits | null }) {
   return (demand: Record<RequiredWave, number>): Partial<Record<RequiredWave, number>> => {
     const spent = blockSpentSec();
     const closed = closedWaves();
     const sec = Math.max(1, o.secPerCard);
-    const demandSec: Record<ReviewKind, number> = { exam: 0, tricky: 0, check: 0, fresh: 0, catchup: 0, early: 0 };
+    const demandSec: Record<ReviewKind, number> = { exam: 0, mock: 0, tricky: 0, check: 0, fresh: 0, catchup: 0, early: 0 };
     for (const w of [0, 1, 2, 3] as const) demandSec[KIND_OF[w]] = spent[w] + demand[w] * sec;
     const cu = o.catchup?.() ?? { sec: 0, testSoon: false };
     demandSec.catchup = cu.sec;
     demandSec.early = o.early?.() ?? 0;
+    demandSec.mock = o.mock?.() ?? 0;
     const limits = planLimits({
       nightMin: o.nightMin, vocabMin: o.vocabMin, homeworkMin: o.homeworkMin, kind: o.kind(), demandSec,
       testTomorrow: testTomorrow(), catchupTest: cu.testSoon, ahead: o.ahead,
@@ -232,7 +243,7 @@ export function capsFor(o: {
 // ---------- Tonight's blocks ----------
 export type Block = {
   kind: BlockKind;
-  exam?: string;               // extra words: the exam they're for (one block per exam)
+  exam?: string;               // extra words / mock test: the exam they're for (one block per exam)
   wave: RequiredWave | null;   // the review wave (null = homework / catch-up / early / extra words)
   name: string;
   cards: number;               // done tonight + still to do
@@ -259,6 +270,7 @@ export function nightPlan(o: {
   catchup?: { cards: number; left: number; minutes: number; spentSec: number; done: boolean } | null;
   early?: { cards: number; left: number; minutes: number; spentSec: number; done: boolean } | null;
   extra?: { exam: string; name: string; cards: number; left: number; minutes: number; spentSec: number; done: boolean }[];
+  mock?: { exam: string; name: string; questions: number; minutes: number; done: boolean } | null;
 }): NightPlan {
   const spent = blockSpentSec();
   const closed = closedWaves();
@@ -266,6 +278,17 @@ export function nightPlan(o: {
   const order = o.limits?.order ?? ['tricky', 'check', 'fresh'];
   for (const k of order) {
     const w = WAVE_OF[k];
+    if (k === 'mock') {
+      // The mock test or its retest (lib/mock-plan.ts): cards = its questions
+      const m = o.mock;
+      if (m) {
+        reviews.push({
+          kind: 'mock', exam: m.exam, wave: null, name: m.name, cards: m.questions, left: m.done ? 0 : m.questions, minutes: Math.max(1, m.minutes),
+          spentMin: m.done ? m.minutes : 0, limitMin: m.minutes, done: m.done, closed: false,
+        });
+      }
+      continue;
+    }
     if (w === null) {
       // Catch-up (Batch 4, lib/catchup.ts): a homework-style pile, its time from the session. Early words
       // (Batch 5, lib/early.ts): tonight's share of the words due during a trip

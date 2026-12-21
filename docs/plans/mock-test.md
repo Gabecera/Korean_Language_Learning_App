@@ -65,11 +65,33 @@ goes into review blocks inside the night's limits (night.ts), never into homewor
   can read it): test, word, exam, reason, guess, other word, planned day, saved at. Learn-again cards stop once
   the exam is over.
 
-## Part 3: when it's offered + the retest (not built)
+## Part 3: when it comes + the retest (built Dec 21)
 
-- A midterm / final 6–8 days away with studied words: one optional row on the Tonight screen and the exam
-  page ("Mock test · 10 min"); never in tonight's plan, never on Home's Next card.
-- Retest 2–3 days before: the missed words of the first test (the `time` ones as a timed round) + a fresh sample, same length choice; results
-  compare with the first test ("18 of 30 → 25 of 30").
-- `mock_tests.kind = 'retest'`; at most one of each per exam (Redo stays in the ••• menu).
-- Simulator: bots take both; check that the expected grade moves no more than normal prep would.
+Gabe's choices (they replace the first draft, which kept it out of tonight's plan): it's one of tonight's blocks.
+
+- **When** (`src/lib/mock-plan.ts`, `mockTonight()`; one test a night, nearest exam first, paused courses none):
+  - Mock test: from 7 nights before a dated midterm or final (4 before a unit quiz, when that's on) with 5+ studied
+    words. That night it **replaces the Exam words block** (budget.ts passes prep no words; prep spreads them over
+    the nights left). Its minutes = the course's length (5 / 10 / 15).
+  - Retest: 2 nights before; 3 when the night 2 before already holds a night's worth of homework (a textbook
+    course's planned set, or a set made for that day: `homeworkMinOn`). About 5 minutes, after Exam words. Never
+    the same night as the mock test.
+  - Normal nights only (busy, comeback and rest nights have no mock block).
+- **Tonight's plan** (night.ts kind `mock`, wave null): fixed minutes, not scaled by Vocab time, never given up to
+  homework (the other blocks give up theirs first). `today().finished` waits for it (the streak doesn't). Done
+  tonight = a ✓ row with the minutes it took (`takenTest`).
+- **Home / Tonight**: rows "Mock test · 10 min" / "Retest · 5 min", Next step kind `mock` ("Midterm mock test ·
+  About 30 questions · 10 min"), Continue → `/mock-test?exam=&kind=first|retest&min=`. "Not tonight" (`skipMock`,
+  localStorage `mock.<exam>`) = the next night; the mock test never later than 3 nights before, the retest never
+  later than the night before; past that it's skipped. No "Only 5 minutes" on it.
+- **Skipping** never marks anything: no red, no missed line. The retest then asks your weakest words.
+- **The retest** (`retestPlan` / `buildRetest` in mock-test.ts), up to 15 questions: the mock test's "ran out of
+  time or misread" misses as a **timed round** first (a real 20 s limit, time up = a miss with reason `time`), then
+  its other misses, then late words (studied for the first time after the mock test), then weakest words. Start
+  screen "WHAT'S IN IT" lists the parts; results show "Mock test: 18 of 30 right" under the score.
+- **Course settings → MOCK TESTS FOR**: Midterm & final (on), Unit quizzes (off), Length 5 / 10 / 15 (10)
+  (`mockBig`, `mockQuizzes`, `mockMinutes`; per course, backed up with the other course settings).
+- **Simulator**: bots take tonight's mock block as often as an exam-day warm-up (`persona.optional.warmup`), else
+  Not tonight (`screen.mockTest`, `batch6.mocks` in the run's JSON, diary kind `mock`). Not done yet: a check that
+  the expected grade moves no more than normal prep would.
+- Not built: Redo in a ••• menu, a row on the exam page.

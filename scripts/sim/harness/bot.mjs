@@ -550,6 +550,7 @@ const breakLog = [];     // Batch 8: school breaks added { from, to }
 const goalLog = [];     // Batch 6: target questions seen { date, exam, text, canAdd, yes }
 const planLines = [];   // Batch 6: Home's "Words come back a little sooner…" lines { date, text }
 const knownLeftLog = []; // Batch 6: missed quiz words still "I know it" after marking (should be 0)
+const mockLog = [];   // Mock test Part 3: tests taken { date, exam, retest, asked, correct, before, after, reasons }
 const shortLog = [];  // Batch 5: Only 5 minutes sessions { date, kind, minutes, answers, ended, hwLeft, streak }
 const tripLog = [];   // Batch 5: Rosa's planned trip { added, from, to, early: [{ date, words }], dueDuring, reviewedEarly, backPile }
 const cramLog = [];   // { exam, date, minutes, before, after, counted: [before, after], answers }
@@ -775,6 +776,20 @@ async function session(minutes, date, life = { cramFor: [] }) {
         note('missed-homework', `Skipped the homework for ${hw?.title ?? 'a set'}.`);
         break;
       }
+    } else if (next.kind === 'mock') {
+      // Mock test Part 3: tonight's mock test or retest. Bots take it about as often as an exam-day warm-up;
+      // otherwise Not tonight (on its last night that skips it, and the retest asks the weakest words instead)
+      const name = getExam(next.examId)?.name;
+      const r = habit('mock')() < persona.optional.warmup ? await screen.mockTest(next, decide) : null;
+      if (r) {
+        answers.push(...r.answers);
+        mockLog.push({ date, exam: name, ...r, answers: undefined });
+        note('mock', `${r.retest ? 'Retest' : 'Mock test'} for ${name}: ${r.correct} of ${r.asked} right; expected ${pct(r.before ?? 0)} → ${pct(r.after ?? 0)}.`);
+      } else {
+        screen.skip(next);
+        note('mock', `Not tonight: the ${next.test === 'retest' ? 'retest' : 'mock test'} for ${name}.`);
+      }
+      continue;
     } else if (next.kind === 'wave' || next.kind === 'catchup' || next.kind === 'early' || next.kind === 'extra') params = screen.go(next, life.fiveMin);
     else if (next.kind === 'new') params = screen.go(next);
     else throw new Error(`Home offered "${next.kind}", which the simulator can't do yet`);
@@ -990,7 +1005,7 @@ function reportData(left, sync) {
     streakKeys: keys, timings, homeOffers, sets,
     batch6: {
       plans: planResults(),
-      examMoves, homeworkStarts: screen.homeworkStarts, makeups: makeupLog, shorts: shortLog, goalAsks: goalLog, planLines, courseEnds: courseEndLog, breaks: breakLog, goalFixes: goalFixLog, knownLeft: knownLeftLog, trip: tripLog.map(({ dueIds, ...x }) => ({ ...x, dueDuring: dueIds.length })), crams: cramLog.map(({ words, measured, ...c }) => c), cramFollowUp: cramFollowUp(), boostNights, weekLines,
+      examMoves, homeworkStarts: screen.homeworkStarts, makeups: makeupLog, shorts: shortLog, mocks: mockLog, goalAsks: goalLog, planLines, courseEnds: courseEndLog, breaks: breakLog, goalFixes: goalFixLog, knownLeft: knownLeftLog, trip: tripLog.map(({ dueIds, ...x }) => ({ ...x, dueDuring: dueIds.length })), crams: cramLog.map(({ words, measured, ...c }) => c), cramFollowUp: cramFollowUp(), boostNights, weekLines,
       madeUp: db.getAllSync('SELECT day FROM streak_days WHERE made_up = 1 ORDER BY day').map((r) => new Date(r.day).toISOString().slice(0, 10)),
     },
     errors, syncQueueLeft: left, sync,

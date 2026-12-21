@@ -8,6 +8,7 @@ import { BLOCK_NAMES, nightPlan, shortNightToday, type Block, type NightPlan } f
 import { catchupTonight, catchupWords, startCatchupHref } from './catchup';
 import { AHEAD_MIN, aheadIds, earlyLeft, earlyTonight } from './early';
 import { extraTonight } from './extra-plan';
+import { mockName, mockNotTonight, type MockKind } from './mock-plan';
 import { homeworkDoneToday, startSession, tonight, unitWords } from './homework';
 import { daysUntil, examHappenedAt, examWords, getExam, listExams, scopeLabel, type Exam } from './exams';
 import { forgetProjections, goalQuestion, projection, type GoalAsk } from './exam-projection';
@@ -82,6 +83,8 @@ export function startHomeworkHref(): Href | null {
 // Both have a quiet skip link (`skip`).
 export type NextStep =
   | { kind: 'quiz' | 'warmup'; title: string; detail: string; button: string; href: Href; examId: string; skip: string }
+  // The mock test or its retest (mock test Part 3): one of tonight's blocks, with a quiet Not tonight (`skip`)
+  | { kind: 'mock'; title: string; detail: string; button: string; href: Href; examId: string; skip: string; test: MockKind; examDate: number }
   | { kind: 'homework' | 'wave' | 'catchup' | 'early' | 'extra' | 'new' | 'start'; title: string; detail: string; button: string; href: Href; also?: { label: string; short: string; href: Href } }
   | { kind: 'done' };
 
@@ -113,6 +116,7 @@ export function nextBlock(next: NextStep, night: NightPlan): Block | null {
   const { kind } = next;
   if (kind === 'homework' || kind === 'catchup' || kind === 'early') return night.blocks.find((b) => b.kind === kind) ?? null;
   if (kind === 'extra') return night.blocks.find((b) => b.kind === 'extra' && !b.done) ?? null;
+  if (kind === 'mock') return night.blocks.find((b) => b.kind === 'mock') ?? null;
   return kind === 'wave' ? (night.blocks.find((b) => !b.done && b.wave !== null) ?? null) : null;
 }
 // The button's text: "Continue: Tricky", or the step's own ("Add words", "Mark missed words")
@@ -234,6 +238,12 @@ function warmupExam(): Exam | null {
   }
   return best?.e ?? null;
 }
+// Not tonight on the mock test or its retest: the next night, or not at all when that's too close to the exam
+// (nothing turns red: the retest then asks your weakest words)
+export function skipMock(next: NextStep) {
+  if (next.kind === 'mock') mockNotTonight(next.examId, next.test, next.examDate);
+}
+
 // Start the warm-up: an exam review of the 10 shakiest words (made only when you tap)
 export function startWarmupHref(examId: string): Href | null {
   const e = getExam(examId);
@@ -299,10 +309,12 @@ export function today(): Today {
     catchup: cu,
     early: ea,
     extra: extra.map((x) => ({ ...x, exam: x.exam.id, name: t(`Extra for ${examTitle(x.exam)}`, `${examTitle(x.exam)} 추가`) })),
+    mock: waves.mock ? { exam: waves.mock.exam.id, name: mockName(waves.mock.kind), questions: waves.mock.questions, minutes: waves.mock.minutes, done: waves.mock.done } : null,
   });
   const cuBlock = night.blocks.find((b) => b.kind === 'catchup') ?? null;
   const eaBlock = night.blocks.find((b) => b.kind === 'early') ?? null;
   const extraLeft = night.blocks.filter((b) => b.kind === 'extra').reduce((a, b) => a + b.left, 0);
+  const mockBlock = night.blocks.find((b) => b.kind === 'mock') ?? null;
   const meter: MeterPart[] = night.blocks
     .filter((b) => b.wave !== null)
     .map((b) => ({ wave: b.wave as RequiredWave, cards: b.cards, left: b.left, minutes: b.minutes, done: b.done }));
@@ -374,6 +386,19 @@ export function today(): Today {
             detail: t(`${b.left} ${b.left === 1 ? 'word' : 'words'} due while you're away · about ${b.minutes} min`,
               `자리 비울 때 나올 단어 ${b.left}개 · 약 ${b.minutes}분`),
             button: t('Continue', '계속하기'), href: { pathname: '/review', params: { group: 'all', mode: 'early' } },
+          };
+        }
+      } else if (b.kind === 'mock') {
+        const m = waves.mock;
+        if (!b.done && m) {
+          const name = examTitle(m.exam);
+          return {
+            kind: 'mock', examId: m.exam.id, test: m.kind, examDate: m.exam.date!,
+            title: m.kind === 'first' ? t(`Next: ${name.toLowerCase()} mock test`, `${name} 모의시험`) : t(`Next: ${name.toLowerCase()} retest`, `${name} 재시험`),
+            detail: t(`About ${m.questions} questions · ${m.minutes} min`, `약 ${m.questions}문제 · ${m.minutes}분`),
+            button: t('Continue', '계속하기'),
+            href: { pathname: '/mock-test', params: { exam: m.exam.id, kind: m.kind, min: String(m.minutes) } },
+            skip: t('Not tonight', '오늘은 말고'),
           };
         }
       } else if (b.kind === 'extra') {
@@ -467,6 +492,7 @@ export function today(): Today {
 
   // (homework by the scene's part, not by the Next card: an exam's missed words or warm-up can stand in front of it)
   const finished = wavesDone === meter.length && (!hwPart || hwPart.done) && !(cuBlock && !cuBlock.done) && !(eaBlock && !eaBlock.done) && extraLeft === 0
+    && !(mockBlock && !mockBlock.done)
     && (meter.length > 0 || hwToday || next.kind === 'done');
   const toDo: Left[] = [];
   if (hw) toDo.push({ homework: true, another: hwToday });

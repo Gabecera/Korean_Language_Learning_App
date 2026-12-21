@@ -12,7 +12,7 @@ import { growth } from '../../lib/growth';
 import { prefetchHanja } from '../../lib/hanja';
 import { prepareMasteryClips } from '../../lib/mastery';
 import { nav } from '../../lib/nav';
-import { homeOptional, nextHref, skipQuizMisses, skipWarmup, today, type Today } from '../../lib/today';
+import { homeOptional, nextHref, skipMock, skipQuizMisses, skipWarmup, today, type Today } from '../../lib/today';
 import { tomorrowMinutes } from '../../lib/tonight-summary';
 import { earnedGear, examHeadingShort } from '../../lib/exam-projection';
 import { examStatus } from '../../lib/exam-status';
@@ -114,6 +114,7 @@ export default function HomeScreen() {
   function skip() {
     if (next.kind === 'quiz') skipQuizMisses(next.examId);
     if (next.kind === 'warmup') skipWarmup(next.examId);
+    skipMock(next);
     refresh();
   }
 

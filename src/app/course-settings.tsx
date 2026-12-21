@@ -312,6 +312,31 @@ export default function CourseSettingsScreen() {
         <Text style={note}>{tr('What + Add exam → Final picks to start with. A new Midterm starts with the first book. You can change the units of any exam.', '시험 추가 → 기말고사를 고를 때 처음 정해지는 범위예요. 새 중간고사는 첫 교재로 시작해요. 어떤 시험이든 단원은 바꿀 수 있어요.')}</Text>
       </View>
 
+      {/* Mock test Part 3 (lib/mock-plan.ts) */}
+      <Text style={label}>{tr('MOCK TESTS FOR', '모의시험')}</Text>
+      <View style={card}>
+        <View style={row}>
+          <Text style={name}>{tr('Midterm & final', '중간고사와 기말고사')}</Text>
+          <Switch value={s.mockBig} onValueChange={(v) => change('mockBig', v)} accessibilityLabel={tr('Mock tests for midterms and finals', '중간고사와 기말고사 모의시험')} />
+        </View>
+        {line}
+        <View style={row}>
+          <Text style={name}>{tr('Unit quizzes', '단원 퀴즈')}</Text>
+          <Switch value={s.mockQuizzes} onValueChange={(v) => change('mockQuizzes', v)} accessibilityLabel={tr('Mock tests for unit quizzes', '단원 퀴즈 모의시험')} />
+        </View>
+        {(s.mockBig || s.mockQuizzes) && (
+          <>
+            {line}
+            <Text style={name}>{tr('Length', '시간')}</Text>
+            {choices('mockMinutes', [5, 10, 15].map((m) => ({ value: m, label: tr(`${m} min`, `${m}분`) })))}
+          </>
+        )}
+        <Text style={note}>
+          {tr(`A practice test comes in tonight's plan a week before (4 nights before a quiz), in place of that night's Exam words. A 5-minute retest 2 nights before goes over what you missed. Not tonight moves either to the next night.`,
+            `시험 일주일 전(퀴즈는 4일 전)에 오늘 밤 할 일에 모의시험이 들어가요. 그날은 시험 단어 대신이에요. 시험 이틀 전에는 틀린 단어를 다시 보는 5분 재시험이 있어요. "오늘은 말고"를 누르면 다음 날로 넘어가요.`)}
+        </Text>
+      </View>
+
       <Text style={label}>{tr('EXAM REVIEW', '시험 복습')}</Text>
       <View style={card}>
         <View style={row}>
