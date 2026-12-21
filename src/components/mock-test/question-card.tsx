@@ -97,7 +97,9 @@ export function QuestionCard({ q, feedback, playing, onPlay, onAnswer, onNext, l
       <View style={{ ...glassCard(c), alignItems: 'center', paddingVertical: 24 }}>
         <Text style={{ ...textStyle.heading, color: c.ink, textAlign: 'center' }} maxFontSizeMultiplier={1.3}>{q.word.meaning}</Text>
       </View>
-      <TextInput value={typed} onChangeText={setTyped} editable={!answered} autoFocus autoCorrect={false} autoCapitalize="none"
+      {/* Not controlled (no value): the clock redraws this screen twice a second, and setting value again while the
+          Korean keyboard is still building a syllable splits it into letters (ㅂ ㅏ ㅇ instead of 방) */}
+      <TextInput onChangeText={setTyped} editable={!answered} autoFocus autoCorrect={false} autoCapitalize="none"
         spellCheck={false} returnKeyType="done" onSubmitEditing={check} placeholder={t('Type the Korean word', '한국어 단어를 입력하세요')}
         placeholderTextColor={c.muted} style={glassInput(c)} accessibilityLabel={t('Your answer', '내 답')} />
       {!answered && (
