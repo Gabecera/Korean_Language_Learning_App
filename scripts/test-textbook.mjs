@@ -649,6 +649,33 @@ async function rules() {
     assert.deepEqual(examDates(app, g), before);
   });
 
+  test('Add all words now: every set at once on its own class day, homework one a night, never new words, dates stay', async () => {
+    const app = await fresh();
+    const g = app.textbook.startTextbook(MINI, '2026-12-21').groupId;
+    home(app, '2026-12-21');
+    const before = examDates(app, g);
+    assert.equal(app.textbook.addAllSets(g), 4, 'sets 2–3 of unit One and both sets of unit Two');
+    assert.deepEqual(added(app, g).map((d) => d.on_date), ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-30', '2026-12-31']);
+    assert.equal(app.groups.getGroups().find((x) => x.id === g)?.words.length, 8, 'all 8 words are in');
+    assert.deepEqual(examDates(app, g), before, 'exam dates stay');
+    assert.equal(app.textbook.addAllSets(g), 0, 'twice adds nothing');
+    const ids = (setId) => app.homework.unitWords(g, setId).map((w) => w.id);
+    const later = added(app, g).slice(1).flatMap((d) => ids(d.set_id));
+    assert.ok(!newIds(app).some((id) => later.includes(id)), 'later sets are never tonight’s new words');
+    assert.equal(app.homework.tonight()?.unitId, added(app, g)[0].set_id, 'tonight’s homework = set 1');
+    assert.equal(app.homework.lateHomework().length, 0);
+    doHomework(app, g, added(app, g)[0].set_id);
+    // Its night: set 2 is homework
+    home(app, '2026-12-22');
+    assert.equal(app.homework.tonight()?.unitId, added(app, g)[1].set_id);
+    // Skip a night: set 2 turns late, set 3 is homework, nothing moves
+    home(app, '2026-12-23');
+    assert.equal(app.homework.tonight()?.unitId, added(app, g)[2].set_id);
+    assert.deepEqual(app.homework.lateHomework().map((x) => x.unitId), [added(app, g)[1].set_id]);
+    assert.deepEqual(examDates(app, g), before, 'falling behind moves no date');
+    assert.equal(added(app, g).length, 5, 'no set added twice');
+  });
+
   test('Free play: a set started ahead and left half done is that night’s homework, resumed', async () => {
     const app = await fresh();
     const g = app.textbook.startTextbook(MINI, '2026-12-21').groupId;

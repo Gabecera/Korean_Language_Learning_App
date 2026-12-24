@@ -2,6 +2,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { audio } from '../data/audio-manifest';
+import { aheadFrom } from './ahead-sets';
 import { dataChanged } from './data-version';
 import { db, wordsInOpenHomework } from './db';
 import { getNewPerDay } from './settings';
@@ -161,8 +162,9 @@ function nextNewWords(): string[] {
 // as new words soon, wherever they are in the new-word line
 function addedRecently(): string[] {
   return ids(db.getAllSync<{ id: string }>(
-    `SELECT id FROM user_words WHERE created_at >= ? AND track != 'known' AND id NOT IN (SELECT word_id FROM cards)`,
-    [Date.now() - AHEAD_DAYS * DAY_MS],
+    `SELECT id FROM user_words WHERE created_at >= ? AND track != 'known' AND id NOT IN (SELECT word_id FROM cards)
+       AND (set_id IS NULL OR set_id NOT IN (SELECT id FROM homework_sets WHERE created_at >= ?))`, // not a set for a later day
+    [Date.now() - AHEAD_DAYS * DAY_MS, aheadFrom()],
   ));
 }
 
@@ -171,8 +173,8 @@ function addedRecently(): string[] {
 // never through homework). Plain SQL like examWordsSoon (homework.ts would make an import loop).
 function homeworkWordsSoon(): string[] {
   const out = new Set(wordsInOpenHomework());
-  const rows = db.getAllSync<{ id: string; set_id: string; group_id: string; pos: number; todo: number }>(
-    `SELECT w.id, w.set_id, s.group_id, u.position * 10000 + s.position AS pos,
+  const rows = db.getAllSync<{ id: string; set_id: string; group_id: string; pos: number; day: number; todo: number }>(
+    `SELECT w.id, w.set_id, s.group_id, u.position * 10000 + s.position AS pos, s.created_at AS day,
             (w.id NOT IN (SELECT word_id FROM cards) AND w.id NOT IN (SELECT word_id FROM homework_done)) AS todo
      FROM (SELECT id, set_id, track FROM user_words
            UNION ALL SELECT l.word_id, l.set_id, x.track FROM word_links l JOIN user_words x ON x.id = l.word_id) w
@@ -180,12 +182,19 @@ function homeworkWordsSoon(): string[] {
      WHERE w.track != 'known'`, // a word linked into a set (one word in two units) is in it too
   );
   const best = new Map<string, { set: string; pos: number }>(); // group → its Tonight set
+  const ahead = new Map<string, { set: string; pos: number }>(); // group → its first set for a later day (Study ahead)
+  const from = aheadFrom();
   for (const r of rows) {
     if (!r.todo) continue;
+    if (r.day >= from) {
+      const a = ahead.get(r.group_id);
+      if (!a || r.pos < a.pos) ahead.set(r.group_id, { set: r.set_id, pos: r.pos });
+      continue;
+    }
     const b = best.get(r.group_id);
     if (!b || r.pos > b.pos) best.set(r.group_id, { set: r.set_id, pos: r.pos });
   }
-  const sets = new Set([...best.values()].map((b) => b.set));
+  const sets = new Set([...best.values(), ...ahead.values()].map((b) => b.set));
   for (const r of rows) if (sets.has(r.set_id)) out.add(r.id);
   return [...out];
 }

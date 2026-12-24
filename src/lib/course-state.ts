@@ -1,12 +1,13 @@
 import { isKept, type Word } from '../data/words';
 import { getCourseSettings, pausedByHand, setAfterEnd, type AfterEnd } from './course-settings';
+import { aheadFrom } from './ahead-sets';
 import { dataVersion } from './data-version';
 import { db, loadSavedCards } from './db';
 import { dayStart, studyDay, studyDayEnd } from './day';
 import { withoutPaused } from './course-pause';
 import { breakOn, type CourseEvent } from './events';
 import { listExams, type Exam } from './exams';
-import { getGroups } from './groups';
+import { getGroups, placesOf } from './groups';
 import { courseHasHomework } from './homework';
 import { recallChance } from './scheduler';
 import { resumeTextbook } from './textbook';
@@ -85,7 +86,7 @@ export const lightDay = (day = studyDay()) => LIGHT_DAYS.includes(new Date(day).
 // words of any course that isn't active out (no new words, homework or catch-up from it). While a textbook course
 // is on, the other lists' never-studied words too (course-pause.ts)
 export function tonightWords(words: Word[], light = lightDay()): Word[] {
-  const all = withoutPaused(words);
+  const all = withoutAhead(withoutPaused(words));
   const states = restingWords();
   if (!states) return all;
   const cards = loadSavedCards();
@@ -96,6 +97,22 @@ export function tonightWords(words: Word[], light = lightDay()): Word[] {
     if (st === 'light' && !light) return false;
     return cards.has(w.id);
   });
+}
+
+// A never-studied word whose every place is a set for a later day (lib/ahead-sets.ts: a textbook course's sets
+// added early, or all at once) comes on its own night as homework, or earlier through Study ahead in Free play
+// or that set's page; never as tonight's new words
+let aheadCache: { key: string; sets: Set<string> } | null = null;
+function withoutAhead(words: Word[]): Word[] {
+  const key = `${dataVersion()}|${studyDay()}`;
+  if (aheadCache?.key !== key) {
+    const rows = db.getAllSync<{ id: string }>('SELECT id FROM homework_sets WHERE created_at >= ?', [aheadFrom()]);
+    aheadCache = { key, sets: new Set(rows.map((r) => r.id)) };
+  }
+  const sets = aheadCache.sets;
+  if (!sets.size) return words;
+  const cards = loadSavedCards();
+  return words.filter((w) => cards.has(w.id) || placesOf(w).some((p) => p.setId === null || !sets.has(p.setId)));
 }
 
 // Leaves out the words that are only in stopped courses (make-ups, real-speech checks…)

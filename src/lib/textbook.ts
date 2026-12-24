@@ -273,6 +273,43 @@ export function firstSetDate(course: CourseFile, start: string): number {
 }
 const weekdayNumbers = (course: CourseFile) => course.classWeekdays.map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(d));
 
+// ---------- Add all words now (Developer tools) ----------
+// Every set still to come, at once. Each one is dated on the class day the plan gives it today, so it's still
+// that night's homework, and before its day it's a set for a later day (Study ahead in Free play, or open it on
+// the course page). Review and exam days get their dates too, so nothing is laid out again after this: the dates
+// stay put like a real class (an unfinished set turns late and its words come back as Catch-up), and the midterm
+// and final don't move. Returns how many sets were added.
+export function addAllSets(groupId: string, now = Date.now()): number {
+  if (!hasPlans() || pausedByHand(groupId)) return 0;
+  const p = listPlans().find((x) => x.groupId === groupId);
+  if (!p) return 0;
+  advanceTextbooks(now); // today's own set and the exam dates first
+  const today = dateKey(studyDay(now));
+  let added = 0;
+  try {
+    db.withTransactionSync(() => {
+      const days = listDays(groupId);
+      for (const d of days) {
+        if (d.kind !== 'homework' || !d.onDate || d.finishedOn) continue;
+        d.finishedOn = setFinishedOn(groupId, d);
+        if (d.finishedOn) change(d.id, { finished_on: d.finishedOn });
+      }
+      const dates = layOut(days, p.start, today, classDays(p));
+      for (const d of days) {
+        const on = dates.get(d.day);
+        if (!on) continue;
+        if (d.kind !== 'homework') { change(d.id, { on_date: on }); continue; }
+        if (addTodaysSet(p, d, on, now, on > today ? keyDate(on) + 12 * 3_600_000 : undefined)) added++;
+      }
+    });
+  } catch (e) {
+    dataChanged();
+    throw e;
+  }
+  dataChanged();
+  return added;
+}
+
 export function textbookGroup(planId: string): string | null {
   return listPlans().find((p) => p.planId === planId)?.groupId ?? null;
 }

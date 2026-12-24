@@ -8,7 +8,7 @@ import { privateCourse } from '../data/private-course';
 import { db } from '../lib/db';
 import { shortDate, t, weekday } from '../lib/i18n';
 import { nav } from '../lib/nav';
-import { dateKey, firstSetDate, keyDate, startTextbook, textbookGroup, textbookStatus, textbookWords } from '../lib/textbook';
+import { addAllSets, dateKey, firstSetDate, keyDate, startTextbook, textbookGroup, textbookStatus, textbookWords } from '../lib/textbook';
 import { deleteUserGroup } from '../lib/user-words';
 import { askNewCourse } from './course/new-course-card';
 import { glassCard } from './glass/form';
@@ -16,6 +16,25 @@ import { Text } from '@/components/ui/text';
 import { font, textStyle } from '@/constants/typography';
 
 const PLAN_ID = 'sogang-level-4';
+
+// Add all words now (lib/textbook.ts addAllSets): asks first; each set keeps its class day. Here and on the course page
+export function askAddAllSets(groupId: string, left: number, done: () => void) {
+  if (!left) return;
+  Alert.alert(t(`Add all ${left} sets now?`, `세트 ${left}개를 지금 다 추가할까요?`),
+    t('Every word of the course goes into the app now. Each set keeps its class day: it\'s still that night\'s homework, and before then you can study it early from the course page or Free play. The dates stop moving: the midterm and final stay where they are. Voices for the new words take a few days to arrive; the iPhone voice reads them until then.',
+      '과정의 모든 단어가 지금 앱에 들어가요. 세트마다 수업일은 그대로예요: 그날 밤 숙제이고, 그 전에 과정 페이지나 자유 학습에서 미리 공부할 수 있어요. 날짜는 더 이상 바뀌지 않아요: 중간고사와 기말고사도 그대로예요. 새 단어의 목소리는 며칠 걸려요. 그때까지는 iPhone 목소리로 읽어요.'), [
+      { text: t('Cancel', '취소'), style: 'cancel' },
+      { text: t('Add all', '모두 추가'), onPress: () => {
+        try {
+          const n = addAllSets(groupId);
+          done();
+          Alert.alert(t(`Added ${n} sets ✓`, `세트 ${n}개 추가됨 ✓`));
+        } catch (e) {
+          Alert.alert(t('Couldn’t add the sets', '세트를 추가하지 못했어요'), t(`Nothing was changed. ${String(e)}`, `바뀐 것은 없어요. ${String(e)}`));
+        }
+      } },
+    ]);
+}
 
 // Developer tools → Start Sogang Level 4 (lib/textbook.ts): the start date, then the course's state and Remove
 export function TextbookCard() {
@@ -29,7 +48,14 @@ export function TextbookCard() {
   const first = !groupId && course ? firstSetDate(course, dateKey(start.getTime())) : null;
   const firstLine = first === null ? '' : t(`Your first words arrive ${weekday(first)}, ${shortDate(first)}.`, `첫 단어는 ${shortDate(first)} (${weekday(first)})에 나와요.`)
     + (first > start.getTime() && dateKey(first) !== dateKey(start.getTime()) ? t(' Weekends and days off are skipped.', ' 주말과 쉬는 날은 건너뛰어요.') : '');
+  const [, setTick] = useState(0);
   const status = groupId ? textbookStatus(groupId) : null;
+  const left = status ? status.sets - status.added : 0;
+
+  function addAll() {
+    if (groupId) askAddAllSets(groupId, left, () => setTick((x) => x + 1));
+  }
+
 
   function begin() {
     if (!course) return;
@@ -94,8 +120,9 @@ export function TextbookCard() {
       )}
       {first !== null && <Text style={note}>{firstLine}</Text>}
       {groupId && (
-        <View style={{ flexDirection: 'row', gap: 24 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 24, rowGap: 8 }}>
           <Pressable onPress={() => nav.push({ pathname: '/group/[id]', params: { id: groupId } })} accessibilityRole="button" hitSlop={10}><Text style={title}>{t('Open course', '과정 열기')}</Text></Pressable>
+          {left > 0 && <Pressable onPress={addAll} accessibilityRole="button" hitSlop={10}><Text style={title}>{t('Add all words now', '단어 모두 추가')}</Text></Pressable>}
           <Pressable onPress={remove} accessibilityRole="button" hitSlop={10}><Text style={{ ...title, color: c.danger }}>{t('Remove course', '과정 삭제')}</Text></Pressable>
         </View>
       )}

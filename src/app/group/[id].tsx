@@ -37,6 +37,7 @@ import { menuSheet, type MenuItem, type MenuSections } from '../../lib/menu-item
 import { josa, shortDate, t, weekday } from '../../lib/i18n';
 import { isPaused, pausingCourse } from '../../lib/course-pause';
 import { advanceTextbooks, textbookStatus } from '../../lib/textbook';
+import { askAddAllSets } from '../../components/textbook-card';
 import { comingBack, courseStatus } from '../../lib/course-state';
 import { newCourseQuestion } from '../../lib/new-course';
 import { NewCourseCard } from '../../components/course/new-course-card';
@@ -574,6 +575,11 @@ export default function GroupScreen() {
           </View>
           <Text style={{ ...textStyle.small, color: c.textSecondary }}>{t(`${group.words.length} words${units.length ? ` · ${units.length} unit${units.length === 1 ? '' : 's'}` : ''}`, `단어 ${group.words.length}개${units.length ? ` · 단원 ${units.length}개` : ''}`)}</Text>
           {planLine && <Text style={{ ...textStyle.small, color: c.textSecondary }}>{planLine}</Text>}
+          {plan && !paused && plan.added < plan.sets && (
+            <Pressable onPress={() => askAddAllSets(id, plan.sets - plan.added, refresh)} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'flex-start' }}>
+              <Text style={{ ...textStyle.small, fontFamily: font.semibold, color: c.accent }}>{t(`Add all ${plan.sets - plan.added} sets now`, `세트 ${plan.sets - plan.added}개 지금 모두 추가`)}</Text>
+            </Pressable>
+          )}
           {back && !paused && <Text style={{ ...textStyle.note, color: c.textSecondary }}>{t('Welcome back. Your words return a few each night, the ones you most likely forgot first.', '다시 오셨네요. 매일 밤 조금씩, 잊었을 것 같은 단어부터 나와요.')}</Text>}
           {waitsFor && <Text style={{ ...textStyle.note, color: c.textSecondary }}>{t(`New words here wait until ${waitsFor} ends. Reviews go on.`, `${waitsFor} 과정이 끝날 때까지 새 단어는 쉬어요. 복습은 계속 나와요.`)}</Text>}
           {/* Only while voices are still missing (Library's cards say Ready offline ✓) */}
